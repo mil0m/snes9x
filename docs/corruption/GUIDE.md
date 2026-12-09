@@ -261,7 +261,8 @@ that rule only.
 **The rule editor**, top to bottom:
 
 - **Where**: the **Memory**, then a range **From**/**to** (offsets like `0x1A00`), or a
-  **Region** you named in the Memory page. **Shape: a rectangle** comes from drawing one
+  **Region** you named in the Memory page. Choosing a memory fills in all of it, first byte
+  to last; an address past its end becomes its last byte when you leave the field. **Shape: a rectangle** comes from drawing one
   in the Memory page's pixel view.
 - **What**: what happens to each picked byte, in three groups. **Bytes**: *Random value*,
   *Add / subtract* (−2..2 is a gentle nudge), *Flip bits*, *Swap bytes*, *Copy a block*,

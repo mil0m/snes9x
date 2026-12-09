@@ -25,6 +25,7 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <climits>
 
 using namespace corrupt;
@@ -291,6 +292,20 @@ std::optional<int64_t> number(const QLineEdit *e, const char *what, int64_t lo, 
     return n;
 }
 
+// UX-3: on leaving an address field, a number past the memory's end becomes its last
+// byte and one below its start its first, so the mistake is fixed where it was made.
+// Text that isn't a number is left for the error line; so is a memory the game lacks.
+void clamp_address(QLineEdit *e, Target t, const MemoryAccess &sizes)
+{
+    auto n = parse_number(e->text().toStdString());
+    size_t size = sizes.size(t);
+    if (!n || size == 0)
+        return;
+    int64_t clamped = std::clamp<int64_t>(*n, 0, int64_t(size) - 1);
+    if (clamped != *n)
+        e->setText(hexa(uint32_t(clamped), t));
+}
+
 } // namespace
 
 RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAccess &sizes, QWidget *parent)
@@ -360,8 +375,10 @@ void RuleEditor::buildForm()
     range_row->addWidget(first_edit);
     range_row->addWidget(new QLabel(tr("to"), where_box));
     range_row->addWidget(last_edit);
-    first_edit->setToolTip(tr("The first byte, as an offset into the memory (0x1A00, or a plain number)"));
-    last_edit->setToolTip(tr("The last byte (included)"));
+    first_edit->setToolTip(tr("The first byte, as an offset into the memory (0x1A00, or a plain number). "
+                              "Choosing a memory fills in its first byte; past its end becomes its last byte."));
+    last_edit->setToolTip(tr("The last byte (included). Choosing a memory fills in its last byte; "
+                             "past its end becomes its last byte."));
     where->addRow(tr("From"), range_row);
     shape_combo = combo(where_box, "shape");
     shape_combo->addItem(tr("A range of bytes"), QString("range"));
@@ -857,6 +874,21 @@ void RuleEditor::buildForm()
         if (c != region_combo)
             connect(c, &QComboBox::currentIndexChanged, this, changed);
     connect(region_combo, &QComboBox::currentIndexChanged, this, [this] { regionChosen(); refresh(); });
+
+    // UX-3: address fields stay inside their memory, and picking another memory under Where
+    // (by hand, not when a rule or a named region loads) starts with all of it.
+    for (auto e : { first_edit, last_edit, swap_a, swap_b, stamp_from })
+        connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(target_combo), sizes); });
+    for (auto e : { copy_first, copy_last })
+        connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(copy_target), sizes); });
+    connect(target_combo, &QComboBox::activated, this, [this] {
+        auto t = target_of(target_combo);
+        if (size_t size = sizes.size(t))
+        {
+            first_edit->setText(hexa(0, t));
+            last_edit->setText(hexa(uint32_t(size - 1), t));
+        }
+    });
 }
 
 void RuleEditor::load(const Rule &r)

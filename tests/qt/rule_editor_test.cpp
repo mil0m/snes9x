@@ -410,6 +410,65 @@ TEST_CASE("an address outside the target disables OK and says why")
     CHECK(child<QLabel>(e, "error")->text().isEmpty());
 }
 
+TEST_CASE("From and To clamp to the memory on leaving them; picking a memory fills its whole range (UX-3)")
+{
+    SizedMemory sizes;
+    sizes.sizes[size_t(Target::ROM)] = 0x100000; // a 1 MB game
+    RuleEditor e(default_rule(), {}, sizes);
+    auto first = child<QLineEdit>(e, "first");
+    auto last = child<QLineEdit>(e, "last");
+    auto target = child<QComboBox>(e, "target");
+    auto pick = [&](const char *name) { // as by hand: activated, not only the index
+        int i = target->findData(name);
+        REQUIRE(i >= 0);
+        target->setCurrentIndex(i);
+        emit target->activated(i);
+    };
+
+    pick("oam");
+    CHECK(e.rule().range.first == 0u);
+    CHECK(e.rule().range.last == 0x21Fu);
+    CHECK(ok_enabled(e));
+    pick("rom");
+    CHECK(e.rule().range.last == 0xFFFFFu); // this game's ROM, not a nominal size
+    pick("wram");
+    CHECK(e.rule().range.last == 0x1FFFFu);
+
+    last->setText("0x30000"); // past the end: an error while typing...
+    CHECK_FALSE(ok_enabled(e));
+    emit last->editingFinished(); // ...and its last byte on leaving
+    CHECK(e.rule().range.last == 0x1FFFFu);
+    CHECK(ok_enabled(e));
+    first->setText("0x1FFFF0");
+    emit first->editingFinished();
+    CHECK(e.rule().range.first == 0x1FFFFu);
+    first->setText("-5"); // below the start: its first byte
+    emit first->editingFinished();
+    CHECK(e.rule().range.first == 0u);
+    first->setText("0x2g00"); // not a number: left for the error line
+    emit first->editingFinished();
+    CHECK(first->text() == "0x2g00");
+    CHECK_FALSE(ok_enabled(e));
+    first->setText("0x1000");
+    emit first->editingFinished();
+    CHECK(e.rule().range.first == 0x1000u); // inside: untouched
+
+    choose(e, "op", "copy"); // the copy source clamps to its own memory
+    choose(e, "copy_target", "cgram");
+    auto copy_last = child<QLineEdit>(e, "copy_last");
+    copy_last->setText("0xFFFF");
+    emit copy_last->editingFinished();
+    REQUIRE(e.rule().op.from);
+    CHECK(e.rule().op.from->last == 0x1FFu);
+
+    // Loading a rule, or choosing the memory in code, keeps the rule's own range.
+    Rule r = default_rule();
+    r.range = { Target::VRAM, 0x1000, 0x10FF };
+    RuleEditor loaded(r, {}, sizes);
+    CHECK(loaded.rule().range.first == 0x1000u);
+    CHECK(loaded.rule().range.last == 0x10FFu);
+}
+
 TEST_CASE("text that isn't a number is an error, not a zero")
 {
     SizedMemory sizes;

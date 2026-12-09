@@ -180,6 +180,10 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing yet.*
+
+## Done
+
 ### UX-3: Rule editor: From and To clamp to the memory's range
 - **Who:** Mikael, with Claude (2026-12-09)
 - **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
@@ -191,8 +195,13 @@ Came up with the UX list; not UX work. Each also goes in
   with a range (see UX-6).
 - **Also (Mikael):** switching the memory (wram, rom, vram...) sets From and To to that
   memory's first and last byte.
-
-## Done
+- **How it went:** `clamp_address` in `RuleEditor.cpp` runs on `editingFinished` for From
+  and To, the fixed swap addresses and the stamp source (against Where's memory) and the
+  copy source (against its own memory). Text that isn't a number, and a memory the game
+  doesn't have, are left to the error line. Picking a memory fills From and To with its whole
+  range, using the game's real sizes (a 1 MB ROM gives 0xFFFFF). It hooks `activated`, which
+  only a person's pick fires, so loading a rule or a named region keeps that rule's range.
+  Test: "From and To clamp...(UX-3)". QA 45 steps 6-8.
 
 ### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
 - **Who:** Erik, with Claude (2026-12-09)

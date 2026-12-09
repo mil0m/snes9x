@@ -722,6 +722,12 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] It opens with *Flip branches* picked, and its settings page shows.
 5. Open **What** and hover every entry and every heading (UX-1).
    - [ ] Each shows its own tooltip: a line or two on what it does to the game, then which memory it works on (any memory, best on graphics, or the ROM only). None is just its label again, and none runs off the screen.
+6. Pick **Memory** oam, then rom, then wram (UX-3).
+   - [ ] Each time **From** becomes its first byte and **to** its last: 0x21F for oam, the game's own ROM size minus one for rom, 0x1FFFF for wram. OK stays enabled.
+7. Type `0x30000` in **to** (OK greys, the error line says why), then click into **From**.
+   - [ ] **to** becomes 0x1FFFF and OK is enabled again. Text that isn't a number stays as typed, with its error.
+8. Edit an existing rule with a small range.
+   - [ ] It opens with its own range, not the whole memory.
 
 ## 46. Normal, Stay Here (#70)
 1. Pick **Starter: Code drip** on Pocky & Rocky, press **Corrupt (F7)**, play until the ROM line counts changed bytes, and walk somewhere new.
