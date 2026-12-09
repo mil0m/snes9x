@@ -1,0 +1,207 @@
+# UX tasks: the backlog for how the app feels to use
+
+One place for UX work: what a player sees, reads and clicks. Several people work in this repo
+with Claude at once, so each epic keeps to its own files. This file is the UX epic's list.
+It says which files UX work owns, which it shares, and how to claim a task so two people
+don't change the same thing at once.
+
+Earlier UX work, for background: the [UX pass](./2026-10-31-ux-pass-plan.md) (#49), the
+[visual UI pass](./2026-10-31-ui-pass-plan.md) and
+[Cockpit and Workshop](./2026-11-02-cockpit-workshop-plan.md) (#63). Read them before
+reopening a choice they made.
+
+## What counts as UX
+
+- Wording, labels, tooltips, empty states and error messages in the app.
+- Layout, spacing, icons, colours, light and dark, keyboard use, accessibility.
+- Where things live: what goes in the Cockpit, what goes in a Workshop page, menus.
+- First-run and "how do I..." paths, and the in-app guide (`GUIDE.md`).
+
+Not UX: new corruption ops, the crash guard, the tracer, measurements. Those belong to their
+own epics, even when they need a new control. That control is built in their epic, and this
+backlog can polish it afterwards.
+
+## Files
+
+**UX lane: edit freely while you hold a task that names them.**
+
+- `qt/src/Cockpit.*`, `Workshop.*`, `WorkshopPage.hpp`, `WorkshopPages.*`, `RuleEditor.*`,
+  `FunctionsPage.*`, `FunctionEditor.*`, `SurvivorsPanel.*`, `MemoryViewer.*`, `MemoryView.*`,
+  `GuideWindow.*`, `ButtonsBar.*`, `IntensitySlider.*`, `ExploreCharts.*`
+- `qt/src/UiKit.*` and `qt/src/resources/corruption-icons/`
+- Their tests in `tests/qt/`, and `tests/qt/ui_tour*.sh`
+- `docs/corruption/GUIDE.md`
+
+**Shared: other epics edit these too. Keep changes small and in their own section, and pull
+right before editing.**
+
+- `qt/src/CorruptionSession.*`, `CorruptionControl.hpp`, `SessionControl.*`,
+  `RecipeActions.*`, `EmuMainWindow.cpp` (the menu), `CorruptionDock.*`
+- `tests/qt/fake_control.h`
+- `docs/corruption/FEATURES.md`, `QA.md`, `README.md`, `docs/site/`
+
+**Not UX: leave to their epics.** `corrupt/`, the core, `tests/corrupt/`, `tests/headless/`,
+`corrupt-smoke`. If a UX task needs a change there, write it under the task as *Needs from
+another epic* and ask for it instead of making it.
+
+## How to add and take a task
+
+1. Add it under *Open* with the template below. Give it the next free `UX-N` number. If it
+   also gets a card on the roadmap, add the card's `#N` to its title.
+2. To start it, move it to *In progress*, fill in *Who* and *Files*, and commit and push
+   that edit to this file first. That push is the claim: pull before starting, and if
+   someone else already holds a task with the same files, pick another.
+3. One task, one commit (or a short run of commits). Edit the shared files last, in a
+   section of their own (a QA.md section, a FEATURES.md entry).
+4. Check it like any app change: `./build-mac.sh test`, `./build-mac.sh qt`, and the UI tour
+   (`tests/qt/ui_tour.sh <out> <rom>`); read the PNGs. The `qt-widgets-ui` skill has the
+   house rules.
+5. When it's done, move it to *Done* with the commit and one line on how it went.
+
+Template:
+
+```markdown
+### UX-N: short title
+- **Who:** name (or empty while open)
+- **Files:** the files it will touch, marking any shared ones
+- **Problem:** what a player trips over today, and where
+- **Done when:** what a player can do afterwards, checked how (tour shot, QA step)
+- **Needs from another epic:** (optional) anything outside the UX lane
+```
+
+## Open
+
+Erik's list (2026-12-09), in his order. UX-1 is the highest priority; Erik's second-highest
+is still to be named.
+
+### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
+- **Who:**
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** the What list (`op_combo`) has one tooltip for the whole list ("What to do
+  to each picked byte"). Its entries and their group headings (Bytes; Areas, like a
+  picture; Code: the ROM only) say nothing about what they do.
+- **Done when:** hovering each entry in the open list shows one or two plain sentences on
+  what it does to the game and which memory it works on. A test checks that every op item
+  has `Qt::ToolTipRole` text.
+
+### UX-2: Tooltips on everything
+- **Who:**
+- **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
+- **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
+  tooltips in the rule editor; more controls came after.
+- **Done when:** every control in the Cockpit, the Workshop pages, the rule editor and the
+  memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
+  and unnamed inputs) reports any control without one, so a new one can't slip in. The
+  rule is in CLAUDE.md.
+
+### UX-3: Rule editor: From and To clamp to the memory's range
+- **Who:**
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** From and To are plain text checked only on apply (`number(first_edit,
+  "from", 0, UINT32_MAX, ...)`), so an address past the end of the chosen memory is only
+  caught late, or not at all.
+- **Done when:** on leaving the field, an address past the memory's end becomes its last
+  byte and one below its start becomes the first. The same holds for every number field
+  with a range (see UX-6).
+
+### UX-4: Rule editor: only the options that apply to the chosen memory
+- **Who:**
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** options that only work on some memory stay on screen for every memory, for
+  example the *Code: the ROM only* ops in What, and the aim choices with their hint
+  "choose rom (the game)".
+- **Done when:** picking a memory removes the options that can't apply to it. If removing
+  one would make a loaded rule's choice vanish, it stays, greyed, with a tooltip saying
+  why (the UX pass found unexplained greyed controls confusing).
+
+### UX-5: A delete button on each entry of every list you fill
+- **Who:**
+- **Files:** `qt/src/Cockpit.cpp` (the Rules table), `qt/src/WorkshopPages.cpp` (the Recipe
+  page and *Also in This Recipe*), others found along the way, `tests/qt/cockpit_test.cpp`,
+  `tests/qt/workshop_test.cpp`; shared: `CorruptionControl.hpp` if the Cockpit has no
+  remove-rule action yet
+- **Problem:** removing a rule from the main panel means opening the Workshop's Recipe page.
+- **Done when:** every row of a list the player fills (rules, kept switches, changes,
+  protects, pins, named areas, moments) has its own remove button on the row. A removal
+  that loses work asks first or can be undone.
+
+### UX-6: Input fields refuse what isn't valid; clicking outside leaves a field
+- **Who:**
+- **Files:** `qt/src/UiKit.*` (one helper for number fields), `RuleEditor.cpp`,
+  `MemoryViewer.cpp`, the other pages with fields
+- **Problem:** text fields take any characters and complain only on apply. Clicking empty
+  space in a window doesn't take the focus out of a field.
+- **Done when:** hex fields take only hex digits, number fields only digits, and values out
+  of range clamp (UX-3). Clicking a window's background clears the focus from a field, in
+  every window.
+
+### UX-7: Keep the game window on top
+- **Who:**
+- **Files:** shared: `qt/src/EmuMainWindow.cpp` (the menu), `EmuConfig.*` (upstream's
+  settings; keep the change small)
+- **Problem:** when the Workshop or another app has the focus, the game window can end up
+  behind it.
+- **Done when:** a menu toggle, *Keep Game on Top*, keeps the game window above other
+  windows and is remembered between launches. The Workshop and dialogs can still be used
+  over it.
+
+### UX-8: The Recipe page in the main panel
+- **Who:**
+- **Files:** `qt/src/Cockpit.cpp`, `Workshop.cpp`, `WorkshopPages.cpp` (`RecipePage`);
+  shared: `RecipeActions.cpp`, `CorruptionDock.*`
+- **Problem:** saving and loading a recipe, and adding and removing rules, needs the
+  Workshop window.
+- **Done when:** the panel can load, save, add, edit and remove rules without the Workshop.
+  This reverses part of #63's split, which kept the panel short enough to play beside
+  ([plan](./2026-11-02-cockpit-workshop-plan.md)): write a plan section first that says
+  what the panel gains and how it stays usable at its width.
+
+### UX-9: "It Soft Locked" beside "It Crashed"
+- **Who:**
+- **Files:** `qt/src/Cockpit.cpp` (*It Crashed*), `WorkshopPages.cpp` (the Safety page's
+  *It Crashed: Go Back*); shared: `CorruptionControl.hpp`, `CorruptionSession.*`
+- **Problem:** a game that still draws but stops responding is not a crash in the
+  player's words, but *It Crashed* is the only button.
+- **Done when:** an *It Soft Locked* button sits beside *It Crashed*, does at least what
+  it does (go back to before), and its tooltip says so.
+- **Needs from another epic:** whether a soft lock should be recorded differently from a
+  crash (crash map, blame). See *Ideas for other epics* below.
+
+### UX-10: Paint: grey out the options that don't fit the memory
+- **Who:**
+- **Files:** `qt/src/MemoryViewer.cpp` (`overlay_combo`, paint tools),
+  `tests/qt/memory_viewer_test.cpp`
+- **Problem:** the highlight list shows every mode on every memory. Reads and Writes are
+  WRAM only; Code, Data, DMA and Changes are ROM only. They are labelled that way but can
+  still be picked.
+- **Done when:** picking a memory greys out, with a tooltip saying why, the highlights and
+  paint tools that don't apply to it. If the current highlight doesn't apply, the viewer
+  switches to Activity.
+
+## Later
+
+Not ready to take yet: each needs the task before it, or a plan first.
+
+- **All Workshop pages in the main panel**, after UX-8.
+- **Paint layers**: add and remove layers of paint.
+- **An eraser for paint.**
+- **A painted area as a named area** that rules can target. This probably builds on the
+  library's named areas (#16, `Library::set_region`).
+
+## Ideas for other epics
+
+Came up with the UX list; not UX work. Each also goes in
+[horizons](./2026-10-31-horizons.md) until an epic takes it.
+
+- **A soft lock as its own signal** (for UX-9): should *It Soft Locked* teach the crash map
+  or the blame something different from *It Crashed*?
+- **Tile operations** (VRAM only): find the tiles and corrupt them as tiles: switch, swap
+  and so on.
+
+## In progress
+
+*Nothing yet.*
+
+## Done
+
+*Nothing yet.*

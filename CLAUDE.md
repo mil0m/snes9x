@@ -13,6 +13,8 @@ except for a few small, null-guarded hooks in the core.
 - Why it is the way it is: the plan docs in `docs/corruption/` (dated; each ends with
   *How it went*, with measurements). Ideas not built yet: `2026-10-31-horizons.md`.
 - Manual test steps, one section per feature: [docs/corruption/QA.md](docs/corruption/QA.md).
+- UX tasks (wording, layout, where things live): [docs/corruption/UX.md](docs/corruption/UX.md),
+  with the files the UX epic owns and how to claim a task without colliding with other epics.
 - Qt widget house rules: the `qt-widgets-ui` skill in `.claude/skills/`. Naming a game's code
   from its dossier (optional, never needed by the app): the `map-game` skill.
 
@@ -83,6 +85,9 @@ tools/privacy_check.sh [--staged]            # nothing private in tracked files
 - **At most 3 `corrupt-smoke` runs at once, with `nice`** (more once crashed the machine).
   Write run scripts and run them with `bash` (zsh doesn't word-split; macOS bash 3.2 has no
   `wait -n`).
+- **Every control gets a tooltip**: each new button, field, list entry and option, in
+  every window, says in a sentence what it does (UX-2 in `docs/corruption/UX.md`). A
+  combo box's entries get their own tooltips (`Qt::ToolTipRole`), not only the box.
 - **Qt widgets are tested offscreen**; offscreen can't paint the macOS style, so look at
   the Fusion pictures for layout and use `TOUR_PLATFORM=cocoa` for the real look.
 - **lldb and sample can't attach here**; for a hang, a watchdog thread printing

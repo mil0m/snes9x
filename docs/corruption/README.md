@@ -208,7 +208,7 @@ How it was designed and built, with measurements from real games:
 [remote control](./2026-11-01-remote-plan.md) ·
 [playing together live](./2026-11-02-live-library-plan.md) ·
 [what could come next](./2026-10-31-horizons.md).
-Manual test steps: [QA.md](./QA.md).
+Manual test steps: [QA.md](./QA.md). UX tasks, open and done: [UX.md](./UX.md).
 
 ## For developers
 
