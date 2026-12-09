@@ -84,16 +84,6 @@ is still to be named.
   and unnamed inputs) reports any control without one, so a new one can't slip in. The
   rule is in CLAUDE.md.
 
-### UX-3: Rule editor: From and To clamp to the memory's range
-- **Who:**
-- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
-- **Problem:** From and To are plain text checked only on apply (`number(first_edit,
-  "from", 0, UINT32_MAX, ...)`), so an address past the end of the chosen memory is only
-  caught late, or not at all.
-- **Done when:** on leaving the field, an address past the memory's end becomes its last
-  byte and one below its start becomes the first. The same holds for every number field
-  with a range (see UX-6).
-
 ### UX-4: Rule editor: only the options that apply to the chosen memory
 - **Who:**
 - **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
@@ -190,7 +180,17 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing yet.*
+### UX-3: Rule editor: From and To clamp to the memory's range
+- **Who:** Mikael, with Claude (2026-12-09)
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** From and To are plain text checked only on apply (`number(first_edit,
+  "from", 0, UINT32_MAX, ...)`), so an address past the end of the chosen memory is only
+  caught late, or not at all.
+- **Done when:** on leaving the field, an address past the memory's end becomes its last
+  byte and one below its start becomes the first. The same holds for every number field
+  with a range (see UX-6).
+- **Also (Mikael):** switching the memory (wram, rom, vram...) sets From and To to that
+  memory's first and last byte.
 
 ## Done
 
