@@ -5,6 +5,11 @@
 #include "UiKit.hpp"
 
 #include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QListWidget>
+#include <QPushButton>
 #include <QDir>
 #include <QFormLayout>
 #include <QImage>
@@ -185,6 +190,8 @@ TEST_CASE("the audit finds icon buttons without a name or tooltip, and inputs no
     layout->addWidget(edit);
     auto spin = new QSpinBox(&w); // its own line edit is part of it, not a second input
     layout->addWidget(spin);
+    edit->setToolTip("The seed");
+    spin->setToolTip("How close");
     auto issues = ui::audit(&w);
     CHECK(issues.size() == 4); // the button: no name, no tooltip; the edit and the spin box: no label
     bare->setToolTip("Remove the selected rule");
@@ -196,8 +203,40 @@ TEST_CASE("the audit finds icon buttons without a name or tooltip, and inputs no
     // A labelled form row is labelled.
     QWidget f;
     auto form = ui::form(&f);
-    form->addRow("Name", new QLineEdit(&f));
+    auto name = new QLineEdit(&f);
+    name->setToolTip("What it's called");
+    form->addRow("Name", name);
     CHECK(ui::audit(&f).isEmpty());
+}
+
+TEST_CASE("the audit finds every control, and every combo entry, without a tooltip (UX-2)")
+{
+    QWidget w;
+    auto layout = new QVBoxLayout(&w);
+    auto check = new QCheckBox("Wrap around", &w);
+    auto button = new QPushButton("Save", &w);
+    auto list = new QListWidget(&w);
+    auto link = new QLabel("<a href=\"recipe\">Add rules</a>", &w);
+    auto plain = new QLabel("Just words", &w); // not a control
+    auto combo = new QComboBox(&w);
+    combo->setAccessibleName("Mode");
+    combo->addItems({ "Hex", "Pixels" });
+    combo->insertSeparator(2); // a separator is no entry
+    combo->addItem("Tiles");
+    auto box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &w); // they say it already
+    for (QWidget *c : std::initializer_list<QWidget *>{ check, button, list, link, plain, combo, box })
+        layout->addWidget(c);
+    auto issues = ui::audit(&w);
+    CAPTURE(issues.join("\n").toStdString());
+    CHECK(issues.size() == 8); // five controls, three entries
+    CHECK(issues.filter("without a tooltip").size() == 8);
+    CHECK(issues.filter("entry \"Pixels\"").size() == 1);
+    for (QWidget *c : std::initializer_list<QWidget *>{ check, button, list, link, combo })
+        c->setToolTip("What it does");
+    ui::itemTips(combo, { "Bytes as hex", "Bytes as dots", {}, "Bytes as tiles" });
+    issues = ui::audit(&w);
+    CAPTURE(issues.join("\n").toStdString());
+    CHECK(issues.isEmpty());
 }
 
 TEST_CASE("forms in different sections share one label width, so their fields line up")

@@ -935,3 +935,11 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The starter loads on Goof Troop too (its range is trimmed to the ROM) and does nothing there.
 5. A rule *Nudge script arguments* −2..2, every 2 s, Corrupt in an event.
    - [ ] Dialogue, positions or characters shift; the game rarely stops.
+
+## 59. A tooltip on everything (UX-2)
+1. Open a game, pick a recipe, open the Workshop. Rest the pointer on every button, checkbox, field, slider, list and table in the panel and on each Workshop page; open every dropdown and rest on each entry.
+   - [ ] Each one shows its own tooltip saying what it does. OK and Cancel are the only exceptions.
+2. Workshop > Recipe > **Add Rule…**: do the same for every choice in **What** (each one's own page), **When** and **Aim** (Memory rom).
+   - [ ] The same: nothing is silent. Memory's entries say what each memory holds.
+3. Run the UI tour (`tests/qt/ui_tour.sh <out> <rom>`).
+   - [ ] `audit.txt` and `audit-editor.txt` are empty.

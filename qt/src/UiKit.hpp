@@ -12,6 +12,8 @@
 #include <QLabel>
 #include <QWidget>
 
+class QComboBox;
+
 #include <cstddef>
 #include <cstdint>
 
@@ -58,6 +60,10 @@ QFormLayout *form(QWidget *parent = nullptr);
 // accessible name or tooltip, and inputs with neither a label (buddy) nor a name. One line
 // each, naming the widget.
 QStringList audit(QWidget *root);
+
+// Gives a combo box's entries their tooltips, in order from the first (UX-2): hovering an
+// entry in the open list says what picking it does.
+void itemTips(QComboBox *combo, const QStringList &tips);
 
 // A checkbox or combo box on a row of its own, inside a layout. Put bare in a vertical
 // layout or a form row, the Mac style shifts the whole column right (its layout margins)

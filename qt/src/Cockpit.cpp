@@ -275,6 +275,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_head->addStretch(1);
     auto rules_link = new QLabel(link("recipe", tr("Add or change rules")), rules_box);
     rules_link->setObjectName("rules_link");
+    rules_link->setToolTip(tr("Opens the Workshop's Recipe page, where rules are added, edited and removed"));
     connect(rules_link, &QLabel::linkActivated, this, followLink);
     rules_head->addWidget(rules_link);
     rules_layout->addLayout(rules_head);
@@ -614,6 +615,7 @@ void Cockpit::refreshRecipes()
     QSignalBlocker block(recipe_combo);
     recipe_combo->clear();
     recipe_combo->addItem(tr("Choose a recipe…"), QString("none"));
+    recipe_combo->setItemData(0, tr("No recipe: the game runs as it is"), Qt::ToolTipRole);
     for (size_t i = 0; i < entries.size(); i++)
     {
         auto &e = entries[i];
@@ -623,15 +625,20 @@ void Cockpit::refreshRecipes()
         else if (e.sha_mismatch)
             label += tr("  (made for another version of this ROM)");
         recipe_combo->addItem(label, QString("mine:%1").arg(i));
-        if (e.recipe && !e.recipe->notes.empty())
-            recipe_combo->setItemData(recipe_combo->count() - 1, qs(e.recipe->notes), Qt::ToolTipRole);
+        // Its notes, or else what it is (UX-2).
+        QString tip = !e.recipe              ? tr("This file can't be read as a recipe")
+                      : !e.recipe->notes.empty() ? qs(e.recipe->notes)
+                                                 : tr("Your recipe, with %n rule(s)", nullptr, int(e.recipe->rules.size()));
+        recipe_combo->setItemData(recipe_combo->count() - 1, tip, Qt::ToolTipRole);
     }
     recipe_combo->insertSeparator(recipe_combo->count());
     auto &starters = actions.starters();
     for (size_t i = 0; i < starters.size(); i++)
     {
         recipe_combo->addItem(tr("Starter: %1").arg(qs(starters[i].recipe.name)), QString("starter:%1").arg(i));
-        recipe_combo->setItemData(recipe_combo->count() - 1, qs(starters[i].recipe.notes), Qt::ToolTipRole);
+        auto &notes = starters[i].recipe.notes;
+        recipe_combo->setItemData(recipe_combo->count() - 1,
+                                  notes.empty() ? tr("A starter that comes with the app") : qs(notes), Qt::ToolTipRole);
     }
     syncRecipeChoice(status);
 }
@@ -660,6 +667,9 @@ void Cockpit::syncRecipeChoice(const PanelStatus &status)
             return recipe_combo->setCurrentIndex(recipe_combo->findData(QString("mine:%1").arg(i)));
     recipe_combo->insertItem(1, (status.untitled ? tr("%1 (not saved)") : tr("%1 (new)")).arg(qs(status.engine.recipe_name)),
                              QString("loaded"));
+    recipe_combo->setItemData(1, status.untitled ? tr("The recipe you're making; Save keeps it in your library")
+                                                 : tr("The recipe that's loaded; it isn't in your library"),
+                              Qt::ToolTipRole);
     recipe_combo->setCurrentIndex(1);
 }
 

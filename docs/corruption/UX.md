@@ -179,8 +179,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing yet.*
+
+## Done
+
 ### UX-2: Tooltips on everything
-- **Who:** Erik, with Claude (started 2026-12-09)
+- **Who:** Erik, with Claude (2026-12-09)
 - **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
 - **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
   tooltips in the rule editor; more controls came after.
@@ -188,8 +192,15 @@ Came up with the UX list; not UX work. Each also goes in
   memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
   and unnamed inputs) reports any control without one, so a new one can't slip in. The
   rule is in CLAUDE.md.
-
-## Done
+- **How it went:** `ui::audit` now also lists every button, checkbox, field, slider, list,
+  table and link without a tooltip, and every combo box entry without one (separators,
+  table headers, a table's cell editor and OK/Cancel are left out). Every window's test
+  already asserts the audit is empty, and the tour writes it to `audit.txt`, so a new
+  control without a tooltip fails a test. Turning it on found 178 gaps (most of them
+  dropdown entries); all are filled: `ui::itemTips` sets a combo's entry tips in order,
+  `targetTip` says what each memory holds (rule editor and viewer), lists made from data
+  (recipes, named areas, explorations) build theirs from it, and `IntensitySlider` passes
+  its tooltip to its slider. The tour on Super Mario World: `audit.txt` empty. QA 59.
 
 ### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
 - **Who:** Erik, with Claude (2026-12-09)

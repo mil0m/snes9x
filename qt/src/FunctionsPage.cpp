@@ -252,12 +252,18 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     filter->setObjectName("filter");
     filter->setPlaceholderText(tr("Find by address or name"));
     filter->setAccessibleName(tr("Find a function"));
+    filter->setToolTip(tr("Show only the functions whose address or name has this text"));
     show_filter = new QComboBox(filter_row);
     show_filter->setObjectName("show_filter");
     show_filter->setAccessibleName(tr("Show which functions"));
     // In the order of Show.
     show_filter->addItems({ tr("All functions"), tr("Running now"), tr("Off"), tr("In play"), tr("Guarded"),
                             tr("Named"), tr("Not named yet") });
+    show_filter->setToolTip(tr("Which functions the table shows"));
+    show_filter->setItemData(ShowAll, tr("Every function the game was seen calling"), Qt::ToolTipRole);
+    show_filter->setItemData(ShowOff, tr("Turned off right now"), Qt::ToolTipRole);
+    show_filter->setItemData(ShowNamed, tr("Functions someone gave a name"), Qt::ToolTipRole);
+    show_filter->setItemData(ShowUnnamed, tr("Functions nobody has named yet"), Qt::ToolTipRole);
     show_filter->setItemData(ShowRunning, tr("Ran in the last 5 seconds"), Qt::ToolTipRole);
     show_filter->setItemData(ShowInPlay, tr("A switch or button in the recipe, changes, or protected"),
                              Qt::ToolTipRole);
@@ -273,6 +279,8 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     table = new QTableWidget(0, Cols, this);
     table->setObjectName("functions");
     table->setAccessibleName(tr("Functions"));
+    table->setToolTip(tr("The game's functions, as the tracer found them. Select one to switch it, guard it or "
+                         "change its code; double-click a name to rename it."));
     table->setHorizontalHeaderLabels(
         { tr("Function"), tr("Now"), tr("Frames"), tr("Size"), tr("Off"), tr("Guard"), tr("Name"), tr("In play") });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -346,12 +354,20 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
         hotkey->addItem(tr("Button %1").arg(k));
     hotkey->setToolTip(tr("A button in the corruption panel (and on the remote page) that turns the function "
                           "off, and on again"));
+    ui::itemTips(hotkey, { tr("No button: it stays as Starts off says"),
+                           tr("Button 1 in the panel or on the remote page"), tr("Button 2 in the panel or on the remote page"),
+                           tr("Button 3 in the panel or on the remote page"), tr("Button 4 in the panel or on the remote page"),
+                           tr("Button 5 in the panel or on the remote page"), tr("Button 6 in the panel or on the remote page"),
+                           tr("Button 7 in the panel or on the remote page"), tr("Button 8 in the panel or on the remote page"),
+                           tr("Button 9 in the panel or on the remote page") });
+
     start_off = new QCheckBox(tr("Starts off"), switch_row);
     start_off->setObjectName("start_off");
     start_off->setToolTip(tr("Off from the start of every run"));
     keep_button = new QPushButton(ui::icon("pin"), tr("Keep in Recipe"), switch_row);
     keep_button->setObjectName("keep");
     keep_button->setAutoDefault(false);
+    keep_button->setToolTip(tr("Keep the switch in the recipe, with its button, Starts off and timer"));
     forget_button = new QPushButton(ui::icon("pinned-off"), tr("Remove"), switch_row);
     forget_button->setObjectName("forget");
     forget_button->setAutoDefault(false);
@@ -384,6 +400,8 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     };
     timer_for = seconds("timer_for", 2, tr("Off for how long"));
     timer_every = seconds("timer_every", 10, tr("Every how long"));
+    timer_for->setToolTip(tr("How long the function stays off each time, in seconds"));
+    timer_every->setToolTip(tr("How often it goes off, in seconds from the start of the run"));
     timer_layout->addWidget(timer_check);
     timer_layout->addWidget(timer_for);
     timer_layout->addWidget(new QLabel(tr("every"), timer_row));

@@ -26,6 +26,10 @@ class IntensitySlider : public QWidget
     std::function<QString(double)> describe;
     void redescribe();
 
+  protected:
+    // A tooltip set on the whole thing shows on its slider too (UX-2).
+    bool event(QEvent *e) override;
+
   private:
     void showValue();
 

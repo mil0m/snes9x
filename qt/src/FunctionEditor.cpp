@@ -212,6 +212,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     table = new QTableWidget(0, Cols, this);
     table->setObjectName("lines");
     table->setAccessibleName(tr("Lines of its code"));
+    table->setToolTip(tr("The lines of its code that can change safely. Select one to change it below."));
     table->setHorizontalHeaderLabels({ tr("Address"), tr("Instruction"), tr("Can Become"), tr("Risk"), tr("Now") });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -244,6 +245,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     number->setAccessibleName(tr("New value"));
     swap_math = new QCheckBox(number_page);
     swap_math->setObjectName("swap_math");
+    swap_math->setToolTip(tr("Also turn the sum the other way: add becomes subtract, and so on"));
     auto number_row = new QHBoxLayout;
     number_row->addWidget(number);
     number_row->addWidget(swap_math);
@@ -259,6 +261,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     branch = new QComboBox(branch_page);
     branch->setObjectName("branch");
     branch->setAccessibleName(tr("What the decision becomes"));
+    branch->setToolTip(tr("What this decision (an \"if\" in the code) does instead"));
     auto branch_label = new QLabel(tr("&Becomes"), branch_page);
     branch_label->setBuddy(branch);
     branch_form->addRow(branch_label, ui::row(branch));
@@ -317,6 +320,8 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     };
     timer_for = seconds("timer_for", 2, tr("On for how long"));
     timer_every = seconds("timer_every", 10, tr("Every how long"));
+    timer_for->setToolTip(tr("How long the change stays on each time, in seconds"));
+    timer_every->setToolTip(tr("How often it comes on, in seconds from the start of the run"));
     timer_row->addWidget(timer_check);
     timer_row->addWidget(timer_for);
     timer_row->addWidget(new QLabel(tr("every"), editor));
@@ -345,6 +350,13 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     for (int k = 1; k <= 9; k++)
         hotkey->addItem(tr("Button %1").arg(k));
     hotkey->setToolTip(tr("A button in the corruption panel (and on the remote page) that turns the change on, and off again"));
+    ui::itemTips(hotkey, { tr("No button: it stays as Starts on says"),
+                           tr("Button 1 in the panel or on the remote page"), tr("Button 2 in the panel or on the remote page"),
+                           tr("Button 3 in the panel or on the remote page"), tr("Button 4 in the panel or on the remote page"),
+                           tr("Button 5 in the panel or on the remote page"), tr("Button 6 in the panel or on the remote page"),
+                           tr("Button 7 in the panel or on the remote page"), tr("Button 8 in the panel or on the remote page"),
+                           tr("Button 9 in the panel or on the remote page") });
+
     start_on = new QCheckBox(tr("Starts on"), editor);
     start_on->setObjectName("start_on");
     start_on->setChecked(true);
@@ -352,6 +364,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     keep_button = new QPushButton(ui::icon("pin"), tr("Keep in Recipe"), editor);
     keep_button->setObjectName("keep");
     keep_button->setAutoDefault(false);
+    keep_button->setToolTip(tr("Keep the change in the recipe, with its button, Starts on and timer"));
     forget_button = new QPushButton(ui::icon("pinned-off"), tr("Remove"), editor);
     forget_button->setObjectName("forget");
     forget_button->setAutoDefault(false);
@@ -374,6 +387,8 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
 
     auto bottom = new QHBoxLayout;
     auto close_button = new QPushButton(tr("Close"), this);
+    close_button->setObjectName("close");
+    close_button->setToolTip(tr("Close the editor. What's kept in the recipe stays."));
     close_button->setAutoDefault(false);
     bottom->addStretch(1);
     bottom->addWidget(close_button);
@@ -619,6 +634,9 @@ void FunctionEditor::selectionChanged()
         branch->addItem(tr("The opposite: %1").arg(mnemonic(flipped_branch(o.opcode))), int(BranchTo::Opposite));
         branch->addItem(tr("Always (BRA)"), int(BranchTo::Always));
         branch->addItem(tr("Never (two NOPs)"), int(BranchTo::Never));
+        ui::itemTips(branch, { tr("It goes the other way each time: what happened doesn't, what didn't does"),
+                               tr("It always goes the jumping way, whatever the game checked"),
+                               tr("It never jumps: the code just carries on below") });
         if (k && !k->value.empty())
             branch->setCurrentIndex(k->value[0] == 0x80 ? 1 : k->value[0] == 0xEA ? 2 : 0);
         break;

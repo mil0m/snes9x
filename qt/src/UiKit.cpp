@@ -15,6 +15,10 @@
 #include <QAbstractButton>
 #include <QAbstractSpinBox>
 #include <QComboBox>
+#include <QAbstractItemView>
+#include <QDialogButtonBox>
+#include <QHeaderView>
+#include <QScrollBar>
 #include <QLineEdit>
 #include <QSlider>
 #include <QStyle>
@@ -304,9 +308,9 @@ QStringList audit(QWidget *root)
     for (auto label : root->findChildren<QLabel *>())
         if (label->buddy())
             labelled.insert(label->buddy());
-    auto inside_compound = [](QWidget *w) { // a spin box's or combo box's own parts
+    auto inside_compound = [](QWidget *w) { // a spin box's or combo box's own parts, a table's cell editor
         for (auto p = w->parentWidget(); p; p = p->parentWidget())
-            if (qobject_cast<QAbstractSpinBox *>(p) || qobject_cast<QComboBox *>(p))
+            if (qobject_cast<QAbstractSpinBox *>(p) || qobject_cast<QComboBox *>(p) || qobject_cast<QAbstractItemView *>(p))
                 return true;
         return false;
     };
@@ -334,7 +338,38 @@ QStringList audit(QWidget *root)
             continue;
         issues << describe(w) + ": input with no label or accessible name";
     }
+    // UX-2: every control says what it does when hovered, and so does every entry of a
+    // combo box. Standard dialog buttons (OK, Cancel) say it already.
+    for (auto w : root->findChildren<QWidget *>())
+    {
+        auto button = qobject_cast<QAbstractButton *>(w);
+        auto label = qobject_cast<QLabel *>(w);
+        bool control = button || qobject_cast<QLineEdit *>(w) || qobject_cast<QComboBox *>(w) ||
+                       qobject_cast<QAbstractSpinBox *>(w) || qobject_cast<QAbstractSlider *>(w) ||
+                       qobject_cast<QAbstractItemView *>(w) || (label && label->text().contains("<a "));
+        if (!control || qobject_cast<QScrollBar *>(w) || qobject_cast<QHeaderView *>(w) || inside_compound(w) || w->objectName().startsWith("qt_"))
+            continue;
+        if (auto box = qobject_cast<QDialogButtonBox *>(w->parentWidget());
+            button && box && box->standardButton(button) != QDialogButtonBox::NoButton)
+            continue;
+        if (button && button->icon().isNull() == false && button->text().isEmpty())
+            continue; // an icon button: reported above
+        if (w->toolTip().isEmpty())
+            issues << describe(w) + ": control without a tooltip";
+        if (auto combo = qobject_cast<QComboBox *>(w))
+            for (int i = 0; i < combo->count(); i++)
+                if (combo->itemData(i, Qt::AccessibleDescriptionRole).toString() != "separator" &&
+                    combo->itemData(i, Qt::ToolTipRole).toString().isEmpty())
+                    issues << describe(w) + QString(": entry \"%1\" without a tooltip").arg(combo->itemText(i));
+    }
     return issues;
+}
+
+void itemTips(QComboBox *combo, const QStringList &tips)
+{
+    Q_ASSERT(tips.size() <= combo->count());
+    for (int i = 0; i < tips.size() && i < combo->count(); i++)
+        combo->setItemData(i, tips[i], Qt::ToolTipRole);
 }
 
 QString shortPath(const QString &path)

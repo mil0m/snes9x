@@ -1,5 +1,6 @@
 #include "IntensitySlider.hpp"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QSignalBlocker>
@@ -49,6 +50,13 @@ void IntensitySlider::showValue()
 {
     label->setText(QString("%1%").arg(std::lround(value * 100)));
     redescribe();
+}
+
+bool IntensitySlider::event(QEvent *e)
+{
+    if (e->type() == QEvent::ToolTipChange && slider && !describe)
+        slider->setToolTip(toolTip());
+    return QWidget::event(e);
 }
 
 void IntensitySlider::redescribe()

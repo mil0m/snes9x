@@ -206,7 +206,7 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `ux-pass-plan`; QA 0; GUIDE (whole file).
 
 **Visual UI pass** - native style, no app stylesheet, Tabler icons recoloured at paint time, light and dark first-class.
-- Code: `qt/src/UiKit.cpp` (tones, `ui::icon`, heading/form helpers, ElidedLabel, StatusLine, `ui::audit`), `corrupt::hex_address` (5 digits wram/sram, 6 rom, else 4), icons in `qt/src/resources/corruption-icons`.
+- Code: `qt/src/UiKit.cpp` (tones, `ui::icon`, heading/form helpers, ElidedLabel, StatusLine, `ui::audit`, which since UX-2 also lists every control and combo entry without a tooltip, and `ui::itemTips`), `corrupt::hex_address` (5 digits wram/sram, 6 rom, else 4), icons in `qt/src/resources/corruption-icons`.
 - Tests: `tests/qt/ui_kit_test.cpp`; UI tour (below).
 - Docs: `ui-pass-plan`; project skill `.claude/skills/qt-widgets-ui`.
 - Gotchas: offscreen cannot paint the macOS style (blank controls). A hand-written scratch config needs `[%General]` or `PauseEmulationWhenUnfocused` is ignored and the game pauses when another window takes focus.
@@ -440,7 +440,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `build-mac.sh test [args]` builds and runs `corrupt-tests` (args pass to doctest), `corrupt-headless-tests` and `corrupt-qt-tests` (offscreen; PNGs in `build/tests/shots`). It reports crashing test binaries.
 - `build-mac.sh asan` runs the same suites under AddressSanitizer (`build/tests-asan`).
 - `tests/qt/ui_tour.sh <out> [rom] [--dark] [--scale N]` screenshots every window using the app's `SNES9X_UI_TOUR=<dir>`, with a scratch config and a ROM copy. `TOUR_PLATFORM=cocoa SNES9X_COLOR_SCHEME=light|dark` gives the real Mac look (windows show for about 30 s).
-- `tests/qt/ui_tour_matrix.sh <out> [--mac]` runs the tour in Fusion light/dark at scale 1 and 2 (and Mac light/dark); `audit.txt` lists anything a screen reader would miss.
+- `tests/qt/ui_tour_matrix.sh <out> [--mac]` runs the tour in Fusion light/dark at scale 1 and 2 (and Mac light/dark); `audit.txt` lists anything a screen reader would miss, and any control without a tooltip.
 - `tests/remote/remote_e2e.sh <out> <rom>` runs the real app offscreen with remote control on and a headless Chromium (via `~/scripts/kh-browser.mjs` or `BROWSER_HELPER`) at phone width, light and dark.
 - `tools/privacy_check.sh [--staged]`, `tools/install-hooks.sh` as above.
 - `tools/make-mac-launcher.sh`: *Snes9x Corruptions.app* in `~/Applications`, which rebuilds when HEAD is newer than `build/qt/built-from` and then starts the app.

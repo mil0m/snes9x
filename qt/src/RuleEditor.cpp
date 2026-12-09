@@ -216,6 +216,21 @@ QLineEdit *line(QWidget *parent, const char *name, const QString &placeholder = 
 
 } // namespace
 
+QString targetTip(Target t)
+{
+    switch (t)
+    {
+    case Target::WRAM: return QObject::tr("The game's working memory: positions, health, timers, what's on screen now.\nThe usual place to start.");
+    case Target::SRAM: return QObject::tr("The cartridge's battery save. Changes here can ruin a save file: the app keeps backups.");
+    case Target::VRAM: return QObject::tr("The graphics chip's memory: tiles and the maps of the backgrounds.\nChanges show at once.");
+    case Target::OAM: return QObject::tr("The sprite table: where each sprite is, its tile and colours.");
+    case Target::CGRAM: return QObject::tr("The palette: every colour on screen.");
+    case Target::ARAM: return QObject::tr("The sound chip's memory: its program, songs and samples.");
+    case Target::ROM: return QObject::tr("The game itself: code, data and graphics.\nThe app keeps the original and can put it back.");
+    }
+    return {};
+}
+
 QString targetLabel(Target t)
 {
     switch (t)
@@ -237,7 +252,10 @@ namespace
 void fill_targets(QComboBox *c)
 {
     for (auto t : kAllTargets)
+    {
         c->addItem(targetLabel(t), QString(target_name(t)));
+        c->setItemData(c->count() - 1, targetTip(t), Qt::ToolTipRole);
+    }
 }
 
 // Shows "5 %" rather than "5.0000 %", but keeps four decimals for values like 0.0625.
@@ -349,8 +367,17 @@ void RuleEditor::buildForm()
     where_form = where;
     region_combo = combo(where_box, "region");
     region_combo->addItem(tr("Custom range"), QString());
+    region_combo->setItemData(0, tr("Type the first and last byte yourself"), Qt::ToolTipRole);
     for (auto &[name, range] : regions)
+    {
         region_combo->addItem(QString("%1 (%2)").arg(qs(name), target_name(range.target)), qs(name));
+        region_combo->setItemData(region_combo->count() - 1,
+                                  tr("An area named in the Memory page: %1 to %2 in %3")
+                                      .arg(hexa(range.first, range.target), hexa(range.last, range.target),
+                                           targetLabel(range.target)),
+                                  Qt::ToolTipRole);
+    }
+    region_combo->setToolTip(tr("Use an area you named in the Memory page, or type a range"));
     region_combo->setVisible(!regions.empty());
     if (!regions.empty())
         where->addRow(tr("Region"), region_combo);
@@ -367,6 +394,8 @@ void RuleEditor::buildForm()
     shape_combo->addItem(tr("A range of bytes"), QString("range"));
     shape_combo->addItem(tr("A rectangle (as drawn in the pixel view)"), QString("rect"));
     shape_combo->setToolTip(tr("A rectangle comes from selecting with Alt-drag in the memory viewer's pixel view"));
+    ui::itemTips(shape_combo, { tr("Every byte from From to To"),
+                                tr("A box of bytes, as the memory looks in the pixel view. Draw it there with Alt-drag.") });
     where->addRow(tr("Shape"), shape_combo);
     rect_fields = new QWidget(where_box);
     auto rect_layout = new QHBoxLayout(rect_fields);
@@ -381,6 +410,9 @@ void RuleEditor::buildForm()
     rect_layout->addWidget(rect_row);
     rect_fields->setToolTip(tr("Width and height in bytes and rows, from the From byte as its top-left corner. "
                                "Rows of: the pixel view's row width it was drawn in."));
+    rect_width->setToolTip(tr("How many bytes wide the rectangle is"));
+    rect_height->setToolTip(tr("How many rows tall the rectangle is"));
+    rect_row->setToolTip(tr("The row width it was drawn in: the pixel view's bytes per row"));
     where->addRow(tr("Rectangle"), rect_fields);
     no_aim_hint = hint_label(tr("To pick bytes by what they are (code, data, graphics), choose rom (the game)."), where_box);
     no_aim_hint->setObjectName("no_aim_hint");
@@ -451,6 +483,7 @@ void RuleEditor::buildForm()
     add_max = spin(add_page, "add_max", -255, 255);
     add_clamp = new QCheckBox(tr("Clamp at 0 and 255 instead of wrapping"), add_page);
     add_clamp->setObjectName("add_clamp");
+    add_clamp->setToolTip(tr("On: 250 + 10 stays 255. Off: it wraps around to 4, a much bigger jump."));
     add_min->setToolTip(tr("Each byte goes up or down by a random amount in this range: -2 to 2 is a nudge"));
     add_max->setToolTip(add_min->toolTip());
     f->addRow(tr("Smallest change"), add_min);
@@ -465,6 +498,9 @@ void RuleEditor::buildForm()
     bitflip_mask = line(bitflip_page, "bitflip_mask", "0x81");
     bitflip_bits->setToolTip(tr("How many of the byte's 8 bits to flip, picked at random"));
     bitflip_mask->setToolTip(tr("Flip exactly these bits (0x81 flips the top and bottom one)"));
+    bitflip_mode->setToolTip(tr("Flip a few random bits of each byte, or always the same ones"));
+    ui::itemTips(bitflip_mode, { tr("Flips this many of each byte's 8 bits, picked at random each time"),
+                                 tr("Flips exactly the bits set in the mask (XOR)") });
     f->addRow(tr("Mode"), bitflip_mode);
     f->addRow(tr("Bits to flip"), bitflip_bits);
     f->addRow(tr("Mask"), bitflip_mask);
@@ -479,6 +515,12 @@ void RuleEditor::buildForm()
     swap_width->addItem(tr("8-bit"), QString("1"));
     swap_width->addItem(tr("16-bit"), QString("2"));
     swap_mode->setToolTip(tr("Trade each picked byte with another one in the range, or always the same two"));
+    ui::itemTips(swap_mode, { tr("Each picked byte trades places with a random byte in the range"),
+                              tr("Always the same two addresses, A and B, trade places") });
+    swap_a->setToolTip(tr("The first of the two addresses that trade places"));
+    swap_b->setToolTip(tr("The second of the two addresses that trade places"));
+    swap_width->setToolTip(tr("Swap single bytes, or pairs of bytes (16-bit values like a position or an address)"));
+    ui::itemTips(swap_width, { tr("One byte at each address"), tr("Two bytes at each address: a 16-bit value") });
     f->addRow(tr("Mode"), swap_mode);
     f->addRow(tr("Address A"), swap_a);
     f->addRow(tr("Address B"), swap_b);
@@ -495,6 +537,9 @@ void RuleEditor::buildForm()
     copy_row->addWidget(copy_last);
     copy_length = spin(copy_page, "copy_length", 1, 65536);
     copy_target->setToolTip(tr("Copies a block from somewhere (another memory too) over each picked byte"));
+    copy_first->setToolTip(tr("The first byte of where it copies from"));
+    copy_last->setToolTip(tr("The last byte of where it copies from (included)"));
+    copy_length->setToolTip(tr("How many bytes each copy writes, from the picked byte on"));
     f->addRow(tr("Copy from"), copy_target);
     f->addRow(tr("Source range"), copy_row);
     f->addRow(tr("Bytes per hit"), copy_length);
@@ -505,6 +550,9 @@ void RuleEditor::buildForm()
     freeze_mode->addItem(tr("Hold a value"), QString("value"));
     freeze_value = line(freeze_page, "freeze_value", "0x00");
     freeze_mode->setToolTip(tr("Keep the byte from changing: infinite health, a stuck timer"));
+    ui::itemTips(freeze_mode, { tr("The byte keeps whatever value it had when the rule first hit it"),
+                                tr("The byte is held at the value below") });
+    freeze_value->setToolTip(tr("The value the byte is held at (0x00-0xFF, or a plain number)"));
     f->addRow(tr("Mode"), freeze_mode);
     f->addRow(tr("Value"), freeze_value);
 
@@ -519,6 +567,10 @@ void RuleEditor::buildForm()
     shift_wrap = new QCheckBox(tr("Wrap around (what leaves one side comes back on the other)"), shift_page);
     shift_wrap->setObjectName("shift_wrap");
     shift_fill = line(shift_page, "shift_fill", "0x00");
+    shift_dx->setToolTip(tr("How many bytes to the right the whole area moves (negative: to the left)"));
+    shift_dy->setToolTip(tr("How many rows down the whole area moves (negative: up)"));
+    shift_wrap->setToolTip(tr("On: what slides off one edge comes back on the other. Off: the gap is filled."));
+    shift_fill->setToolTip(tr("The value for the gap a shift leaves when it doesn't wrap around"));
     f->addRow(tr("Right by (bytes)"), shift_dx);
     f->addRow(tr("Down by (rows)"), shift_dy);
     f->addRow(ui::row(shift_wrap));
@@ -529,6 +581,10 @@ void RuleEditor::buildForm()
     flip_axis->addItem(tr("Horizontally (each row reversed)"), QString(axis_name(Axis::Horizontal)));
     flip_axis->addItem(tr("Vertically (the rows upside down)"), QString(axis_name(Axis::Vertical)));
     flip_axis->addItem(tr("Both"), QString(axis_name(Axis::Both)));
+    flip_axis->setToolTip(tr("Which way to mirror the whole area"));
+    ui::itemTips(flip_axis, { tr("Left and right trade places: each row is read backwards"),
+                              tr("Top and bottom trade places: the last row comes first"),
+                              tr("Both at once: the area turned half a turn") });
     f->addRow(tr("Flip"), flip_axis);
 
     auto levels_page = page(f);
@@ -542,6 +598,13 @@ void RuleEditor::buildForm()
     levels_amount->setObjectName("levels_amount");
     levels_amount->setRange(-1.0, 255.0);
     levels_amount->setDecimals(2);
+    levels_curve->setToolTip(tr("How every value in the area is remapped, like an image editor's levels"));
+    ui::itemTips(levels_curve, { tr("Each value becomes 255 minus itself: a negative"),
+                                 tr("Values snap to a few steps (Amount is how many): flat bands of colour"),
+                                 tr("Values below Amount become 0, the rest 255: black and white"),
+                                 tr("Bends the values: Amount above 1 brightens, below 1 darkens"),
+                                 tr("Pushes values away from the middle (Amount above 0) or toward it (below 0)") });
+    levels_amount->setToolTip(tr("How strong the curve is; what it means depends on the curve (see its name)"));
     f->addRow(tr("Curve"), levels_curve);
     f->addRow(tr("Amount"), levels_amount);
 
@@ -549,14 +612,24 @@ void RuleEditor::buildForm()
     filter_kernel = combo(filter_page, "filter_kernel");
     for (auto k : { Kernel::Blur, Kernel::Sharpen, Kernel::Median, Kernel::Emboss, Kernel::Edges, Kernel::Max, Kernel::Min })
         filter_kernel->addItem(QString(kernel_name(k)), QString(kernel_name(k)));
+    filter_kernel->setToolTip(tr("Which 3x3 filter runs over the area, row by row like a picture"));
+    ui::itemTips(filter_kernel, { tr("Each value becomes the average of its neighbours: softer"),
+                                  tr("Each value is pushed away from its neighbours: harsher edges"),
+                                  tr("Each value becomes the middle one of its neighbours: removes specks"),
+                                  tr("Raised-relief look: differences toward one corner"),
+                                  tr("Only the edges stay: flat areas become 0"),
+                                  tr("Each value becomes the largest of its neighbours: bright parts grow"),
+                                  tr("Each value becomes the smallest of its neighbours: dark parts grow") });
     f->addRow(tr("Filter"), filter_kernel);
 
     auto stamp_page = page(f);
     stamp_from = line(stamp_page, "stamp_from", "0x0000");
+    stamp_from->setToolTip(tr("The top-left byte of the area to copy from; it has the same size as this one"));
     f->addRow(tr("Copy from (top-left)"), stamp_from);
 
     auto fill_page = page(f);
     fill_value = line(fill_page, "fill_value", "0x00");
+    fill_value->setToolTip(tr("The value every byte of the area becomes (0x00-0xFF, or a plain number)"));
     f->addRow(tr("Value"), fill_value);
 
     for (auto text : { tr("Each picked instruction becomes another of the same length and addressing mode: "
@@ -581,6 +654,7 @@ void RuleEditor::buildForm()
     f->addRow(ui::row(swap_likely));
     swap_mutual = new QCheckBox(tr("Both ways: the other entry gets this one's routine"), pointer_page);
     swap_mutual->setObjectName("swap_mutual");
+    swap_mutual->setToolTip(tr("Two entries trade routines, instead of one entry getting another's"));
     f->addRow(ui::row(swap_mutual));
 
     auto kill_page = page(f);
@@ -608,6 +682,7 @@ void RuleEditor::buildForm()
         auto c = new QComboBox(parent);
         c->setObjectName(name);
         c->addItem(tr("Any of the game's script engines"), QVariant());
+        c->setItemData(0, tr("Commands of every engine found can be picked"), Qt::ToolTipRole);
         c->setToolTip(tr("Games often have several: events, characters' movements, battle AI. Which is which shows "
                          "when you try."));
         return c;
@@ -660,11 +735,23 @@ void RuleEditor::buildForm()
     role_combo->addItem(tr("Data the game reads"), QString(role_name(Role::Data)));
     role_combo->addItem(tr("Graphics it copies by DMA"), QString(role_name(Role::Dma)));
     role_combo->addItem(tr("Anything the game used"), QString(role_name(Role::Used)));
+    ui::itemTips(role_combo, { tr("No aim: any byte between From and To"),
+                               tr("The first byte of instructions the game ran: which instruction it is"),
+                               tr("The bytes after an instruction: the numbers and addresses it uses"),
+                               tr("Any byte of the instructions the game ran"),
+                               tr("Bytes the game read as data: tables, text, stats, levels"),
+                               tr("Bytes the game copied to the graphics chip: tiles, maps, palettes"),
+                               tr("Anything the game ran or read so far") });
+    role_combo->setToolTip(tr("Which bytes of the range it may pick, by what the game used them for"));
     aim->addRow(tr("Bytes"), role_combo);
     class_mode = combo(aim_group, "class_mode");
     class_mode->addItem(tr("Any instruction"), QString("all"));
     class_mode->addItem(tr("Only these instructions"), QString("only"));
     class_mode->addItem(tr("All but these instructions"), QString("except"));
+    class_mode->setToolTip(tr("Which kinds of instruction it may pick, ticked below"));
+    ui::itemTips(class_mode, { tr("Every kind of instruction can be picked"),
+                               tr("Only the kinds ticked below"),
+                               tr("Every kind except the ones ticked below") });
     aim->addRow(tr("Instructions"), class_mode);
     auto grid = new QGridLayout;
     for (int i = 0; i < kOpClassCount; i++)
@@ -699,6 +786,7 @@ void RuleEditor::buildForm()
                                     aim_group);
     low_risk_note->setObjectName("low_risk_note");
     low_risk->setAccessibleDescription(low_risk_note->text());
+    low_risk->setToolTip(tr("Only bytes where a change rarely stopped the game in tests (the line below says which)"));
     aim->addRow(low_risk_note);
     aim->addRow(hint_label(tr("Only bytes the code map knows: play first, and the map grows. Width (REP, SEP, "
                               "XCE) and stack instructions almost always crash at once."),
@@ -721,6 +809,11 @@ void RuleEditor::buildForm()
     when_combo = combo(when_box, "when");
     for (auto t : kTriggers)
         when_combo->addItem(trigger_label(t), QString(trigger_name(t)));
+    ui::itemTips(when_combo, { tr("Fires on a steady beat: every so many frames (60 frames are about a second)"),
+                               tr("Each frame it fires with this chance: irregular, now and then"),
+                               tr("Fires once, at one frame of the run"),
+                               tr("Fires each time you press a button in the panel or on the remote page"),
+                               tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed.") });
     when_combo->setToolTip(tr("When the rule fires. 60 frames are about a second"));
     when->addLayout(ui::row(when_combo));
     when_pages = new QStackedWidget(when_box);
@@ -735,14 +828,17 @@ void RuleEditor::buildForm()
     };
     every_frames = spin(when_box, "every", 1, INT_MAX);
     every_frames->setSuffix(tr(" frames"));
+    every_frames->setToolTip(tr("How many frames between firings: 60 is about a second"));
     when_page(tr("Every"), every_frames);
     chance = new CompactSpinBox(when_box);
     chance->setObjectName("chance");
     chance->setRange(0.0, 100.0);
     chance->setDecimals(4);
     chance->setSuffix(" %");
+    chance->setToolTip(tr("The chance it fires on each frame: 1 % is about once every 1.7 seconds"));
     when_page(tr("Chance"), chance);
     once_frame = spin(when_box, "once_frame", 1, INT_MAX);
+    once_frame->setToolTip(tr("The frame it fires at, counted from turning the recipe on (60 is about a second)"));
     when_page(tr("At frame"), once_frame);
     hotkey = spin(when_box, "hotkey", 1, 9);
     hotkey->setToolTip(tr("Fires each time you press this button: the Buttons in the corruption panel, or on the remote page"));
@@ -764,6 +860,8 @@ void RuleEditor::buildForm()
     when->addLayout(window_row);
     auto frames_hint = hint_label(tr("Frames count from turning the recipe on; 60 is about a second."), when_box);
     window_enabled->setToolTip(tr("Only fire between these two frames of the run"));
+    window_start->setToolTip(tr("The first frame it may fire at"));
+    window_end->setToolTip(tr("The last frame it may fire at"));
     when->addWidget(frames_hint);
     layout->addWidget(when_box);
 
@@ -779,6 +877,8 @@ void RuleEditor::buildForm()
     pick_combo->addItem(tr("Different ones each time"), QString("fresh"));
     pick_combo->addItem(tr("The same ones every time"), QString("sticky"));
     pick_combo->setToolTip(tr("Pick new bytes on every firing, or pick once and keep hitting those"));
+    ui::itemTips(pick_combo, { tr("New bytes each firing: the damage spreads"),
+                               tr("The bytes picked the first time, hit again and again: the damage digs in") });
     how->addRow(tr("Which bytes"), pick_combo);
     intensity_spin = new CompactSpinBox(how_box);
     intensity_spin->setObjectName("intensity");
