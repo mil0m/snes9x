@@ -71,18 +71,7 @@ Template:
 
 ## Open
 
-Erik's list (2026-12-09), in his order. UX-1 is the highest priority; Erik's second-highest
-is still to be named.
-
-### UX-2: Tooltips on everything
-- **Who:**
-- **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
-- **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
-  tooltips in the rule editor; more controls came after.
-- **Done when:** every control in the Cockpit, the Workshop pages, the rule editor and the
-  memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
-  and unnamed inputs) reports any control without one, so a new one can't slip in. The
-  rule is in CLAUDE.md.
+Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
 ### UX-3: Rule editor: From and To clamp to the memory's range
 - **Who:**
@@ -190,7 +179,15 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing yet.*
+### UX-2: Tooltips on everything
+- **Who:** Erik, with Claude (started 2026-12-09)
+- **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
+- **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
+  tooltips in the rule editor; more controls came after.
+- **Done when:** every control in the Cockpit, the Workshop pages, the rule editor and the
+  memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
+  and unnamed inputs) reports any control without one, so a new one can't slip in. The
+  rule is in CLAUDE.md.
 
 ## Done
 
