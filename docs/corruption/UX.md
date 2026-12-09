@@ -74,16 +74,6 @@ Template:
 Erik's list (2026-12-09), in his order. UX-1 is the highest priority; Erik's second-highest
 is still to be named.
 
-### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
-- **Who:**
-- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
-- **Problem:** the What list (`op_combo`) has one tooltip for the whole list ("What to do
-  to each picked byte"). Its entries and their group headings (Bytes; Areas, like a
-  picture; Code: the ROM only) say nothing about what they do.
-- **Done when:** hovering each entry in the open list shows one or two plain sentences on
-  what it does to the game and which memory it works on. A test checks that every op item
-  has `Qt::ToolTipRole` text.
-
 ### UX-2: Tooltips on everything
 - **Who:**
 - **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
@@ -200,7 +190,15 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing yet.*
+### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
+- **Who:** Erik, with Claude (started 2026-12-09)
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** the What list (`op_combo`) has one tooltip for the whole list ("What to do
+  to each picked byte"). Its entries and their group headings (Bytes; Areas, like a
+  picture; Code: the ROM only) say nothing about what they do.
+- **Done when:** hovering each entry in the open list shows one or two plain sentences on
+  what it does to the game and which memory it works on. A test checks that every op item
+  has `Qt::ToolTipRole` text.
 
 ## Done
 
