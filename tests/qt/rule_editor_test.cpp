@@ -20,6 +20,7 @@
 #include <QAbstractItemView>
 #include <QStackedWidget>
 #include <QStandardItemModel>
+#include <QToolTip>
 
 using namespace corrupt;
 
@@ -625,6 +626,49 @@ TEST_CASE("What follows Where: grouped under headings, code ones only for the RO
     // The pages still follow the choice, headings or not.
     choose(e, "op", "freeze");
     CHECK(child<QStackedWidget>(e, "op_pages")->currentWidget()->isAncestorOf(child<QWidget>(e, "freeze_value")));
+}
+
+TEST_CASE("every entry of What says what it does when hovered, greyed or not (UX-1)")
+{
+    SizedMemory sizes;
+    RuleEditor e(default_rule(), {}, sizes); // work RAM: the code ones are greyed
+    auto op = child<QComboBox>(e, "op");
+    auto model = qobject_cast<QStandardItemModel *>(op->model());
+    REQUIRE(model);
+    auto tips = [&](bool on_rom) {
+        QStringList seen;
+        for (int i = 0; i < op->count(); i++)
+        {
+            auto item = model->item(i);
+            auto tip = item->data(Qt::ToolTipRole).toString();
+            const std::string where = item->text().toStdString() + (on_rom ? " (rom)" : " (wram)");
+            INFO(where);
+            CHECK_FALSE(tip.isEmpty());
+            CHECK(tip != item->text()); // says more than the label
+            CHECK_FALSE(seen.contains(tip)); // each its own
+            seen << tip;
+        }
+        return seen;
+    };
+    tips(false);
+    // A greyed code op still says what it does, then why it's greyed.
+    auto nop = model->item(op->findData(QString("nop_out")));
+    CHECK(nop->toolTip().contains("nothing"));
+    CHECK(nop->toolTip().contains("choose rom"));
+    if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty()) // the longest tips, as they show
+        for (auto name : { "nop_out", "pointer_swap" })
+        {
+            QToolTip::showText(QPoint(0, 0), model->item(op->findData(QString(name)))->toolTip(), op);
+            QApplication::processEvents();
+            for (auto w : QApplication::topLevelWidgets())
+                if (w->inherits("QTipLabel") && w->isVisible())
+                    w->grab().save(QString("%1/rule-editor-what-tip-%2.png").arg(QString::fromLocal8Bit(dir), name));
+            QToolTip::hideText();
+        }
+    choose(e, "target", "rom");
+    tips(true);
+    CHECK(nop->toolTip().contains("nothing"));
+    CHECK_FALSE(nop->toolTip().contains("choose rom"));
 }
 
 TEST_CASE("leaving the ROM with a code op picked moves to Random value and says why")

@@ -713,13 +713,15 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 
 ## 45. What follows Where in the rule editor (#69)
 1. Workshop > Recipe > **Add Rule…**, with **Memory** wram. Open **What**.
-   - [ ] The list has three bold headings, *Bytes*, *Areas, like a picture* and *Code: the ROM only*, that can't be picked. The five code options are greyed; hovering one says to choose rom under Where. No option says "(ROM)".
+   - [ ] The list has three bold headings, *Bytes*, *Areas, like a picture* and *Code: the ROM only*, that can't be picked. The code options are greyed; hovering one says what it does, then to choose rom under Where. No option says "(ROM)".
 2. Set **Memory** to rom and open **What** again.
    - [ ] The code options can be picked. Pick *NOP out instructions*.
 3. Set **Memory** back to wram.
    - [ ] **What** becomes *Random value*, and a line under it says *NOP out instructions works on the game's code, which only the rom has: switched to Random value.* OK stays enabled. Picking another option hides the line.
 4. Edit an existing ROM rule that uses *Flip branches*.
    - [ ] It opens with *Flip branches* picked, and its settings page shows.
+5. Open **What** and hover every entry and every heading (UX-1).
+   - [ ] Each shows its own tooltip: a line or two on what it does to the game, then which memory it works on (any memory, best on graphics, or the ROM only). None is just its label again, and none runs off the screen.
 
 ## 46. Normal, Stay Here (#70)
 1. Pick **Starter: Code drip** on Pocky & Rocky, press **Corrupt (F7)**, play until the ROM line counts changed bytes, and walk somewhere new.

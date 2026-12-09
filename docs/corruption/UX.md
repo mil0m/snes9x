@@ -190,8 +190,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing yet.*
+
+## Done
+
 ### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
-- **Who:** Erik, with Claude (started 2026-12-09)
+- **Who:** Erik, with Claude (2026-12-09)
 - **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
 - **Problem:** the What list (`op_combo`) has one tooltip for the whole list ("What to do
   to each picked byte"). Its entries and their group headings (Bytes; Areas, like a
@@ -199,7 +203,10 @@ Came up with the UX list; not UX work. Each also goes in
 - **Done when:** hovering each entry in the open list shows one or two plain sentences on
   what it does to the game and which memory it works on. A test checks that every op item
   has `Qt::ToolTipRole` text.
-
-## Done
-
-*Nothing yet.*
+- **How it went:** `op_tip` in `RuleEditor.cpp` gives each op two lines: what it does to
+  the game (worded as in GUIDE.md), then which memory it works on. The three headings say
+  what their group is for. A greyed code op keeps its own tip and adds why it is greyed
+  (before, the greyed ones only said to choose rom). Plain text with line breaks, since a
+  plain tooltip doesn't wrap: the longest is about 480 px wide. The test checks every entry
+  on work RAM and the ROM (none empty, none just its label, no two alike) and saves the two
+  longest tips as pictures (`rule-editor-what-tip-*.png`). QA 45 step 5.

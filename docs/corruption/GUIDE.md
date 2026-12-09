@@ -270,7 +270,8 @@ that rule only.
   best on graphics). **Code: the ROM only**: *Swap opcodes*, *Flip branches*, *NOP out*,
   *Swap pointers in jump tables*, *Turn functions off* (see *Corrupting the ROM*). The code
   ones are greyed unless **Where** is rom; switch away from the ROM with one picked and it
-  becomes *Random value*, with a line saying why.
+  becomes *Random value*, with a line saying why. Hover an entry in the list to see what it
+  does and which memory it works on.
 - **Aim** (ROM only): pick bytes by what they are. See *Corrupting the ROM*.
 - **When**: every N frames (60 is about a second), a chance per frame, once at a frame,
   when I press a button, or once when the run starts (for the ROM: the classic way, see below).

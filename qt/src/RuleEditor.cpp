@@ -84,6 +84,85 @@ QString op_label(OpType t)
     return {};
 }
 
+// What each op does, for its entry's tooltip in What (UX-1): what happens to the game, then
+// which memory it works on. Short lines: a plain tooltip doesn't wrap.
+QString op_tip(OpType t)
+{
+    const QString any = QObject::tr("Works on any memory.");
+    const QString area = QObject::tr("Works on any memory; best on graphics (vram, cgram, the ROM's pictures).");
+    const QString code = QObject::tr("The ROM only: it picks code the app has seen run.");
+    auto tip = [](const QString &what, const QString &where) { return what + "\n" + where; };
+    switch (t)
+    {
+    case OpType::Random:
+        return tip(QObject::tr("Puts a random value in each picked byte. The classic corruption: anything can happen."), any);
+    case OpType::Add:
+        return tip(QObject::tr("Adds a small random amount to each picked byte, so values drift instead of jumping.\n"
+                               "-2..2 is a gentle nudge."),
+                   any);
+    case OpType::Bitflip:
+        return tip(QObject::tr("Flips bits in each picked byte, or XORs it with a mask: flags switch on and off,\n"
+                               "numbers jump."),
+                   any);
+    case OpType::Swap:
+        return tip(QObject::tr("Each picked byte trades places with another one, random or the two you name."), any);
+    case OpType::Copy:
+        return tip(QObject::tr("Copies a block of bytes from somewhere else, in this memory or another, over the picked spot."),
+                   any);
+    case OpType::Freeze:
+        return tip(QObject::tr("Holds each picked byte at one value so the game can't change it:\n"
+                               "stuck timers, infinite health."),
+                   any);
+    case OpType::Shuffle:
+        return tip(QObject::tr("Shuffles the bytes just after each picked address into a new order."), any);
+    case OpType::Shift:
+        return tip(QObject::tr("Slides the whole area across and down, like moving a picture. What falls off one edge\n"
+                               "comes back on the other, or is filled."),
+                   area);
+    case OpType::Flip:
+        return tip(QObject::tr("Mirrors the whole area: left to right, top to bottom, or both."), area);
+    case OpType::Levels:
+        return tip(QObject::tr("Remaps every value in the area, like an image editor's levels:\n"
+                               "invert, posterize, threshold, gamma or contrast."),
+                   area);
+    case OpType::Filter:
+        return tip(QObject::tr("Runs a 3x3 filter over the area's rows: blur, sharpen, median, emboss, edges."), area);
+    case OpType::Stamp:
+        return tip(QObject::tr("Copies another area of the same size on top of this one."), area);
+    case OpType::Fill:
+        return tip(QObject::tr("Sets every byte of the area to one value."), area);
+    case OpType::OpcodeSwap:
+        return tip(QObject::tr("An instruction becomes another of the same size,\n"
+                               "like add into subtract or store into clear."),
+                   code);
+    case OpType::BranchFlip:
+        return tip(QObject::tr("An \"if\" in the code goes the other way: doors that never open, enemies that never die.\n"
+                               "The gentlest of the code changes."),
+                   code);
+    case OpType::NopOut:
+        return tip(QObject::tr("An instruction does nothing at all: a sound, a check or a calculation\n"
+                               "that just doesn't happen."),
+                   code);
+    case OpType::PointerSwap:
+        return tip(QObject::tr("An entry of a jump table gets another routine the same code jumped to:\n"
+                               "an enemy runs another enemy's behaviour, a menu opens the wrong screen."),
+                   code);
+    case OpType::Kill:
+        return tip(QObject::tr("Turns random busy functions of the game off when it fires.\n"
+                               "Back on after puts each one back after a while."),
+                   code);
+    case OpType::ScriptSwap:
+        return tip(QObject::tr("A script command becomes another of the same engine and length:\n"
+                               "another dialogue, another move, the story takes a wrong turn."),
+                   code);
+    case OpType::ScriptNudge:
+        return tip(QObject::tr("A script command stays, one of its numbers changes a little:\n"
+                               "another dialogue, map, character or position."),
+                   code);
+    }
+    return {};
+}
+
 // Ops that work on the game's code, which only the ROM has (#69).
 constexpr bool rom_only(OpType t)
 {
@@ -313,8 +392,9 @@ void RuleEditor::buildForm()
     auto what = column(what_box);
     op_combo = combo(what_box, "op");
     // Grouped (#69): what works on any bytes, on an area like a picture, and on code (the ROM).
-    auto heading_item = [this](const QString &text) {
+    auto heading_item = [this](const QString &text, const QString &tip) {
         op_combo->addItem(text);
+        op_combo->setItemData(op_combo->count() - 1, tip, Qt::ToolTipRole);
         if (auto model = qobject_cast<QStandardItemModel *>(op_combo->model()))
         {
             auto item = model->item(op_combo->count() - 1);
@@ -327,12 +407,17 @@ void RuleEditor::buildForm()
     for (auto t : kOps)
     {
         if (t == OpType::Random)
-            heading_item(tr("Bytes"));
+            heading_item(tr("Bytes"), tr("Change single bytes, picked where the rule says. Works on any memory."));
         else if (t == OpType::Shift)
-            heading_item(tr("Areas, like a picture"));
+            heading_item(tr("Areas, like a picture"),
+                         tr("Change the whole area at once, as if it were a picture.\n"
+                            "Best on graphics; draw the area in the Memory page's Pixels view."));
         else if (t == OpType::OpcodeSwap)
-            heading_item(tr("Code: the ROM only"));
+            heading_item(tr("Code: the ROM only"),
+                         tr("Change the game's code so it does the wrong thing with its own parts.\n"
+                            "Only the ROM has code: choose rom under Where."));
         op_combo->addItem(op_label(t), QString(op_name(t)));
+        op_combo->setItemData(op_combo->count() - 1, op_tip(t), Qt::ToolTipRole);
     }
     op_combo->setCurrentIndex(op_combo->findData(QString(op_name(OpType::Random))));
     op_combo->setToolTip(tr("What to do to each picked byte"));
@@ -1201,7 +1286,8 @@ void RuleEditor::refresh()
                 {
                     auto item = model->item(op_combo->findData(QString(op_name(t))));
                     item->setEnabled(on_rom);
-                    item->setToolTip(on_rom ? QString() : tr("Works on the game's code: choose rom under Where"));
+                    item->setToolTip(on_rom ? op_tip(t)
+                                            : op_tip(t) + "\n\n" + tr("Greyed: it works on the game's code. To use it, choose rom under Where."));
                 }
         auto picked = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
         if (!on_rom && rom_only(picked))
