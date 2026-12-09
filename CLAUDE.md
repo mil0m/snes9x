@@ -42,9 +42,12 @@ except for a few small, null-guarded hooks in the core.
 4. Update FEATURES.md, GUIDE.md and QA.md, and the plan's *How it went*. A core feature people
    would show off gets a card on the docs page (`docs/site/index.html`, its picture in
    `docs/site/media.txt`); redeploy with the homelab repo's `services/snes9x-docs/deploy.sh`.
-5. Commit straight to `master` as `mil0m <9479577+mil0m@users.noreply.github.com>`, push,
-   no attribution lines. `tools/install-hooks.sh` once per clone: the pre-commit privacy
-   check.
+5. Commit straight to `master` as the person running the session (Mikael: `mil0m
+   <9479577+mil0m@users.noreply.github.com>`; Erik: `Errerrer
+   <45558587+Errerrer@users.noreply.github.com>`), push, no attribution lines. Set it in the
+   clone's own config (`git config user.name` / `user.email`), always a GitHub noreply
+   address: a work or private email would be public in the history.
+   `tools/install-hooks.sh` once per clone: the pre-commit privacy check.
 6. Then `./build-mac.sh qt` once more, so Mikael's launcher (`Snes9x Corruptions.app`) opens
    the new feature at once instead of building it on his next launch.
 
