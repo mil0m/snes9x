@@ -542,7 +542,8 @@ page showing them under renamed switches with matching accessible descriptions).
 
 ## The recipe without the Workshop (UX-8, proposed 2026-12-10)
 
-**Status:** a proposal, waiting for Mikael and Erik. Nothing of it is built.
+**Status:** Erik chose A (2026-12-10); being built. Duplicating a rule stays in the Workshop
+for now (question 2 below).
 
 Erik's task: saving and loading a recipe, and adding and removing rules, should not need
 the Workshop window. #63 moved those out of the panel on purpose, so the panel fits beside
