@@ -138,6 +138,7 @@ Rule nudged(Rng &rng, Rule r, const MemoryAccess &mem)
         r.range.first = uint32_t(first);
         r.range.last = uint32_t(first) + len - 1;
         r.region.clear();
+        r.area.clear();
         break;
     }
     default: // another value op

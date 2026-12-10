@@ -296,6 +296,24 @@ TEST_SUITE("named regions")
         CHECK_FALSE(r.lib.set_region(kGame, "huge", { Target::OAM, 0, 0x300 }).empty()); // past the end
     }
 
+    TEST_CASE("a rectangle keeps its shape in the library, and a deleted one stays in the rule (UX-14)")
+    {
+        RegionLib r;
+        Region logo = rect_region(Target::VRAM, 0x2000, Rect{ 32, 8, 8 });
+        REQUIRE(r.lib.set_region(kGame, "logo", logo).empty());
+        CHECK(r.regions().at("logo").same_place(logo));
+        CHECK_FALSE(r.lib.set_region(kGame, "wide", rect_region(Target::VRAM, 0, Rect{ 8, 9, 2 })).empty());
+        write_file(r.lib.game_dir(kGame) / "recipes" / "c.json",
+                   R"({"format":1,"name":"c","rules":[{"name":"flip","target":"vram","range":"logo",)"
+                   R"("op":{"type":"flip","axis":"horizontal"},"when":{"hotkey":1}}]})");
+        REQUIRE(r.recipe("c").rules[0].rect);
+        auto change = r.lib.delete_region(kGame, "logo");
+        CHECK(change.error.empty());
+        auto &rule = r.recipe("c").rules[0];
+        CHECK(rule.region.empty());
+        CHECK(place_of(rule).same_place(logo));
+    }
+
     TEST_CASE("which recipes use a region")
     {
         RegionLib r;

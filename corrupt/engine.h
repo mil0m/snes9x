@@ -61,6 +61,13 @@ class Engine
     void set_intensity(double intensity);               // the whole recipe, 0..1, live
     void set_anchor_state(std::string file);            // the saved moment's file name; no restart
     void rename_region(const std::string &from, const std::string &to); // empty `to`: unnamed; no restart
+    // The recipe's areas (UX-14). None restarts the run; a rule whose place moves starts
+    // over by itself, as a replaced rule does. The caller has checked with check_area().
+    void put_area(RecipeArea area);                                   // adds it, or moves the one of that name with its rules
+    void rename_area(const std::string &from, const std::string &to); // its rules follow
+    void remove_area(const std::string &name);                        // its rules keep their place, unnamed
+    void set_rule_area(size_t index, const std::string &area);        // puts a rule that is at the area's place on it
+    void area_to_region(const std::string &name);                     // it became a named area of the game: rules point there
     void set_hot_mask(HotMask mask); // for rules with avoid_hot; no restart
     void set_locked(HotMask mask);   // bytes no rule may write (the ROM header and vectors); no restart
     // Guards (#58): the bodies of the functions in play. Rules and patches skip them; switches,

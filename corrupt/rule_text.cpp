@@ -206,6 +206,10 @@ std::string describe_trigger(const Trigger &t)
 std::string describe_range(const Rule &rule)
 {
     std::string where = target_name(rule.range.target);
+    if (!rule.area.empty())
+        return where + " " + rule.area;
+    if (!rule.region.empty())
+        return where + " " + rule.region;
     if (rule.rect)
         return where + " " + std::to_string(rule.rect->width) + "x" + std::to_string(rule.rect->height) + " at " +
                hex_address(rule.range.first, rule.range.target) + " (rows of " + std::to_string(rule.rect->row) + ")";

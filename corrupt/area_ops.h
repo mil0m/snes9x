@@ -38,6 +38,34 @@ struct Area
 
 Area area_of(const AddressRange &range, const std::optional<Rect> &rect);
 
+// A place in one memory, as a rule's Where and as a named area (UX-14): a run of bytes, or a
+// rectangle, whose `first` is its top-left byte and `last` its bottom-right one.
+struct Region : AddressRange
+{
+    std::optional<Rect> rect;
+
+    Region() = default;
+    Region(const AddressRange &range, std::optional<Rect> rect = std::nullopt) : AddressRange(range), rect(rect) {}
+    Region(Target target, uint32_t first, uint32_t last) : AddressRange{ target, first, last } {}
+
+    bool contains(uint32_t offset) const
+    {
+        if (offset < first || offset > last)
+            return false;
+        return !rect || !rect->row || (offset - first) % rect->row < rect->width;
+    }
+    uint32_t bytes() const { return rect ? rect->width * rect->height : length(); } // the bytes in it
+    bool same_place(const Region &o) const
+    {
+        return target == o.target && first == o.first && last == o.last && bool(rect) == bool(o.rect) &&
+               (!rect || (rect->row == o.rect->row && rect->width == o.rect->width && rect->height == o.rect->height));
+    }
+};
+// A rectangle with its top-left byte at `start` (`last` follows).
+Region rect_region(Target target, uint32_t start, Rect rect);
+// An error message if it doesn't fit the game's memory.
+std::optional<std::string> validate_region(const Region &region, const MemoryAccess &mem);
+
 bool is_area_op(OpType t);
 
 // Applies an area op to the whole area at once: everything is read first, so a shift or a

@@ -164,7 +164,7 @@ class Library
     std::string save_regions(const GameId &game, const Regions &regions) const; // error or empty
 
     // Named regions, edited in place (notes in regions.json are kept).
-    std::string set_region(const GameId &game, const std::string &name, const AddressRange &range) const; // add or redefine
+    std::string set_region(const GameId &game, const std::string &name, const Region &where) const; // add or redefine
     RegionChange rename_region(const GameId &game, const std::string &from, const std::string &to) const; // recipes follow
     RegionChange delete_region(const GameId &game, const std::string &name) const; // recipes keep the range, unnamed
     std::vector<std::string> recipes_using_region(const GameId &game, const std::string &name) const;

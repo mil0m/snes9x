@@ -105,7 +105,34 @@ std::optional<Target> get_target(Ctx &ctx, const json &v, const std::string &pat
 
 // A range is ["first", "last"], a region name, or absent (= the whole target).
 // Returns the range and, when it came from a region, the region's name.
-std::optional<std::pair<AddressRange, std::string>>
+const RecipeArea *find_area_named(const std::vector<RecipeArea> &areas, const std::string &name)
+{
+    for (auto &a : areas)
+        if (a.name == name)
+            return &a;
+    return nullptr;
+}
+
+// A rectangle is {"start", "row", "width", "height"}: its top-left byte, the row width it was
+// drawn in and its size.
+std::optional<Region> get_rect(Ctx &ctx, const json &rc, const std::string &rpath, Target target)
+{
+    if (!require_object(ctx, rc, rpath))
+        return std::nullopt;
+    check_keys(ctx, rc, rpath, { "start", "row", "width", "height" });
+    std::optional<int64_t> v[4];
+    const char *keys[4] = { "start", "row", "width", "height" };
+    for (int i = 0; i < 4; i++)
+        if (!rc.contains(keys[i]))
+            ctx.fail(rpath, std::string("needs ") + keys[i]);
+        else
+            v[i] = get_int_in(ctx, rc[keys[i]], rpath + "." + keys[i], 0, 0xFFFFFF);
+    if (!v[0] || !v[1] || !v[2] || !v[3])
+        return std::nullopt;
+    return rect_region(target, uint32_t(*v[0]), Rect{ uint32_t(*v[1]), uint32_t(*v[2]), uint32_t(*v[3]) });
+}
+
+std::optional<std::pair<Region, std::string>>
 get_range(Ctx &ctx, const json &obj, const std::string &path, std::optional<Target> target, const Regions &regions)
 {
     std::string rpath = path + ".range";
@@ -122,7 +149,7 @@ get_range(Ctx &ctx, const json &obj, const std::string &path, std::optional<Targ
             ctx.fail(rpath, std::string(target_name(*target)) + " rules need an explicit range (its size depends on the game)");
             return std::nullopt;
         }
-        return std::pair{ AddressRange{ *target, 0, uint32_t(nominal_size(*target) - 1) }, std::string() };
+        return std::pair{ Region(*target, 0, uint32_t(nominal_size(*target) - 1)), std::string() };
     }
 
     const json &r = obj["range"];
@@ -157,7 +184,7 @@ get_range(Ctx &ctx, const json &obj, const std::string &path, std::optional<Targ
     auto last = get_int_in(ctx, r[1], rpath + "[1]", 0, 0xFFFFFF);
     if (!first || !last)
         return std::nullopt;
-    return std::pair{ AddressRange{ *target, uint32_t(*first), uint32_t(*last) }, std::string() };
+    return std::pair{ Region(*target, uint32_t(*first), uint32_t(*last)), std::string() };
 }
 
 void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, const Regions &regions)
@@ -385,7 +412,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         return std::nullopt;
 
     size_t errors_before = ctx.errors.size();
-    check_keys(ctx, r, path, { "name", "target", "range", "rect", "op", "when", "count", "pick", "enabled", "intensity",
+    check_keys(ctx, r, path, { "name", "target", "range", "rect", "area", "op", "when", "count", "pick", "enabled", "intensity",
                                "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
@@ -398,30 +425,17 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         if (!target)
             return std::nullopt;
     }
-    std::optional<std::pair<AddressRange, std::string>> range;
+    std::optional<std::pair<Region, std::string>> range;
     if (r.contains("rect"))
     {
-        const json &rc = r["rect"];
-        std::string rpath = path + ".rect";
         if (r.contains("range"))
             ctx.fail(path, "has both a range and a rect; use one");
         else if (!target)
             ctx.fail(path, "a rect needs a target");
-        else if (require_object(ctx, rc, rpath))
+        else if (auto where = get_rect(ctx, r["rect"], path + ".rect", *target))
         {
-            check_keys(ctx, rc, rpath, { "start", "row", "width", "height" });
-            std::optional<int64_t> v[4];
-            const char *keys[4] = { "start", "row", "width", "height" };
-            for (int i = 0; i < 4; i++)
-                if (!rc.contains(keys[i]))
-                    ctx.fail(rpath, std::string("needs ") + keys[i]);
-                else
-                    v[i] = get_int_in(ctx, rc[keys[i]], rpath + "." + keys[i], 0, 0xFFFFFF);
-            if (v[0] && v[1] && v[2] && v[3])
-            {
-                set_rect(rule, *target, uint32_t(*v[0]), Rect{ uint32_t(*v[1]), uint32_t(*v[2]), uint32_t(*v[3]) });
-                range = std::pair{ rule.range, std::string() };
-            }
+            set_place(rule, *where);
+            range = std::pair{ *where, std::string() };
         }
     }
     else
@@ -429,9 +443,17 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         range = get_range(ctx, r, path, target, regions);
         if (range)
         {
-            rule.range = range->first;
+            set_place(rule, range->first); // a named area of the game can be a rectangle too
             rule.region = range->second;
         }
+    }
+    // The recipe's area it's on: parse_recipe puts it where the area is.
+    if (r.contains("area"))
+    {
+        if (r["area"].is_string())
+            rule.area = r["area"].get<std::string>();
+        else
+            ctx.fail(path + ".area", "expected an area's name");
     }
 
     if (r.contains("op"))
@@ -553,6 +575,16 @@ std::string hex_byte(uint8_t v)
 ojson range_json(const AddressRange &r)
 {
     return ojson::array({ hex_addr(r.first), hex_addr(r.last) });
+}
+
+// Where something is, into `j`: "rect" for a rectangle, else "range".
+void place_json(ojson &j, const Region &where)
+{
+    if (where.rect)
+        j["rect"] = { { "start", hex_addr(where.first) }, { "row", where.rect->row }, { "width", where.rect->width },
+                      { "height", where.rect->height } };
+    else
+        j["range"] = range_json(where);
 }
 
 ojson op_json(const Op &op)
@@ -802,7 +834,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
         result.errors = ctx.errors;
         return result;
     }
-    check_keys(ctx, doc, "recipe", { "format", "name", "notes", "game", "seed", "intensity", "anchor_state", "rules",
+    check_keys(ctx, doc, "recipe", { "format", "name", "notes", "game", "seed", "intensity", "anchor_state", "rules", "areas",
                                      "patches", "pins", "switches", "changes", "protect", "crash_policy", "rom_policy", "instant_revert", "test_first",
                                      "crash_detection" });
 
@@ -1190,6 +1222,72 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     recipe.rules.push_back(*rule);
     }
 
+    // The recipe's own areas (UX-14), and the rules on them: the area says where.
+    if (doc.contains("areas"))
+    {
+        if (!doc["areas"].is_array())
+            ctx.fail("recipe.areas", "expected a list");
+        else
+            for (size_t i = 0; i < doc["areas"].size(); i++)
+            {
+                const json &a = doc["areas"][i];
+                std::string path = "areas[" + std::to_string(i) + "]";
+                if (!require_object(ctx, a, path))
+                    continue;
+                check_keys(ctx, a, path, { "name", "target", "range", "rect" });
+                if (!a.contains("name") || !a["name"].is_string())
+                {
+                    ctx.fail(path, "needs a name");
+                    continue;
+                }
+                RecipeArea area;
+                area.name = a["name"].get<std::string>();
+                if (auto err = validate_region_name(area.name))
+                    ctx.fail(path + ".name", *err);
+                if (find_area_named(recipe.areas, area.name))
+                    ctx.fail(path + ".name", "there are two areas called '" + area.name + "'");
+                auto target = a.contains("target") ? get_target(ctx, a["target"], path + ".target") : std::nullopt;
+                if (!target)
+                {
+                    if (!a.contains("target"))
+                        ctx.fail(path, "needs a target");
+                    continue;
+                }
+                if (a.contains("rect") == a.contains("range"))
+                {
+                    ctx.fail(path, "needs a range or a rect, one of them");
+                    continue;
+                }
+                std::optional<Region> where;
+                if (a.contains("rect"))
+                    where = get_rect(ctx, a["rect"], path + ".rect", *target);
+                else if (auto r = get_range(ctx, a, path, target, {}))
+                    where = r->first;
+                if (!where)
+                    continue;
+                area.where = *where;
+                recipe.areas.push_back(area);
+            }
+    }
+    for (size_t i = 0; i < recipe.rules.size(); i++)
+    {
+        auto &rule = recipe.rules[i];
+        if (rule.area.empty())
+            continue;
+        std::string path = "rules[" + std::to_string(i) + "].area";
+        auto *area = find_area_named(recipe.areas, rule.area);
+        if (!area)
+            ctx.fail(path, "unknown area '" + rule.area + "' (not in this recipe's areas)");
+        else if (area->where.target != rule.range.target)
+            ctx.fail(path, "area '" + rule.area + "' is in " + target_name(area->where.target) + ", not " +
+                               target_name(rule.range.target));
+        else
+        {
+            set_place(rule, area->where);
+            rule.region.clear();
+        }
+    }
+
     result.errors = ctx.errors;
     if (result.errors.empty())
         result.recipe = std::move(recipe);
@@ -1210,6 +1308,17 @@ std::string write_recipe(const Recipe &recipe)
         doc["intensity"] = recipe.intensity;
     if (!recipe.anchor_state.empty())
         doc["anchor_state"] = recipe.anchor_state;
+    if (!recipe.areas.empty())
+    {
+        ojson as = ojson::array();
+        for (auto &a : recipe.areas)
+        {
+            ojson j = { { "name", a.name }, { "target", target_name(a.where.target) } };
+            place_json(j, a.where);
+            as.push_back(j);
+        }
+        doc["areas"] = as;
+    }
     if (!recipe.patches.empty())
     {
         ojson ps = ojson::array();
@@ -1329,13 +1438,12 @@ std::string write_recipe(const Recipe &recipe)
         ojson j;
         j["name"] = r.name;
         j["target"] = target_name(r.range.target);
-        if (r.rect)
-            j["rect"] = { { "start", hex_addr(r.range.first) }, { "row", r.rect->row }, { "width", r.rect->width },
-                          { "height", r.rect->height } };
-        else if (r.region.empty())
-            j["range"] = range_json(r.range);
+        if (!r.region.empty() && r.area.empty())
+            j["range"] = r.region; // a named area of the game: its file says where
         else
-            j["range"] = r.region;
+            place_json(j, place_of(r));
+        if (!r.area.empty())
+            j["area"] = r.area; // the recipe's area it's on; the place above is the area's
         j["op"] = op_json(r.op);
         j["when"] = when_json(r.when);
         j["count"] = r.count;
@@ -1398,24 +1506,28 @@ RegionsResult parse_regions(std::string_view json_text)
         size_t before = ctx.errors.size();
         if (!require_object(ctx, entry, path))
             continue;
-        check_keys(ctx, entry, path, { "target", "range", "notes" });
-        if (!entry.contains("target") || !entry.contains("range"))
+        check_keys(ctx, entry, path, { "target", "range", "rect", "notes" });
+        if (!entry.contains("target") || entry.contains("range") == entry.contains("rect"))
         {
-            ctx.fail(path, "needs target and range");
+            ctx.fail(path, "needs target and range (or rect, for a rectangle)");
             continue;
         }
         auto target = get_target(ctx, entry["target"], path + ".target");
         if (!target)
             continue;
-        auto range = get_range(ctx, entry, path, target, {});
-        if (!range || ctx.errors.size() != before)
+        std::optional<Region> where;
+        if (entry.contains("rect"))
+            where = get_rect(ctx, entry["rect"], path + ".rect", *target);
+        else if (auto range = get_range(ctx, entry, path, target, {}))
+            where = range->first;
+        if (!where || ctx.errors.size() != before)
             continue;
-        if (auto err = validate_range(range->first, nominal))
+        if (auto err = validate_region(*where, nominal))
         {
-            ctx.fail(path + ".range", *err);
+            ctx.fail(path + (where->rect ? ".rect" : ".range"), *err);
             continue;
         }
-        result.regions[name] = range->first;
+        result.regions[name] = *where;
         if (entry.contains("notes") && entry["notes"].is_string())
             result.notes[name] = entry["notes"].get<std::string>();
     }
@@ -1430,7 +1542,8 @@ std::string write_regions(const Regions &regions, const std::map<std::string, st
     ojson all = ojson::object();
     for (auto &[name, r] : regions) // std::map: regions come out sorted by name
     {
-        all[name] = { { "target", target_name(r.target) }, { "range", range_json(r) } };
+        all[name] = { { "target", target_name(r.target) } };
+        place_json(all[name], r);
         if (auto it = notes.find(name); it != notes.end() && !it->second.empty())
             all[name]["notes"] = it->second;
     }

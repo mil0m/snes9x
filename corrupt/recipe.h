@@ -18,6 +18,14 @@ struct GameId
     std::string crc32;  // 8 hex digits, informational
 };
 
+// A place the recipe names (UX-14): drawn on the pixel map, or typed. Rules say which area
+// they are on (`Rule.area`), and paint is the patched bytes inside it.
+struct RecipeArea
+{
+    std::string name;
+    Region where;
+};
+
 struct Recipe
 {
     static constexpr int kFormat = 1;
@@ -29,6 +37,7 @@ struct Recipe
     double intensity = 1.0; // 0..1, multiplies every rule's intensity (the panel's Chaos slider)
     std::string anchor_state; // phase 3: save state the recipe starts from
     std::vector<Rule> rules;
+    std::vector<RecipeArea> areas; // named places (UX-14), in the order they were made
     std::vector<Patch> patches; // painted or imported bytes, applied as a run starts
     std::vector<Pin> pins;      // kept ROM changes (survivors), applied as a run starts, before the rules
     std::vector<Switch> switches; // kill switches (#34): flipped by their hotkeys, some off from the start

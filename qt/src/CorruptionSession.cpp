@@ -868,12 +868,133 @@ Regions CorruptionSession::regions()
     return Library(library_root).load_regions(game, errors);
 }
 
-std::string CorruptionSession::saveRegion(const std::string &name, const AddressRange &range)
+std::vector<AreaRow> CorruptionSession::areaRows(Target target)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return {};
+    Regions shared;
+    if (!library_root.empty())
+    {
+        std::vector<std::string> errors;
+        shared = Library(library_root).load_regions(game, errors);
+    }
+    return area_rows(has_recipe ? engine.recipe() : Recipe{}, shared, target, memory.size(target));
+}
+
+std::string CorruptionSession::freeAreaName()
+{
+    std::lock_guard lock(mutex);
+    Regions shared;
+    if (game_loaded && !library_root.empty())
+    {
+        std::vector<std::string> errors;
+        shared = Library(library_root).load_regions(game, errors);
+    }
+    return free_area_name(has_recipe ? engine.recipe() : Recipe{}, shared);
+}
+
+std::string CorruptionSession::saveArea(const RecipeArea &area)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "load a game first";
+    if (!has_recipe)
+        newRecipeLocked({});
+    if (auto err = check_area(engine.recipe(), area, memory))
+        return *err;
+    engine.put_area(area);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::renameArea(const std::string &from, const std::string &to)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || !find_area(engine.recipe(), from))
+        return "there's no area called '" + from + "' in this recipe";
+    if (from == to)
+        return {};
+    if (find_area(engine.recipe(), to))
+        return "there's already an area called '" + to + "'";
+    if (auto err = check_area(engine.recipe(), { to, find_area(engine.recipe(), from)->where }, memory))
+        return *err;
+    engine.rename_area(from, to);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::deleteArea(const std::string &name)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || !find_area(engine.recipe(), name))
+        return "there's no area called '" + name + "' in this recipe";
+    engine.remove_area(name);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::nameRulesPlace(const std::vector<size_t> &rules, const std::string &name)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || rules.empty())
+        return "no such rule";
+    auto &all = engine.recipe().rules;
+    for (auto i : rules)
+        if (i >= all.size() || !place_of(all[i]).same_place(place_of(all[rules[0]])))
+            return "those rules aren't in one place";
+    if (find_area(engine.recipe(), name))
+        return "there's already an area called '" + name + "'";
+    RecipeArea area{ name, place_of(all[rules[0]]) };
+    if (auto err = check_area(engine.recipe(), area, memory))
+        return *err;
+    engine.put_area(area);
+    for (auto i : rules)
+        engine.set_rule_area(i, name);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::keepArea(const std::string &name)
 {
     std::lock_guard lock(mutex);
     if (!game_loaded || library_root.empty())
         return "load a game and choose a library folder first";
-    auto err = Library(library_root).set_region(game, name, range);
+    auto *area = has_recipe ? find_area(engine.recipe(), name) : nullptr;
+    if (!area)
+        return "there's no area called '" + name + "' in this recipe";
+    Library library(library_root);
+    std::vector<std::string> errors;
+    if (library.load_regions(game, errors).count(name))
+        return "this game already has an area called '" + name + "': rename one of them first";
+    if (auto err = library.set_region(game, name, area->where); !err.empty())
+        return err;
+    engine.area_to_region(name);
+    rules_generation++;
+    note("Kept " + name + " for this game: every recipe can use it");
+    return {};
+}
+
+std::string CorruptionSession::removePaintIn(const Region &where)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return "nothing is painted";
+    auto offsets = painted_offsets_in(engine.recipe().patches, where);
+    if (offsets.empty())
+        return "nothing is painted there";
+    forgetPaint(); // its undo would put the patches back
+    engine.remove_patches(where.target, offsets);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::saveRegion(const std::string &name, const Region &where)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || library_root.empty())
+        return "load a game and choose a library folder first";
+    auto err = Library(library_root).set_region(game, name, where);
     if (err.empty())
         note("Named " + name + ". Recipes using it get its range when they're loaded.");
     return err;
@@ -971,7 +1092,7 @@ bool CorruptionSession::blankLocked() const
         return false;
     auto &r = engine.recipe();
     return r.rules.empty() && r.patches.empty() && r.pins.empty() && r.switches.empty() && r.protects.empty() &&
-           r.changes.empty();
+           r.changes.empty() && r.areas.empty();
 }
 
 void CorruptionSession::newRecipeLocked(const std::string &name)

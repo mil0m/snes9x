@@ -735,15 +735,15 @@ std::string Library::write_regions_file(const GameId &game, const RegionsResult 
     return write_file_atomic(game_dir(game) / "regions.json", write_regions(regions.regions, regions.notes));
 }
 
-std::string Library::set_region(const GameId &game, const std::string &name, const AddressRange &range) const
+std::string Library::set_region(const GameId &game, const std::string &name, const Region &where) const
 {
     if (auto err = validate_region_name(name))
         return *err;
     SizedMemory nominal;
-    if (auto err = validate_range(range, nominal))
+    if (auto err = validate_region(where, nominal))
         return *err;
     auto regions = read_regions(game);
-    regions.regions[name] = range;
+    regions.regions[name] = where;
     return write_regions_file(game, regions);
 }
 

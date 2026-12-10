@@ -65,7 +65,22 @@ struct SessionMemorySource : MemorySource
     {
         return s.setBytes(t, bytes);
     }
-    std::string saveRegion(const std::string &name, const AddressRange &range) override { return s.saveRegion(name, range); }
+    std::string saveRegion(const std::string &name, const Region &where) override { return s.saveRegion(name, where); }
+    std::vector<AreaRow> areaRows(Target t) override { return s.areaRows(t); }
+    std::string freeAreaName() override { return s.freeAreaName(); }
+    std::string saveArea(const RecipeArea &area) override { return s.saveArea(area); }
+    std::string renameArea(const std::string &from, const std::string &to) override { return s.renameArea(from, to); }
+    std::string deleteArea(const std::string &name) override { return s.deleteArea(name); }
+    std::string nameRulesPlace(const std::vector<size_t> &rules, const std::string &name) override
+    {
+        return s.nameRulesPlace(rules, name);
+    }
+    std::string keepArea(const std::string &name) override { return s.keepArea(name); }
+    std::string removePaintIn(const Region &where) override { return s.removePaintIn(where); }
+    std::string replaceRule(size_t index, const Rule &rule) override { return s.replaceRule(index, rule); }
+    std::string removeRule(size_t index) override { return s.removeRule(index); }
+    void setRuleEnabled(size_t index, bool on) override { s.setRuleEnabled(index, on); }
+    void setRuleIntensity(size_t index, double intensity) override { s.setRuleIntensity(index, intensity); }
     std::string renameRegion(const std::string &from, const std::string &to) override { return s.renameRegion(from, to); }
     std::string deleteRegion(const std::string &name) override { return s.deleteRegion(name); }
     std::vector<std::string> regionUsers(const std::string &name) override { return s.regionUsers(name); }

@@ -11,6 +11,7 @@
 #include "corrupt/paint_history.h"
 #include "corrupt/paint_store.h"
 #include "corrupt/paint_watch.h"
+#include "corrupt/recipe_areas.h"
 #include "corrupt/rom_keeper.h"
 #include "corrupt/instant_revert.h"
 #include "corrupt/test_ahead.h"
@@ -132,10 +133,24 @@ class CorruptionSession
 
     // Named regions of the loaded game (its regions.json). Each returns an error or empty.
     corrupt::Regions regions();
-    std::string saveRegion(const std::string &name, const corrupt::AddressRange &range);
+    std::string saveRegion(const std::string &name, const corrupt::Region &where);
     std::string renameRegion(const std::string &from, const std::string &to); // recipes and the running one follow
     std::string deleteRegion(const std::string &name);                        // they keep the range, unnamed
     std::vector<std::string> regionUsers(const std::string &name);
+
+    // Areas (the areas plan, UX-12 to UX-15): the places the recipe names, with the rules on
+    // them and the paint inside them. Each change returns an error or empty; none restarts
+    // the run.
+    std::vector<corrupt::AreaRow> areaRows(corrupt::Target target); // the Memory page's Areas list
+    std::string freeAreaName();                                     // "Area 3": not taken yet
+    std::string saveArea(const corrupt::RecipeArea &area);          // adds it, or moves the one of that name with its rules
+    std::string renameArea(const std::string &from, const std::string &to);
+    std::string deleteArea(const std::string &name); // its rules keep their place
+    // Names the place those rules share: an area of that name, with the rules on it.
+    std::string nameRulesPlace(const std::vector<size_t> &rules, const std::string &name);
+    std::string keepArea(const std::string &name); // into the game's library, for every recipe; rules follow
+    // Forgets the paint inside a place. Like clearPatches(): the bytes stay until the next run.
+    std::string removePaintIn(const corrupt::Region &where);
 
     // The ROM. A run always starts from the clean ROM; these act on the current one.
     void restoreCleanRom();

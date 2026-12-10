@@ -208,6 +208,27 @@ std::optional<std::string> validate_area(const Area &a, const MemoryAccess &mem)
     return std::nullopt;
 }
 
+Region rect_region(Target target, uint32_t start, Rect rect)
+{
+    Region r(AddressRange{ target, start, start }, rect);
+    r.last = area_of(r, r.rect).last();
+    return r;
+}
+
+std::optional<std::string> validate_region(const Region &region, const MemoryAccess &mem)
+{
+    if (auto err = validate_range(region, mem))
+        return err;
+    if (!region.rect)
+        return std::nullopt;
+    Area area = area_of(region, region.rect);
+    if (auto err = validate_area(area, mem))
+        return err;
+    if (area.last() != region.last)
+        return "the rectangle's bottom-right byte doesn't match its range";
+    return std::nullopt;
+}
+
 std::optional<std::string> validate_area_op(const Op &op, const Area &a, const MemoryAccess &mem)
 {
     switch (op.type)

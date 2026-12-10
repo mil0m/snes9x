@@ -252,7 +252,7 @@ struct EmptyMemory : MemorySource
     std::string addRule(const corrupt::Rule &) override { return {}; }
     std::string paint(corrupt::Target, const std::vector<uint32_t> &, uint8_t) override { return {}; }
     std::string setBytes(corrupt::Target, const std::vector<std::pair<uint32_t, uint8_t>> &) override { return {}; }
-    std::string saveRegion(const std::string &, const corrupt::AddressRange &) override { return {}; }
+    std::string saveRegion(const std::string &, const corrupt::Region &) override { return {}; }
     std::string renameRegion(const std::string &, const std::string &) override { return {}; }
     std::string deleteRegion(const std::string &) override { return {}; }
     std::vector<std::string> regionUsers(const std::string &) override { return {}; }

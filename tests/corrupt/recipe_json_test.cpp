@@ -417,6 +417,118 @@ TEST_SUITE("numbers")
     }
 }
 
+TEST_SUITE("areas in a recipe (UX-14)")
+{
+    const char *kAreas = R"({
+      "format": 1, "name": "areas", "seed": 1,
+      "areas": [
+        { "name": "title tiles", "target": "wram", "rect": { "start": "0x1000", "row": 64, "width": 16, "height": 4 } },
+        { "name": "palette", "target": "cgram", "range": ["0x000", "0x1FF"] }
+      ],
+      "rules": [
+        { "name": "shift", "target": "wram", "rect": { "start": "0x1000", "row": 64, "width": 16, "height": 4 },
+          "area": "title tiles", "op": { "type": "shift", "dx": 2 }, "when": { "every_frames": 30 } },
+        { "name": "moved since", "target": "cgram", "range": ["0x010", "0x01F"], "area": "palette",
+          "op": { "type": "random" }, "when": { "hotkey": 1 } },
+        { "name": "own place", "target": "wram", "range": ["0x10", "0x20"],
+          "op": { "type": "random" }, "when": { "hotkey": 2 } }
+      ]
+    })";
+
+    TEST_CASE("areas are read with their shape, and a rule on one is where the area is")
+    {
+        auto r = parse_recipe(kAreas, {});
+        REQUIRE_MESSAGE(r.recipe, (r.errors.empty() ? "" : r.errors[0]));
+        auto &recipe = *r.recipe;
+        REQUIRE(recipe.areas.size() == 2);
+        CHECK(recipe.areas[0].name == "title tiles");
+        REQUIRE(recipe.areas[0].where.rect);
+        CHECK(recipe.areas[0].where.rect->row == 64u);
+        CHECK(recipe.areas[0].where.last == 0x1000u + 3 * 64 + 15);
+        CHECK_FALSE(recipe.areas[1].where.rect);
+        CHECK(recipe.rules[0].area == "title tiles");
+        REQUIRE(recipe.rules[0].rect);
+        // The file's own range for the rule was stale: the area says where.
+        CHECK(recipe.rules[1].range.first == 0u);
+        CHECK(recipe.rules[1].range.last == 0x1FFu);
+        CHECK(recipe.rules[2].area.empty());
+    }
+
+    TEST_CASE("areas round-trip, and a recipe without any is written as before")
+    {
+        auto first = parse_recipe(kAreas, {});
+        REQUIRE(first.recipe);
+        auto text = write_recipe(*first.recipe);
+        CHECK(text.find("\"areas\"") != std::string::npos);
+        CHECK(text.find("\"area\": \"title tiles\"") != std::string::npos);
+        auto second = parse_recipe(text, {});
+        REQUIRE_MESSAGE(second.recipe, (second.errors.empty() ? "" : second.errors[0]));
+        CHECK(write_recipe(*second.recipe) == text);
+        CHECK(second.recipe->areas[0].where.same_place(first.recipe->areas[0].where));
+
+        auto old = parse_recipe(kExample, example_regions());
+        REQUIRE(old.recipe);
+        auto old_text = write_recipe(*old.recipe);
+        CHECK(old_text.find("areas") == std::string::npos);
+        CHECK(old_text.find("\"area\"") == std::string::npos);
+    }
+
+    TEST_CASE("a rule on an area the recipe doesn't have, or one in another memory, is an error")
+    {
+        auto swap = [](std::string text, const std::string &from, const std::string &to) {
+            auto at = text.find(from);
+            REQUIRE(at != std::string::npos);
+            return text.replace(at, from.size(), to);
+        };
+        auto unknown = parse_recipe(swap(kAreas, "\"area\": \"palette\"", "\"area\": \"nope\""), {});
+        CHECK_FALSE(unknown.recipe);
+        REQUIRE(unknown.errors.size() == 1);
+        CHECK(unknown.errors[0].find("unknown area 'nope'") != std::string::npos);
+
+        auto wrong = parse_recipe(swap(kAreas, "\"area\": \"palette\"", "\"area\": \"title tiles\""), {});
+        CHECK_FALSE(wrong.recipe);
+        REQUIRE_FALSE(wrong.errors.empty());
+        CHECK(wrong.errors[0].find("is in wram, not cgram") != std::string::npos);
+
+        auto twice = parse_recipe(swap(kAreas, "\"name\": \"palette\"", "\"name\": \"title tiles\""), {});
+        CHECK_FALSE(twice.recipe);
+        auto shapeless = parse_recipe(swap(kAreas, ", \"range\": [\"0x000\", \"0x1FF\"] }\n      ],", " }\n      ],"), {});
+        CHECK_FALSE(shapeless.recipe);
+    }
+
+    TEST_CASE("a named area of the game can be a rectangle, and a rule on it gets the rectangle")
+    {
+        auto parsed = parse_regions(R"({"format":1,"regions":{
+            "logo":{"target":"vram","rect":{"start":"0x2000","row":32,"width":8,"height":8},"notes":"the title logo"},
+            "stats":{"target":"wram","range":["0x0F00","0x0F3F"]}}})");
+        REQUIRE_MESSAGE(parsed.errors.empty(), parsed.errors[0]);
+        REQUIRE(parsed.regions.at("logo").rect);
+        CHECK(parsed.regions.at("logo").rect->width == 8u);
+        CHECK(parsed.regions.at("logo").last == 0x2000u + 7 * 32 + 7);
+        CHECK_FALSE(parsed.regions.at("stats").rect);
+
+        auto again = parse_regions(write_regions(parsed.regions, parsed.notes));
+        CHECK(again.errors.empty());
+        CHECK(again.regions.at("logo").same_place(parsed.regions.at("logo")));
+        CHECK(again.notes.at("logo") == "the title logo");
+
+        auto r = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"flip","target":"vram","range":"logo",
+            "op":{"type":"flip","axis":"horizontal"},"when":{"hotkey":1}}]})", parsed.regions);
+        REQUIRE_MESSAGE(r.recipe, (r.errors.empty() ? "" : r.errors[0]));
+        auto &rule = r.recipe->rules[0];
+        CHECK(rule.region == "logo");
+        REQUIRE(rule.rect);
+        CHECK(rule.rect->row == 32u);
+        // It stays a name in the file: the game's regions.json says where.
+        CHECK(write_recipe(*r.recipe).find("\"range\": \"logo\"") != std::string::npos);
+
+        auto bad = parse_regions(R"({"format":1,"regions":{"both":{"target":"vram","range":["0","1"],
+            "rect":{"start":"0","row":8,"width":2,"height":2}},"wide":{"target":"vram","rect":{"start":"0","row":8,"width":9,"height":2}}}})");
+        CHECK(bad.regions.empty());
+        CHECK(bad.errors.size() == 2);
+    }
+}
+
 TEST_SUITE("regions")
 {
     TEST_CASE("parse regions.json")

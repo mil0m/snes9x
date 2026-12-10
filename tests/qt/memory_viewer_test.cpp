@@ -152,7 +152,7 @@ struct FakeSource : MemorySource
         painted.push_back({ t, offsets, value });
         return {};
     }
-    std::string saveRegion(const std::string &name, const AddressRange &range) override
+    std::string saveRegion(const std::string &name, const Region &range) override
     {
         if (auto err = validate_region_name(name))
             return *err;

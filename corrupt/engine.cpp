@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "recipe_areas.h"
 
 #include <algorithm>
 
@@ -8,6 +9,7 @@ namespace corrupt
 void Engine::set_recipe(Recipe recipe)
 {
     current = std::move(recipe);
+    detach_stray_rules(current); // a rule is on an area only while it's where the area is
     ids.clear();
     for (size_t i = 0; i < current.rules.size(); i++)
         ids.push_back(next_id++);
@@ -19,6 +21,7 @@ void Engine::replace_rule(size_t index, Rule rule)
     if (index >= current.rules.size())
         return;
     current.rules[index] = std::move(rule);
+    detach_stray_rules(current); // edited to another place: it keeps the place, not the area
     aimed.erase(ids[index]);
     swaps.erase(ids[index]);
     kills.erase(ids[index]);
@@ -32,6 +35,7 @@ void Engine::replace_rule(size_t index, Rule rule)
 size_t Engine::add_rule(Rule rule)
 {
     current.rules.push_back(std::move(rule));
+    detach_stray_rules(current);
     ids.push_back(next_id++);
     runtimes.emplace_back();
     mutes.push_back(0);
@@ -116,6 +120,67 @@ void Engine::rename_region(const std::string &from, const std::string &to)
     for (auto &rule : current.rules)
         if (rule.region == from)
             rule.region = to;
+}
+
+void Engine::put_area(RecipeArea area)
+{
+    auto it = std::find_if(current.areas.begin(), current.areas.end(), [&](auto &a) { return a.name == area.name; });
+    if (it == current.areas.end())
+    {
+        current.areas.push_back(std::move(area));
+        return;
+    }
+    bool moved = !it->where.same_place(area.where);
+    it->where = area.where;
+    if (!moved)
+        return;
+    for (size_t i = 0; i < current.rules.size(); i++)
+        if (current.rules[i].area == it->name)
+        {
+            Rule rule = current.rules[i];
+            set_place(rule, it->where);
+            replace_rule(i, std::move(rule));
+        }
+}
+
+void Engine::rename_area(const std::string &from, const std::string &to)
+{
+    for (auto &a : current.areas)
+        if (a.name == from)
+            a.name = to;
+    for (auto &rule : current.rules)
+        if (rule.area == from)
+            rule.area = to;
+}
+
+void Engine::remove_area(const std::string &name)
+{
+    std::erase_if(current.areas, [&](auto &a) { return a.name == name; });
+    for (auto &rule : current.rules)
+        if (rule.area == name)
+            rule.area.clear();
+}
+
+void Engine::set_rule_area(size_t index, const std::string &area)
+{
+    if (index >= current.rules.size())
+        return;
+    auto it = std::find_if(current.areas.begin(), current.areas.end(), [&](auto &a) { return a.name == area; });
+    if (it == current.areas.end() || !it->where.same_place(place_of(current.rules[index])))
+        return;
+    current.rules[index].area = area;
+    current.rules[index].region.clear();
+}
+
+void Engine::area_to_region(const std::string &name)
+{
+    std::erase_if(current.areas, [&](auto &a) { return a.name == name; });
+    for (auto &rule : current.rules)
+        if (rule.area == name)
+        {
+            rule.area.clear();
+            rule.region = name;
+        }
 }
 
 void Engine::restart()

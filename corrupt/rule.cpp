@@ -263,6 +263,7 @@ void set_rect(Rule &rule, Target target, uint32_t start, Rect rect)
     rule.range = { target, start, start };
     rule.range.last = area_of(rule.range, rule.rect).last();
     rule.region.clear();
+    rule.area.clear();
 }
 
 } // namespace corrupt

@@ -7,6 +7,7 @@
 #include "corrupt/memory_map.h"
 #include "corrupt/memory_watch.h"
 #include "corrupt/paint_history.h"
+#include "corrupt/recipe_areas.h"
 #include "corrupt/recipe_json.h"
 
 #include <array>
@@ -44,10 +45,25 @@ struct MemorySource
     virtual std::string paint(corrupt::Target target, const std::vector<uint32_t> &offsets, uint8_t value) = 0;
     // The same for bytes that each get their own value (an imported picture).
     virtual std::string setBytes(corrupt::Target target, const std::vector<std::pair<uint32_t, uint8_t>> &bytes) = 0;
-    virtual std::string saveRegion(const std::string &name, const corrupt::AddressRange &range) = 0;
+    virtual std::string saveRegion(const std::string &name, const corrupt::Region &where) = 0;
     virtual std::string renameRegion(const std::string &from, const std::string &to) = 0;
     virtual std::string deleteRegion(const std::string &name) = 0;
     virtual std::vector<std::string> regionUsers(const std::string &name) = 0;
+
+    // Areas (the areas plan, UX-12 to UX-15): the recipe's named places, the rules on them and
+    // the paint inside them, for the Areas list. Changes return an error or empty.
+    virtual std::vector<corrupt::AreaRow> areaRows(corrupt::Target) { return {}; }
+    virtual std::string freeAreaName() { return "Area 1"; }
+    virtual std::string saveArea(const corrupt::RecipeArea &) { return "no recipe"; } // adds, or moves with its rules
+    virtual std::string renameArea(const std::string &, const std::string &) { return "no recipe"; }
+    virtual std::string deleteArea(const std::string &) { return "no recipe"; } // its rules keep their place
+    virtual std::string nameRulesPlace(const std::vector<size_t> &, const std::string &) { return "no recipe"; }
+    virtual std::string keepArea(const std::string &) { return "no recipe"; } // into the game's library
+    virtual std::string removePaintIn(const corrupt::Region &) { return "no recipe"; }
+    virtual std::string replaceRule(size_t, const corrupt::Rule &) { return "no recipe"; }
+    virtual std::string removeRule(size_t) { return "no recipe"; }
+    virtual void setRuleEnabled(size_t, bool) {}
+    virtual void setRuleIntensity(size_t, double) {}
 
     // Paint's draft and history (#66). paint() is a dab of the stroke being drawn; ROM strokes
     // are drafted until applyPaint() puts them in (with a ten-second crash watch).

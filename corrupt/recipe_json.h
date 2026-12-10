@@ -10,8 +10,8 @@
 namespace corrupt
 {
 
-// Named address ranges for one game (its regions.json).
-using Regions = std::map<std::string, AddressRange>;
+// Named areas for one game (its regions.json): a run of bytes each, or a rectangle (UX-14).
+using Regions = std::map<std::string, Region>;
 
 struct ParseResult
 {
