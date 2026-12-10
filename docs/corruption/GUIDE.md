@@ -395,8 +395,14 @@ it: its rules follow. Each line ends in its own bin: it removes that rule (it as
 paint in that area (it asks), or that area's name (its rules keep their place; nothing is
 lost). A selection that isn't kept has none: the next selection replaces it.
 
+**Order matters where places overlap.** Rules work top to bottom, so a later rule works on
+what an earlier one left. Drag a rule up or down among its area's rules, or drag an area above
+or below another: its rules move with it. The game's areas and *Other paint* stay put.
+
 A rectangle is a rectangle only at the row width it was drawn in; picking it sets the
 picture to that width. In Hex and Tiles, and at other widths, it shows as the bytes it is.
+A recipe file can also hold an area of any shape (a blob, an outline); the app can't draw one
+yet, and lists it by its size in bytes.
 
 **Where areas live.** An area belongs to the recipe it was made in, and is saved and shared
 with it. **Keep for This Game** (the bookmark) moves the picked area into the game's

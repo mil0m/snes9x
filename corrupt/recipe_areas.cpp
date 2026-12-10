@@ -100,7 +100,7 @@ void each_painted(const std::vector<Patch> &patches, const Region &where, F f)
 size_t painted_in(const std::vector<Patch> &patches, const Region &where)
 {
     size_t n = 0;
-    if (!where.rect) // a run of bytes: the overlap, without walking it
+    if (!where.rect && !where.shape) // a run of bytes: the overlap, without walking it
     {
         for (auto &p : patches)
         {

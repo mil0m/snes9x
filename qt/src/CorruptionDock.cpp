@@ -84,6 +84,8 @@ struct SessionMemorySource : MemorySource
     std::vector<RecipeArea> areas() override { return s.recipeAreas(); }
     std::string replaceRule(size_t index, const Rule &rule) override { return s.replaceRule(index, rule); }
     std::string removeRule(size_t index) override { return s.removeRule(index); }
+    std::string moveRule(size_t from, size_t to) override { return s.moveRule(from, to); }
+    std::string moveArea(const std::string &name, size_t to) override { return s.moveArea(name, to); }
     void setRuleEnabled(size_t index, bool on) override { s.setRuleEnabled(index, on); }
     void setRuleIntensity(size_t index, double intensity) override { s.setRuleIntensity(index, intensity); }
     std::string renameRegion(const std::string &from, const std::string &to) override { return s.renameRegion(from, to); }

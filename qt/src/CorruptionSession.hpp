@@ -150,6 +150,10 @@ class CorruptionSession
     // Names the place those rules share: an area of that name, with the rules on it.
     std::string nameRulesPlace(const std::vector<size_t> &rules, const std::string &name);
     std::string keepArea(const std::string &name); // into the game's library, for every recipe; rules follow
+    // Reordering (UX-16): rules fire top to bottom. `to` is where it ends up; an area's rules
+    // move with it, as one block. No restart.
+    std::string moveRule(size_t from, size_t to);
+    std::string moveArea(const std::string &name, size_t to);
     // Forgets the paint inside a place. Like clearPatches(): the bytes stay until the next run.
     std::string removePaintIn(const corrupt::Region &where);
     std::string removeLoosePaint(corrupt::Target target); // ...the paint no area holds

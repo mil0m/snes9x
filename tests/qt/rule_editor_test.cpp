@@ -555,6 +555,25 @@ TEST_CASE("a named region fills the range and is kept for saving")
     CHECK(e.rule().range.first == 0x300u); // the range stays as a starting point
 }
 
+TEST_CASE("a rule on a shape keeps it while its memory and ends stay; typing other ends makes it a range (UX-17)")
+{
+    SizedMemory sizes;
+    Rule shaped = default_rule();
+    set_shape(shaped, Target::WRAM, Shape::of_runs({ { 0x102, 0x103 }, { 0x10A, 0x10D } }, 8));
+    RuleEditor e(shaped, {}, sizes);
+    CHECK(child<QLineEdit>(e, "first")->text() == "0x00102");
+    Rule kept = e.rule();
+    REQUIRE(kept.shape);
+    CHECK(*kept.shape == *shaped.shape);
+    CHECK(placeText(place_of(kept)).contains("6 bytes in a shape"));
+
+    child<QLineEdit>(e, "last")->setText("0x00200");
+    Rule typed = e.rule();
+    CHECK_FALSE(typed.shape);
+    CHECK(typed.range.first == 0x102u);
+    CHECK(typed.range.last == 0x200u);
+}
+
 TEST_CASE("op-specific choices: fixed swap, xor mask, freeze value, copy source, window")
 {
     SizedMemory sizes;

@@ -289,6 +289,10 @@ bool opRomOnly(OpType op)
 
 QString placeText(const Region &where)
 {
+    if (where.shape)
+        return QObject::tr("%1 bytes in a shape, from %2 to %3")
+            .arg(where.shape->bytes())
+            .arg(hexa(where.first, where.target), hexa(where.last, where.target));
     if (where.rect)
         return QObject::tr("%1 × %2 at %3, in rows of %4")
             .arg(where.rect->width)
@@ -1353,6 +1357,10 @@ RuleEditor::Built RuleEditor::build() const
         auto last = number(last_edit, "to", 0, UINT32_MAX, err);
         r.range.first = uint32_t(first.value_or(0));
         r.range.last = uint32_t(last.value_or(0));
+        // A shape (UX-17) can't be drawn here yet: it stays while its memory and ends do.
+        if (r.shape && (r.range.target != original.range.target || r.range.first != original.range.first ||
+                        r.range.last != original.range.last))
+            r.shape.reset();
     }
 
     Op op;

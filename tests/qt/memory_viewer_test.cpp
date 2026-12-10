@@ -24,6 +24,8 @@
 #include <QTemporaryDir>
 #include <QTreeWidget>
 #include <QMenu>
+#include <QMimeData>
+#include <QDropEvent>
 #include <QKeyEvent>
 #include <QStandardItemModel>
 
@@ -222,6 +224,16 @@ struct FakeSource : MemorySource
     std::string removeRule(size_t index) override
     {
         engine.remove_rule(index);
+        return {};
+    }
+    std::string moveRule(size_t from, size_t to) override
+    {
+        engine.move_rule(from, to);
+        return {};
+    }
+    std::string moveArea(const std::string &name, size_t to) override
+    {
+        engine.move_area(name, to);
         return {};
     }
     void setRuleEnabled(size_t index, bool on) override { engine.set_rule_enabled(index, on); }
@@ -948,6 +960,96 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         CHECK(src.recipe().areas.empty());
         CHECK(src.recipe().rules.size() == 1);
         CHECK(src.recipe().rules[0].area.empty());
+        CHECK(ui::audit(&v).isEmpty());
+    }
+
+    TEST_CASE("dragging reorders: a rule within its area, an area among the recipe's areas with its rules (UX-16)")
+    {
+        FakeSource src;
+        src.named["stats"] = Region(Target::WRAM, 0x0F00, 0x0F3F); // the game's: not the recipe's to order
+        Recipe r;
+        r.name = "order";
+        r.areas = { { "first", Region(Target::WRAM, 0x1000, 0x10FF) }, { "second", Region(Target::WRAM, 0x2000, 0x20FF) } };
+        auto rule = [](const char *name, const RecipeArea &area) {
+            Rule x = default_rule();
+            x.name = name;
+            set_place(x, area.where);
+            x.area = area.name;
+            return x;
+        };
+        r.rules = { rule("alpha", r.areas[0]), rule("bravo", r.areas[1]), rule("charlie", r.areas[0]) };
+        src.engine.set_recipe(r);
+        MemoryViewer v(src);
+        v.show();
+        v.refresh();
+        settle();
+        auto tree = child<QTreeWidget>(v, "areas");
+        CHECK(tree->dragDropMode() == QAbstractItemView::InternalMove);
+        auto names = [&] {
+            std::string out;
+            for (auto &x : src.recipe().rules)
+                out += (out.empty() ? "" : " ") + x.name;
+            return out;
+        };
+        auto top = [&](const QString &text) -> QTreeWidgetItem * {
+            for (int i = 0; i < tree->topLevelItemCount(); i++)
+                if (tree->topLevelItem(i)->text(0) == text)
+                    return tree->topLevelItem(i);
+            return nullptr;
+        };
+        auto ruleLine = [&](const std::string &name) -> QTreeWidgetItem * {
+            size_t index = 0;
+            while (index < src.recipe().rules.size() && src.recipe().rules[index].name != name)
+                index++;
+            for (QTreeWidgetItemIterator it(tree); *it; ++it)
+                if ((*it)->data(0, Qt::UserRole + 1).isValid() && (*it)->data(0, Qt::UserRole + 1).toULongLong() == index)
+                    return *it;
+            return nullptr;
+        };
+        // A drag of `dragged` let go over `onto`, in the top or bottom half of its line; whether
+        // the list would take it while hovering.
+        auto drop = [&](QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below) {
+            REQUIRE(dragged);
+            REQUIRE(onto);
+            tree->setCurrentItem(dragged);
+            QRect line = tree->visualItemRect(onto);
+            QPoint at(line.left() + 20, below ? line.bottom() - 1 : line.top() + 1);
+            std::unique_ptr<QMimeData> mime(tree->model()->mimeData({ tree->currentIndex() }));
+            QDragEnterEvent enter(at, Qt::MoveAction, mime.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(tree->viewport(), &enter);
+            QDragMoveEvent hover(at, Qt::MoveAction, mime.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(tree->viewport(), &hover);
+            bool taken = hover.isAccepted();
+            QDropEvent let_go(QPointF(at), Qt::MoveAction, mime.get(), Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(tree->viewport(), &let_go);
+            settle();
+            return taken;
+        };
+
+        // The recipe's areas and rules can be dragged; the game's area and the selection can't.
+        CHECK(top("first")->flags().testFlag(Qt::ItemIsDragEnabled));
+        CHECK(ruleLine("alpha")->flags().testFlag(Qt::ItemIsDragEnabled));
+        CHECK_FALSE(top("stats")->flags().testFlag(Qt::ItemIsDragEnabled));
+
+        // An area above another: its rules move with it, before that area's first rule.
+        CHECK(drop(top("second"), top("first"), false));
+        CHECK(src.recipe().areas[0].name == "second");
+        CHECK(names() == "bravo alpha charlie");
+        CHECK(tree->topLevelItem(0)->text(0) == "second");
+
+        // A rule below another of its area.
+        CHECK(drop(ruleLine("alpha"), ruleLine("charlie"), true));
+        CHECK(names() == "bravo charlie alpha");
+        // ...and back above it.
+        CHECK(drop(ruleLine("alpha"), ruleLine("charlie"), false));
+        CHECK(names() == "bravo alpha charlie");
+
+        // Not onto another area's rule, nor an area onto the game's area: nothing moves.
+        CHECK_FALSE(drop(ruleLine("alpha"), ruleLine("bravo"), false));
+        CHECK(names() == "bravo alpha charlie");
+        CHECK_FALSE(drop(top("first"), top("stats"), true));
+        CHECK(src.recipe().areas[0].name == "second");
+        CHECK(tree->toolTip().contains("Drag"));
         CHECK(ui::audit(&v).isEmpty());
     }
 

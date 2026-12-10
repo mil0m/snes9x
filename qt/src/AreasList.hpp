@@ -92,6 +92,10 @@ class AreasList : public QWidget
     bool editing() const;
     QTreeWidgetItem *areaItem(QTreeWidgetItem *item) const; // the area's line of any line
     QString structure() const;
+    // Reordering by dragging (UX-16): a rule among its area's rules, a recipe's area among the
+    // recipe's areas. The recipe changes; the list is made anew from it.
+    bool canDrop(QTreeWidgetItem *dragged, QTreeWidgetItem *onto) const;
+    void dropLine(QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below);
 
     MemorySource &source;
     corrupt::Target target = corrupt::Target::WRAM;

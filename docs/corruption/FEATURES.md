@@ -134,6 +134,16 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Tests: `tests/corrupt/recipe_areas_test.cpp`, `recipe_json_test.cpp` (areas), `tests/qt/memory_viewer_test.cpp` suite "areas in the viewer".
 - Smoke: the UI tour's `06a`-`06c` and `10b`.
 - Docs: `2026-12-10-areas-plan`; GUIDE "Areas: pick the place on the picture"; README recipe format; QA 60.
+
+**Reordering by dragging (UX-16)** - in the Areas list, drag a rule up or down among its area's rules, or one of the recipe's areas above or below another: the recipe's order changes (rules fire top to bottom, so where places overlap a later rule works on what an earlier one left). An area's rules move with it as one block, before the first rule of the nearest area below that has rules (else after the last of the nearest above). Live: no restart; a moved rule keeps its runtime, mutes and log by its id, but its index (part of each firing's random draw) changes. The game's areas, *Other paint* and the selection don't move.
+- Code: `Engine::move_rule`, `Engine::move_area` (`reorder_rules`); session `moveRule`, `moveArea`; `MemorySource::moveRule/moveArea`; `AreasList::canDrop`, `dropLine` and its tree's drag events.
+- Tests: `tests/corrupt/reorder_test.cpp`; `tests/qt/memory_viewer_test.cpp` ("dragging reorders…", drops sent to the tree).
+- Docs: the areas plan's *Reordering by dragging*; GUIDE "Areas"; QA 67.
+
+**Areas that aren't rectangles, step 1: the shape in the engine (UX-17)** - a place can be a shape: any bytes in one memory, held as sorted runs (`corrupt::Shape`: a range is one run, a rectangle one a row) with the row width it was drawn at. Rules, a recipe's areas and `regions.json` take `"shape"`; per-byte ops pick its bytes, area ops work on the rectangle around it and write only inside it, aimed ROM rules keep the aimed bytes inside it, an area's paint is the painted bytes in it. Nothing in the app draws one yet: it shows as its bytes, and the rule editor keeps a rule's shape while its memory and ends stay.
+- Code: `corrupt/area_ops.{h,cpp}` (`Shape`, `shape_region`, `validate_shape`, `apply_area_op(..., within)`), `Region::shape`, `Rule::shape`, `set_shape`, `rule.cpp` (pick, aim, validate), `recipe_json.cpp` (`get_shape`, `place_json`), `rule_text.cpp`, `explore.cpp`; app `RuleEditor` (`placeText`, `build`), `AreasList` (`sizeText`).
+- Tests: `tests/corrupt/shape_test.cpp`; `tests/qt/rule_editor_test.cpp` ("a rule on a shape keeps it…").
+- Docs: the areas plan's *Shapes other than rectangles, step 1*; README recipe format; QA 68.
 - Gotchas: paint isn't tied to an area in the recipe (the patches inside its place are its paint), so two overlapping areas both list the same painted bytes. Imported pictures and the remote page's paint aren't clipped to an area. A rectangle area is one only at its own row width (picking it sets the width). The list is read from the recipe and `regions.json` twice a second, not every frame.
 
 **Memory Map sidebar** - fixed hardware layout, plus live VRAM and ARAM layout from PPU/DSP registers.

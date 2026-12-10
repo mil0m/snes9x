@@ -938,6 +938,26 @@ std::string CorruptionSession::renameArea(const std::string &from, const std::st
     return {};
 }
 
+std::string CorruptionSession::moveRule(size_t from, size_t to)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || from >= engine.recipe().rules.size())
+        return "no such rule";
+    engine.move_rule(from, to);
+    rules_generation++;
+    return {};
+}
+
+std::string CorruptionSession::moveArea(const std::string &name, size_t to)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || !find_area(engine.recipe(), name))
+        return "there's no area called '" + name + "' in this recipe";
+    engine.move_area(name, to);
+    rules_generation++;
+    return {};
+}
+
 std::string CorruptionSession::deleteArea(const std::string &name)
 {
     std::lock_guard lock(mutex);

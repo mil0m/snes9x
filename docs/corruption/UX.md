@@ -99,20 +99,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-16: Reorder areas and their rules by dragging
-- **Who:** Erik, with Claude (started 2026-12-10)
-- **Files:** `qt/src/AreasList.*`, `tests/qt/memory_viewer_test.cpp`; shared:
-  `CorruptionControl.hpp`, `CorruptionSession.*`, `tests/qt/fake_control.h` (a move); engine:
-  `corrupt/` (moving a rule or an area in the recipe)
-- **Problem:** the Areas list's order is the recipe's order (rules fire top to bottom, so
-  where areas overlap a later rule works on what an earlier one left), but nothing changes
-  it: a rule added first stays first.
-- **Done when:** dragging a rule within its area, or an area among the memory's areas,
-  changes the recipe's order, saved with it; the list and the Recipe page show the new
-  order. A plan section first, in the [areas plan](./2026-12-10-areas-plan.md).
+*Nothing.*
+
+## Done
 
 ### UX-17: Areas that aren't rectangles, step 1: the shape in the engine
-- **Who:** Erik, with Claude (started 2026-12-10)
+- **Who:** Erik, with Claude (2026-12-10)
 - **Files:** engine: `corrupt/area_ops.*`, `recipe_json.cpp`, `rule.*`, `recipe_areas.*`,
   `tests/corrupt/`. No UX yet (Erik, 2026-12-10: the data structure first).
 - **Problem:** an area is one run of bytes or one rectangle. A brushed or lasso shape needs a
@@ -121,8 +113,26 @@ Came up with the UX list; not UX work. Each also goes in
 - **Done when:** a shape of any bytes in one memory can be made, saved and read back in a
   recipe's areas, a rule and `regions.json` (old files unchanged), and asked what it holds.
   A plan section first, with the choice of representation. Drawing one comes later.
+- **How it went:** `corrupt::Shape`, runs of bytes with a row width, in rules, a recipe's
+  areas and `regions.json` (`"shape"`). Rules pick its bytes; area ops write only inside it.
+  The app shows one as its size in bytes and keeps it through the rule editor. Drawing one is
+  next (Later). QA 68.
 
-## Done
+### UX-16: Reorder areas and their rules by dragging
+- **Who:** Erik, with Claude (2026-12-10)
+- **Files:** `qt/src/AreasList.*`, `MemoryViewer.hpp` (`MemorySource`),
+  `tests/qt/memory_viewer_test.cpp`; shared: `CorruptionSession.*`, `CorruptionDock.cpp` (a
+  move each); engine: `corrupt/engine.*` (moving a rule or an area in the recipe)
+- **Problem:** the Areas list's order is the recipe's order (rules fire top to bottom, so
+  where areas overlap a later rule works on what an earlier one left), but nothing changes
+  it: a rule added first stays first.
+- **Done when:** dragging a rule within its area, or an area among the memory's areas,
+  changes the recipe's order, saved with it; the list and the Recipe page show the new
+  order. A plan section first, in the [areas plan](./2026-12-10-areas-plan.md).
+- **How it went:** drag a rule among its area's rules, or a recipe's area above or below
+  another (its rules move with it as a block); the game's areas and *Other paint* stay put.
+  Live, no restart. QA 67, the areas plan's
+  [How it went](./2026-12-10-areas-plan.md#how-it-went-ux-16-and-ux-17-2026-12-10).
 
 ### UX-8: The Recipe page in the main panel
 - **Who:** Erik, with Claude (2026-12-10)

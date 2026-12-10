@@ -183,6 +183,84 @@ void Engine::area_to_region(const std::string &name)
         }
 }
 
+void Engine::reorder_rules(const std::vector<size_t> &order)
+{
+    size_t n = current.rules.size();
+    if (order.size() != n)
+        return;
+    std::vector<size_t> new_index(n);
+    for (size_t k = 0; k < n; k++)
+        new_index[order[k]] = k;
+    auto permuted = [&](auto &v) {
+        auto old = std::move(v);
+        v.clear();
+        v.reserve(n);
+        for (size_t k = 0; k < n; k++)
+            v.push_back(std::move(old[order[k]]));
+    };
+    permuted(current.rules);
+    permuted(ids);
+    permuted(runtimes);
+    permuted(mutes);
+    for (auto &ev : log) // aimed bytes, swaps and kills are by rule id: they follow
+        if (ev.rule_index < n)
+            ev.rule_index = uint32_t(new_index[ev.rule_index]);
+}
+
+void Engine::move_rule(size_t from, size_t to)
+{
+    size_t n = current.rules.size();
+    if (from >= n)
+        return;
+    to = std::min(to, n - 1);
+    if (from == to)
+        return;
+    std::vector<size_t> order;
+    for (size_t i = 0; i < n; i++)
+        if (i != from)
+            order.push_back(i);
+    order.insert(order.begin() + std::ptrdiff_t(to), from);
+    reorder_rules(order);
+}
+
+void Engine::move_area(const std::string &name, size_t to)
+{
+    auto &areas = current.areas;
+    auto it = std::find_if(areas.begin(), areas.end(), [&](auto &a) { return a.name == name; });
+    if (it == areas.end())
+        return;
+    RecipeArea moved = std::move(*it);
+    areas.erase(it);
+    to = std::min(to, areas.size());
+    areas.insert(areas.begin() + std::ptrdiff_t(to), std::move(moved));
+
+    // Its rules, as one block, next to the nearest area's rules below it, else above it.
+    std::vector<size_t> mine, rest;
+    for (size_t i = 0; i < current.rules.size(); i++)
+        (current.rules[i].area == name ? mine : rest).push_back(i);
+    if (mine.empty())
+        return;
+    auto rules_of = [&](const std::string &area) {
+        std::vector<size_t> at; // positions in `rest`
+        for (size_t k = 0; k < rest.size(); k++)
+            if (current.rules[rest[k]].area == area)
+                at.push_back(k);
+        return at;
+    };
+    std::optional<size_t> pos;
+    for (size_t a = to + 1; a < areas.size() && !pos; a++)
+        if (auto at = rules_of(areas[a].name); !at.empty())
+            pos = at.front();
+    for (size_t a = to; a-- > 0 && !pos;)
+        if (auto at = rules_of(areas[a].name); !at.empty())
+            pos = at.back() + 1;
+    if (!pos)
+        return; // no other area has rules: they stay where they are
+    std::vector<size_t> order(rest.begin(), rest.end());
+    order.insert(order.begin() + std::ptrdiff_t(*pos), mine.begin(), mine.end());
+    reorder_rules(order);
+}
+
 void Engine::restart()
 {
     runtimes.assign(current.rules.size(), RuleRuntime{});

@@ -12,14 +12,17 @@
 #include <QLineEdit>
 #include <QLocale>
 #include <QMenu>
+#include <QMimeData>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTimer>
+#include <QDropEvent>
 #include <QTreeWidget>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 #include <cmath>
 
 using namespace corrupt;
@@ -32,11 +35,48 @@ QString qs(const std::string &s)
     return QString::fromStdString(s);
 }
 
-// The tree, so the list can tell when a name is being typed (it isn't refilled then).
+// The tree, so the list can tell when a name is being typed (it isn't refilled then), and
+// whose drops move rules and areas in the recipe (UX-16) instead of moving its lines: the list
+// is made anew from the recipe.
 class Tree : public QTreeWidget
 {
   public:
     using QTreeWidget::QTreeWidget;
+    std::function<bool(QTreeWidgetItem *dragged, QTreeWidgetItem *onto)> can_drop;
+    std::function<void(QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below)> dropped;
+
+  protected:
+    void dragEnterEvent(QDragEnterEvent *e) override
+    {
+        QTreeWidget::dragEnterEvent(e); // the auto-scroll and the line where it would go
+        // Its own lines only; what may go where is up to dragMoveEvent.
+        if (e->mimeData() && e->mimeData()->hasFormat(model()->mimeTypes().value(0)))
+            e->acceptProposedAction();
+        else
+            e->ignore();
+    }
+    void dragMoveEvent(QDragMoveEvent *e) override
+    {
+        QTreeWidget::dragMoveEvent(e); // the line where it would go
+        if (can_drop && can_drop(currentItem(), itemAt(e->position().toPoint())))
+            e->accept();
+        else
+            e->ignore();
+    }
+    void dropEvent(QDropEvent *e) override
+    {
+        QPoint at = e->position().toPoint();
+        QTreeWidgetItem *onto = itemAt(at), *dragged = currentItem();
+        e->setDropAction(Qt::IgnoreAction);
+        e->accept();
+        stopAutoScroll();
+        setState(NoState);
+        viewport()->update();
+        if (dropped && onto && dragged && can_drop && can_drop(dragged, onto))
+            dropped(dragged, onto, at.y() > visualItemRect(onto).center().y());
+    }
+
+  public:
     bool typing() const { return state() == QAbstractItemView::EditingState; }
     // Closes the name being typed and returns what was typed so far.
     QString stopTyping()
@@ -57,6 +97,9 @@ class Tree : public QTreeWidget
 // "64 × 32", "4,096 bytes": how big a place is, for the list's second column.
 QString sizeText(const Region &where)
 {
+    if (where.shape)
+        return where.shape->bytes() == 1 ? QObject::tr("1 byte")
+                                         : QObject::tr("%1 bytes").arg(QLocale().toString(qulonglong(where.shape->bytes())));
     if (where.rect)
         return QString("%1 × %2").arg(where.rect->width).arg(where.rect->height);
     // Short for the big ones (a whole ROM): the tooltip has the exact place.
@@ -115,7 +158,15 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     tree->setAccessibleName(tr("Areas of this memory"));
     tree->setToolTip(tr("The places of this memory the recipe works on, each with the rules on it and the paint in "
                         "it. Click one to see it on the picture; double-click its name to change it. The "
-                        "selection is listed first until it's kept."));
+                        "selection is listed first until it's kept. Drag a rule up or down in its area, or an "
+                        "area above or below another: rules work top to bottom."));
+    // Reordering (UX-16): only the recipe's areas and the rules have DragEnabled (rebuild).
+    tree->setDragDropMode(QAbstractItemView::InternalMove);
+    tree->setDefaultDropAction(Qt::MoveAction);
+    tree->setDropIndicatorShown(true);
+    tree->invisibleRootItem()->setFlags(tree->invisibleRootItem()->flags() & ~Qt::ItemIsDropEnabled);
+    t->can_drop = [this](QTreeWidgetItem *dragged, QTreeWidgetItem *onto) { return canDrop(dragged, onto); };
+    t->dropped = [this](QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below) { dropLine(dragged, onto, below); };
     layout->addWidget(tree, 1);
 
     add_rule_button = new QPushButton(ui::icon("chevron-down"), tr("+ Rule"), this);
@@ -280,6 +331,68 @@ void AreasList::setMemory(Target t)
     refresh();
 }
 
+bool AreasList::canDrop(QTreeWidgetItem *dragged, QTreeWidgetItem *onto) const
+{
+    if (!dragged || !onto || dragged == onto || !dragged->flags().testFlag(Qt::ItemIsDragEnabled))
+        return false;
+    if (dragged->data(0, RuleRole).isValid()) // a rule: among the rules of its own area
+        return onto->data(0, RuleRole).isValid() && areaItem(onto) == areaItem(dragged);
+    auto recipe_area = [this](QTreeWidgetItem *item) {
+        int row = item ? item->data(0, RowRole).toInt() : -1;
+        return item && !item->parent() && row >= 0 && size_t(row) < shown.size() && shown[size_t(row)].kind == AreaRow::Kind::Recipe;
+    };
+    QTreeWidgetItem *target = areaItem(onto);
+    return recipe_area(dragged) && target != dragged && recipe_area(target);
+}
+
+void AreasList::dropLine(QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below)
+{
+    if (!canDrop(dragged, onto))
+        return;
+    std::string err;
+    std::optional<size_t> moved_rule;
+    QString moved_area;
+    if (dragged->data(0, RuleRole).isValid())
+    {
+        size_t from = dragged->data(0, RuleRole).toULongLong(), at = onto->data(0, RuleRole).toULongLong();
+        size_t to = from < at ? (below ? at : at - 1) : (below ? at + 1 : at);
+        err = source.moveRule(from, to);
+        moved_rule = to;
+    }
+    else
+    {
+        // Among the recipe's areas of every memory: this list shows one memory's.
+        std::string name = shown[size_t(dragged->data(0, RowRole).toInt())].name;
+        QTreeWidgetItem *target = areaItem(onto);
+        std::string onto_name = shown[size_t(target->data(0, RowRole).toInt())].name;
+        if (onto != target)
+            below = true; // over its rules: after it
+        auto all = source.areas();
+        auto index_of = [&](const std::string &n) {
+            return size_t(std::find_if(all.begin(), all.end(), [&](auto &a) { return a.name == n; }) - all.begin());
+        };
+        size_t from = index_of(name), at = index_of(onto_name);
+        if (from >= all.size() || at >= all.size())
+            return;
+        size_t to = from < at ? (below ? at : at - 1) : (below ? at + 1 : at);
+        err = source.moveArea(name, to);
+        moved_area = qs(name);
+    }
+    if (!err.empty())
+    {
+        say(tr("Couldn't move it: %1").arg(qs(err)), true);
+        return;
+    }
+    // Made anew once the drop is over: the lines it was dragged with go away.
+    QTimer::singleShot(0, this, [this, moved_rule, moved_area] {
+        refresh();
+        if (moved_rule)
+            pickRule(*moved_rule);
+        else
+            pick(moved_area);
+    });
+}
+
 QString AreasList::structure() const
 {
     QString key = pending ? QString("P:%1;").arg(pending_name) : QString();
@@ -380,6 +493,8 @@ void AreasList::rebuild()
         item->setData(0, RowRole, row);
         item->setText(0, name);
         item->setFlags(editable ? item->flags() | Qt::ItemIsEditable : item->flags() & ~Qt::ItemIsEditable);
+        bool movable = row >= 0 && shown[size_t(row)].kind == AreaRow::Kind::Recipe; // the recipe's order
+        item->setFlags(movable ? item->flags() | Qt::ItemIsDragEnabled : item->flags() & ~Qt::ItemIsDragEnabled);
         item->setTextAlignment(1, Qt::AlignRight | Qt::AlignVCenter);
         return item;
     };
@@ -395,6 +510,8 @@ void AreasList::rebuild()
         auto &row = shown[i];
         bool paint_only = row.kind == AreaRow::Kind::Paint;
         auto item = area_line(int(i), paint_only ? tr("Other paint") : qs(row.name), !paint_only);
+        if (paint_only)
+            item->setFlags(item->flags() & ~Qt::ItemIsDragEnabled);
         if (row.kind == AreaRow::Kind::Library)
             item->setIcon(0, ui::icon("bookmark"));
         if (paint_only)
@@ -413,7 +530,7 @@ void AreasList::rebuild()
             auto line = new QTreeWidgetItem(item);
             line->setData(0, RowRole, int(i));
             line->setData(0, RuleRole, qulonglong(r.index));
-            line->setFlags((line->flags() | Qt::ItemIsUserCheckable) & ~Qt::ItemIsEditable);
+            line->setFlags((line->flags() | Qt::ItemIsUserCheckable | Qt::ItemIsDragEnabled) & ~Qt::ItemIsEditable);
             auto spin = new QSpinBox(tree);
             spin->setRange(0, 100);
             spin->setSingleStep(5);
@@ -437,7 +554,7 @@ void AreasList::rebuild()
             auto line = new QTreeWidgetItem(item);
             line->setData(0, RowRole, int(i));
             line->setData(0, PaintRole, true);
-            line->setFlags(line->flags() & ~Qt::ItemIsEditable);
+            line->setFlags(line->flags() & ~(Qt::ItemIsEditable | Qt::ItemIsDragEnabled));
             bin(line, QString("paint_remove_%1").arg(i), tr("Forget the paint in \"%1\" (asks first)").arg(qs(row.name)));
         }
     }

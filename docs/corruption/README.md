@@ -101,10 +101,15 @@ so typos fail loudly.
 **`range`**: `[first, last]` inclusive, relative to the target (`wram` `0x0400` is
 `$7E:0400`), a name from the game's `regions.json`, or left out for the whole target.
 Or **`rect`** instead: `{ "start": "0x1000", "row": 64, "width": 16, "height": 32 }`, a
-rectangle with its top-left at `start`, in rows of `row` bytes.
+rectangle with its top-left at `start`, in rows of `row` bytes. Or **`shape`** (UX-17):
+`{ "row": 64, "runs": [ ["0x1010", "0x1013"], ["0x1050", "0x1057"] ] }`, any bytes, as
+`[first, last]` runs (in any order; they are sorted and joined when read) and the row width it
+was drawn at (`row`, optional). Per-byte ops pick among its bytes; area ops work on the
+rectangle around it in rows of `row` and only change bytes inside it.
 
 **`areas`** (optional, beside `rules`): the recipe's own named places, drawn on the Memory
-page. Each has a `name`, a `target` and a `range` or a `rect`, as above:
+page. Each has a `name`, a `target` and a `range`, a `rect` or a `shape`, as above. Their
+order, and the rules', is the order rules fire in (UX-16: dragging in the Areas list changes it):
 
 ```json
 "areas": [ { "name": "title tiles", "target": "vram", "rect": { "start": "0x1000", "row": 64, "width": 16, "height": 32 } } ],
@@ -195,7 +200,7 @@ A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-
 ```
 
 A region can be a rectangle: `"rect": { "start", "row", "width", "height" }` in place of
-`"range"`. **Keep for This Game** in the Memory page's Areas list writes them; a rule that
+`"range"`, or a shape (`"shape"`, as in a rule). **Keep for This Game** in the Memory page's Areas list writes them; a rule that
 names one in its `range` gets the rectangle.
 
 Region names have 1–40 characters, start with a letter, and use letters, digits, spaces,

@@ -68,6 +68,11 @@ class Engine
     void remove_area(const std::string &name);                        // its rules keep their place, unnamed
     void set_rule_area(size_t index, const std::string &area);        // puts a rule that is at the area's place on it
     void area_to_region(const std::string &name);                     // it became a named area of the game: rules point there
+    // Reordering (UX-16), live: rules fire top to bottom. `to` is where it ends up (past the end:
+    // the last place). An area's rules move with it as one block, before the first rule of the
+    // nearest area below it that has rules, else after the last of the nearest above.
+    void move_rule(size_t from, size_t to);
+    void move_area(const std::string &name, size_t to);
     void set_hot_mask(HotMask mask); // for rules with avoid_hot; no restart
     void set_locked(HotMask mask);   // bytes no rule may write (the ROM header and vectors); no restart
     // Guards (#58): the bodies of the functions in play. Rules and patches skip them; switches,
@@ -219,6 +224,7 @@ class Engine
 
   private:
     void restart();
+    void reorder_rules(const std::vector<size_t> &order); // order[new index] = old index
     const AimedBytes *aim_for(uint32_t index, MemoryAccess &mem);
 
     Recipe current;

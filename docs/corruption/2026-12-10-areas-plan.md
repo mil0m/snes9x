@@ -208,3 +208,106 @@ Left open:
 - A rule's line in the list is cut short at the Workshop's default width.
 - Other shapes than a rectangle (lasso, several pieces) need the larger engine change
   noted under *Needs from the engine*.
+
+## Shapes other than rectangles, step 1: the shape in the engine (UX-17, 2026-12-10)
+
+Erik asked for the data structure first; drawing a shape (a brush, a lasso) comes after, with
+its own section. What this step builds: a shape of any bytes in one memory that a rule, a
+recipe's area and a game's named area can be, saved and read back, and that the engine runs.
+
+### How a shape is held: three ways weighed
+
+1. **A bit per byte over the shape's bounds.** Simple to ask "is this byte in it". But a
+   shape stretched across the ROM's picture is a bit per ROM byte (up to 512 KB per area),
+   picking the k-th byte needs a rank index on top, and in a recipe it would be a base64
+   blob: no diff in the shared library says what changed.
+2. **A rectangle and a mask of its cells.** Area ops (Shift, Flip, Filter) fit it at once,
+   but it's tied to one row width, and it's a blob in the file too.
+3. **Runs of bytes (chosen).** The shape is its bytes as sorted runs `[first, last]` that
+   don't touch, plus the row width it was drawn at. A typed range is one run; a rectangle is
+   one run a row; a brushed or lassoed shape is one or a few runs a row. Asking "is this
+   byte in it" and "which is its k-th byte" are binary searches; joining a brush stroke or
+   taking one out (an eraser) is a merge of two sorted lists. In a recipe the runs read like
+   ranges.
+
+So `Shape` (in `area_ops.h`) is a value: its runs, kept sorted and joined by whoever makes
+one (`Shape::of_runs`, `of_offsets`, `of_rect`), the count before each run for picking, and
+`row`, the row width it was drawn at (0 when none). `Region` and `Rule` get an optional
+`shape` beside `rect`; a place is a run of bytes, a rectangle or a shape, never two. Its
+`first` and `last` are the shape's first and last byte, so everything that reads a place as
+a range (validation, the aim's bounds, sorting) still works on its bounds.
+
+### What the engine does with one
+
+- **Picking bytes** (Random value, Add, Flip bits...): among the shape's bytes only, as a
+  rectangle picks among its cells.
+- **Area ops** work on the shape's bounding rectangle at its row width (a single row when it
+  has none) and **only write inside the shape**: like a selection in a drawing program, a
+  Shift may bring bytes in from outside it, but never changes one there.
+- **Aimed ROM rules** keep only the aimed bytes inside the shape.
+- The explorer's mutation that moves a rule's range leaves shapes alone, as it does
+  rectangles; a range rule that a ROM size clips (`fit_aimed_ranges`) is never a shape.
+- **Paint in an area** counts the painted bytes inside the shape.
+
+### In the files
+
+```json
+"shape": { "row": 64, "runs": [ [ "0x1200", "0x120F" ], [ "0x1240", "0x1251" ] ] }
+```
+
+In a rule (with its `target`), in a recipe's `areas` and in `regions.json`, in place of
+`range` or `rect`. `row` is left out when it's 0. A file without shapes reads and writes as
+before. A big shape is many short lines; if that ever gets in the way, a compact form can
+come later without changing `Shape`.
+
+### Not in this step
+
+- Drawing one, and showing one: until then the app shows a shape as its bounds, and the rule
+  editor keeps a rule's shape as long as From and To aren't changed.
+- Several memories in one shape: a shape is in one memory, as every place is.
+
+## Reordering by dragging (UX-16, 2026-12-10)
+
+Rules fire top to bottom, so where areas overlap, a later rule works on what an earlier one
+left. The Areas list shows each area's rules in that order, but nothing changed it.
+
+- **Drag a rule up or down within its area** (or within a place nobody named): it moves in
+  the recipe to just before or after the rule it's dropped on. Dropping it on another area
+  would move it there, which is a different change; the list doesn't take that drop.
+- **Drag an area among the recipe's areas** (the game's areas and *Other paint* don't move:
+  their order isn't the recipe's): the area moves in the recipe's list, and its rules move as
+  one block, to just before the first rule of the area now below it (or just after the last
+  rule of the area now above it). Other rules keep their order.
+- In the engine, `Engine::move_rule` turns the rules and everything kept beside them by index
+  (ids, runtimes, mutes, the log) without a restart, like the other live edits; a rule's
+  runtime follows it by its id. A rule's index is part of each firing's random draw, so after
+  a move the moved rules draw differently: the recipe replays as it is now, not as before.
+- The Recipe page and the panel show the new order, since they list the recipe.
+
+### How it went (UX-16 and UX-17, 2026-12-10)
+
+Built as planned, the same day.
+
+- **The shape** (`corrupt::Shape` in `area_ops.h`): runs kept sorted and joined, the count
+  before each run for picking, and the row width. `Region` and `Rule` carry an optional
+  `shape`; `place_of`/`set_place` copy it, `set_rect` drops it. A place that's both a
+  rectangle and a shape is an error. 13 engine tests (`shape_test.cpp`): joining, picking,
+  bounds, area ops writing only inside, validation (an area op on a shape whose rectangle
+  runs past a memory's short last row is refused), aim, and recipe, area and `regions.json`
+  round trips, old files unchanged.
+- **Found on the way:** the rule editor would have kept a stale shape when From or To was
+  typed anew; it now keeps the shape only while the memory and both ends are unchanged.
+- **Reordering:** `Engine::move_rule` and `move_area` through one `reorder_rules`, which
+  permutes the rules and everything kept by index (ids, runtimes, mutes, the log's
+  `rule_index`); what's kept by id (aimed bytes, swaps, kills, the crash guard's counts,
+  snapshots) follows by itself. 5 engine tests, one Qt test that sends real drag and drop
+  events to the list (Qt 6 delivers a move or a drop only after a drag-enter was taken, so
+  the list takes a drag of its own lines and decides per line while hovering).
+- Checked: 666 engine tests, 68 real-core tests, 222 of 226 Qt tests (the 4 that fail
+  expect a decimal point and fail the same way without these changes, on a Mac set to
+  decimal commas), both also under AddressSanitizer; the UI tour, `audit.txt` empty. No
+  `corrupt-smoke` numbers: no recipe of the test games has a shape, and reordering changes
+  only recipes someone reorders.
+
+Left open: drawing a shape (a brush, a lasso; an eraser on an area's outline), showing one on
+the picture as itself, and a compact form in the file if big shapes make recipes too long.

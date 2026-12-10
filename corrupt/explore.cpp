@@ -130,7 +130,7 @@ Rule nudged(Rng &rng, Rule r, const MemoryAccess &mem)
         break;
     case 2: // the range moved by half its length
     {
-        if (r.rect)
+        if (r.rect || r.shape)
             break;
         uint32_t size = uint32_t(mem.size(r.range.target)), len = r.range.length();
         int64_t move = std::max<int64_t>(1, len / 2) * (rng.chance(0.5) ? 1 : -1);

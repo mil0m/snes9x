@@ -122,7 +122,8 @@ std::vector<WriteEvent> tick_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
                           : locked && !locked->empty()              ? locked
                                                                     : nullptr;
     if (is_area_op(rule.op.type))
-        return apply_area_op(rule.op, area_of(rule.range, rule.rect), mem, rng, skip);
+        return rule.shape ? apply_area_op(rule.op, rule.shape->bounds(rule.range.target), mem, rng, skip, &*rule.shape)
+                          : apply_area_op(rule.op, area_of(rule.range, rule.rect), mem, rng, skip);
 
     uint32_t count = std::max<uint32_t>(1, uint32_t(std::lround(expected)));
     // A rectangle picks among its cells; a plain range as before, so old recipes replay.
@@ -139,6 +140,13 @@ std::vector<WriteEvent> tick_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
             auto picks = pick_distinct({ rule.range.target, 0, uint32_t(bytes.size() - 1) }, n, rng);
             for (auto &p : picks)
                 p = bytes[p];
+            return picks;
+        }
+        if (rule.shape) // its bytes, as a rectangle's cells
+        {
+            auto picks = pick_distinct({ rule.range.target, 0, rule.shape->bytes() - 1 }, n, rng);
+            for (auto &p : picks)
+                p = rule.shape->nth(p);
             return picks;
         }
         if (!rule.rect)
@@ -197,7 +205,7 @@ size_t fit_aimed_ranges(std::vector<Rule> &rules, size_t rom_size)
     for (auto &r : rules)
     {
         bool aimed = is_jump_op(r.op.type) || is_function_op(r.op.type) || is_script_op(r.op.type);
-        if (aimed && r.range.target == Target::ROM && !r.rect && rom_size && r.range.first < rom_size &&
+        if (aimed && r.range.target == Target::ROM && !r.rect && !r.shape && rom_size && r.range.first < rom_size &&
             r.range.last >= rom_size)
         {
             r.range.last = uint32_t(rom_size - 1);
@@ -219,6 +227,8 @@ std::vector<uint32_t> aim_rule(const Rule &rule, std::span<const uint8_t> rom, s
         std::erase_if(out, [&](uint32_t o) { return !busy || !busy->is_hot(Target::ROM, o); });
     if (rule.aim.low_risk)
         std::erase_if(out, [&](uint32_t o) { return !low_risk || !low_risk->is_hot(Target::ROM, o); });
+    if (rule.shape) // its range is only the shape's ends
+        std::erase_if(out, [&](uint32_t o) { return !rule.shape->contains(o); });
     return out;
 }
 
@@ -226,7 +236,17 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
 {
     if (auto err = validate_range(rule.range, mem))
         return "range: " + *err;
-    Area area = area_of(rule.range, rule.rect);
+    if (rule.rect && rule.shape)
+        return "a rule's place is a rect or a shape, not both";
+    Area area = rule.shape ? rule.shape->bounds(rule.range.target) : area_of(rule.range, rule.rect);
+    if (rule.shape)
+    {
+        if (auto err = validate_shape(*rule.shape, rule.range))
+            return "shape: " + *err;
+        if (is_area_op(rule.op.type))
+            if (auto err = validate_area(area, mem))
+                return "shape: around it, " + *err;
+    }
     if (rule.rect)
     {
         if (auto err = validate_area(area, mem))
@@ -257,8 +277,18 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
     return std::nullopt;
 }
 
+void set_shape(Rule &rule, Target target, Shape shape)
+{
+    rule.range = { target, shape.first(), shape.last() };
+    rule.rect.reset();
+    rule.shape = std::move(shape);
+    rule.region.clear();
+    rule.area.clear();
+}
+
 void set_rect(Rule &rule, Target target, uint32_t start, Rect rect)
 {
+    rule.shape.reset();
     rule.rect = rect;
     rule.range = { target, start, start };
     rule.range.last = area_of(rule.range, rule.rect).last();

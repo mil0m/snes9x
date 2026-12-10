@@ -69,6 +69,9 @@ struct MemorySource
     virtual std::vector<corrupt::RecipeArea> areas() { return {}; }               // the recipe's, every memory's
     virtual std::string replaceRule(size_t, const corrupt::Rule &) { return "no recipe"; }
     virtual std::string removeRule(size_t) { return "no recipe"; }
+    // Reordering (UX-16): `to` is where it ends up; an area's rules move with it.
+    virtual std::string moveRule(size_t /*from*/, size_t /*to*/) { return "no recipe"; }
+    virtual std::string moveArea(const std::string &, size_t /*to*/) { return "no recipe"; }
     virtual void setRuleEnabled(size_t, bool) {}
     virtual void setRuleIntensity(size_t, double) {}
 

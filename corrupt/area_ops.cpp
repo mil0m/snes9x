@@ -122,7 +122,8 @@ bool is_area_op(OpType t)
     }
 }
 
-std::vector<WriteEvent> apply_area_op(const Op &op, const Area &a, MemoryAccess &mem, Rng &, const HotMask *skip)
+std::vector<WriteEvent> apply_area_op(const Op &op, const Area &a, MemoryAccess &mem, Rng &, const HotMask *skip,
+                                      const Shape *within)
 {
     std::vector<uint8_t> before(a.cells());
     for (uint32_t k = 0; k < a.cells(); k++)
@@ -185,7 +186,7 @@ std::vector<WriteEvent> apply_area_op(const Op &op, const Area &a, MemoryAccess 
         if (after[k] == before[k])
             continue;
         uint32_t p = a.cell(k);
-        if (skip && skip->is_hot(a.target, p))
+        if ((skip && skip->is_hot(a.target, p)) || (within && !within->contains(p)))
             continue;
         mem.write(a.target, p, after[k]);
         uint8_t stored = mem.read(a.target, p); // hardware can drop bits (CGRAM)
@@ -215,10 +216,105 @@ Region rect_region(Target target, uint32_t start, Rect rect)
     return r;
 }
 
+Shape Shape::of_runs(std::vector<Run> runs, uint32_t row)
+{
+    std::sort(runs.begin(), runs.end(), [](const Run &a, const Run &b) { return a.first < b.first; });
+    Shape s;
+    s.row_width = row;
+    for (auto &r : runs)
+    {
+        if (r.last < r.first)
+            continue;
+        if (!s.parts.empty() && uint64_t(r.first) <= uint64_t(s.parts.back().last) + 1) // overlaps or touches
+            s.parts.back().last = std::max(s.parts.back().last, r.last);
+        else
+            s.parts.push_back(r);
+    }
+    uint32_t n = 0;
+    for (auto &r : s.parts)
+    {
+        s.before.push_back(n);
+        n += r.last - r.first + 1;
+    }
+    return s;
+}
+
+Shape Shape::of_offsets(std::vector<uint32_t> offsets, uint32_t row)
+{
+    std::vector<Run> runs;
+    runs.reserve(offsets.size());
+    for (uint32_t o : offsets)
+        runs.push_back({ o, o });
+    return of_runs(std::move(runs), row);
+}
+
+Shape Shape::of_rect(uint32_t start, Rect rect)
+{
+    std::vector<Run> runs;
+    if (rect.width)
+        for (uint32_t y = 0; y < rect.height; y++)
+            runs.push_back({ start + y * rect.row, start + y * rect.row + rect.width - 1 });
+    return of_runs(std::move(runs), rect.row);
+}
+
+bool Shape::contains(uint32_t offset) const
+{
+    auto it = std::upper_bound(parts.begin(), parts.end(), offset, [](uint32_t o, const Run &r) { return o < r.first; });
+    return it != parts.begin() && offset <= std::prev(it)->last;
+}
+
+uint32_t Shape::nth(uint32_t k) const
+{
+    auto i = size_t(std::upper_bound(before.begin(), before.end(), k) - before.begin()) - 1;
+    return parts[i].first + (k - before[i]);
+}
+
+Area Shape::bounds(Target target) const
+{
+    if (!row_width)
+        return { target, first(), last() - first() + 1, last() - first() + 1, 1 };
+    uint32_t R = row_width, min_x = R - 1, max_x = 0, min_y = UINT32_MAX, max_y = 0;
+    for (auto &r : parts)
+    {
+        uint32_t fy = r.first / R, ly = r.last / R;
+        min_y = std::min(min_y, fy);
+        max_y = std::max(max_y, ly);
+        if (fy == ly)
+        {
+            min_x = std::min(min_x, r.first % R);
+            max_x = std::max(max_x, r.last % R);
+        }
+        else // it crosses a row's end: every column
+            min_x = 0, max_x = R - 1;
+    }
+    if (parts.empty())
+        return { target, 0, R, 1, 1 };
+    return { target, min_y * R + min_x, R, max_x - min_x + 1, max_y - min_y + 1 };
+}
+
+Region shape_region(Target target, Shape shape)
+{
+    AddressRange ends{ target, shape.first(), shape.last() };
+    return Region(ends, std::nullopt, std::move(shape));
+}
+
+std::optional<std::string> validate_shape(const Shape &shape, const AddressRange &range)
+{
+    if (shape.empty())
+        return "a shape needs at least one byte";
+    if (shape.first() != range.first || shape.last() != range.last)
+        return "its first and last bytes don't match its range";
+    return std::nullopt;
+}
+
 std::optional<std::string> validate_region(const Region &region, const MemoryAccess &mem)
 {
+    if (region.shape && region.rect)
+        return "a place is a rectangle or a shape, not both";
     if (auto err = validate_range(region, mem))
         return err;
+    if (region.shape)
+        return validate_shape(*region.shape, region);
     if (!region.rect)
         return std::nullopt;
     Area area = area_of(region, region.rect);

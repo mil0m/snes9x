@@ -32,6 +32,8 @@ struct Rule
     // A rectangle instead of a plain range: range.first is its top-left byte and range.last
     // its bottom-right one (keep them in step with set_rect).
     std::optional<Rect> rect;
+    // Or a shape (UX-17): range.first and range.last are its first and last byte (set_shape).
+    std::optional<Shape> shape;
     Op op;
     Trigger when;
     uint32_t count = 1;
@@ -109,15 +111,18 @@ Op scaled_op(const Op &op, double intensity);
 
 // Makes the rule cover a rectangle with its top-left at `start` (range.last follows).
 void set_rect(Rule &rule, Target target, uint32_t start, Rect rect);
+// Makes the rule cover a shape (its range follows).
+void set_shape(Rule &rule, Target target, Shape shape);
 // Where the rule works, and putting it somewhere else (its names are left as they are).
 inline Region place_of(const Rule &rule)
 {
-    return Region(rule.range, rule.rect);
+    return Region(rule.range, rule.rect, rule.shape);
 }
 inline void set_place(Rule &rule, const Region &where)
 {
     rule.range = where;
     rule.rect = where.rect;
+    rule.shape = where.shape;
 }
 
 } // namespace corrupt

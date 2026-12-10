@@ -132,6 +132,57 @@ std::optional<Region> get_rect(Ctx &ctx, const json &rc, const std::string &rpat
     return rect_region(target, uint32_t(*v[0]), Rect{ uint32_t(*v[1]), uint32_t(*v[2]), uint32_t(*v[3]) });
 }
 
+// A shape (UX-17) is {"row", "runs"}: the row width it was drawn at (optional) and its bytes
+// as [first, last] runs, in any order; they are sorted and joined.
+std::optional<Region> get_shape(Ctx &ctx, const json &sh, const std::string &spath, Target target)
+{
+    if (!require_object(ctx, sh, spath))
+        return std::nullopt;
+    check_keys(ctx, sh, spath, { "row", "runs" });
+    uint32_t row = 0;
+    if (sh.contains("row"))
+    {
+        auto r = get_int_in(ctx, sh["row"], spath + ".row", 0, 0xFFFFFF);
+        if (!r)
+            return std::nullopt;
+        row = uint32_t(*r);
+    }
+    if (!sh.contains("runs") || !sh["runs"].is_array() || sh["runs"].empty())
+    {
+        ctx.fail(spath, "needs runs: a list of [first, last]");
+        return std::nullopt;
+    }
+    std::vector<Shape::Run> runs;
+    bool ok = true;
+    for (size_t i = 0; i < sh["runs"].size(); i++)
+    {
+        const json &run = sh["runs"][i];
+        std::string rpath = spath + ".runs[" + std::to_string(i) + "]";
+        if (!run.is_array() || run.size() != 2)
+        {
+            ctx.fail(rpath, "expected [first, last]");
+            ok = false;
+            continue;
+        }
+        auto first = get_int_in(ctx, run[0], rpath, 0, 0xFFFFFF), last = get_int_in(ctx, run[1], rpath, 0, 0xFFFFFF);
+        if (!first || !last)
+        {
+            ok = false;
+            continue;
+        }
+        if (*last < *first)
+        {
+            ctx.fail(rpath, "its last byte comes before its first");
+            ok = false;
+            continue;
+        }
+        runs.push_back({ uint32_t(*first), uint32_t(*last) });
+    }
+    if (!ok)
+        return std::nullopt;
+    return shape_region(target, Shape::of_runs(std::move(runs), row));
+}
+
 std::optional<std::pair<Region, std::string>>
 get_range(Ctx &ctx, const json &obj, const std::string &path, std::optional<Target> target, const Regions &regions)
 {
@@ -412,7 +463,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         return std::nullopt;
 
     size_t errors_before = ctx.errors.size();
-    check_keys(ctx, r, path, { "name", "target", "range", "rect", "area", "op", "when", "count", "pick", "enabled", "intensity",
+    check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "area", "op", "when", "count", "pick", "enabled", "intensity",
                                "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
@@ -426,7 +477,19 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
             return std::nullopt;
     }
     std::optional<std::pair<Region, std::string>> range;
-    if (r.contains("rect"))
+    if (r.contains("shape"))
+    {
+        if (r.contains("range") || r.contains("rect"))
+            ctx.fail(path, "a shape goes alone, without a range or a rect");
+        else if (!target)
+            ctx.fail(path, "a shape needs a target");
+        else if (auto where = get_shape(ctx, r["shape"], path + ".shape", *target))
+        {
+            set_place(rule, *where);
+            range = std::pair{ *where, std::string() };
+        }
+    }
+    else if (r.contains("rect"))
     {
         if (r.contains("range"))
             ctx.fail(path, "has both a range and a rect; use one");
@@ -577,10 +640,21 @@ ojson range_json(const AddressRange &r)
     return ojson::array({ hex_addr(r.first), hex_addr(r.last) });
 }
 
-// Where something is, into `j`: "rect" for a rectangle, else "range".
+// Where something is, into `j`: "shape" for a shape, "rect" for a rectangle, else "range".
 void place_json(ojson &j, const Region &where)
 {
-    if (where.rect)
+    if (where.shape)
+    {
+        ojson s = ojson::object();
+        if (where.shape->row())
+            s["row"] = where.shape->row();
+        ojson runs = ojson::array();
+        for (auto &r : where.shape->runs())
+            runs.push_back(ojson::array({ hex_addr(r.first), hex_addr(r.last) }));
+        s["runs"] = runs;
+        j["shape"] = s;
+    }
+    else if (where.rect)
         j["rect"] = { { "start", hex_addr(where.first) }, { "row", where.rect->row }, { "width", where.rect->width },
                       { "height", where.rect->height } };
     else
@@ -1234,7 +1308,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 std::string path = "areas[" + std::to_string(i) + "]";
                 if (!require_object(ctx, a, path))
                     continue;
-                check_keys(ctx, a, path, { "name", "target", "range", "rect" });
+                check_keys(ctx, a, path, { "name", "target", "range", "rect", "shape" });
                 if (!a.contains("name") || !a["name"].is_string())
                 {
                     ctx.fail(path, "needs a name");
@@ -1253,13 +1327,15 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                         ctx.fail(path, "needs a target");
                     continue;
                 }
-                if (a.contains("rect") == a.contains("range"))
+                if (int(a.contains("rect")) + int(a.contains("range")) + int(a.contains("shape")) != 1)
                 {
-                    ctx.fail(path, "needs a range or a rect, one of them");
+                    ctx.fail(path, "needs a range, a rect or a shape, one of them");
                     continue;
                 }
                 std::optional<Region> where;
-                if (a.contains("rect"))
+                if (a.contains("shape"))
+                    where = get_shape(ctx, a["shape"], path + ".shape", *target);
+                else if (a.contains("rect"))
                     where = get_rect(ctx, a["rect"], path + ".rect", *target);
                 else if (auto r = get_range(ctx, a, path, target, {}))
                     where = r->first;
@@ -1506,17 +1582,20 @@ RegionsResult parse_regions(std::string_view json_text)
         size_t before = ctx.errors.size();
         if (!require_object(ctx, entry, path))
             continue;
-        check_keys(ctx, entry, path, { "target", "range", "rect", "notes" });
-        if (!entry.contains("target") || entry.contains("range") == entry.contains("rect"))
+        check_keys(ctx, entry, path, { "target", "range", "rect", "shape", "notes" });
+        if (!entry.contains("target") ||
+            int(entry.contains("range")) + int(entry.contains("rect")) + int(entry.contains("shape")) != 1)
         {
-            ctx.fail(path, "needs target and range (or rect, for a rectangle)");
+            ctx.fail(path, "needs target and range (or rect, for a rectangle, or shape)");
             continue;
         }
         auto target = get_target(ctx, entry["target"], path + ".target");
         if (!target)
             continue;
         std::optional<Region> where;
-        if (entry.contains("rect"))
+        if (entry.contains("shape"))
+            where = get_shape(ctx, entry["shape"], path + ".shape", *target);
+        else if (entry.contains("rect"))
             where = get_rect(ctx, entry["rect"], path + ".rect", *target);
         else if (auto range = get_range(ctx, entry, path, target, {}))
             where = range->first;
@@ -1524,7 +1603,7 @@ RegionsResult parse_regions(std::string_view json_text)
             continue;
         if (auto err = validate_region(*where, nominal))
         {
-            ctx.fail(path + (where->rect ? ".rect" : ".range"), *err);
+            ctx.fail(path + (where->shape ? ".shape" : where->rect ? ".rect" : ".range"), *err);
             continue;
         }
         result.regions[name] = *where;

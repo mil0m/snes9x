@@ -1074,3 +1074,28 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The Workshop opens on its Recipe page.
 6. Make the panel as narrow as it goes.
    - [ ] The recipe list, Save and the ⌄ still fit on one row; nothing scrolls sideways.
+
+## 67. Reordering by dragging (UX-16)
+1. On the Memory page (wram), draw two overlapping areas and name them *A* and *B*. Put a
+   **Random value** rule on *A* and, with **+ Rule** on *A* again, a second one; one on *B*.
+   - [ ] The list shows *A* with its two rules, then *B* with its rule.
+2. Drag *A*'s second rule above its first.
+   - [ ] They swap in the list, and on the Recipe page and in the panel.
+3. Drag *A*'s rule onto *B*'s rule.
+   - [ ] Nothing moves: a rule stays among its own area's rules.
+4. Drag *B* above *A*.
+   - [ ] *B* is listed first, and its rule is first on the Recipe page.
+5. Save, load another recipe, load this one again.
+   - [ ] The order is as you left it.
+6. While corrupting, drag a rule: the run goes on (no restart).
+
+## 68. A shape from a file (UX-17)
+1. In the game's library folder, add to a recipe's `areas` an area with a `"shape"`, e.g.
+   `{ "name": "blob", "target": "wram", "shape": { "row": 256, "runs": [ ["0x1010", "0x1013"], ["0x1110", "0x1117"] ] } }`,
+   and a rule with `"area": "blob"` and a **Fill** op on a hotkey.
+2. Load the recipe; open the Memory page on wram.
+   - [ ] *blob* is listed as *12 bytes*; its rule is under it.
+3. Corrupt and press the hotkey.
+   - [ ] Only those 12 bytes change (watch them in the Hex view), not the bytes between the runs.
+4. Open the rule in the full editor and press OK without changing From or To; save the recipe.
+   - [ ] The file still has the `shape`.

@@ -210,6 +210,9 @@ std::string describe_range(const Rule &rule)
         return where + " " + rule.area;
     if (!rule.region.empty())
         return where + " " + rule.region;
+    if (rule.shape)
+        return where + " " + std::to_string(rule.shape->bytes()) + " bytes in a shape, " +
+               hex_address(rule.range.first, rule.range.target) + ".." + hex_address(rule.range.last, rule.range.target);
     if (rule.rect)
         return where + " " + std::to_string(rule.rect->width) + "x" + std::to_string(rule.rect->height) + " at " +
                hex_address(rule.range.first, rule.range.target) + " (rows of " + std::to_string(rule.rect->row) + ")";
