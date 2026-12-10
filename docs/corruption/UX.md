@@ -171,7 +171,9 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+Taken 2026-12-10 by Mikael (one session, in this order; the task texts stay under *Open*
+until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkout, **UX-7**
+and **UX-9** beside them. Files as listed in each task.
 
 ## Done
 
