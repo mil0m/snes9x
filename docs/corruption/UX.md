@@ -147,15 +147,76 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
   paint tools that don't apply to it. If the current highlight doesn't apply, the viewer
   switches to Activity.
 
+## Areas: the Where on the pixel map (UX-11 to UX-15)
+
+Mikael's (2026-12-10). One design, in [the areas plan](./2026-12-10-areas-plan.md): read it
+before taking any of these, and take them in order. Erik to read the plan before UX-14 and
+UX-15, which change paint and the shared library.
+
+### UX-11: Memory page: Pixels by default, Select All, the view remembered
+- **Who:**
+- **Files:** `qt/src/MemoryViewer.cpp`, `PixelView.*`, `tests/qt/memory_viewer_test.cpp`
+- **Problem:** the Memory page opens in Hex, and selecting a whole ROM means dragging from
+  its top to its bottom.
+- **Done when:** the page opens in Pixels the first time and in the view last used after
+  that; **Select All** selects the whole memory in every view.
+
+### UX-12: The Areas list beside the map
+- **Who:**
+- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, a new `AreasList.*`,
+  `tests/qt/memory_viewer_test.cpp`, `tests/qt/ui_tour.sh`; shared: `CorruptionControl.hpp`
+  if rule on/off and Strength aren't reachable from the page
+- **Problem:** a rule's place can't be seen on the map, and the map doesn't say what is
+  done where.
+- **Done when:** the list shows, for the memory viewed, every area the recipe uses (rules
+  by their range, paint) with its operations under it; each rule has on/off and Strength;
+  each area is outlined and named on the map; clicking either selects the other; a name is
+  changed in place (double-click or F2).
+
+### UX-13: Draw an area, name it at once, add a rule to it
+- **Who:**
+- **Files:** as UX-12, and `qt/src/RuleEditor.*` (*More…* opens it on the area)
+- **Problem:** *New Rule from Selection…* opens the whole rule editor, and naming a
+  selection is a separate button and a dialog.
+- **Done when:** letting go of a drag adds the area to the list with its name open for
+  typing (Return keeps it, doing nothing keeps the made-up name); **+ Rule** offers all of
+  What, adds the rule with defaults and shows that op's settings in place; a typed From and
+  To still works.
+
+### UX-14: Areas saved with their shape, in the recipe and the library
+- **Who:**
+- **Files:** `qt/src/MemoryViewer.*`, `AreasList.*`, `RuleEditor.*` (Where picks an area);
+  shared: `CorruptionSession.*`, `README.md` (the recipe and `regions.json` formats)
+- **Problem:** a named area is two addresses: a rectangle loses its shape, and every named
+  area goes to the shared library.
+- **Done when:** an area is saved in its recipe with its rectangle; **Keep for This Game**
+  copies it to the library, where it keeps its shape too; old recipes and libraries load
+  unchanged.
+- **Needs from another epic:** the engine changes in the plan's *Needs from the engine*
+  (areas in `Recipe`, the rectangle in `regions.json`).
+
+### UX-15: Paint on an area
+- **Who:**
+- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, `AreasList.*`,
+  `tests/qt/memory_viewer_test.cpp`; shared: `CorruptionSession.*`
+- **Problem:** paint goes straight onto the memory: a stray stroke can cross the ROM, and
+  nothing says which strokes belong together.
+- **Done when:** Paint Mode needs a selected area and the brush writes only inside it;
+  strokes are listed under their area; the draft, history, undo and crash watch (#66) work
+  as before; *Select All, then Paint* does what paint does today.
+- **Needs from another epic:** `Patch` knows its area (the plan's *Needs from the engine*).
+
 ## Later
 
 Not ready to take yet: each needs the task before it, or a plan first.
 
 - **All Workshop pages in the main panel**, after UX-8.
-- **Paint layers**: add and remove layers of paint.
-- **An eraser for paint.**
-- **A painted area as a named area** that rules can target. This probably builds on the
-  library's named areas (#16, `Library::set_region`).
+- **Paint layers** and **a painted area as a named area**: now the areas plan (UX-11 to
+  UX-15).
+- **An eraser for paint**, after UX-15.
+- **Areas that aren't rectangles** (a brushed or lasso shape), after UX-15: needs a Where in
+  the engine that is neither one range nor one rectangle.
+- **Reordering areas and their rules** by dragging, after UX-12.
 
 ## Ideas for other epics
 

@@ -207,6 +207,7 @@ How it was designed and built, with measurements from real games:
 [safety: live heat, instant revert, testing ahead (and two ideas removed)](./2026-11-01-safety-plan.md) ·
 [remote control](./2026-11-01-remote-plan.md) ·
 [playing together live](./2026-11-02-live-library-plan.md) ·
+[areas: the Where on the pixel map (planned)](./2026-12-10-areas-plan.md) ·
 [what could come next](./2026-10-31-horizons.md).
 Manual test steps: [QA.md](./QA.md). UX tasks, open and done: [UX.md](./UX.md).
 
