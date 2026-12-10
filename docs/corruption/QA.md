@@ -1060,3 +1060,17 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The erased part leaves the draft; the drafted count drops.
 8. Switch **Paint Mode** off and on.
    - [ ] The eraser is off again and Value is enabled.
+
+## 66. The recipe without the Workshop (UX-8)
+1. Open a game (a blank Untitled recipe) with the Workshop closed.
+   - [ ] The *Start here* card mentions **+ Rule**; under it, **Rules** shows *No rules yet: + Rule adds one…*, with **+ Rule** and an arrow button at the heading's right.
+2. Press **+ Rule**, make a rule, OK.
+   - [ ] It's in the Rules table; Corrupt is enabled. The Workshop never opened.
+3. Press the **⌄** beside Save.
+   - [ ] A menu: New Recipe, Save As…, Share…, Import…; hovering each says what it does.
+4. **Save As…** with a name, then **Share…** and **Import…** (cancel both dialogs), then **New Recipe**.
+   - [ ] Save As adds the recipe to the list under its name; cancelling does nothing; New Recipe asks about unsaved changes first, then starts Untitled.
+5. The arrow beside **+ Rule**.
+   - [ ] The Workshop opens on its Recipe page.
+6. Make the panel as narrow as it goes.
+   - [ ] The recipe list, Save and the ⌄ still fit on one row; nothing scrolls sideways.

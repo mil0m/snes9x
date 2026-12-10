@@ -542,8 +542,8 @@ page showing them under renamed switches with matching accessible descriptions).
 
 ## The recipe without the Workshop (UX-8, proposed 2026-12-10)
 
-**Status:** Erik chose A (2026-12-10); being built. Duplicating a rule stays in the Workshop
-for now (question 2 below).
+**Status:** Erik chose A (2026-12-10); built the same day (see *How it went* below).
+Duplicating a rule stays in the Workshop for now (question 2 below).
 
 Erik's task: saving and loading a recipe, and adding and removing rules, should not need
 the Workshop window. #63 moved those out of the panel on purpose, so the panel fits beside
@@ -600,3 +600,18 @@ instead of floating. It answers "I don't want a second window" without squeezing
    and change #63's split.
 2. With A: is duplicating a rule wanted in the panel too (a third small button per row is
    too many at 360 px; it could go in a right-click menu on the rule)?
+
+### How it went (UX-8, choice A, 2026-12-10)
+
+- **+ Rule** (`add_rule`) and an arrow button (`recipe_page`, opens the Recipe page) took the
+  place of the *Add or change rules* link on the Rules heading's row; **⌄** (`recipe_menu`)
+  beside Save holds New Recipe, Save As…, Share… and Import…. All four and + Rule call
+  `RecipeActions`, so the panel, the Recipe page and the Corruption menu behave alike
+  (asking about unsaved changes included).
+- One change the plan didn't foresee: a blank Untitled recipe hid the Rules section (#74),
+  which would have hidden + Rule exactly when someone starts from nothing. The section now
+  shows whenever a recipe is loaded, with *No rules yet: + Rule adds one…*; the *Start here*
+  card mentions + Rule too.
+- No extra height. At the panel's narrowest (352 px in the test) the recipe list keeps
+  room for a starter's name. The tour on Super Mario World: `audit.txt` empty.
+- Duplicating a rule is still only on the Recipe page (question 2 is open).

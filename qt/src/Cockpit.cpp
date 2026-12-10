@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
+#include <QMenu>
 #include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
@@ -145,6 +146,36 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     save_button->setObjectName("save");
     save_button->setToolTip(tr("Save the recipe in the library (with its start moment, so this run can be replayed)"));
     recipe_row->addWidget(save_button);
+    // The rarer recipe actions, in a menu beside Save (UX-8): the same RecipeActions as the
+    // Workshop's Recipe page and the Corruption menu, so they behave alike.
+    auto more = new QPushButton(this);
+    more->setObjectName("recipe_menu");
+    more->setIcon(ui::icon("chevron-down"));
+    more->setAutoDefault(false);
+    more->setAccessibleName(tr("More recipe actions"));
+    more->setToolTip(tr("New Recipe, Save As, Share and Import"));
+    auto menu = new QMenu(more);
+    menu->setObjectName("recipe_menu_list");
+    menu->setToolTipsVisible(true);
+    auto item = [this, menu](const char *name, const QString &text, const char *icon, const QString &tip,
+                             std::function<void()> act) {
+        auto a = menu->addAction(icon ? ui::icon(icon) : QIcon(), text);
+        a->setObjectName(name);
+        a->setToolTip(tip);
+        connect(a, &QAction::triggered, this, act);
+    };
+    item("menu_new_recipe", tr("New Recipe"), "file-plus",
+         tr("Start an empty, Untitled recipe for this game. Save gives it a name."), [this] { this->actions.newRecipe(); });
+    item("menu_save_as", tr("Save As…"), nullptr, tr("Save the recipe under a new name, as a new file; the old one stays"),
+         [this] { this->actions.saveAs(); });
+    menu->addSeparator();
+    item("menu_share", tr("Share…"), nullptr,
+         tr("One file with the recipe, its pins and its start moment, to send to a friend"), [this] { this->actions.share(); });
+    item("menu_import", tr("Import…"), nullptr, tr("Add a recipe a friend shared (.s9xrecipe) to this game's recipes"),
+         [this] { this->actions.import(); });
+    connect(more, &QPushButton::clicked, this,
+            [more, menu] { menu->popup(more->mapToGlobal(QPoint(0, more->height()))); });
+    recipe_row->addWidget(more);
     layout->addLayout(recipe_row);
     connect(recipe_combo, &QComboBox::activated, this, &Cockpit::recipeChosen);
     connect(save_button, &QPushButton::clicked, this, [this] { this->actions.save(); });
@@ -274,11 +305,21 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     auto rules_head = new QHBoxLayout;
     rules_head->addWidget(ui::heading(tr("Rules"), rules_box));
     rules_head->addStretch(1);
-    auto rules_link = new QLabel(link("recipe", tr("Add or change rules")), rules_box);
-    rules_link->setObjectName("rules_link");
-    rules_link->setToolTip(tr("Opens the Workshop's Recipe page, where rules are added and edited"));
-    connect(rules_link, &QLabel::linkActivated, this, followLink);
-    rules_head->addWidget(rules_link);
+    // Adding a rule needs no Workshop (UX-8); the Recipe page is one click away beside it.
+    auto add_rule = button(tr("Rule"), rules_box, "plus");
+    add_rule->setObjectName("add_rule");
+    add_rule->setToolTip(tr("Add a rule to the recipe: the rule editor opens"));
+    connect(add_rule, &QPushButton::clicked, this, [this] { this->actions.addRule(); });
+    rules_head->addWidget(add_rule);
+    auto recipe_page = new QPushButton(rules_box);
+    recipe_page->setObjectName("recipe_page");
+    recipe_page->setIcon(ui::icon("external-link"));
+    recipe_page->setAutoDefault(false);
+    recipe_page->setAccessibleName(tr("Open the Recipe page"));
+    recipe_page->setToolTip(tr("The Workshop's Recipe page: every rule in full, duplicating one, and what else "
+                               "the recipe keeps"));
+    connect(recipe_page, &QPushButton::clicked, this, [followLink] { followLink("recipe"); });
+    rules_head->addWidget(recipe_page);
     rules_layout->addLayout(rules_head);
     rules_table = new QTableWidget(0, kColumns, rules_box);
     rules_table->setObjectName("rules");
@@ -302,7 +343,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_table->setToolTip(tr("Double-click a rule to change it"));
     rules_table->setAccessibleName(tr("Rules"));
     rules_layout->addWidget(rules_table);
-    rules_empty = new QLabel(tr("No rules yet: add one in the Workshop, or pick a starter above."), rules_box);
+    rules_empty = new QLabel(tr("No rules yet: + Rule adds one, or pick a starter above."), rules_box);
     rules_empty->setObjectName("rules_empty");
     rules_empty->setWordWrap(true);
     ui::setTone(rules_empty, ui::Tone::Secondary);
@@ -369,7 +410,8 @@ void Cockpit::setToggleKey(const QString &key)
 {
     toggle_key = key;
     shown_active = -1; // the button's words again
-    start_card->setText(tr("<b>Start here.</b> 1. Pick a recipe below: the <i>starters</i> come with the app. "
+    start_card->setText(tr("<b>Start here.</b> 1. Pick a recipe below: the <i>starters</i> come with the app "
+                           "(or make your own with <b>+ Rule</b>). "
                            "2. Press <b>Corrupt</b>%1 and watch the game. 3. <b>Back to Normal</b> undoes "
                            "everything. The <b>?</b> explains the rest.")
                             .arg(key.isEmpty() ? QString() : QString(" (%1)").arg(key)));
@@ -504,7 +546,7 @@ void Cockpit::refresh()
     }
     buttons_bar->setButtons(status.buttons);
     buttons_box->setVisible(!status.buttons.empty());
-    rules_box->setVisible(usable);
+    rules_box->setVisible(status.has_recipe); // a blank one too: + Rule starts it (UX-8)
     rules_empty->setVisible(status.rules.empty());
 
     bool on = status.engine.active;

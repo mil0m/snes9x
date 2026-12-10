@@ -25,10 +25,12 @@ That's all you need. The rest of this guide is for when you want more.
 
 The **panel** (**Corruption > Show Panel**) holds what you use while you play. Under the
 game's name, a **state bar** says what is going on (*Pick a recipe to start*, *Corrupting · 0:13
-· 6 changes*, *Stopped · its changes stay until Back to Normal*). Then the recipe list
-and **Save** (enabled when there is something to save), a message line with short news that
+· 6 changes*, *Stopped · its changes stay until Back to Normal*). Then the recipe list,
+**Save** (enabled when there is something to save) and the **⌄** menu beside it (**New Recipe**,
+**Save As…**, **Share…**, **Import…**), a message line with short news that
 fades after a few seconds (hover it for the full story), **Corrupt (F7)** / **Stop (F7)** and **Back to Normal**, **Chaos** and **Seed**
-with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, strength, and a bin at the end of each to remove it).
+with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, strength, and a bin at the end of each to remove it;
+**+ Rule** beside the heading adds one, and the arrow next to it opens the Recipe page).
 Below them, one line about the crash guard (with **It Crashed** and **It Soft Locked** buttons) and one about the
 ROM; each opens its Workshop page. Double-click a rule to edit it. Until a recipe is loaded, a *Start here* card shows
 what to do first.
@@ -36,7 +38,7 @@ what to do first.
 Everything else is in the **Workshop**: press the **Workshop** button at the top of the
 panel, or choose **Corruption > Open Workshop**. It is one window with a list of pages on the
 left. The Workshop opens on the page it was on last, at the size it had. The links in the panel
-(*Add or change rules*, the crash guard line, the ROM line) open their own page.
+(the arrow beside **+ Rule**, the crash guard line, the ROM line) open their own page.
 
 **There is always a recipe.** A game starts with an empty one called **Untitled**, like a new
 document. Everything you make lands in the recipe you have: rules, functions you turn off or
@@ -242,8 +244,8 @@ to **Button 9** in the Functions page or in **Change It…**, or in the rule edi
 
 **The Recipe list** has your recipes for this game first, then the starters. Choosing one
 loads it. **New Recipe** starts an empty, Untitled one. If the recipe you have has unsaved changes, it asks first: **Save**, **Don't Save**, or **Cancel** (nothing happens). An Untitled recipe with nothing in it isn't asked about. **Save** keeps it in your library (an Untitled recipe or a starter
-asks for a name first: a starter becomes your own copy). The Workshop's **Recipe** page also has Save As,
-Share and Import (they're in the **Corruption** menu too), and the library folder is on the
+asks for a name first: a starter becomes your own copy). The **⌄** beside Save has New Recipe, Save As,
+Share and Import (so do the Workshop's **Recipe** page and the **Corruption** menu), and the library folder is on the
 **Sharing** page.
 
 **Remember where each run starts**: saving a recipe also saves its start moment, and
@@ -254,7 +256,7 @@ save recipes without touching where the game is.
 **Strength** to tone it down (hover the slider: it says what the rule does at that
 setting, times **Strength, all rules**), double-click to edit. The Workshop's **Recipe** page lists them
 in full, and shows how often the crash guard blamed each under **Crashes**. **Add Rule…**
-is there too; the small pencil and copy buttons beside it edit and duplicate the selected
+is there too (in the panel it's **+ Rule**); the small pencil and copy buttons beside it edit and duplicate the selected
 rule. Every rule has a bin at the end of its line, in the panel too, that removes it (it
 asks first), and so has every line under **Also in This Recipe**. Edits apply on the next frame, to
 that rule only.

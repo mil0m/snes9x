@@ -73,13 +73,14 @@ Template:
 
 Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
-*Nothing open: UX-8 is in progress.*
+*Nothing open.*
 
 ## Later
 
 Not ready to take yet: each needs the task before it, or a plan first.
 
-- **All Workshop pages in the main panel**, after UX-8.
+- **All Workshop pages in the main panel**: UX-8 chose to keep the panel short (choice A),
+  so this needs its own plan first.
 - **Paint layers** and **a painted area as a named area**: now the areas plan (UX-11 to
   UX-15).
 - ~~An eraser for paint~~: built 2026-12-10, see the
@@ -100,8 +101,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing.*
+
+## Done
+
 ### UX-8: The Recipe page in the main panel
-- **Who:** Erik, with Claude (started 2026-12-10)
+- **Who:** Erik, with Claude (2026-12-10)
 - **Files:** `qt/src/Cockpit.cpp`, `Workshop.cpp`, `WorkshopPages.cpp` (`RecipePage`);
   shared: `RecipeActions.cpp`, `CorruptionDock.*`
 - **Problem:** saving and loading a recipe, and adding and removing rules, needs the
@@ -114,8 +119,12 @@ Came up with the UX list; not UX work. Each also goes in
   [The recipe without the Workshop](./2026-11-02-cockpit-workshop-plan.md#the-recipe-without-the-workshop-ux-8-proposed-2026-12-10).
   Erik chose A (2026-12-10). Since UX-5 the panel removes rules; what's
   missing is adding one and New, Save As, Share, Import.
-
-## Done
+- **How it went:** choice A. **+ Rule** and an arrow to the Recipe page on the Rules
+  heading's row, and a **⌄** menu beside Save with New Recipe, Save As, Share and Import,
+  all through `RecipeActions`. The Rules section now shows for a blank Untitled recipe too,
+  or + Rule would be hidden when you start from nothing. No extra height; the narrowest
+  panel still fits the row. Duplicating a rule stays on the Recipe page for now. QA 66,
+  the plan's [How it went](./2026-11-02-cockpit-workshop-plan.md#how-it-went-ux-8-choice-a-2026-12-10).
 
 ### UX-7: Keep the game window on top
 - **Who:** Mikael, with Claude (2026-12-10)

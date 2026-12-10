@@ -5,6 +5,7 @@
 #include "RecipeActions.hpp"
 #include "UiKit.hpp"
 #include "fake_control.h"
+#include "corrupt/rule_text.h"
 
 #include <QApplication>
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <QDir>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <QSlider>
 #include <QTableWidget>
@@ -91,7 +93,9 @@ TEST_SUITE("cockpit")
         CHECK_FALSE(child<QLabel>(c, "start_here")->isHidden());
         CHECK(child<QLabel>(c, "start_here")->text().contains("F7"));
         CHECK_FALSE(child<QPushButton>(c, "corrupt")->isEnabled());
-        CHECK(child<QWidget>(c, "rules_section")->isHidden());
+        // The blank Untitled recipe: its Rules section shows, so + Rule can start one (UX-8).
+        CHECK_FALSE(child<QWidget>(c, "rules_section")->isHidden());
+        CHECK_FALSE(child<QLabel>(c, "rules_empty")->isHidden());
         CHECK(child<QWidget>(c, "buttons_section")->isHidden());
         CHECK(ui::audit(&c).isEmpty());
         f.shot("cockpit-no-recipe");
@@ -313,7 +317,7 @@ TEST_SUITE("cockpit")
         CHECK(rom->text().contains("3 functions off"));
         guard->linkActivated("safety");
         rom->linkActivated("rom");
-        child<QLabel>(*f.cockpit, "rules_link")->linkActivated("recipe");
+        child<QPushButton>(*f.cockpit, "recipe_page")->click();
         child<QPushButton>(*f.cockpit, "workshop")->click();
         CHECK(f.opened == std::vector<WorkshopPage>{ WorkshopPage::Safety, WorkshopPage::Rom, WorkshopPage::Recipe });
         CHECK(f.reopened == 1);
@@ -325,6 +329,76 @@ TEST_SUITE("cockpit")
         f.control.s.detection_enabled = false;
         f.cockpit->refresh();
         CHECK(guard->text().contains("Crash guard off"));
+    }
+
+    TEST_CASE("+ Rule adds a rule from the panel, empty recipe or not (UX-8)")
+    {
+        Fixture f; // a blank Untitled recipe
+        std::optional<Rule> made = default_rule();
+        made->name = "my glitch";
+        QString title;
+        f.actions.editor = [&](const Rule &, const QString &t) { title = t; return made; };
+        auto add = child<QPushButton>(*f.cockpit, "add_rule");
+        CHECK(add->isVisibleTo(f.cockpit.get()));
+        CHECK(add->toolTip().contains("rule"));
+        add->click();
+        CHECK(title == "Add Rule");
+        CHECK(f.control.calls.back() == "add rule my glitch");
+        // Cancelled: nothing added.
+        made.reset();
+        auto calls = f.control.calls.size();
+        add->click();
+        CHECK(f.control.calls.size() == calls);
+        // With rules too.
+        f.control.running(2);
+        f.cockpit->refresh();
+        CHECK(add->isVisibleTo(f.cockpit.get()));
+    }
+
+    TEST_CASE("beside Save, a menu with New Recipe, Save As, Share and Import (UX-8)")
+    {
+        Fixture f;
+        f.control.running(1);
+        f.cockpit->refresh();
+        auto more = child<QPushButton>(*f.cockpit, "recipe_menu");
+        CHECK(more->text().isEmpty()); // an icon: the row stays narrow
+        CHECK_FALSE(more->accessibleName().isEmpty());
+        CHECK_FALSE(more->toolTip().isEmpty());
+        auto menu = more->findChild<QMenu *>("recipe_menu_list");
+        REQUIRE(menu);
+        QStringList names;
+        for (auto a : menu->actions())
+            if (!a->isSeparator())
+            {
+                names << a->objectName();
+                CHECK_FALSE(a->toolTip().isEmpty());
+            }
+        CHECK(names == QStringList{ "menu_new_recipe", "menu_save_as", "menu_share", "menu_import" });
+        // They are RecipeActions': New asks first (the fixture says yes), then starts Untitled.
+        menu->findChild<QAction *>("menu_new_recipe")->trigger();
+        CHECK(f.control.calls.back() == "new ");
+        // Import, cancelled at the file dialog: nothing happens.
+        f.actions.askFile = [](bool, const QString &, const QString &, const QString &) { return QString(); };
+        auto calls = f.control.calls.size();
+        menu->findChild<QAction *>("menu_import")->trigger();
+        CHECK(f.control.calls.size() == calls);
+    }
+
+    TEST_CASE("at its narrowest the recipe row still fits the list, Save and the menu (UX-8)")
+    {
+        Fixture f;
+        f.control.running(3);
+        f.cockpit->refresh();
+        f.cockpit->resize(f.cockpit->minimumSizeHint().width(), 700);
+        f.cockpit->show();
+        QApplication::processEvents();
+        auto combo = child<QComboBox>(*f.cockpit, "recipe");
+        auto more = child<QPushButton>(*f.cockpit, "recipe_menu");
+        CHECK(f.cockpit->minimumSizeHint().width() <= 360);
+        CHECK(combo->width() >= combo->fontMetrics().horizontalAdvance("Starter: Gentle"));
+        CHECK(more->mapTo(f.cockpit.get(), QPoint(more->width(), 0)).x() <= f.cockpit->width());
+        CHECK(ui::audit(f.cockpit.get()).isEmpty());
+        f.shot("cockpit-narrowest");
     }
 
     TEST_CASE("it fits: three rules and four buttons need no scrolling in a short window")
