@@ -641,6 +641,11 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     mark->setObjectName("mark_crash");
     mark->setToolTip(tr("For a crash the guard missed: go back about two seconds and blame what changed."));
     mark_row->addWidget(mark);
+    auto soft = button(tr("It Soft Locked: Go Back"), this, "lock");
+    soft->setObjectName("mark_soft_lock");
+    soft->setToolTip(tr("For a game that still draws but no longer answers to the controller: go back about two "
+                        "seconds and blame what changed, as It Crashed does."));
+    mark_row->addWidget(soft);
     mark_row->addStretch(1);
     layout->addLayout(mark_row);
     connect(detect_check, &QCheckBox::clicked, this, [this](bool on) { this->control.setDetectionEnabled(on); });
@@ -651,6 +656,7 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
         this->control.setPolicyOverride(name.empty() ? std::nullopt : parse_policy(name));
     });
     connect(mark, &QPushButton::clicked, this, [this] { this->control.markCrash(); });
+    connect(soft, &QPushButton::clicked, this, [this] { this->control.markSoftLock(); });
 
     layout->addSpacing(ui::sectionGap(this));
     layout->addWidget(ui::heading(tr("Game Save Backups"), this));

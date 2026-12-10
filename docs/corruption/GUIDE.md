@@ -29,7 +29,7 @@ game's name, a **state bar** says what is going on (*Pick a recipe to start*, *C
 and **Save** (enabled when there is something to save), a message line with short news that
 fades after a few seconds (hover it for the full story), **Corrupt (F7)** / **Stop (F7)** and **Back to Normal**, **Chaos** and **Seed**
 with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, and strength).
-Below them, one line about the crash guard (with an **It Crashed** button) and one about the
+Below them, one line about the crash guard (with **It Crashed** and **It Soft Locked** buttons) and one about the
 ROM; each opens its Workshop page. Double-click a rule to edit it. Until a recipe is loaded, a *Start here* card shows
 what to do first.
 
@@ -307,10 +307,14 @@ crashes in a row that fixed nothing, it gives up: corruption goes off and the RO
 back to clean.
 
 The crash guard's switches and **Then** live on the Workshop's **Safety** page. The panel
-keeps one line about it and the **It Crashed** button.
+keeps one line about it, with the **It Crashed** and **It Soft Locked** buttons under it.
 
-**It Crashed: Go Back** (also on the Safety page) is for a crash it missed (the game is stuck but the picture
-still moves): it goes back about two seconds and blames what changed.
+**It Crashed: Go Back** (also on the Safety page) is for a crash it missed: it goes back
+about two seconds and blames what changed.
+
+**It Soft Locked** is beside it, in both places, for a game that hasn't crashed but stopped
+answering: the picture still moves or the music plays, and no button does anything. It does
+what *It Crashed* does. The message says "Soft lock" so you can tell the two apart afterwards.
 
 It also learns, per game, which bytes crash it (**the crash map**): rules with *Avoid
 dangerous bytes* skip those, and the Memory page shows them in red. What it learned is

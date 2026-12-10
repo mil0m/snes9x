@@ -80,6 +80,7 @@ class Cockpit : public QWidget
     QPushButton *reroll_button;
     QWidget *run_controls;
     QPushButton *mark_button;
+    QPushButton *soft_lock_button;
     QWidget *buttons_box;
     ButtonsBar *buttons_bar;
     QWidget *rules_box;

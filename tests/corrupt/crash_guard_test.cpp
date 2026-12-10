@@ -301,6 +301,49 @@ TEST_CASE("marking a crash by hand rolls back about two seconds")
     CHECK(rig.outcomes[0].restored_frame <= 601 - 120);
 }
 
+TEST_CASE("marking a soft lock does what marking a crash does, and says soft lock (UX-9)")
+{
+    Rig crash(recipe_of({ harmless_noise() }));
+    crash.frames(600);
+    crash.guard.mark_crash();
+    crash.frame();
+    Rig soft(recipe_of({ harmless_noise() }));
+    soft.frames(600);
+    soft.guard.mark_soft_lock();
+    soft.frame();
+    REQUIRE(crash.outcomes.size() == 1);
+    REQUIRE(soft.outcomes.size() == 1);
+    auto &c = crash.outcomes[0];
+    auto &s = soft.outcomes[0];
+    // The same way back and the same blame: what a soft lock should teach is still open.
+    CHECK(s.kind == c.kind);
+    CHECK(s.verdict.signal == CrashSignal::Manual);
+    CHECK(s.restored_frame == c.restored_frame);
+    CHECK(s.blame_after == c.blame_after);
+    CHECK(s.blame_through == c.blame_through);
+    CHECK(s.suspects == c.suspects);
+    CHECK(s.action == c.action);
+    CHECK(soft.guard.rule_crashes(soft.engine) == crash.guard.rule_crashes(crash.engine));
+    CHECK(soft.guard.total_crashes() == crash.guard.total_crashes());
+    // The journal keeps its format: the same signal, other words.
+    REQUIRE(soft.journal.size() == crash.journal.size());
+    CHECK(soft.journal.back().signal == crash.journal.back().signal);
+    CHECK(soft.journal.back().kind == crash.journal.back().kind);
+    CHECK(soft.journal.back().text == "marked as soft locked");
+    // Only the words the player reads differ.
+    CHECK(c.headline.rfind("Crash caught: went back ", 0) == 0);
+    CHECK(s.headline.rfind("Soft lock: went back ", 0) == 0);
+    CHECK(s.headline.substr(9) == c.headline.substr(12));
+    CHECK(s.summary.rfind("Soft lock (marked as soft locked): back ", 0) == 0);
+
+    // The next mark is a crash again, not a soft lock left over.
+    soft.frames(300);
+    soft.guard.mark_crash();
+    soft.frame();
+    REQUIRE(soft.outcomes.size() == 2);
+    CHECK(soft.outcomes[1].headline.rfind("Crash caught: went back ", 0) == 0);
+}
+
 TEST_CASE("an inactive engine is not guarded")
 {
     Rig rig(recipe_of({ poke_crash_byte(130, kCrashValue, kCrashValue) }));

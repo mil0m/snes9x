@@ -110,6 +110,7 @@ class CorruptionSession
     // Crash guard. betweenFrames() runs after every emulated frame (emulation thread).
     void betweenFrames();
     void markCrash();
+    void markSoftLock(); // the same way back as markCrash, said as a soft lock (UX-9)
     void setPolicyOverride(std::optional<corrupt::PolicyKind> policy); // nullopt: the recipe's choice
     void setDetectionEnabled(bool enabled);
     void setTestFirstEnabled(bool enabled); // #52 for every recipe; a recipe's own "test_first" sets how far

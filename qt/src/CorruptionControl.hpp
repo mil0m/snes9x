@@ -120,6 +120,7 @@ class CorruptionControl
     virtual void setRuleIntensity(size_t index, double intensity) = 0;
     virtual void setIntensity(double intensity) = 0;
     virtual void markCrash() = 0;
+    virtual void markSoftLock() = 0; // it still draws but answers to nothing: back the way markCrash goes (UX-9)
 
     // The recipe. Errors come back as text, empty when it worked.
     virtual std::vector<corrupt::RecipeEntry> recipes() = 0; // the game's, from the library

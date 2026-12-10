@@ -37,6 +37,7 @@ void SessionControl::setRuleEnabled(size_t index, bool on) { session().setRuleEn
 void SessionControl::setRuleIntensity(size_t index, double intensity) { session().setRuleIntensity(index, intensity); }
 void SessionControl::setIntensity(double intensity) { session().setIntensity(intensity); }
 void SessionControl::markCrash() { session().markCrash(); }
+void SessionControl::markSoftLock() { session().markSoftLock(); }
 
 std::vector<RecipeEntry> SessionControl::recipes()
 {

@@ -109,7 +109,7 @@ const QStringList kIcons = { "alert-circle", "alert-triangle", "arrow-back-up", 
                              "device-floppy", "dice-5", "eraser", "file-export", "file-plus", "folder-open",
                              "grid-dots", "help-circle", "history", "info-circle", "pencil", "pin", "pinned-off", "power", "shield", "eye", "adjustments-horizontal", "clock",
                              "player-stop", "player-play", "star", "thumb-up", "thumb-down", "compass", "external-link", "plus", "refresh", "restore", "search", "tag", "trash", "zoom-in",
-                             "zoom-out", "tool", "list-details", "cpu", "users", "select-all", "brush", "stack-2", "bookmark" };
+                             "zoom-out", "tool", "list-details", "cpu", "users", "select-all", "brush", "stack-2", "bookmark", "lock" };
 
 QByteArray svg_source(const QString &name)
 {

@@ -81,6 +81,7 @@ struct FakeControl : CorruptionControl
     }
     void setIntensity(double v) override { call("chaos " + std::to_string(int(v * 100))); }
     void markCrash() override { call("mark crash"); }
+    void markSoftLock() override { call("mark soft lock"); }
 
     std::vector<corrupt::RecipeEntry> recipes() override { return entries; }
     std::vector<std::string> loadRecipe(const corrupt::Recipe &recipe, const std::filesystem::path &path) override

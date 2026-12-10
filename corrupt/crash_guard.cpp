@@ -38,6 +38,7 @@ void CrashGuard::reset()
     fruitless = 0;
     total = 0;
     manual_pending = false;
+    manual_soft_lock = false;
 }
 
 GuardOutcome CrashGuard::between_frames(Engine &engine, CoreAccess &core)
@@ -62,10 +63,14 @@ GuardOutcome CrashGuard::between_frames(Engine &engine, CoreAccess &core)
     {
         manual_pending = false;
         uint64_t since = frame > kManualLookback ? frame - kManualLookback : 0;
-        verdict = CrashVerdict{ CrashSignal::Manual, frame, since, false, "marked as crashed" };
+        verdict = CrashVerdict{ CrashSignal::Manual, frame, since, false,
+                                manual_soft_lock ? "marked as soft locked" : "marked as crashed" };
     }
     else
+    {
+        manual_soft_lock = false;
         verdict = detector.observe(frame, core.sample());
+    }
 
     if (verdict)
     {
@@ -277,7 +282,11 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
         did.push_back(action_name(out.action) + std::string(" ") + join(out.suspect_names));
     if (!out.rom_action.empty())
         did.push_back(out.rom_action);
-    out.summary = "Crash caught (" + verdict.text + "): back " + seconds(verdict.frame - restored) + ", " +
+    // A soft lock the player marked (UX-9) is said in their word; everything else is the same.
+    bool soft_lock = verdict.signal == CrashSignal::Manual && manual_soft_lock;
+    manual_soft_lock = false;
+    std::string what = soft_lock ? "Soft lock" : "Crash caught";
+    out.summary = what + " (" + verdict.text + "): back " + seconds(verdict.frame - restored) + ", " +
                   (did.empty() ? std::string("no rule to blame") : join(did));
     // The headline says what was done in words: "re-rolled drip", not the policy's "reroll drip".
     std::vector<std::string> done;
@@ -291,7 +300,7 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
     }
     if (!out.rom_action.empty())
         done.push_back(out.rom_action);
-    out.headline = "Crash caught: went back " + seconds(verdict.frame - restored) +
+    out.headline = what + ": went back " + seconds(verdict.frame - restored) +
                    (done.empty() ? std::string() : ", " + join(done));
     e.kind = JournalEntry::Crash;
     e.action = suspects.empty() ? "none" : action_name(out.action);

@@ -22,6 +22,7 @@ class SessionControl : public CorruptionControl
     void setRuleIntensity(size_t index, double intensity) override;
     void setIntensity(double intensity) override;
     void markCrash() override;
+    void markSoftLock() override;
 
     std::vector<corrupt::RecipeEntry> recipes() override;
     std::vector<std::string> loadRecipe(const corrupt::Recipe &recipe, const std::filesystem::path &path) override;

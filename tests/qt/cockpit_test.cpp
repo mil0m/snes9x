@@ -156,6 +156,37 @@ TEST_SUITE("cockpit")
         CHECK(f.control.calls.back() == "mark crash");
     }
 
+    TEST_CASE("It Soft Locked sits beside It Crashed, goes back the same way, and says so (UX-9)")
+    {
+        Fixture f;
+        auto &c = *f.cockpit;
+        auto crashed = child<QPushButton>(c, "mark_crash");
+        auto soft = child<QPushButton>(c, "mark_soft_lock");
+        CHECK(soft->text() == "It Soft Locked");
+        CHECK_FALSE(soft->icon().isNull());
+        CHECK(soft->toolTip().contains("still draws"));
+        CHECK(soft->toolTip().contains("as It Crashed does"));
+        // No recipe, nothing to go back from: neither is offered.
+        CHECK(crashed->isHidden());
+        CHECK(soft->isHidden());
+        f.control.running(2);
+        c.refresh();
+        CHECK_FALSE(crashed->isHidden());
+        CHECK_FALSE(soft->isHidden());
+        CHECK(soft->isEnabled() == crashed->isEnabled());
+        // Beside each other, on one line, and inside the narrow panel.
+        c.show();
+        QApplication::processEvents();
+        CHECK(soft->geometry().top() == crashed->geometry().top());
+        CHECK(soft->geometry().left() > crashed->geometry().right());
+        CHECK(soft->geometry().right() <= c.width());
+        CHECK(c.minimumSizeHint().width() <= 360);
+        soft->click();
+        CHECK(f.control.calls.back() == "mark soft lock");
+        CHECK(ui::audit(&c).isEmpty());
+        f.shot("cockpit-soft-lock");
+    }
+
     TEST_CASE("rules: on and strength only, and unticking one turns it off")
     {
         Fixture f;

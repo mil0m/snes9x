@@ -221,6 +221,30 @@ TEST_SUITE("workshop")
         CHECK(f.control.calls.back() == "restore goof_20261102_auto.srm");
     }
 
+    TEST_CASE("Safety: It Soft Locked beside It Crashed, the same way back (UX-9)")
+    {
+        Fixture f;
+        auto &page = *f.workshop.safetyPage();
+        page.refresh(f.control.status());
+        auto crashed = child<QPushButton>(page, "mark_crash");
+        auto soft = child<QPushButton>(page, "mark_soft_lock");
+        CHECK(soft->text() == "It Soft Locked: Go Back");
+        CHECK_FALSE(soft->icon().isNull());
+        CHECK(soft->toolTip().contains("still draws"));
+        CHECK(soft->toolTip().contains("as It Crashed does"));
+        CHECK(soft->isEnabled() == crashed->isEnabled());
+        CHECK(soft->isHidden() == crashed->isHidden());
+        f.workshop.showPage(WorkshopPage::Safety);
+        QApplication::processEvents();
+        CHECK(soft->geometry().top() == crashed->geometry().top());
+        CHECK(soft->geometry().left() > crashed->geometry().right());
+        crashed->click();
+        CHECK(f.control.calls.back() == "mark crash");
+        soft->click();
+        CHECK(f.control.calls.back() == "mark soft lock");
+        CHECK(ui::audit(&page).isEmpty());
+    }
+
     TEST_CASE("Safety: each switch says what it does, what off means, and what it has done (#76)")
     {
         PanelStatus s;

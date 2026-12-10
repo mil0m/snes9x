@@ -334,9 +334,20 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     auto mark = mark_button = button(tr("It Crashed"), this, "history");
     mark->setObjectName("mark_crash");
     mark->setToolTip(tr("For a crash the guard missed: go back about two seconds and blame what changed."));
-    guard_row->addWidget(mark, 0, Qt::AlignTop);
+    auto soft = soft_lock_button = button(tr("It Soft Locked"), this, "lock");
+    soft->setObjectName("mark_soft_lock");
+    soft->setToolTip(tr("For a game that still draws but no longer answers to the controller: go back about two "
+                        "seconds and blame what changed, as It Crashed does."));
     layout->addLayout(guard_row);
+    // The two side by side on their own line: beside the guard's words they'd leave the
+    // narrow panel no room for the words.
+    auto mark_row = new QHBoxLayout;
+    mark_row->addWidget(mark);
+    mark_row->addWidget(soft);
+    mark_row->addStretch(1);
+    layout->addLayout(mark_row);
     connect(mark, &QPushButton::clicked, this, [this] { this->control.markCrash(); });
+    connect(soft, &QPushButton::clicked, this, [this] { this->control.markSoftLock(); });
     auto rom_row = new QHBoxLayout;
     rom_label = line("rom_line", rom_icon);
     rom_row->addWidget(rom_icon, 0, Qt::AlignTop);
@@ -472,6 +483,7 @@ void Cockpit::refresh()
     save_button->setEnabled(usable && (status.edited || status.new_moment || status.recipe_path.empty()));
     run_controls->setVisible(usable); // hidden rather than greyed out
     mark_button->setVisible(usable);
+    soft_lock_button->setVisible(usable);
     chaos_slider->refresh(status.intensity);
     if (status.intensity != all_rules)
     {

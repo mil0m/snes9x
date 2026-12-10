@@ -156,7 +156,14 @@ class CrashGuard
     PolicyKind get_policy() const { return policy; }
     void set_detector_config(const DetectorConfig &c) { detector.set_config(c); }
     const DetectorConfig &detector_config() const { return detector.get_config(); }
-    void mark_crash() { manual_pending = true; }
+    void mark_crash()
+    {
+        manual_pending = true;
+        manual_soft_lock = false;
+    }
+    // The player says the game stopped responding though it still draws (UX-9). The same
+    // way back and the same blame as a marked crash; only the words say soft lock.
+    void mark_soft_lock() { manual_pending = manual_soft_lock = true; }
     void reset(); // forget checkpoints and counts, e.g. for a new recipe
 
     size_t checkpoint_count() const { return ring.size(); }
@@ -196,6 +203,7 @@ class CrashGuard
     unsigned fruitless = 0; // of those, the ones nothing was fixed for good in
     unsigned total = 0;
     bool manual_pending = false;
+    bool manual_soft_lock = false; // the pending mark is a soft lock; for the words only
     bool checkpointed = false;
 };
 

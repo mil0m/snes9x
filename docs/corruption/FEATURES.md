@@ -90,6 +90,10 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Tests: `tests/corrupt/{crash_detector,crash_guard,journal}_test.cpp` (policies are in crash_guard_test.cpp), `tests/headless/guard_integration_test.cpp` (STP, NMI off, crash loop).
 - Measure: `--guard [noblame]` (prints crashes, rollbacks, liveness).
 - Docs: `phase2-crash-rollback-plan` ("Findings while building"); QA 7; GUIDE "When the game crashes".
+
+**It Soft Locked (UX-9)** - a button beside *It Crashed* (panel and Safety page) for a game that still draws but no longer responds. Same path as a marked crash (`CrashSignal::Manual`: same rollback, blame, counts, journal signal); only the words say soft lock (headline "Soft lock: went back …", journal text "marked as soft locked"). Whether it should teach the crash map or blame something else is open (UX.md, *Ideas for other epics*). No hotkey; not on the remote page.
+- Code: `corrupt/crash_guard.*` (`mark_soft_lock`), `CorruptionControl::markSoftLock`, `CorruptionSession::markSoftLock`, `qt/src/Cockpit.cpp`, `qt/src/WorkshopPages.cpp` (Safety).
+- Tests: `tests/corrupt/crash_guard_test.cpp` ("marking a soft lock…"), `tests/qt/cockpit_test.cpp`, `tests/qt/workshop_test.cpp`. QA 62.
 - Gotchas: NMI-off natural stretches reach 2.7 s so the threshold is 5 s; STP stalls the frame hook; frozen screens need button presses.
 
 **Reboot detection (#20)** - a game jumping back to its reset code counts as a crash. Heuristic signal.

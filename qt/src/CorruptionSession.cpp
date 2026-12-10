@@ -366,6 +366,12 @@ void CorruptionSession::markCrash()
     guard.mark_crash();
 }
 
+void CorruptionSession::markSoftLock()
+{
+    std::lock_guard lock(mutex);
+    guard.mark_soft_lock();
+}
+
 void CorruptionSession::setPolicyOverride(std::optional<PolicyKind> policy)
 {
     std::lock_guard lock(mutex);

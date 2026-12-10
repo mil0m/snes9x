@@ -568,7 +568,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The panel shows the game's name with a **Workshop** button and a **?** button, the **Start here** card, the recipe list, and the Corrupt and Back to Normal buttons. **Chaos**, **Seed** and **Re-roll** are hidden.
 2. Pick a recipe with a few rules and a few buttons (for example the one from section 3, plus two more rules), in a normal-height window.
    - [ ] The **Start here** card goes away; **Chaos**, **Seed** and **Re-roll** appear; **Buttons** and **Rules** show. The whole panel fits without a vertical scroll bar.
-   - [ ] Top to bottom: name and Workshop/?, state bar, recipe list and **Save**, message line, Corrupt (F7) and Back to Normal, the start-moment note (only when there is one), Chaos and Seed, Buttons, Rules, guard line with **It Crashed**, ROM line.
+   - [ ] Top to bottom: name and Workshop/?, state bar, recipe list and **Save**, message line, Corrupt (F7) and Back to Normal, the start-moment note (only when there is one), Chaos and Seed, Buttons, Rules, guard line, **It Crashed** and **It Soft Locked** under it, ROM line.
    - [ ] **Rules** shows only on/off, name and strength. Double-clicking a rule opens the editor.
 3. Click the links: **Add or change rules**, then the guard line (*Crash guard on · …*), then the ROM line (*ROM: N bytes changed · …*).
    - [ ] Each opens the Workshop on the matching page (Recipe, Safety, ROM). Clicking a link while the Workshop is open switches its page instead of opening a second window.
@@ -1006,3 +1006,15 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] Each click takes the cursor out of the field. A click on another field or a list moves it there as before. Opening a dropdown or a menu while typing doesn't lose what was typed.
 7. Memory page: draw an area, type a name without pressing Return, and click the page's background.
    - [ ] The area is kept under the typed name.
+
+## 62. It Soft Locked (UX-9)
+1. Load a game with no recipe, then pick one.
+   - [ ] Without a recipe the panel shows neither **It Crashed** nor **It Soft Locked**. With one, both sit side by side under the crash guard line, and nothing is cut off at the panel's narrowest width.
+2. Hover **It Soft Locked** in the panel and on Workshop > Safety.
+   - [ ] The tooltip says it is for a game that still draws but doesn't answer, and that it goes back as It Crashed does.
+3. Press **Corrupt**, play ten seconds, press **It Soft Locked**.
+   - [ ] The game jumps back about two seconds; the message line says *Soft lock: went back …*.
+4. Open Workshop > Safety and press **It Soft Locked: Go Back** there.
+   - [ ] The last-crash text says *Soft lock (marked as soft locked) …*, the crash count went up by one each time, and the game went back again.
+5. Press **It Crashed**.
+   - [ ] The message says *Crash caught: went back …* again.

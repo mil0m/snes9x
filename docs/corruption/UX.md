@@ -105,17 +105,6 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
   ([plan](./2026-11-02-cockpit-workshop-plan.md)): write a plan section first that says
   what the panel gains and how it stays usable at its width.
 
-### UX-9: "It Soft Locked" beside "It Crashed"
-- **Who:**
-- **Files:** `qt/src/Cockpit.cpp` (*It Crashed*), `WorkshopPages.cpp` (the Safety page's
-  *It Crashed: Go Back*); shared: `CorruptionControl.hpp`, `CorruptionSession.*`
-- **Problem:** a game that still draws but stops responding is not a crash in the
-  player's words, but *It Crashed* is the only button.
-- **Done when:** an *It Soft Locked* button sits beside *It Crashed*, does at least what
-  it does (go back to before), and its tooltip says so.
-- **Needs from another epic:** whether a soft lock should be recorded differently from a
-  crash (crash map, blame). See *Ideas for other epics* below.
-
 ## Later
 
 Not ready to take yet: each needs the task before it, or a plan first.
@@ -145,6 +134,27 @@ until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkou
 and **UX-9** beside them. Files as listed in each task.
 
 ## Done
+
+### UX-9: "It Soft Locked" beside "It Crashed"
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/Cockpit.cpp` (*It Crashed*), `WorkshopPages.cpp` (the Safety page's
+  *It Crashed: Go Back*); shared: `CorruptionControl.hpp`, `CorruptionSession.*`
+- **Problem:** a game that still draws but stops responding is not a crash in the
+  player's words, but *It Crashed* is the only button.
+- **Done when:** an *It Soft Locked* button sits beside *It Crashed*, does at least what
+  it does (go back to before), and its tooltip says so.
+- **Needs from another epic:** whether a soft lock should be recorded differently from a
+  crash (crash map, blame). See *Ideas for other epics* below.
+- **How it went:** Built in a worktree beside the others. It Soft Locked is its own action
+  (CorruptionControl::markSoftLock, CrashGuard::mark_soft_lock) on the same path as It
+  Crashed: the same manual signal, way back, blame, crash counts and journal format, so the
+  crash map and the blame learn what they do from a marked crash. Only the words differ
+  ("Soft lock: went back", "marked as soft locked" in the journal's text). In the panel the
+  two buttons moved to a line of their own under the guard's line: beside its words, two
+  buttons left the words no room at 360 px. No hotkey (It Crashed has none), and the remote
+  page keeps only its It Crashed button. What a soft lock should teach differently stays
+  open under *Ideas for other epics*. Tests in crash_guard_test, cockpit_test,
+  workshop_test. QA 62.
 
 ### UX-6: Input fields refuse what isn't valid; clicking outside leaves a field
 - **Who:** Mikael, with Claude (2026-12-10)
