@@ -158,6 +158,8 @@ TEST_SUITE("areas (UX-14)")
         CHECK(rows[5].kind == AreaRow::Kind::Paint);
         CHECK(rows[5].painted == 1);
         CHECK(rows[5].where.last == 0x1FFFFu);
+        CHECK(loose_paint(recipe, library, Target::WRAM) == std::vector<uint32_t>{ 0x7000 });
+        CHECK(loose_paint(recipe, library, Target::ROM).empty());
 
         // An old recipe: only paint. One row, all of it.
         Recipe old;

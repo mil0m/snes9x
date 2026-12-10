@@ -2,6 +2,9 @@
 #include <QAbstractScrollArea>
 
 #include "MemoryPane.hpp"
+#include "corrupt/area_ops.h"
+
+#include <vector>
 
 // One memory target with each byte drawn as a square pixel coloured by its value, so a
 // whole memory fits on screen and fills, tables and graphics show as patterns. Zoom sets
@@ -70,6 +73,26 @@ class PixelView : public QAbstractScrollArea, public MemoryPane
     std::function<void(uint8_t)> onPick;
     std::function<void()> onStrokeEnd; // the mouse let go: one stroke for the paint history (#66)
 
+    // Dragging draws a rectangle and Alt-drag a run of bytes (the Memory page: places are
+    // picked from the picture); off, the other way round.
+    void setRectDrag(bool on) { rect_first = on; }
+
+    // The recipe's areas, outlined and named on the picture (the areas plan, UX-12). An area
+    // drawn at another row width shows as the stripes it is here.
+    struct AreaMark
+    {
+        corrupt::Region where;
+        QString name;
+        bool picked = false; // the one being worked on: outlined in the highlight colour
+    };
+    void setAreas(std::vector<AreaMark> marks);
+    const std::vector<AreaMark> &areas() const { return marks; }
+    QRect areaLabelRect(size_t index) const;   // where its name was last drawn; empty when it isn't in view
+    std::function<void(size_t)> onAreaClicked; // its name on the picture was clicked
+
+    // Painting stays inside this place (UX-15); without one, the brush paints anywhere.
+    void setPaintClip(std::optional<corrupt::Region> clip) { paint_clip = std::move(clip); }
+
     std::function<void()> onZoomChanged;
     std::function<void(std::optional<uint32_t>)> onHover; // the byte under the mouse, or none
 
@@ -102,6 +125,11 @@ class PixelView : public QAbstractScrollArea, public MemoryPane
     std::optional<RectSelection> rect_sel;
     bool dragging = false;
     bool rect_drag = false;
+    bool rect_first = false;
+    std::vector<AreaMark> marks;
+    std::vector<QRect> mark_labels; // as last painted, for clicks
+    std::optional<corrupt::Region> paint_clip;
+    void paintAreas(class QPainter &p, int first_row, int rows);
     bool paint_mode = false;
     bool painting = false;
     uint8_t paint_value = 0;

@@ -171,32 +171,32 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### The areas plan, UX-11 to UX-15
-Mikael's (2026-12-10). One design, in [the areas plan](./2026-12-10-areas-plan.md): read it
-before taking any of these, and take them in order. Erik to read the plan before UX-14 and
-UX-15, which change paint and the shared library.
+*Nothing.*
 
-### UX-12: The Areas list beside the map
-- **Who:** Mikael, with Claude (2026-12-10)
-- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, a new `AreasList.*`,
-  `tests/qt/memory_viewer_test.cpp`, `tests/qt/ui_tour.sh`; shared: `CorruptionControl.hpp`
-  if rule on/off and Strength aren't reachable from the page
-- **Problem:** a rule's place can't be seen on the map, and the map doesn't say what is
-  done where.
-- **Done when:** the list shows, for the memory viewed, every area the recipe uses (rules
-  by their range, paint) with its operations under it; each rule has on/off and Strength;
-  each area is outlined and named on the map; clicking either selects the other; a name is
-  changed in place (double-click or F2).
+## Done
 
-### UX-13: Draw an area, name it at once, add a rule to it
+### The areas plan, UX-11 to UX-15 (done)
+The Where is picked on the Memory page's picture: plan and what was built differently in
+[2026-12-10-areas-plan.md](2026-12-10-areas-plan.md).
+
+### UX-15: Paint on an area
 - **Who:** Mikael, with Claude (2026-12-10)
-- **Files:** as UX-12, and `qt/src/RuleEditor.*` (*More…* opens it on the area)
-- **Problem:** *New Rule from Selection…* opens the whole rule editor, and naming a
-  selection is a separate button and a dialog.
-- **Done when:** letting go of a drag adds the area to the list with its name open for
-  typing (Return keeps it, doing nothing keeps the made-up name); **+ Rule** offers all of
-  What, adds the rule with defaults and shows that op's settings in place; a typed From and
-  To still works.
+- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, `AreasList.*`,
+  `tests/qt/memory_viewer_test.cpp`; shared: `CorruptionSession.*`
+- **Problem:** paint goes straight onto the memory: a stray stroke can cross the ROM, and
+  nothing says which strokes belong together.
+- **Done when:** Paint Mode needs a selected area and the brush writes only inside it;
+  strokes are listed under their area; the draft, history, undo and crash watch (#66) work
+  as before; *Select All, then Paint* does what paint does today.
+- **Needs from another epic:** `Patch` knows its area (the plan's *Needs from the engine*).
+- **How it went:** Paint Mode switches on only with an area picked, and keeps a bare
+  selection as an area first (*Select All, then Paint Mode* is paint as it was). The brush
+  is clipped to the area (`PixelView::setPaintClip`); the painted bytes are listed under
+  their area as **Paint · N bytes**, and the bin forgets them. `Patch` was left alone: an
+  area's paint is the patches inside its place, so overlapping areas both list them, and
+  paint outside every area is **Other paint**. Imported pictures and the remote page's
+  paint aren't clipped. While painting, Paint History takes the place of *What's where*.
+  The draft, history, undo and crash watch are untouched. QA 60 steps 16-19.
 
 ### UX-14: Areas saved with their shape, in the recipe and the library
 - **Who:** Mikael, with Claude (2026-12-10)
@@ -209,19 +209,51 @@ UX-15, which change paint and the shared library.
   unchanged.
 - **Needs from another epic:** the engine changes in the plan's *Needs from the engine*
   (areas in `Recipe`, the rectangle in `regions.json`).
+- **How it went:** the engine part landed first (`3369ca51`: `Recipe::areas`, `Rule::area`,
+  `Region` with its rectangle in `regions.json`). In the app, the rule editor's **Area**
+  lists the recipe's areas and the game's; a rule on one takes its place and shape and
+  follows it. The bookmark is **Keep for This Game**. README has both formats. The open
+  choice in the plan (an area is the recipe's until kept, rather than shared when named)
+  is built the recipe-first way and still wants Mikael's and Erik's word. QA 60 steps 9, 13
+  and 15.
 
-### UX-15: Paint on an area
+### UX-13: Draw an area, name it at once, add a rule to it
 - **Who:** Mikael, with Claude (2026-12-10)
-- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, `AreasList.*`,
-  `tests/qt/memory_viewer_test.cpp`; shared: `CorruptionSession.*`
-- **Problem:** paint goes straight onto the memory: a stray stroke can cross the ROM, and
-  nothing says which strokes belong together.
-- **Done when:** Paint Mode needs a selected area and the brush writes only inside it;
-  strokes are listed under their area; the draft, history, undo and crash watch (#66) work
-  as before; *Select All, then Paint* does what paint does today.
-- **Needs from another epic:** `Patch` knows its area (the plan's *Needs from the engine*).
+- **Files:** as UX-12, and `qt/src/RuleEditor.*` (*More…* opens it on the area)
+- **Problem:** *New Rule from Selection…* opens the whole rule editor, and naming a
+  selection is a separate button and a dialog.
+- **Done when:** letting go of a drag adds the area to the list with its name open for
+  typing (Return keeps it, doing nothing keeps the made-up name); **+ Rule** offers all of
+  What, adds the rule with defaults and shows that op's settings in place; a typed From and
+  To still works.
+- **How it went:** a drag draws a rectangle (Alt-drag a run), and on letting go the place is
+  the list's first line with its name open. Return keeps it (typed or made-up); a typed
+  name is kept even when the next drag starts; a place nobody named or used is replaced by
+  the next selection, so looking around leaves nothing behind (the plan said the made-up
+  name is kept by doing nothing: that filled the recipe with areas). **+ Rule** lists the
+  rule editor's What groups; it opens a short rule editor (that op's settings, When, How
+  Much, one line for the place) rather than settings inside the list: every op's page
+  already lives in the editor. **More…** is the whole editor on the area. *New Rule from
+  Selection…* and *Name Selection…* are gone. QA 60 steps 2-10.
 
-## Done
+### UX-12: The Areas list beside the map
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, a new `AreasList.*`,
+  `tests/qt/memory_viewer_test.cpp`, `tests/qt/ui_tour.sh`; shared: `CorruptionControl.hpp`
+  if rule on/off and Strength aren't reachable from the page
+- **Problem:** a rule's place can't be seen on the map, and the map doesn't say what is
+  done where.
+- **Done when:** the list shows, for the memory viewed, every area the recipe uses (rules
+  by their range, paint) with its operations under it; each rule has on/off and Strength;
+  each area is outlined and named on the map; clicking either selects the other; a name is
+  changed in place (double-click or F2).
+- **How it went:** `AreasList` sits above *What's where*: the recipe's areas, the places of
+  rules without one (named for the first rule), the game's areas (bookmark), loose paint.
+  Rule lines have the box and a Strength spin box; areas are outlined and named on the
+  picture (the picked one in the highlight colour), and a click on either picks the other.
+  Names are changed in place (double-click or the pencil). The Workshop still narrows to
+  900: the list's buttons are split over its heading and foot. A rule's line is cut short
+  at the default width (its tooltip has all of it). QA 60 steps 1, 6, 8, 11, 12, 14.
 
 ### UX-11: Memory page: Pixels by default, Select All, the view remembered
 - **Who:** Mikael, with Claude (2026-12-10)

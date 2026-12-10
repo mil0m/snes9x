@@ -56,6 +56,7 @@ RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::v
         SizedMemory sizes;
         sizes.sizes = status.sizes;
         RuleEditor dialog(rule, this->control.regions(), sizes, dialogParent());
+        dialog.setAreas(this->control.areas()); // a rule on an area stays on it
         dialog.setAllRules(status.intensity);
         std::vector<std::pair<uint32_t, QString>> engines;
         for (auto &[site, name] : status.script_choices)

@@ -1,5 +1,9 @@
 #include "doctest/doctest.h"
 #include "MemoryViewer.hpp"
+#include "AreasList.hpp"
+#include "RuleEditor.hpp"
+#include "corrupt/engine.h"
+#include "corrupt/rule_text.h"
 #include "UiKit.hpp"
 #include "MemoryView.hpp"
 #include "PixelView.hpp"
@@ -18,6 +22,9 @@
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
+#include <QTreeWidget>
+#include <QMenu>
+#include <QKeyEvent>
 
 using namespace corrupt;
 
@@ -133,7 +140,91 @@ struct FakeSource : MemorySource
     Regions named;
     std::vector<std::string> users_of_stats{ "boss rush" };
     Regions regions() override { return named; }
-    std::string addRule(const Rule &) override { return {}; }
+
+    // The recipe, as the session keeps it: an engine holds it, so areas, the rules on them
+    // and paint behave as they do in the app.
+    Engine engine;
+    SizedMemory memory;
+    const Recipe &recipe() const { return engine.recipe(); }
+    std::string addRule(const Rule &rule) override
+    {
+        engine.add_rule(rule);
+        return {};
+    }
+    std::vector<AreaRow> areaRows(Target t) override { return area_rows(engine.recipe(), named, t, nominal_size(t)); }
+    std::string freeAreaName() override { return free_area_name(engine.recipe(), named); }
+    std::vector<RecipeArea> areas() override { return engine.recipe().areas; }
+    std::string saveArea(const RecipeArea &area) override
+    {
+        if (auto err = check_area(engine.recipe(), area, memory))
+            return *err;
+        engine.put_area(area);
+        return {};
+    }
+    std::string renameArea(const std::string &from, const std::string &to) override
+    {
+        if (!find_area(engine.recipe(), from))
+            return "no such area";
+        if (find_area(engine.recipe(), to))
+            return "there's already an area called '" + to + "'";
+        if (auto err = validate_region_name(to))
+            return *err;
+        engine.rename_area(from, to);
+        return {};
+    }
+    std::string deleteArea(const std::string &name) override
+    {
+        if (!find_area(engine.recipe(), name))
+            return "no such area";
+        engine.remove_area(name);
+        return {};
+    }
+    std::string nameRulesPlace(const std::vector<size_t> &rules, const std::string &name) override
+    {
+        if (rules.empty() || find_area(engine.recipe(), name))
+            return "no";
+        RecipeArea area{ name, place_of(engine.recipe().rules[rules[0]]) };
+        if (auto err = check_area(engine.recipe(), area, memory))
+            return *err;
+        engine.put_area(area);
+        for (auto i : rules)
+            engine.set_rule_area(i, name);
+        return {};
+    }
+    std::string keepArea(const std::string &name) override
+    {
+        auto area = find_area(engine.recipe(), name);
+        if (!area || named.count(name))
+            return "no";
+        named[name] = area->where;
+        engine.area_to_region(name);
+        return {};
+    }
+    std::string removePaintIn(const Region &where) override
+    {
+        auto offsets = painted_offsets_in(engine.recipe().patches, where);
+        if (offsets.empty())
+            return "nothing is painted there";
+        engine.remove_patches(where.target, offsets);
+        return {};
+    }
+    std::string removeLoosePaint(Target t) override
+    {
+        engine.remove_patches(t, loose_paint(engine.recipe(), named, t));
+        return {};
+    }
+    std::string replaceRule(size_t index, const Rule &rule) override
+    {
+        engine.replace_rule(index, rule);
+        return {};
+    }
+    std::string removeRule(size_t index) override
+    {
+        engine.remove_rule(index);
+        return {};
+    }
+    void setRuleEnabled(size_t index, bool on) override { engine.set_rule_enabled(index, on); }
+    void setRuleIntensity(size_t index, double intensity) override { engine.set_rule_intensity(index, intensity); }
     struct Paint
     {
         Target target;
@@ -150,6 +241,10 @@ struct FakeSource : MemorySource
     std::string paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value) override
     {
         painted.push_back({ t, offsets, value });
+        std::vector<std::pair<uint32_t, uint8_t>> bytes;
+        for (auto o : offsets)
+            bytes.push_back({ o, value });
+        engine.add_patches(t, bytes);
         return {};
     }
     std::string saveRegion(const std::string &name, const Region &range) override
@@ -165,10 +260,12 @@ struct FakeSource : MemorySource
             return "no";
         named[to] = named[from];
         named.erase(from);
+        engine.rename_region(from, to);
         return {};
     }
     std::string deleteRegion(const std::string &name) override
     {
+        engine.rename_region(name, {});
         return named.erase(name) ? std::string() : std::string("no");
     }
     std::vector<std::string> regionUsers(const std::string &name) override
@@ -207,6 +304,44 @@ W *child(QWidget &w, const char *name)
     auto c = w.findChild<W *>(name);
     REQUIRE_MESSAGE(c, name);
     return c;
+}
+
+// Lets queued work run: a name typed in the Areas list is kept a moment after Return.
+void settle()
+{
+    for (int i = 0; i < 4; i++)
+        QApplication::processEvents();
+}
+
+// A mouse drag across the pixel view, from one byte to another.
+void drag(PixelView *pixels, uint32_t from, uint32_t to, Qt::KeyboardModifiers keys = Qt::NoModifier)
+{
+    QPoint a = pixels->pixelRect(from).center(), b = pixels->pixelRect(to).center();
+    auto send = [&](QEvent::Type type, QPoint at, Qt::MouseButtons held) {
+        QMouseEvent e(type, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)), Qt::LeftButton, held, keys);
+        QApplication::sendEvent(pixels->viewport(), &e);
+    };
+    send(QEvent::MouseButtonPress, a, Qt::LeftButton);
+    send(QEvent::MouseMove, b, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, b, Qt::NoButton);
+}
+
+// The field a name is being typed in, in the Areas list.
+QLineEdit *nameField(QWidget &w)
+{
+    auto tree = w.findChild<QTreeWidget *>("areas");
+    REQUIRE(tree);
+    for (auto e : tree->viewport()->findChildren<QLineEdit *>())
+        if (!qobject_cast<QAbstractSpinBox *>(e->parentWidget()))
+            return e;
+    return nullptr;
+}
+
+void pressReturn(QWidget *w)
+{
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+    QApplication::sendEvent(w, &press);
+    settle();
 }
 
 void choose(QWidget &w, const char *combo, const QString &data)
@@ -259,15 +394,18 @@ TEST_CASE("it opens in Pixels, tells the app when the view changes, and Select A
         v.refresh();
         child<PixelView>(v, "pixels")->scrollTo(0x8000);
         all->click();
-        Rule r = v.ruleFromSelection();
-        CHECK(r.range.target == Target::ROM);
-        CHECK(r.range.first == 0u);
-        CHECK(r.range.last == uint32_t(nominal_size(Target::ROM) - 1));
-        CHECK_FALSE(r.rect);
+        auto r = v.selectedPlace();
+        REQUIRE(r);
+        CHECK(r->target == Target::ROM);
+        CHECK(r->first == 0u);
+        CHECK(r->last == uint32_t(nominal_size(Target::ROM) - 1));
+        CHECK_FALSE(r->rect);
+        CHECK(v.areasList()->hasPending()); // listed, with its name open for typing
+        CHECK(v.areasList()->typingName());
         choose(v, "target", "oam");
         v.refresh();
         child<QAction>(v, "select_all_key")->trigger(); // Cmd+A does the same
-        CHECK(v.ruleFromSelection().range.last == 0x21Fu);
+        CHECK(v.selectedPlace()->last == 0x21Fu);
     }
     CHECK(heard == QStringList{ "hex", "tiles" }); // only changes; it was in pixels already
     v.setViewMode("no such view");
@@ -288,7 +426,7 @@ TEST_CASE("it opens in Pixels, tells the app when the view changes, and Select A
     w.hide();
 }
 
-TEST_CASE("go to an address, and the selection becomes a ready-made rule")
+TEST_CASE("go to an address, and the selection is listed as a place")
 {
     FakeSource src;
     MemoryViewer v(src);
@@ -300,15 +438,21 @@ TEST_CASE("go to an address, and the selection becomes a ready-made rule")
     emit child<QLineEdit>(v, "goto")->returnPressed();
     CHECK(view->firstVisibleOffset() == 0x1C00u);
 
-    CHECK_FALSE(child<QPushButton>(v, "new_rule")->isEnabled());
+    CHECK_FALSE(v.findChild<QPushButton *>("new_rule")); // rules are added to an area, in the Areas list
+    CHECK_FALSE(child<QPushButton>(v, "area_add_rule")->isEnabled());
+    CHECK_FALSE(v.selectedPlace());
     view->select(0x1C00, 0x1E1F);
-    CHECK(child<QPushButton>(v, "new_rule")->isEnabled());
+    CHECK(child<QPushButton>(v, "area_add_rule")->isEnabled());
     CHECK(child<QLabel>(v, "selection")->text().contains("0x01C00"));
-    Rule r = v.ruleFromSelection();
-    CHECK(r.range.target == Target::WRAM);
-    CHECK(r.range.first == 0x1C00u);
-    CHECK(r.range.last == 0x1E1Fu);
-    CHECK_FALSE(r.name.empty());
+    auto r = v.selectedPlace();
+    REQUIRE(r);
+    CHECK(r->target == Target::WRAM);
+    CHECK(r->first == 0x1C00u);
+    CHECK(r->last == 0x1E1Fu);
+    auto p = v.areasList()->picked();
+    REQUIRE(p);
+    CHECK(p->pending);
+    CHECK(p->name == "Area 1");
 }
 
 TEST_CASE("found copies are listed, and a click selects the copy in WRAM")
@@ -383,77 +527,551 @@ TEST_CASE("overlay choice and clearing hits")
     CHECK(src.clears == 1);
 }
 
-TEST_SUITE("named regions in the viewer")
+TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
 {
-    TEST_CASE("a selection can be named, and shows up in the list")
+    TEST_CASE("a place dragged on the picture is listed first with its name open; typing and Return keeps it")
     {
         FakeSource src;
         MemoryViewer v(src);
-        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
-        CHECK_FALSE(child<QPushButton>(v, "name_selection")->isEnabled());
-        child<MemoryView>(v, "view")->select(0x0F00, 0x0F3F);
-        CHECK(child<QPushButton>(v, "name_selection")->isEnabled());
-        CHECK(v.nameSelection("stats").isEmpty());
-        REQUIRE(src.named.count("stats"));
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        auto list = v.areasList();
+        auto tree = child<QTreeWidget>(v, "areas");
+        CHECK(child<QLabel>(v, "areas_empty")->isVisible()); // says how to start
+        CHECK_FALSE(tree->isVisible());
+
+        drag(pixels, 0x1000, 0x1000 + 7 * 64 + 15); // a plain drag draws a rectangle
+        auto place = v.selectedPlace();
+        REQUIRE(place);
+        REQUIRE(place->rect);
+        CHECK(place->rect->width == 16);
+        CHECK(place->rect->height == 8);
+        REQUIRE(tree->isVisible());
+        REQUIRE(tree->topLevelItemCount() == 1);
+        CHECK(tree->topLevelItem(0)->text(0) == "Area 1");
+        CHECK(tree->topLevelItem(0)->text(1) == "16 × 8");
+        CHECK(tree->topLevelItem(0)->font(0).italic()); // not kept yet
+        CHECK(src.recipe().areas.empty());
+        REQUIRE(list->typingName()); // the name is open at once: nothing to find or click
+        auto field = nameField(v);
+        REQUIRE(field);
+        CHECK(field->text() == "Area 1");
+        field->setText("title tiles");
+        pressReturn(field);
+        REQUIRE(src.recipe().areas.size() == 1);
+        CHECK(src.recipe().areas[0].name == "title tiles");
+        REQUIRE(src.recipe().areas[0].where.rect);
+        CHECK(src.recipe().areas[0].where.first == 0x1000u);
+        CHECK(src.recipe().areas[0].where.rect->row == 64u);
+        REQUIRE(tree->topLevelItemCount() == 1);
+        CHECK(tree->topLevelItem(0)->text(0) == "title tiles");
+        CHECK_FALSE(tree->topLevelItem(0)->font(0).italic());
+        CHECK_FALSE(list->hasPending());
+        REQUIRE(list->picked());
+        CHECK(list->picked()->name == "title tiles");
+        CHECK(child<QLabel>(v, "selection")->text().contains("title tiles"));
+
+        // Alt-drag: a run of bytes. Return on the made-up name keeps it under that.
+        drag(pixels, 0x4000, 0x40FF, Qt::AltModifier);
+        REQUIRE(v.selectedPlace());
+        CHECK_FALSE(v.selectedPlace()->rect);
+        REQUIRE(list->typingName());
+        pressReturn(nameField(v));
+        REQUIRE(src.recipe().areas.size() == 2);
+        CHECK(src.recipe().areas[1].name == "Area 2"); // a made-up name nothing has
+        CHECK(src.recipe().areas[1].where.last == 0x40FFu);
+        CHECK(ui::audit(&v).isEmpty());
+    }
+
+    TEST_CASE("a place that isn't named or used is replaced by the next one; a typed name is kept when the mouse moves on")
+    {
+        FakeSource src;
+        MemoryViewer v(src);
+        v.show();
+        v.refresh();
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        auto tree = child<QTreeWidget>(v, "areas");
+        drag(pixels, 0x1000, 0x1100);
+        drag(pixels, 0x2000, 0x2200); // looking around: nothing is kept
+        settle();
+        CHECK(src.recipe().areas.empty());
+        REQUIRE(tree->topLevelItemCount() == 1);
+        CHECK(v.areasList()->picked()->where.first == 0x2000u);
+
+        REQUIRE(nameField(v));
+        nameField(v)->setText("hud");
+        drag(pixels, 0x3000, 0x3100); // typed, then on to the next place: "hud" is kept
+        settle();
+        REQUIRE(src.recipe().areas.size() == 1);
+        CHECK(src.recipe().areas[0].name == "hud");
+        CHECK(src.recipe().areas[0].where.first == 0x2000u);
+        REQUIRE(tree->topLevelItemCount() == 2);
+        CHECK(tree->topLevelItem(0)->text(0).startsWith("Area ")); // the new selection, first
+        CHECK(tree->topLevelItem(1)->text(0) == "hud");
+
+        // Escape leaves it unnamed and unkept.
+        QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+        REQUIRE(nameField(v));
+        QApplication::sendEvent(nameField(v), &escape);
+        settle();
+        CHECK(src.recipe().areas.size() == 1);
+        CHECK(v.areasList()->hasPending());
+    }
+
+    TEST_CASE("names: a bad or taken one is refused with a reason; rules follow a rename")
+    {
+        FakeSource src;
+        src.named["stats"] = Region(Target::WRAM, 0x0F00, 0x0F3F);
+        MemoryViewer v(src);
+        v.show();
+        v.refresh();
+        auto pixels = child<PixelView>(v, "pixels");
+        auto list = v.areasList();
+        pixels->select(0x10, 0x1F);
+        CHECK(list->rename("1st").contains("starts with a letter"));
+        CHECK(list->rename("stats").contains("already")); // the game's: it isn't moved here
         CHECK(src.named["stats"].first == 0x0F00u);
-        CHECK(src.named["stats"].last == 0x0F3Fu);
-        auto list = child<QListWidget>(v, "regions");
-        REQUIRE(list->count() == 1);
-        CHECK(list->item(0)->text().contains("stats"));
-        CHECK(list->item(0)->text().contains("0x00F00"));
+        CHECK(list->rename("flags").isEmpty());
+        pixels->select(0x40, 0x4F);
+        CHECK(list->rename("flags").contains("already")); // nor is the recipe's
+        CHECK(find_area(src.recipe(), "flags")->where.first == 0x10u);
+
+        list->pick("flags");
+        Rule r = list->ruleFor(OpType::Random);
+        CHECK(list->addRule(r).isEmpty());
+        REQUIRE(src.recipe().rules.size() == 1);
+        CHECK(src.recipe().rules[0].area == "flags");
+        list->pick("flags");
+        CHECK(list->rename("game flags").isEmpty());
+        CHECK(src.recipe().rules[0].area == "game flags");
+        CHECK(src.recipe().rules[0].range.first == 0x10u);
+
+        // The game's area is renamed in the library.
+        list->pick("stats");
+        REQUIRE(list->picked());
+        CHECK(list->picked()->kind == AreaRow::Kind::Library);
+        CHECK(list->rename("player stats").isEmpty());
+        CHECK(src.named.count("player stats"));
+        CHECK_FALSE(src.named.count("stats"));
     }
 
-    TEST_CASE("a bad name or a taken one is refused with a reason")
+    TEST_CASE("Add Rule: every What on the picked area; the selection is kept when it gets its first rule")
     {
         FakeSource src;
-        src.named["stats"] = { Target::WRAM, 0, 1 };
         MemoryViewer v(src);
-        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
-        child<MemoryView>(v, "view")->select(0x10, 0x1F);
-        CHECK_FALSE(v.nameSelection("1st").isEmpty());
-        CHECK_FALSE(v.nameSelection("stats").isEmpty()); // taken: the dialog asks before overwriting
-        CHECK(v.nameSelection("stats", true).isEmpty());
-        CHECK(src.named["stats"].first == 0x10u);
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        auto list = v.areasList();
+        auto tree = child<QTreeWidget>(v, "areas");
+        auto menu = child<QMenu>(v, "area_rule_menu");
+        // The same choices as the rule editor's What; the code ones only for the ROM.
+        CHECK(menu->findChild<QAction *>("add_random"));
+        CHECK(menu->findChild<QAction *>("add_shift"));
+        CHECK(menu->findChild<QAction *>("add_more"));
+        CHECK_FALSE(menu->findChild<QAction *>("add_opcode_swap"));
+        for (auto action : menu->actions())
+            if (!action->isSeparator())
+                CHECK_MESSAGE(!action->toolTip().isEmpty(), action->text().toStdString());
+
+        pixels->selectRect(0x1000, 16, 8);
+        struct Asked
+        {
+            Rule rule;
+            QString title;
+            bool compact;
+            std::optional<OpType> op;
+        };
+        std::vector<Asked> asked;
+        list->edit = [&](const Rule &rule, const QString &title, bool compact, std::optional<OpType> op) -> std::optional<Rule> {
+            asked.push_back({ rule, title, compact, op });
+            Rule made = rule;
+            if (op)
+                made.op.type = *op;
+            return made;
+        };
+        menu->findChild<QAction *>("add_shift")->trigger();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].compact); // the place is settled: only what it does
+        CHECK(asked[0].op == OpType::Shift);
+        REQUIRE(asked[0].rule.rect);
+        CHECK(asked[0].rule.range.first == 0x1000u);
+        CHECK(asked[0].title.contains("Area 1"));
+        REQUIRE(src.recipe().areas.size() == 1); // kept, under its made-up name
+        CHECK(src.recipe().areas[0].name == "Area 1");
+        REQUIRE(src.recipe().rules.size() == 1);
+        CHECK(src.recipe().rules[0].area == "Area 1");
+        CHECK(src.recipe().rules[0].op.type == OpType::Shift);
+        REQUIRE(src.recipe().rules[0].rect);
+        CHECK(src.recipe().rules[0].rect->width == 16u);
+
+        menu->findChild<QAction *>("add_more")->trigger(); // the whole editor, starting on the area
+        REQUIRE(asked.size() == 2);
+        CHECK_FALSE(asked[1].compact);
+        REQUIRE(src.recipe().rules.size() == 2);
+        CHECK(src.recipe().rules[1].area == "Area 1");
+        CHECK(src.recipe().areas.size() == 1);
+
+        // Listed under the area: what it does and when, a box for on and off, its Strength.
+        REQUIRE(tree->topLevelItemCount() == 1);
+        auto top = tree->topLevelItem(0);
+        REQUIRE(top->childCount() == 2);
+        CHECK(top->child(0)->text(0).contains(opLabel(OpType::Shift)));
+        CHECK(top->child(0)->checkState(0) == Qt::Checked);
+        CHECK_FALSE(top->child(0)->toolTip(0).isEmpty());
+        top->child(0)->setCheckState(0, Qt::Unchecked);
+        CHECK_FALSE(src.recipe().rules[0].enabled);
+        top = tree->topLevelItem(0);
+        auto strength = child<QSpinBox>(v, "area_strength_1");
+        strength->setValue(35);
+        CHECK(src.recipe().rules[1].intensity == doctest::Approx(0.35));
+        CHECK_FALSE(strength->toolTip().isEmpty());
+
+        // Double-click: the full editor on that rule.
+        list->edit = [&](const Rule &rule, const QString &, bool compact, std::optional<OpType>) -> std::optional<Rule> {
+            CHECK_FALSE(compact);
+            Rule edited = rule;
+            edited.name = "slide the title";
+            return edited;
+        };
+        emit tree->itemDoubleClicked(tree->topLevelItem(0)->child(0), 0);
+        CHECK(src.recipe().rules[0].name == "slide the title");
+        CHECK(src.recipe().rules[0].area == "Area 1");
+
+        // On the ROM the code ops are offered too.
+        choose(v, "target", "rom");
+        v.refresh();
+        CHECK(menu->findChild<QAction *>("add_opcode_swap"));
+        CHECK(tree->topLevelItemCount() == 0); // the other memory's areas aren't listed
+        CHECK(ui::audit(&v).isEmpty());
     }
 
-    TEST_CASE("clicking a region jumps to it and selects it, in its own memory")
+    TEST_CASE("the real rule editor: compact for a rule on an area, and Where lists the recipe's areas")
+    {
+        SizedMemory sizes;
+        Regions regions;
+        regions["stats"] = Region(Target::WRAM, 0x0F00, 0x0F3F);
+        RecipeArea area{ "title tiles", rect_region(Target::VRAM, 0x1000, Rect{ 64, 16, 8 }) };
+        Rule r = default_rule();
+        set_place(r, area.where);
+        r.name = "on the title";
+        RuleEditor compact(r, regions, sizes);
+        compact.setAreas({ area });
+        compact.setOp(OpType::Shift);
+        compact.setCompact(true);
+        compact.show();
+        CHECK_FALSE(child<QComboBox>(compact, "target")->isVisible());
+        CHECK_FALSE(child<QComboBox>(compact, "op")->isVisible());
+        auto line = child<QLabel>(compact, "where_line");
+        CHECK(line->isVisible());
+        CHECK(line->text().contains("16 × 8"));
+        CHECK(compact.rule().op.type == OpType::Shift);
+        REQUIRE(compact.rule().rect);
+
+        RuleEditor full(r, regions, sizes);
+        full.setAreas({ area });
+        full.show();
+        auto where = child<QComboBox>(full, "region");
+        CHECK(where->isVisible());
+        REQUIRE(where->count() == 3); // custom, the recipe's, the game's
+        CHECK(where->itemText(1).contains("title tiles"));
+        CHECK_FALSE(where->itemData(1, Qt::ToolTipRole).toString().isEmpty());
+        where->setCurrentIndex(1);
+        Rule on_area = full.rule();
+        CHECK(on_area.area == "title tiles");
+        CHECK(on_area.region.empty());
+        REQUIRE(on_area.rect);
+        CHECK(on_area.rect->row == 64u);
+        CHECK(on_area.range.target == Target::VRAM);
+        CHECK_FALSE(child<QLineEdit>(full, "first")->isEnabled()); // the area says where
+        where->setCurrentIndex(2);
+        CHECK(full.rule().region == "stats");
+        CHECK(full.rule().area.empty());
+        CHECK(full.rule().range.first == 0x0F00u);
+        where->setCurrentIndex(0); // typed again: free of both
+        CHECK(full.rule().area.empty());
+        CHECK(full.rule().region.empty());
+        CHECK(child<QLineEdit>(full, "first")->isEnabled());
+        CHECK(ui::audit(&full).isEmpty());
+
+        // A rule that's on an area opens with it chosen.
+        Rule placed = r;
+        placed.area = "title tiles";
+        RuleEditor again(placed, regions, sizes);
+        again.setAreas({ area });
+        CHECK(child<QComboBox>(again, "region")->currentIndex() == 1);
+        CHECK(again.rule().area == "title tiles");
+    }
+
+    TEST_CASE("old rules are listed by their place; naming it makes an area with them on it")
     {
         FakeSource src;
-        src.named["palette copy"] = { Target::WRAM, 0x0100, 0x02FF };
-        src.named["sprite 0"] = { Target::OAM, 0x0000, 0x0003 };
+        Rule a = default_rule(), b = default_rule(), c = default_rule();
+        a.name = "shake";
+        a.range = { Target::WRAM, 0x100, 0x1FF };
+        b.name = "flip";
+        b.range = a.range;
+        c.name = "elsewhere";
+        c.range = { Target::WRAM, 0x800, 0x8FF };
+        src.engine.add_rule(a);
+        src.engine.add_rule(b);
+        src.engine.add_rule(c);
         MemoryViewer v(src);
-        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
+        v.show();
+        v.refresh();
+        auto list = v.areasList();
+        auto tree = child<QTreeWidget>(v, "areas");
+        REQUIRE(tree->topLevelItemCount() == 2);
+        CHECK(tree->topLevelItem(0)->text(0) == "shake"); // named for its first rule
+        CHECK(tree->topLevelItem(0)->childCount() == 2);
+        CHECK(tree->topLevelItem(1)->childCount() == 1);
+
+        // Clicking it shows it on the picture, and it stays the one picked (no new selection row).
+        tree->setCurrentItem(tree->topLevelItem(0));
+        emit tree->itemClicked(tree->topLevelItem(0), 0);
+        CHECK(child<PixelView>(v, "pixels")->selection() == std::pair{ 0x100u, 0x1FFu });
+        CHECK_FALSE(list->hasPending());
+        CHECK(tree->topLevelItemCount() == 2);
+
+        CHECK(list->rename("player").isEmpty());
+        REQUIRE(src.recipe().areas.size() == 1);
+        CHECK(src.recipe().rules[0].area == "player");
+        CHECK(src.recipe().rules[1].area == "player");
+        CHECK(src.recipe().rules[2].area.empty());
+        CHECK(tree->topLevelItem(0)->text(0) == "player");
+    }
+
+    TEST_CASE("Remove: a rule, an area's name (its rules keep their place), the game's area; Keep for This Game")
+    {
+        FakeSource src;
+        MemoryViewer v(src);
+        v.show();
+        v.refresh();
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        auto list = v.areasList();
+        QStringList questions;
+        bool answer = true;
+        list->confirm = [&](const QString &, const QString &question) {
+            questions << question;
+            return answer;
+        };
+        auto keep = child<QPushButton>(v, "area_keep");
+        auto remove = child<QPushButton>(v, "area_remove");
+        auto rename = child<QPushButton>(v, "area_rename");
+        CHECK_FALSE(keep->isEnabled()); // nothing picked
+        CHECK_FALSE(remove->isEnabled());
+        CHECK_FALSE(rename->isEnabled());
+
+        pixels->selectRect(0x1000, 16, 8);
+        CHECK(rename->isEnabled());
+        CHECK(keep->isEnabled());
+        CHECK_FALSE(remove->isEnabled()); // the selection has nothing to remove
+        CHECK(list->rename("title").isEmpty());
+        CHECK(list->addRule(list->ruleFor(OpType::Random)).isEmpty());
+        list->pick("title");
+        CHECK(list->addRule(list->ruleFor(OpType::Bitflip)).isEmpty());
+        REQUIRE(src.recipe().rules.size() == 2);
+
+        list->pickRule(1);
+        CHECK(remove->isEnabled());
+        answer = false; // asked first; No keeps it
+        remove->click();
+        CHECK(src.recipe().rules.size() == 2);
+        REQUIRE(questions.size() == 1);
+        CHECK(questions[0].contains(QString::fromStdString(src.recipe().rules[1].name)));
+        answer = true;
+        remove->click();
+        REQUIRE(src.recipe().rules.size() == 1);
+
+        // Keep for This Game: the rectangle goes into the library, the rule points there.
+        list->pick("title");
+        keep->click();
+        REQUIRE(src.named.count("title"));
+        REQUIRE(src.named["title"].rect);
+        CHECK(src.named["title"].rect->width == 16u);
+        CHECK(src.recipe().areas.empty());
+        CHECK(src.recipe().rules[0].region == "title");
+        REQUIRE(list->picked());
+        CHECK(list->picked()->kind == AreaRow::Kind::Library);
+        CHECK_FALSE(keep->isEnabled()); // kept already
+
+        // Removing the game's area asks, saying who uses it; the rule keeps its place.
+        questions.clear();
+        remove->click();
+        REQUIRE(questions.size() == 1);
+        CHECK(questions[0].contains("title"));
+        CHECK_FALSE(src.named.count("title"));
+        REQUIRE(src.recipe().rules.size() == 1);
+        CHECK(src.recipe().rules[0].region.empty());
+        REQUIRE(src.recipe().rules[0].rect);
+
+        // A recipe area's name goes without a question: nothing is lost.
+        list->pick(QString::fromStdString(src.recipe().rules[0].name)); // its place, listed by its rule now
+        CHECK(list->rename("again").isEmpty());
+        questions.clear();
+        list->pick("again");
+        remove->click();
+        CHECK(questions.isEmpty());
+        CHECK(src.recipe().areas.empty());
+        CHECK(src.recipe().rules.size() == 1);
+        CHECK(src.recipe().rules[0].area.empty());
+        CHECK(ui::audit(&v).isEmpty());
+    }
+
+    TEST_CASE("the areas are outlined and named on the picture; clicking a name picks the area")
+    {
+        FakeSource src;
+        MemoryViewer v(src);
+        v.resize(1100, 800);
+        v.show();
+        v.refresh();
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        pixels->setZoom(4);
+        auto list = v.areasList();
+        pixels->selectRect(0x0100, 24, 8);
+        CHECK(list->rename("first").isEmpty());
+        pixels->selectRect(0x0800, 24, 8);
+        CHECK(list->rename("second").isEmpty());
+        REQUIRE(pixels->areas().size() == 2);
+        CHECK(pixels->areas()[0].name == "first");
+        CHECK_FALSE(pixels->areas()[0].picked);
+        CHECK(pixels->areas()[1].picked);
+        REQUIRE(pixels->areas()[0].where.rect);
+
+        pixels->viewport()->grab(); // painted: the names have their places
+        QRect label = pixels->areaLabelRect(0);
+        REQUIRE_FALSE(label.isEmpty());
+        QPoint at = label.center();
+        QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(pixels->viewport(), &press);
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QApplication::sendEvent(pixels->viewport(), &release);
+        REQUIRE(list->picked());
+        CHECK(list->picked()->name == "first");
+        CHECK(pixels->areas()[0].picked);
+        REQUIRE(pixels->rectSelection());
+        CHECK(pixels->rectSelection()->start == 0x0100u);
+        CHECK_FALSE(list->hasPending());
+
+        // A rectangle is one only at its own row width: showing it sets the picture to that.
+        child<QSpinBox>(v, "row_width")->setValue(128);
+        list->pick("second");
+        auto tree = child<QTreeWidget>(v, "areas");
+        emit tree->itemClicked(tree->currentItem(), 0);
+        CHECK(pixels->columns() == 64);
+        REQUIRE(pixels->rectSelection());
+        CHECK(pixels->rectSelection()->start == 0x0800u);
+        CHECK_FALSE(list->hasPending());
+    }
+
+    TEST_CASE("a place the console names gets that name; another memory's selection isn't listed")
+    {
+        FakeSource src;
+        src.vram_live[1].name = "BG1 tile map";
+        MemoryViewer v(src);
         v.show();
         choose(v, "target", "vram");
         v.refresh();
-        auto list = child<QListWidget>(v, "regions");
-        REQUIRE(list->count() == 2);
-        emit list->itemActivated(list->item(1)); // sorted by name: "sprite 0"
-        CHECK(src.watched.back() == Target::OAM);
+        auto map = child<QListWidget>(v, "map");
+        emit map->itemActivated(map->item(1));
+        auto p = v.areasList()->picked();
+        REQUIRE(p);
+        CHECK(p->pending);
+        CHECK(p->name == "BG1 tile map");
+        CHECK(p->where.first == 0x8000u);
+        emit map->itemActivated(map->item(0)); // "BG1 tiles (4 bpp)" can't be an area's name: a made-up one
+        CHECK(v.areasList()->picked()->name == "Area 1");
+        choose(v, "target", "wram");
         v.refresh();
-        auto sel = child<MemoryView>(v, "view")->selection();
-        REQUIRE(sel);
-        CHECK(sel->first == 0u);
-        CHECK(sel->second == 3u);
+        CHECK_FALSE(v.areasList()->hasPending());
     }
 
-    TEST_CASE("rename and delete go through the source and refresh the list")
+    TEST_CASE("Paint needs an area, keeps the selection as one, and the brush stays inside it (UX-15)")
     {
         FakeSource src;
-        src.named["stats"] = { Target::WRAM, 0x0F00, 0x0F3F };
         MemoryViewer v(src);
         v.show();
-        auto list = child<QListWidget>(v, "regions");
-        CHECK(v.renameRegion("stats", "player stats").isEmpty());
-        REQUIRE(list->count() == 1);
-        CHECK(list->item(0)->text().contains("player stats"));
-        CHECK(v.deleteRegion("player stats").isEmpty());
-        CHECK(list->count() == 0);
-        CHECK(v.usersText("stats").contains("boss rush"));
+        v.refresh();
+        auto pixels = child<PixelView>(v, "pixels");
+        child<QSpinBox>(v, "row_width")->setValue(64);
+        pixels->setZoom(4);
+        auto paint = child<QPushButton>(v, "paint");
+        auto list = v.areasList();
+        auto tree = child<QTreeWidget>(v, "areas");
+
+        paint->click(); // nothing picked: it says what to do instead
+        CHECK_FALSE(paint->isChecked());
+        CHECK_FALSE(pixels->paintMode());
+        CHECK(child<QLabel>(v, "selection")->text().contains("pick an area first"));
+
+        pixels->selectRect(0x0100, 16, 4);
+        paint->click();
+        CHECK(paint->isChecked());
+        CHECK(pixels->paintMode());
+        REQUIRE(src.recipe().areas.size() == 1); // the selection became an area
+        CHECK(src.recipe().areas[0].name == "Area 1");
+        CHECK(child<QLabel>(v, "selection")->text().contains("Area 1"));
+
+        auto dab = [&](uint32_t offset) {
+            QPoint at = pixels->pixelRect(offset).center();
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(pixels->viewport(), &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(pixels->viewport(), &release);
+        };
+        child<QSpinBox>(v, "brush")->setValue(4);
+        dab(0x0400); // outside: nothing
+        CHECK(src.painted.empty());
+        dab(0x0100); // its corner: only the part of the brush inside it
+        REQUIRE(src.painted.size() == 1);
+        CHECK_FALSE(src.painted[0].offsets.empty());
+        CHECK(src.painted[0].offsets.size() < 16);
+        for (auto o : src.painted[0].offsets)
+            CHECK(src.recipe().areas[0].where.contains(o));
+
+        // The paint is listed under its area, and can be forgotten from there.
+        REQUIRE(tree->topLevelItemCount() == 1);
+        REQUIRE(tree->topLevelItem(0)->childCount() == 1);
+        CHECK(tree->topLevelItem(0)->child(0)->text(0) == "Paint");
+        CHECK(tree->topLevelItem(0)->child(0)->text(1).contains("byte"));
+        paint->click();
+        CHECK_FALSE(pixels->paintMode());
+        list->confirm = [](const QString &, const QString &) { return true; };
+        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
+        child<QPushButton>(v, "area_remove")->click();
+        CHECK(src.recipe().patches.empty());
+        CHECK(tree->topLevelItem(0)->childCount() == 0);
+        CHECK(src.recipe().areas.size() == 1); // the area stays
+
+        // Paint from before areas (or an imported picture) outside every area: its own row.
+        src.engine.add_patches(Target::WRAM, { { 0x9000, 0xEA }, { 0x9001, 0xEA } });
+        v.refresh();
+        REQUIRE(tree->topLevelItemCount() == 2);
+        CHECK(tree->topLevelItem(1)->text(0) == "Other paint");
+        CHECK(tree->topLevelItem(1)->text(1) == "2 bytes");
+        tree->setCurrentItem(tree->topLevelItem(1));
+        child<QPushButton>(v, "area_remove")->click();
+        CHECK(src.recipe().patches.empty());
+
+        // Painting follows the picked area; with none picked (another memory) it's off.
+        list->pick("Area 1");
+        paint->click();
+        CHECK(pixels->paintMode());
+        choose(v, "target", "vram");
+        v.refresh();
+        CHECK_FALSE(paint->isChecked());
+        CHECK_FALSE(pixels->paintMode());
+        CHECK(ui::audit(&v).isEmpty());
     }
 }
 
@@ -579,6 +1197,7 @@ TEST_SUITE("the pixel view in the viewer")
         CHECK(paint->isVisible());
         CHECK_FALSE(child<QSpinBox>(v, "paint_value")->isVisible()); // the paint tools show while painting
         CHECK_FALSE(child<QSpinBox>(v, "brush")->isVisible());
+        v.selectAll(); // paint is done to an area (UX-15): here the whole memory
         paint->click();
         CHECK(pixels->paintMode());
         CHECK(child<QSpinBox>(v, "paint_value")->isVisible());
@@ -615,6 +1234,7 @@ TEST_SUITE("the pixel view in the viewer")
         choose(v, "target", "rom");
         choose(v, "mode", "pixels");
         v.refresh();
+        v.selectAll();
         child<QPushButton>(v, "paint")->click();
         auto apply = child<QPushButton>(v, "apply_paint");
         auto discard = child<QPushButton>(v, "discard_draft");
@@ -667,6 +1287,8 @@ TEST_SUITE("the pixel view in the viewer")
         v.show();
         choose(v, "target", "rom");
         choose(v, "mode", "pixels");
+        v.refresh();
+        v.selectAll();
         child<QPushButton>(v, "paint")->click();
         PaintHistory::Row draft;
         draft.kind = PaintEntry::Draft;
@@ -793,7 +1415,7 @@ TEST_SUITE("the pixel view in the viewer")
         CHECK(child<QLabel>(v, "selection")->text().contains("8x4"));
     }
 
-    TEST_CASE("a rectangle drawn in the pixel view makes a rectangle rule")
+    TEST_CASE("a rectangle drawn in the pixel view is a rectangle place")
     {
         FakeSource src;
         MemoryViewer v(src);
@@ -803,19 +1425,26 @@ TEST_SUITE("the pixel view in the viewer")
         auto pixels = child<PixelView>(v, "pixels");
         pixels->setRowWidth(64);
         pixels->selectRect(0x1000, 16, 8);
-        Rule r = v.ruleFromSelection();
-        REQUIRE(r.rect);
-        CHECK(r.range.first == 0x1000u);
-        CHECK(r.rect->row == 64);
-        CHECK(r.rect->width == 16);
-        CHECK(r.rect->height == 8);
-        CHECK(r.range.last == 0x1000u + 7 * 64 + 15);
-        CHECK(r.name == "wram 16x8 at 0x01000");
-        CHECK(child<QLabel>(v, "selection")->text().contains("16")); // says it's a rectangle
+        auto r = v.selectedPlace();
+        REQUIRE(r);
+        REQUIRE(r->rect);
+        CHECK(r->first == 0x1000u);
+        CHECK(r->rect->row == 64);
+        CHECK(r->rect->width == 16);
+        CHECK(r->rect->height == 8);
+        CHECK(r->last == 0x1000u + 7 * 64 + 15);
+        CHECK(child<QLabel>(v, "selection")->text().contains("16 × 8")); // says it's a rectangle
         CHECK(child<QLabel>(v, "selection")->text().contains("rows of 64"));
+        // One row high, or as wide as the rows: a run of bytes, whatever it was drawn as.
+        pixels->selectRect(0x1000, 16, 1);
+        CHECK_FALSE(v.selectedPlace()->rect);
+        CHECK(v.selectedPlace()->last == 0x100Fu);
+        pixels->selectRect(0x1000, 64, 4);
+        CHECK_FALSE(v.selectedPlace()->rect);
+        CHECK(v.selectedPlace()->last == 0x10FFu);
     }
 
-    TEST_CASE("in pixel mode the map, copies, go to and new rule use the pixel view")
+    TEST_CASE("in pixel mode the map, copies, go to and the areas use the pixel view")
     {
         FakeSource src;
         MemoryViewer v(src);
@@ -827,10 +1456,11 @@ TEST_SUITE("the pixel view in the viewer")
         auto map = child<QListWidget>(v, "map");
         emit map->itemActivated(map->item(3));
         CHECK(pixels->selection() == std::pair{ 0x10000u, 0x1FFFFu });
-        Rule r = v.ruleFromSelection();
-        CHECK(r.range.first == 0x10000u);
-        CHECK(r.range.last == 0x1FFFFu);
-        CHECK(child<QPushButton>(v, "new_rule")->isEnabled());
+        auto r = v.selectedPlace();
+        REQUIRE(r);
+        CHECK(r->first == 0x10000u);
+        CHECK(r->last == 0x1FFFFu);
+        CHECK(child<QPushButton>(v, "area_add_rule")->isEnabled());
 
         child<QLineEdit>(v, "goto")->setText("$9000");
         emit child<QLineEdit>(v, "goto")->returnPressed();
@@ -848,9 +1478,9 @@ TEST_SUITE("the pixel view in the viewer")
         v.refresh();
         CHECK(pixels->snapshot().target == Target::WRAM);
         CHECK(pixels->selection() == std::pair{ 0x1C00u, 0x1C00u + 543u });
-        CHECK(child<QPushButton>(v, "name_selection")->isEnabled());
-        CHECK(v.nameSelection("sprite copy").isEmpty());
-        CHECK(src.named.at("sprite copy").first == 0x1C00u);
+        CHECK(v.areasList()->rename("sprite copy").isEmpty());
+        REQUIRE(find_area(src.recipe(), "sprite copy"));
+        CHECK(find_area(src.recipe(), "sprite copy")->where.first == 0x1C00u);
     }
 
     TEST_CASE("zoom buttons and the zoom label")
@@ -1109,7 +1739,7 @@ TEST_SUITE("the tile view in the viewer")
         CHECK(tiles->snapshot().target == Target::VRAM);
         CHECK(tiles->selection() == std::pair{ 0x2000u, 0x201Fu }); // widened to its 4 bpp tile
         CHECK(child<QLabel>(v, "selection")->text().contains("0x2000"));
-        CHECK(v.ruleFromSelection().range.last == 0x201Fu);
+        CHECK(v.selectedPlace()->last == 0x201Fu);
 
         choose(v, "tile_format", "2bpp");
         CHECK(tiles->format() == TileFormat::Bpp2);

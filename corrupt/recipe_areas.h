@@ -28,6 +28,9 @@ void detach_stray_rules(Recipe &recipe);
 size_t painted_in(const std::vector<Patch> &patches, const Region &where);
 std::vector<uint32_t> painted_offsets_in(const std::vector<Patch> &patches, const Region &where);
 
+// The painted bytes of one memory that no area of the list holds (the list's last row).
+std::vector<uint32_t> loose_paint(const Recipe &recipe, const Regions &library, Target target);
+
 // One line of the Memory page's Areas list: a place of one memory, the rules on it and how
 // many painted bytes are inside it.
 struct AreaRow

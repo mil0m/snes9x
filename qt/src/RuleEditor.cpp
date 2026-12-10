@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -247,6 +248,58 @@ QString targetLabel(Target t)
     return {};
 }
 
+std::vector<OpGroup> opGroups()
+{
+    std::vector<OpGroup> groups;
+    for (auto t : kOps)
+    {
+        if (t == OpType::Random)
+            groups.push_back({ QObject::tr("Bytes"),
+                               QObject::tr("Change single bytes, picked where the rule says. Works on any memory."), {} });
+        else if (t == OpType::Shift)
+            groups.push_back({ QObject::tr("Areas, like a picture"),
+                               QObject::tr("Change the whole area at once, as if it were a picture.\n"
+                                           "Best on graphics; draw the area in the Memory page's Pixels view."),
+                               {} });
+        else if (t == OpType::OpcodeSwap)
+            groups.push_back({ QObject::tr("Code: the ROM only"),
+                               QObject::tr("Change the game's code so it does the wrong thing with its own parts.\n"
+                                           "Only the ROM has code: choose rom under Where."),
+                               {} });
+        groups.back().ops.push_back(t);
+    }
+    return groups;
+}
+
+QString opLabel(OpType op)
+{
+    return op_label(op);
+}
+
+QString opTip(OpType op)
+{
+    return op_tip(op);
+}
+
+bool opRomOnly(OpType op)
+{
+    return rom_only(op);
+}
+
+QString placeText(const Region &where)
+{
+    if (where.rect)
+        return QObject::tr("%1 × %2 at %3, in rows of %4")
+            .arg(where.rect->width)
+            .arg(where.rect->height)
+            .arg(hexa(where.first, where.target))
+            .arg(where.rect->row);
+    return QObject::tr("%1 to %2 (%3)")
+        .arg(hexa(where.first, where.target), hexa(where.last, where.target))
+        .arg(where.length() == 1 ? QObject::tr("1 byte")
+                                 : QObject::tr("%1 bytes").arg(QLocale().toString(qulonglong(where.length()))));
+}
+
 namespace
 {
 
@@ -370,7 +423,7 @@ void RuleEditor::buildForm()
     layout->addLayout(top);
 
     // Where
-    auto where_box = section(tr("Where"));
+    where_box = section(tr("Where"));
     auto where = ui::form();
     column(where_box)->addLayout(where);
     target_combo = combo(where_box, "target");
@@ -385,17 +438,15 @@ void RuleEditor::buildForm()
     region_combo->setItemData(0, tr("Type the first and last byte yourself"), Qt::ToolTipRole);
     for (auto &[name, range] : regions)
     {
-        region_combo->addItem(QString("%1 (%2)").arg(qs(name), target_name(range.target)), qs(name));
+        region_combo->addItem(tr("%1 (%2, this game's)").arg(qs(name), target_name(range.target)), qs(name));
         region_combo->setItemData(region_combo->count() - 1,
-                                  tr("An area named in the Memory page: %1 to %2 in %3")
-                                      .arg(hexa(range.first, range.target), hexa(range.last, range.target),
-                                           targetLabel(range.target)),
+                                  tr("An area kept for this game, for every recipe: %1 in %2")
+                                      .arg(placeText(range), targetLabel(range.target)),
                                   Qt::ToolTipRole);
     }
-    region_combo->setToolTip(tr("Use an area you named in the Memory page, or type a range"));
-    region_combo->setVisible(!regions.empty());
-    if (!regions.empty())
-        where->addRow(tr("Region"), region_combo);
+    region_combo->setToolTip(tr("Use an area drawn or named in the Memory page, or type a range"));
+    where->addRow(tr("Area"), region_combo);
+    where->setRowVisible(region_combo, !regions.empty());
     auto range_row = new QHBoxLayout;
     first_edit = line(where_box, "first", "0x0000");
     last_edit = line(where_box, "last", "0xFFFF");
@@ -410,9 +461,9 @@ void RuleEditor::buildForm()
     shape_combo = combo(where_box, "shape");
     shape_combo->addItem(tr("A range of bytes"), QString("range"));
     shape_combo->addItem(tr("A rectangle (as drawn in the pixel view)"), QString("rect"));
-    shape_combo->setToolTip(tr("A rectangle comes from selecting with Alt-drag in the memory viewer's pixel view"));
+    shape_combo->setToolTip(tr("A rectangle comes from dragging on the Memory page's pixel view"));
     ui::itemTips(shape_combo, { tr("Every byte from From to To"),
-                                tr("A box of bytes, as the memory looks in the pixel view. Draw it there with Alt-drag.") });
+                                tr("A box of bytes, as the memory looks in the pixel view. Draw it there by dragging.") });
     where->addRow(tr("Shape"), shape_combo);
     rect_fields = new QWidget(where_box);
     auto rect_layout = new QHBoxLayout(rect_fields);
@@ -435,6 +486,10 @@ void RuleEditor::buildForm()
     no_aim_hint->setObjectName("no_aim_hint");
     where->addRow(no_aim_hint);
     layout->addWidget(where_box);
+    where_line = hint_label({}, this);
+    where_line->setObjectName("where_line");
+    where_line->hide();
+    layout->addWidget(where_line);
 
     // What
     auto what_box = section(tr("What"));
@@ -453,20 +508,14 @@ void RuleEditor::buildForm()
             item->setFont(bold);
         }
     };
-    for (auto t : kOps)
+    for (auto &group : opGroups())
     {
-        if (t == OpType::Random)
-            heading_item(tr("Bytes"), tr("Change single bytes, picked where the rule says. Works on any memory."));
-        else if (t == OpType::Shift)
-            heading_item(tr("Areas, like a picture"),
-                         tr("Change the whole area at once, as if it were a picture.\n"
-                            "Best on graphics; draw the area in the Memory page's Pixels view."));
-        else if (t == OpType::OpcodeSwap)
-            heading_item(tr("Code: the ROM only"),
-                         tr("Change the game's code so it does the wrong thing with its own parts.\n"
-                            "Only the ROM has code: choose rom under Where."));
-        op_combo->addItem(op_label(t), QString(op_name(t)));
-        op_combo->setItemData(op_combo->count() - 1, op_tip(t), Qt::ToolTipRole);
+        heading_item(group.heading, group.tip);
+        for (auto t : group.ops)
+        {
+            op_combo->addItem(op_label(t), QString(op_name(t)));
+            op_combo->setItemData(op_combo->count() - 1, op_tip(t), Qt::ToolTipRole);
+        }
     }
     op_combo->setCurrentIndex(op_combo->findData(QString(op_name(OpType::Random))));
     op_combo->setToolTip(tr("What to do to each picked byte"));
@@ -1156,19 +1205,83 @@ void RuleEditor::load(const Rule &r)
         select(region_combo, qs(r.region));
 }
 
+// The combo keeps a recipe area as "area:<name>", so it can't be taken for one of the game's.
+static const char *const kAreaKey = "area:";
+
+void RuleEditor::setAreas(const std::vector<RecipeArea> &list)
+{
+    areas = list;
+    QSignalBlocker quiet(region_combo);
+    for (int i = region_combo->count() - 1; i > 0; i--)
+        if (region_combo->itemData(i).toString().startsWith(kAreaKey))
+            region_combo->removeItem(i);
+    int at = 1; // after Custom range, before the game's
+    for (auto &a : areas)
+    {
+        region_combo->insertItem(at, tr("%1 (%2)").arg(qs(a.name), target_name(a.where.target)), kAreaKey + qs(a.name));
+        region_combo->setItemData(at++, tr("An area of this recipe: %1 in %2. The rule moves when the area does.")
+                                            .arg(placeText(a.where), targetLabel(a.where.target)),
+                                  Qt::ToolTipRole);
+    }
+    where_form->setRowVisible(region_combo, region_combo->count() > 1);
+    if (!original.area.empty())
+        if (int i = region_combo->findData(kAreaKey + qs(original.area)); i >= 0)
+            region_combo->setCurrentIndex(i);
+    regionChosen();
+    refresh();
+    fitToContents();
+}
+
+void RuleEditor::setOp(OpType op)
+{
+    select(op_combo, op_name(op));
+    refresh();
+}
+
+void RuleEditor::setCompact(bool on)
+{
+    where_box->setVisible(!on);
+    op_combo->setVisible(!on);
+    where_line->setVisible(on);
+    refresh();
+    fitToContents();
+}
+
+std::optional<Region> RuleEditor::chosenPlace() const
+{
+    QString key = region_combo->currentData().toString();
+    if (key.startsWith(kAreaKey))
+    {
+        for (auto &a : areas)
+            if (qs(a.name) == key.mid(int(strlen(kAreaKey))))
+                return a.where;
+        return std::nullopt;
+    }
+    if (auto it = regions.find(key.toStdString()); it != regions.end())
+        return it->second;
+    return std::nullopt;
+}
+
 void RuleEditor::regionChosen()
 {
-    auto name = region_combo->currentData().toString().toStdString();
-    auto it = regions.find(name);
-    bool custom = it == regions.end();
+    auto where = chosenPlace();
+    bool custom = !where;
     target_combo->setEnabled(custom);
     first_edit->setEnabled(custom);
     last_edit->setEnabled(custom);
     if (custom)
         return;
-    select(target_combo, target_name(it->second.target));
-    first_edit->setText(hexa(it->second.first, it->second.target));
-    last_edit->setText(hexa(it->second.last, it->second.target));
+    // The area says where, and what shape: the fields show it and can't be typed in.
+    select(target_combo, target_name(where->target));
+    first_edit->setText(hexa(where->first, where->target));
+    last_edit->setText(hexa(where->last, where->target));
+    select(shape_combo, where->rect ? "rect" : "range");
+    if (where->rect)
+    {
+        rect_row->setValue(int(where->rect->row));
+        rect_width->setValue(int(where->rect->width));
+        rect_height->setValue(int(where->rect->height));
+    }
 }
 
 RuleEditor::Built RuleEditor::build() const
@@ -1183,10 +1296,18 @@ RuleEditor::Built RuleEditor::build() const
         err = tr("name: give the rule a name");
 
     r.range.target = target_of(target_combo);
-    r.region = region_combo->currentData().toString().toStdString();
+    QString place_key = region_combo->currentData().toString();
+    r.region.clear();
+    r.area.clear();
     r.rect.reset();
-    if (auto it = regions.find(r.region); it != regions.end())
-        r.range = it->second;
+    if (auto where = chosenPlace())
+    {
+        set_place(r, *where); // a rectangle too
+        if (place_key.startsWith(kAreaKey))
+            r.area = place_key.mid(int(strlen(kAreaKey))).toStdString();
+        else
+            r.region = place_key.toStdString();
+    }
     else if (shape_combo->currentData() == "rect")
     {
         auto first = number(first_edit, "from", 0, UINT32_MAX, err);
@@ -1472,7 +1593,7 @@ void RuleEditor::refresh()
                                          : tr("How many bytes it changes each time it fires"));
     // Sections that don't apply are hidden, and the pages take only the room they need;
     // the dialog fits itself again when that changes.
-    bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = custom_range && rect;
+    bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = rect;
     bool layout_changed = aim_box->isVisibleTo(this) != show_aim || no_aim_hint->isVisibleTo(this) == rom ||
                           shown_page != op_pages->currentIndex() || shown_when_page != when_pages->currentIndex() ||
                           rect_fields->isVisibleTo(this) != show_rect;
@@ -1495,6 +1616,12 @@ void RuleEditor::refresh()
     window_end->setEnabled(window_enabled->isChecked());
 
     auto b = build();
+    {
+        // Compact: one line for the place, since it was picked on the picture.
+        QString name = qs(!b.rule.area.empty() ? b.rule.area : b.rule.region);
+        QString place = tr("%1, %2").arg(targetLabel(b.rule.range.target), placeText(place_of(b.rule)));
+        where_line->setText(name.isEmpty() ? tr("On %1.").arg(place) : tr("On %1: %2.").arg(name, place));
+    }
     if (custom_range && rect)
     {
         QSignalBlocker quiet(last_edit);

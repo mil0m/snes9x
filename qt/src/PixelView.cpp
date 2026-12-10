@@ -310,7 +310,7 @@ void PixelView::paintAt(uint32_t offset)
             if (x < 0 || x >= cols || y < 0)
                 continue;
             size_t o = size_t(y) * size_t(cols) + size_t(x);
-            if (o < snap.bytes.size())
+            if (o < snap.bytes.size() && (!paint_clip || paint_clip->contains(uint32_t(o))))
             {
                 offsets.push_back(uint32_t(o));
                 snap.bytes[o] = paint_value;
@@ -330,6 +330,14 @@ void PixelView::mousePressEvent(QMouseEvent *event)
 {
     if (event->button() != Qt::LeftButton)
         return;
+    // An area's name on the picture picks that area, painting or not.
+    for (size_t i = 0; i < mark_labels.size(); i++)
+        if (mark_labels[i].contains(event->position().toPoint()))
+        {
+            if (onAreaClicked)
+                onAreaClicked(i);
+            return;
+        }
     auto at = offsetAt(event->position().toPoint());
     if (!at)
         return;
@@ -345,13 +353,24 @@ void PixelView::mousePressEvent(QMouseEvent *event)
         paintAt(*at);
         return;
     }
-    rect_drag = event->modifiers() & Qt::AltModifier;
-    if (rect_drag)
-        setRectFrom(*at, *at);
-    else if (event->modifiers() & Qt::ShiftModifier && anchor && !rect_sel)
-        setSelectionTo(*anchor, *at);
+    bool want_rect = bool(event->modifiers() & Qt::AltModifier) != rect_first;
+    if (event->modifiers() & Qt::ShiftModifier && anchor && (rect_first || !rect_sel))
+    {
+        // Shift-click extends what's there: a rectangle stays one where they are the default.
+        rect_drag = rect_sel.has_value();
+        if (rect_drag)
+            setRectFrom(*anchor, *at);
+        else
+            setSelectionTo(*anchor, *at);
+    }
     else
-        setSelectionTo(*at, *at);
+    {
+        rect_drag = want_rect;
+        if (rect_drag)
+            setRectFrom(*at, *at);
+        else
+            setSelectionTo(*at, *at);
+    }
     dragging = true;
 }
 
@@ -386,8 +405,11 @@ void PixelView::mouseReleaseEvent(QMouseEvent *)
 {
     if (painting && onStrokeEnd)
         onStrokeEnd();
+    bool selected = dragging;
     painting = false;
     dragging = false;
+    if (selected && onSelectionDone)
+        onSelectionDone();
 }
 
 void PixelView::wheelEvent(QWheelEvent *event)
@@ -425,6 +447,145 @@ bool PixelView::viewportEvent(QEvent *event)
     if (event->type() == QEvent::Leave && onHover)
         onHover(std::nullopt);
     return QAbstractScrollArea::viewportEvent(event);
+}
+
+void PixelView::setAreas(std::vector<AreaMark> m)
+{
+    marks = std::move(m);
+    mark_labels.assign(marks.size(), QRect());
+    viewport()->update();
+}
+
+QRect PixelView::areaLabelRect(size_t index) const
+{
+    return index < mark_labels.size() ? mark_labels[index] : QRect();
+}
+
+// The areas' outlines and names. An area is drawn as the runs of bytes it covers in each row
+// of the view: one box when it was drawn at this row width, stripes at another.
+void PixelView::paintAreas(QPainter &p, int first_row, int rows)
+{
+    mark_labels.assign(marks.size(), QRect());
+    if (marks.empty() || rows <= 0)
+        return;
+    const auto cols = uint64_t(columns_);
+    const uint64_t view_first = uint64_t(first_row) * cols;
+    const uint64_t view_last = std::min<uint64_t>(snap.bytes.size(), uint64_t(first_row + rows) * cols) - 1;
+    const int left = imageLeft();
+    constexpr int kMostSpans = 20000; // a tiny rectangle's rows across a huge view: enough to read
+
+    p.save();
+    p.setClipRect(QRect(addressWidth(), 0, viewport()->width() - addressWidth(), viewport()->height()));
+    p.setBrush(Qt::NoBrush);
+    struct Label
+    {
+        size_t mark;
+        QPoint at; // the top-left of its first run in view
+    };
+    std::vector<Label> labels;
+    for (size_t m = 0; m < marks.size(); m++)
+    {
+        const auto &where = marks[m].where;
+        if (where.target != snap.target || where.last < view_first || where.first > view_last)
+            continue;
+        const bool box = where.rect && where.rect->row == uint32_t(columns_); // drawn at this width
+        QColor line = marks[m].picked ? palette().color(QPalette::Highlight) : QColor(255, 255, 255);
+        QPen under(QColor(0, 0, 0, 150), marks[m].picked ? 4 : 3), over(line, marks[m].picked ? 2 : 1);
+        std::vector<QLine> edges;
+        bool labelled = false;
+        int spans = 0;
+        // One run of the area's bytes, [lo, hi], inside one row of the view.
+        auto run = [&](uint64_t lo, uint64_t hi, bool top, bool bottom, uint64_t open_top, uint64_t open_bottom) {
+            int r = int(lo / cols) - first_row;
+            int x0 = left + int(lo % cols) * zoom_, x1 = left + int(hi % cols + 1) * zoom_;
+            int y0 = r * zoom_, y1 = y0 + zoom_;
+            edges.push_back(QLine(x0, y0, x0, y1));
+            edges.push_back(QLine(x1, y0, x1, y1));
+            // The top edge where the row above isn't the area's; the bottom likewise.
+            if (top)
+                edges.push_back(QLine(x0, y0, left + int(open_top % cols + 1) * zoom_, y0));
+            if (bottom)
+                edges.push_back(QLine(left + int(open_bottom % cols) * zoom_, y1, x1, y1));
+            if (!labelled)
+            {
+                labels.push_back({ m, QPoint(x0, y0) });
+                labelled = true;
+            }
+            spans++;
+        };
+        if (!where.rect)
+        {
+            for (uint64_t row_start = std::max<uint64_t>(view_first, where.first / cols * cols);
+                 row_start <= view_last && row_start <= where.last && spans < kMostSpans; row_start += cols)
+            {
+                uint64_t lo = std::max<uint64_t>(row_start, where.first);
+                uint64_t hi = std::min<uint64_t>({ row_start + cols - 1, where.last, view_last });
+                // Open above where the byte a row up is before the area's start, and below where
+                // the byte a row down is past its end.
+                bool top = lo < uint64_t(where.first) + cols;
+                uint64_t open_top = std::min<uint64_t>(hi, uint64_t(where.first) + cols - 1);
+                bool bottom = hi + cols > where.last;
+                uint64_t open_bottom = std::max<uint64_t>(lo, where.last >= cols - 1 ? uint64_t(where.last) - cols + 1 : 0);
+                run(lo, hi, top, bottom, open_top, open_bottom);
+            }
+        }
+        else
+        {
+            const auto &rc = *where.rect;
+            uint64_t k0 = view_first > where.first ? (view_first - where.first) / rc.row : 0;
+            for (uint64_t k = k0; k < rc.height && spans < kMostSpans; k++)
+            {
+                uint64_t lo = uint64_t(where.first) + k * rc.row, hi = lo + rc.width - 1;
+                if (lo > view_last)
+                    break;
+                // Its row of bytes can wrap over the view's rows at another width: cut it there.
+                for (uint64_t at = std::max(lo, view_first); at <= hi && at <= view_last && spans < kMostSpans;)
+                {
+                    uint64_t end = std::min<uint64_t>({ hi, at / cols * cols + cols - 1, view_last });
+                    bool top = box ? k == 0 : true, bottom = box ? k + 1 == rc.height : true;
+                    run(at, end, top, bottom, end, at);
+                    at = end + 1;
+                }
+            }
+        }
+        p.setPen(under);
+        p.drawLines(edges.data(), int(edges.size()));
+        p.setPen(over);
+        p.drawLines(edges.data(), int(edges.size()));
+    }
+
+    // Names last, over every outline: above the area's first row when there's room.
+    QFont small = font();
+    small.setPointSizeF(std::max(8.0, small.pointSizeF() - 1.0));
+    p.setFont(small);
+    QFontMetrics fm(small);
+    for (auto &l : labels)
+    {
+        if (marks[l.mark].name.isEmpty())
+            continue;
+        QString text = fm.elidedText(marks[l.mark].name, Qt::ElideRight, 200);
+        QRect box(l.at.x(), l.at.y() - fm.height() - 2, fm.horizontalAdvance(text) + 8, fm.height() + 2);
+        if (box.top() < 0)
+            box.moveTop(l.at.y() + 1);
+        if (box.left() < addressWidth())
+            box.moveLeft(addressWidth());
+        // Areas that start at the same byte: the names side by side, not on top of each other.
+        for (bool moved = true; moved;)
+        {
+            moved = false;
+            for (auto &other : mark_labels)
+                if (!other.isEmpty() && other.intersects(box))
+                {
+                    box.moveLeft(other.right() + 3);
+                    moved = true;
+                }
+        }
+        p.fillRect(box, marks[l.mark].picked ? palette().color(QPalette::Highlight) : QColor(0, 0, 0, 190));
+        p.setPen(marks[l.mark].picked ? palette().color(QPalette::HighlightedText) : QColor(255, 255, 255));
+        p.drawText(box.adjusted(4, 0, -4, 0), Qt::AlignVCenter | Qt::AlignLeft, text);
+        mark_labels[l.mark] = box;
+    }
+    p.restore();
 }
 
 void PixelView::paintEvent(QPaintEvent *)
@@ -530,6 +691,8 @@ void PixelView::paintEvent(QPaintEvent *)
         p.setPen(QPen(palette().color(QPalette::Highlight), 2));
         p.drawRect(box.adjusted(-1, -1, 0, 0));
     }
+
+    paintAreas(p, first_row, rows);
 
     p.fillRect(QRect(0, 0, addressWidth() - 1, viewport()->height()), background); // rows scroll under it
     int tick = std::max(3, zoom_);

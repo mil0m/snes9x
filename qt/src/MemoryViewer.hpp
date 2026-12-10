@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+class AreasList;
 class MemoryPane;
 class MemoryView;
 class PixelView;
@@ -60,6 +61,8 @@ struct MemorySource
     virtual std::string nameRulesPlace(const std::vector<size_t> &, const std::string &) { return "no recipe"; }
     virtual std::string keepArea(const std::string &) { return "no recipe"; } // into the game's library
     virtual std::string removePaintIn(const corrupt::Region &) { return "no recipe"; }
+    virtual std::string removeLoosePaint(corrupt::Target) { return "no recipe"; } // the paint no area holds
+    virtual std::vector<corrupt::RecipeArea> areas() { return {}; }               // the recipe's, every memory's
     virtual std::string replaceRule(size_t, const corrupt::Rule &) { return "no recipe"; }
     virtual std::string removeRule(size_t) { return "no recipe"; }
     virtual void setRuleEnabled(size_t, bool) {}
@@ -83,8 +86,10 @@ struct MemorySource
 };
 
 // The memory viewer window: one target as a hex grid, as pixels (one byte each,
-// zoomable) or as decoded graphics tiles, with an activity or hits heatmap, go to an address, find the game's WRAM copies of its sprites and palette, turn a
-// selected range into a rule, and name ranges for the game. It watches only while shown.
+// zoomable) or as decoded graphics tiles, with an activity or hits heatmap, go to an
+// address, find the game's WRAM copies of its sprites and palette, and the Areas list: the
+// places picked on the picture, with the rules on them and the paint in them (the areas
+// plan). It watches only while shown.
 class MemoryViewer : public QWidget
 {
   public:
@@ -94,7 +99,10 @@ class MemoryViewer : public QWidget
     // Shows that memory with those bytes selected and scrolled to, coloured by `overlay`
     // (its combo box value, like "functions"; empty keeps the colours).
     void showRange(corrupt::Target target, uint32_t first, uint32_t last, const QString &overlay = {});
-    corrupt::Rule ruleFromSelection() const; // what New Rule from Selection starts from
+    // The selection as a place: a rectangle as drawn in Pixels (one row high, or as wide as
+    // the rows, is a plain run of bytes), else the run. The Areas list lists it first.
+    std::optional<corrupt::Region> selectedPlace() const;
+    AreasList *areasList() const { return areas; }
 
     // How the memory shows: "pixels" (what it opens in), "hex" or "tiles". The app keeps the
     // last one between launches (UX-11): it sets it when the page is made and hears changes.
@@ -108,12 +116,6 @@ class MemoryViewer : public QWidget
     // Import puts an edited copy back where it came from (or onto the selection) as paint.
     void exportPng(const QString &path);
     void importPng(const QString &path);
-
-    // Named regions. The buttons ask with dialogs and call these; each returns an error or empty.
-    QString nameSelection(const QString &name, bool overwrite = false);
-    QString renameRegion(const QString &from, const QString &to);
-    QString deleteRegion(const QString &name);
-    QString usersText(const QString &name); // "Used by: a, b" or that nothing uses it
 
   protected:
     void showEvent(QShowEvent *event) override;
@@ -131,16 +133,15 @@ class MemoryViewer : public QWidget
     void goTo();
     void selectionChanged();
     void findCopies();
-    void newRule();
-    void refreshRegions();
     void refreshMap();
+    void refreshView();                         // the timer's: the bytes every time, the areas twice a second
+    void showArea(const corrupt::Region &where); // selects it in the view, as it was drawn
+    void markAreas();                           // the areas' outlines and names on the picture
+    void paintToggled(bool on);
+    void say(const QString &text, bool error = false);
     static MemoryPane::Overlay overlayNamed(const QString &name);
     void filterOverlays();
     void showLegend();
-    void askNameSelection();
-    void askRename();
-    void askDelete();
-    void showResult(const QString &error, const QString &done);
     void refreshPaint(); // the paint bar and the history (#66)
     void paintToolsShown();
 
@@ -173,19 +174,17 @@ class MemoryViewer : public QWidget
     QSpinBox *per_row_spin;
     QLabel *hover_label;
     QLabel *legend_label = nullptr;
-    QLabel *regions_empty = nullptr;
     QPushButton *clear_hits_button = nullptr;
     QWidget *copies_box = nullptr;
     QLabel *selection_label;
-    QPushButton *new_rule_button;
     QPushButton *select_all_button;
     QListWidget *copies_list;
-    QListWidget *regions_list;
+    AreasList *areas;
+    std::vector<QString> marked; // the names of the areas outlined on the picture, in order
+    unsigned area_ticks = 0;
     QListWidget *map_list;
+    QLabel *map_heading;
     std::vector<corrupt::MapArea> shown_map;
-    QPushButton *name_button;
-    QPushButton *rename_button;
-    QPushButton *delete_button;
 
     // Paint's draft and history (#66): shown while painting in the pixel view.
     QWidget *paint_bar;

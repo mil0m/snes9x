@@ -18,6 +18,23 @@ class QStackedWidget;
 
 // "wram (work RAM)", "cgram (palette)": a target's name with what it holds.
 QString targetLabel(corrupt::Target target);
+
+// What a rule can do, as the editor's What list has it: each op's name and tooltip, in
+// groups under headings (Bytes; Areas, like a picture; Code: the ROM only). The Memory
+// page's + Rule menu offers the same (UX-13).
+struct OpGroup
+{
+    QString heading;
+    QString tip;
+    std::vector<corrupt::OpType> ops;
+};
+std::vector<OpGroup> opGroups();
+QString opLabel(corrupt::OpType op);
+QString opTip(corrupt::OpType op);
+bool opRomOnly(corrupt::OpType op); // works on the game's code, which only the ROM has
+
+// "64 × 32 at 0x12000, in rows of 64" or "0x12000 to 0x12FFF (4,096 bytes)".
+QString placeText(const corrupt::Region &where);
 // What each memory holds, for its entry's tooltip (UX-2).
 QString targetTip(corrupt::Target target);
 
@@ -42,6 +59,15 @@ class RuleEditor : public QDialog
     // each engine's dispatch site (a ROM offset) and how to name it.
     void setScriptEngines(const std::vector<std::pair<uint32_t, QString>> &engines);
 
+    // The recipe's own areas (UX-14), offered under Where beside the game's named areas. A
+    // rule on one is where the area is, and moves when it does.
+    void setAreas(const std::vector<corrupt::RecipeArea> &areas);
+    // Picks what the rule does, as choosing it in What would (that op's usual settings).
+    void setOp(corrupt::OpType op);
+    // For a rule made on an area in the Memory page (UX-13): the place is settled, so Where is
+    // one line saying which area, and What is only that op's settings.
+    void setCompact(bool on);
+
   protected:
     // Fits again once the style has polished everything: the Mac's controls are taller.
     void showEvent(QShowEvent *event) override;
@@ -60,8 +86,14 @@ class RuleEditor : public QDialog
     void regionChosen();
     void fitToContents();
 
+    // The area or named area picked under Where, if one is.
+    std::optional<corrupt::Region> chosenPlace() const;
+
     corrupt::Rule original; // keeps what the form doesn't show (salt)
     corrupt::Regions regions;
+    std::vector<corrupt::RecipeArea> areas;
+    QWidget *where_box = nullptr;
+    QLabel *where_line = nullptr; // "On title tiles: ..." when compact
     const corrupt::MemoryAccess &sizes;
 
     QLineEdit *name_edit;

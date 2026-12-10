@@ -989,6 +989,32 @@ std::string CorruptionSession::removePaintIn(const Region &where)
     return {};
 }
 
+std::string CorruptionSession::removeLoosePaint(Target target)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return "nothing is painted";
+    Regions shared;
+    if (game_loaded && !library_root.empty())
+    {
+        std::vector<std::string> errors;
+        shared = Library(library_root).load_regions(game, errors);
+    }
+    auto offsets = loose_paint(engine.recipe(), shared, target);
+    if (offsets.empty())
+        return "nothing is painted outside the areas";
+    forgetPaint();
+    engine.remove_patches(target, offsets);
+    rules_generation++;
+    return {};
+}
+
+std::vector<RecipeArea> CorruptionSession::recipeAreas()
+{
+    std::lock_guard lock(mutex);
+    return has_recipe ? engine.recipe().areas : std::vector<RecipeArea>{};
+}
+
 std::string CorruptionSession::saveRegion(const std::string &name, const Region &where)
 {
     std::lock_guard lock(mutex);

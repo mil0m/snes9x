@@ -124,6 +124,41 @@ std::vector<uint32_t> painted_offsets_in(const std::vector<Patch> &patches, cons
     return out;
 }
 
+namespace
+{
+// The painted bytes of `target` that none of the rows holds.
+std::vector<uint32_t> loose_among(const std::vector<Patch> &patches, const std::vector<AreaRow> &rows, Target target)
+{
+    std::vector<uint32_t> out;
+    for (auto &p : patches)
+    {
+        if (p.target != target)
+            continue;
+        for (size_t i = 0; i < p.bytes.size(); i++)
+        {
+            uint32_t o = p.at + uint32_t(i);
+            bool held = false;
+            for (auto &row : rows)
+                if (row.kind != AreaRow::Kind::Paint && row.where.contains(o))
+                {
+                    held = true;
+                    break;
+                }
+            if (!held)
+                out.push_back(o);
+        }
+    }
+    return out;
+}
+} // namespace
+
+std::vector<uint32_t> loose_paint(const Recipe &recipe, const Regions &library, Target target)
+{
+    Recipe places = recipe; // the rows without the paint row: only where things are matters
+    places.patches.clear();
+    return loose_among(recipe.patches, area_rows(places, library, target, 0), target);
+}
+
 std::vector<AreaRow> area_rows(const Recipe &recipe, const Regions &library, Target target, size_t size)
 {
     std::vector<AreaRow> rows;
@@ -171,41 +206,14 @@ std::vector<AreaRow> area_rows(const Recipe &recipe, const Regions &library, Tar
     }
     rows.insert(rows.end(), shared.begin(), shared.end());
 
-    size_t total = 0;
+    bool any = false;
     for (auto &p : recipe.patches)
-        if (p.target == target)
-            total += p.bytes.size();
-    if (!total)
+        any = any || (p.target == target && !p.bytes.empty());
+    if (!any)
         return rows;
     for (auto &row : rows)
         row.painted = painted_in(recipe.patches, row.where);
-    // What no area holds: each painted byte against the areas, only when some paint is
-    // inside one (else it's all of it).
-    size_t inside = 0;
-    for (auto &row : rows)
-        inside += row.painted;
-    size_t loose = total;
-    if (inside)
-    {
-        loose = 0;
-        for (auto &p : recipe.patches)
-        {
-            if (p.target != target)
-                continue;
-            for (size_t i = 0; i < p.bytes.size(); i++)
-            {
-                uint32_t o = p.at + uint32_t(i);
-                bool held = false;
-                for (auto &row : rows)
-                    if (row.painted && row.where.contains(o))
-                    {
-                        held = true;
-                        break;
-                    }
-                loose += !held;
-            }
-        }
-    }
+    size_t loose = loose_among(recipe.patches, rows, target).size();
     if (loose && size)
         rows.push_back({ AreaRow::Kind::Paint, {}, Region(target, 0, uint32_t(size - 1)), {}, loose });
     return rows;

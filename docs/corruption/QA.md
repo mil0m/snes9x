@@ -184,7 +184,7 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
    - [ ] Purple bytes appear scattered above `0x2000` as the recipe fires; **Clear Hits** (shown only with Hits) clears them.
 4. Press **Find Copies in WRAM**.
    - [ ] The list shows at least one `oam` or `cgram` copy in WRAM (most games have both). Clicking one selects it.
-5. With a palette copy selected, **New Rule from Selection…**, choose *Add / subtract* −2..2, every 30 frames, count 4, **OK**.
+5. With a palette copy selected, **+ Rule** (under **Areas**) > *Add / subtract*, −2..2, every 30 frames, count 4, **OK**.
    - [ ] The rule appears in the panel and the Recipe page, and colours drift and stay changed, unlike the **Palette drift** starter.
 6. Switch **Memory** to **vram**, type `0x4000` in **Go to** and press Enter.
    - [ ] The view jumps to row `0x04000`.
@@ -197,25 +197,15 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
 10. Leave **Show as** on **Tiles**, quit the app, start it again and open the Memory page.
    - [ ] It opens in Tiles. Set it back to **Pixels**.
 
-## 13. Named areas
-1. In the Workshop's **Memory** page, select a range (for example a palette copy from **Find Copies in WRAM**; shown as *Sprite and palette copies in WRAM* when the memory is wram, oam or cgram), **Name Selection…**, and call it `palette copy`.
-   - [ ] It appears under **Named areas**, and the game's `regions.json` has it. Before any exist, it says *None yet. Select bytes, then Name Selection…*
-2. Workshop > **Recipe** > **Add Rule…** and open **Region** in the editor.
-   - [ ] `palette copy (wram)` is listed; picking it fills and locks the range. Save the recipe.
-   - [ ] The recipe's JSON says `"range": "palette copy"`.
-3. Switch **Memory** to another one, then click `palette copy` in the list.
-   - [ ] It switches back to WRAM and selects the range.
-4. **Rename…** it to `palette`.
-   - [ ] The message says recipes follow; the recipe's JSON now says `"palette"`, it still loads, and **Save** stays disabled.
-5. **Delete…** it.
-   - [ ] The question names the recipe that uses it; afterwards the recipe still loads, with the range written out.
+## 13. Named areas (now: Areas, section 60)
+The **Named areas** list and its buttons are gone: the game's named areas are in the Memory page's **Areas** list, marked with a bookmark. Section 60 tests them.
 
 ## 14. Memory map
 1. In the Workshop's **Memory** page, look at the **What's where** list on the left with **wram** chosen.
    - [ ] One line per area, like *Name · 0x0000..0x1FFF*: *Busiest variables (direct page)*, *Stack and system (crashes fast)*, *Game data (bank $7E)* and *Big buffers (bank $7F)*; hovering shows what each is.
 2. Switch **Memory** to **vram** during gameplay.
    - [ ] Italic lines appear: BG tiles and tile maps for the current mode, and two sprite tile tables. Clicking one selects it in the grid.
-3. Make a rule from **BG1 tiles** (New Rule from Selection…, random, every 30 frames, count 4).
+3. Make a rule from **BG1 tiles** (click it, then **+ Rule** > *Random value*, every 30 frames, count 4).
    - [ ] Background graphics get garbled, sprites don't.
 4. Walk into another area or open a menu that changes the screen.
    - [ ] If the game moves its layers, the italic lines update.
@@ -233,7 +223,7 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
 4. Set **Colour by** to **Activity**.
    - [ ] The memory turns grey and the busy bytes glow orange; they flicker as the game runs.
 5. Drag across a band, then switch to **Hex** and back.
-   - [ ] The same range is selected in both, and each view shows it. **New Rule from Selection…** gets that range.
+   - [ ] The same range is selected in both, and each view shows it. The line under the view and the first line of **Areas** say that range.
 6. Click areas in **What's where**, then a found copy (Find Copies in WRAM).
    - [ ] Each is selected in the pixel view, with a blue bar beside its rows.
 7. Switch **Memory** to **vram**, **cgram** and **oam** at a few zooms.
@@ -256,7 +246,7 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
    - [ ] Multi-tile sprites and font letters come out whole at some width; the zoom stays sharp, with faint lines between tiles from 3×.
 4. Drag across a few sprite tiles.
    - [ ] They get a blue-and-white outline. Switch to **Hex**: the same bytes are selected, a whole number of tiles.
-5. **New Rule from Selection…**: random, every 30 frames, count 4. Run it.
+5. **+ Rule** > *Random value*: every 30 frames, count 4. Run it.
    - [ ] Just that character's graphics get garbled, live in the tile view too (set **Colour by** to **Hits** to see where).
 6. Make a rule on **cgram** (palette drift) and watch the tile view.
    - [ ] The tiles change colour within a fraction of a second.
@@ -323,13 +313,13 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
 
 ## 21. Editing memory like a picture
 1. Load FF6, open the Workshop's **Memory** page on **rom**, **Show as: Pixels**, and set the row width until something lines up (graphics show as tiles at 16, 32 or 64).
-2. Alt-drag a rectangle.
-   - [ ] It's outlined and stays put when you scroll. The line below says its size, corner and row width.
-3. **New Rule from Selection…**, choose **Shift the whole area**, right by 1, and **Once, when the run starts**. OK, then press **Corrupt (F7)**.
+2. Drag a rectangle.
+   - [ ] It's outlined and stays put when you scroll. The line below says its size, corner and row width, and it's listed first under **Areas** with its name open.
+3. **+ Rule** > **Shift the whole area**, right by 1, and **Once, when the run starts**. OK, then press **Corrupt (F7)**.
    - [ ] The game restarts, and on the Memory page the rectangle's contents have moved one dot to the right.
 4. Try **Flip**, **Levels → Posterize**, **Filter → Blur** and **Stamp** the same way.
    - [ ] Each changes only the rectangle; the rule's summary says what it does.
-5. Switch on **Paint Mode**, **Value** 0x00, brush 4, and scribble over part of the ROM. Alt-click a dot.
+5. Press **Select All**, switch on **Paint Mode**, **Value** 0x00, brush 4, and scribble over part of the ROM. Alt-click a dot.
    - [ ] The dots turn black as you drag; Alt-click puts that dot's value in the value box. The ROM page says *N bytes painted* (in *N survivors · N pinned · N bytes painted*).
 6. **Save** the recipe, press **Corrupt (F7)** off and on.
    - [ ] The paint is still there after the restart (it's in the recipe as patches). **Clear Paint** (ROM page) empties the count; the next start is clean.
@@ -527,7 +517,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The Workshop switches to the **Memory** page on the ROM, in Pixels, coloured by **Functions**, with the function's code selected; hovering a byte of it says *in function $80:…*, its name, its size and *guarded*.
 5. Load **Starter: Code drip**, Protect a function again, press Corrupt and let it drip for a minute.
    - [ ] In the Memory page with **Changes**, no changed byte lands inside the protected function's code.
-6. In the Memory page's Pixels view, **Paint Mode** (the value and brush show only now), paint across the protected function's code.
+6. In the Memory page's Pixels view, **Select All**, then **Paint Mode** (the value and brush show only now), paint across the protected function's code.
    - [ ] The message line says *Kept N bytes as they were: guarded by $80:… (scroll?)*; those bytes don't change.
 7. Tick **Off** on another function (corruption on).
    - [ ] Its code is guarded too while it's off (*guarded* in the column, strongest colour at its first byte in the Memory page); untick and the guard goes.
@@ -670,8 +660,8 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] It asks for its name first (cancelling that cancels the switch); then it's saved and the other recipe loads. The same question comes for **Import…**.
 
 ## 42. Painting the ROM: draft, Apply, crash watch, history (#66)
-1. Load Pocky & Rocky, don't press Corrupt. Workshop > Memory, **rom**, **Pixels**, **Paint Mode** on.
-   - [ ] Under the toolbar: undo and redo arrows, *Paint here is a draft…*, **Apply Paint** (disabled) and **Throw Away Draft**. **Paint History** shows under *What's where*.
+1. Load Pocky & Rocky, don't press Corrupt. Workshop > Memory, **rom**, **Pixels**, **Select All**, **Paint Mode** on.
+   - [ ] Under the toolbar: undo and redo arrows, *Paint here is a draft…*, **Apply Paint** (disabled) and **Throw Away Draft**. **Paint History** shows under **Areas**, in the place of *What's where*.
 2. Zoom in at 0x000000, set **Value** DB, brush 8, and draw two strokes over the top rows.
    - [ ] The pixels change and are tinted, with a mark beside their rows; the game plays on unchanged. The history shows two *Stroke · N bytes at 0x… → DB* rows; the bar says *N bytes drafted*.
 3. Press **Cmd+Z**, then **Shift+Cmd+Z**.
@@ -953,3 +943,45 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The same: nothing is silent. Memory's entries say what each memory holds.
 3. Run the UI tour (`tests/qt/ui_tour.sh <out> <rom>`).
    - [ ] `audit.txt` and `audit-editor.txt` are empty.
+
+## 60. Areas: pick the place on the picture (UX-12 to UX-15)
+1. Load a game, open Workshop > **Memory** (wram, Pixels). Look at the left column.
+   - [ ] **Areas** is above *What's where*. With an Untitled recipe it says *No areas yet. Drag on the picture…*; with a recipe from before, each rule is listed under its place, named for the first rule there.
+2. Drag a box on the picture.
+   - [ ] It's listed first, in italics, as *Area 1* with its size (*96 × 40*), and **the name is open for typing** without clicking anything.
+3. Drag another box without typing.
+   - [ ] The first one is gone from the list: nothing was kept. The new one is listed, name open.
+4. Type `status bar` and press Return.
+   - [ ] The area is in the list (no italics) and outlined on the picture with its name. The recipe says *Changed since saved*.
+5. Drag a third box, type `enemies`, and instead of Return drag a fourth box somewhere else.
+   - [ ] `enemies` was kept (typed names aren't lost); the fourth box is the italic first line.
+6. Press Escape, then click `status bar` in the list, then its name on the picture.
+   - [ ] Each picks it: highlighted in the list, outlined in the highlight colour, selected on the picture.
+7. With `status bar` picked, **+ Rule** > **Shift the whole area**.
+   - [ ] The menu has the three groups of the rule editor's **What** (on wram, no code group), each entry with a tooltip. A short editor opens: one line saying where (*On status bar: wram, 96 × 40…*), the Shift settings, **When**, **How Much**. No Memory, From or To.
+8. OK. Press **Corrupt (F7)**.
+   - [ ] The rule is listed under `status bar` with a ticked box and *100 %*. In the game that part of memory slides. Untick the box: it stops. Set its Strength to 0 and back.
+9. Double-click the rule's line.
+   - [ ] The whole rule editor opens; **Area** under Where says `status bar (wram)` and From/To are greyed. Change **Area** to *Custom range*, type another range, OK: the rule moves out from under `status bar` to its own line.
+10. **+ Rule** > **More…** on `enemies`.
+   - [ ] The whole editor, with **Area** on `enemies`.
+11. Double-click `status bar`'s name (or the pencil), type `hud`, Return. Then try to name `enemies` `hud`.
+   - [ ] The rule under it stays; the Recipe page's rule line says `hud`. The second rename is refused: *there's already an area called "hud"*.
+12. Change **Row** to another width, then click `hud`.
+   - [ ] At the other width `hud` shows as stripes; clicking it puts **Row** back to the width it was drawn in and selects the box.
+13. Pick `enemies` and press the bookmark (**Keep for This Game**).
+   - [ ] It gets a bookmark in the list; the game's `regions.json` has it with a `"rect"`. Make a new recipe (**New**): `enemies` is still listed, `hud` isn't. In the rule editor, **Area** offers *enemies (wram, this game's)*.
+14. Back in the first recipe: pick `hud` and press the bin; then pick a rule line and press the bin.
+   - [ ] The area's name goes without a question and its rules are listed under their place again. Removing a rule asks first.
+15. **Save** the recipe and open its JSON.
+   - [ ] `"areas"` lists the recipe's areas with `range` or `rect`; rules on one say `"area"`. Load it again: the same list.
+16. Press **Paint Mode** with nothing picked (switch **Memory** and back first).
+   - [ ] It doesn't switch on; the line under the view says to pick an area first.
+17. Drag a small box, press **Paint Mode**, and scribble across its edge with a big brush.
+   - [ ] The box became *Area N*. Only the bytes inside it change; outside nothing happens. Under the area a line **Paint · N bytes** appears. *What's where* gives its place to **Paint History**.
+18. Switch Paint Mode off, pick the **Paint** line, press the bin and say Yes.
+   - [ ] The line is gone; the ROM page's painted count drops. The area stays.
+19. **Picture ▾ > Import PNG…** something outside every area (or load an older recipe with paint).
+   - [ ] It's listed last as **Other paint · N bytes**, and the bin forgets it.
+20. Run the UI tour.
+   - [ ] `06a` shows a drawn place with its name open, `06b` the short rule editor, `06c` two named areas outlined on the picture with rules under one; `audit.txt` is empty.

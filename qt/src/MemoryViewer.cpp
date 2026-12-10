@@ -1,4 +1,5 @@
 #include "MemoryViewer.hpp"
+#include "AreasList.hpp"
 #include "UiKit.hpp"
 #include "AreaImage.hpp"
 #include "MemoryView.hpp"
@@ -13,9 +14,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QFontDatabase>
-#include <QInputDialog>
 #include <QMenu>
-#include <QMessageBox>
 #include <QToolButton>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -216,9 +215,10 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     paint_button = new QPushButton(tr("Paint Mode"), view_options);
     paint_button->setObjectName("paint");
     paint_button->setCheckable(true);
-    paint_button->setToolTip(tr("Drag to paint bytes with the value. On the ROM it's a draft until Apply Paint; "
-                                "other memories change as you drag. Painted bytes are kept in the recipe. "
-                                "Alt-click picks the value under the mouse; Cmd+Z undoes a stroke."));
+    paint_button->setToolTip(tr("Paint in the picked area: drag to set bytes to the value; the brush stays inside "
+                                "the area (a selection is kept as an area when you start). On the ROM it's a draft "
+                                "until Apply Paint; other memories change as you drag. Painted bytes are kept in "
+                                "the recipe. Alt-click picks the value under the mouse; Cmd+Z undoes a stroke."));
     paint_value = new QSpinBox(view_options);
     paint_value->setObjectName("paint_value");
     paint_value->setRange(0, 255);
@@ -356,8 +356,14 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     stack->addWidget(pixels);
     stack->addWidget(tiles);
     auto map_column = new QVBoxLayout;
-    map_column->addWidget(ui::heading(tr("What's where"), this));
-    map_column->addWidget(map_list, 1);
+    // The places being worked on, beside the picture they're drawn on; under them, what the
+    // console and the game keep where.
+    areas = new AreasList(source, this);
+    areas->setMaximumWidth(340);
+    map_column->addWidget(areas, 3);
+    map_heading = ui::heading(tr("What's where"), this);
+    map_column->addWidget(map_heading);
+    map_column->addWidget(map_list, 2);
     history_box = new QWidget(this);
     history_box->setObjectName("history_box");
     auto history_layout = new QVBoxLayout(history_box);
@@ -371,14 +377,14 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     history_list->setWordWrap(true);
     history_list->setMaximumWidth(340);
     history_layout->addWidget(history_list);
-    map_column->addWidget(history_box, 1);
+    map_column->addWidget(history_box, 2);
     history_box->hide();
     connect(history_list, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         this->source.goToPaint(size_t(item->data(Qt::UserRole).toULongLong()) + 1);
         refresh();
     });
-    middle->addLayout(map_column);
-    middle->addWidget(stack, 1);
+    middle->addLayout(map_column, 3); // about a third, up to the lists' widest (340)
+    middle->addWidget(stack, 5);
     layout->addLayout(middle, 1);
     legend_label = new QLabel(this);
     legend_label->setObjectName("legend");
@@ -387,35 +393,36 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     layout->addWidget(legend_label);
 
     auto bottom = new QHBoxLayout;
-    selection_label = new QLabel(tr("Drag across bytes to select them (Alt-drag in Pixels: a rectangle)"), this);
+    selection_label = new QLabel(this);
     selection_label->setObjectName("selection");
     selection_label->setWordWrap(true);
     hover_label = new QLabel(this);
     hover_label->setObjectName("hover");
     hover_label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-    new_rule_button = new QPushButton(ui::icon("plus"), tr("New Rule from Selection…"), this);
-    new_rule_button->setToolTip(tr("A rule that corrupts the selected bytes, ready to adjust"));
-    new_rule_button->setObjectName("new_rule");
-    new_rule_button->setEnabled(false);
     select_all_button = new QPushButton(ui::icon("select-all"), tr("Select All"), this);
     select_all_button->setObjectName("select_all");
     select_all_button->setAutoDefault(false);
     select_all_button->setToolTip(tr("Select the whole of this memory, first byte to last (Cmd+A): a big memory "
-                                     "is too long to drag across"));
+                                     "is too long to drag across. Like any selection, it's listed under Areas, "
+                                     "ready to name, add a rule to or paint in."));
     auto select_all_key = new QAction(tr("Select All"), this);
     select_all_key->setObjectName("select_all_key");
     select_all_key->setShortcut(QKeySequence::SelectAll);
     select_all_key->setShortcutContext(Qt::WidgetWithChildrenShortcut);
     addAction(select_all_key);
-    connect(select_all_key, &QAction::triggered, this, [this] { selectAll(); });
-    connect(select_all_button, &QPushButton::clicked, this, [this] { selectAll(); });
+    // Like a drag that ended: the whole memory is the selection, and its name is open.
+    auto all = [this] {
+        selectAll();
+        if (pane()->onSelectionDone)
+            pane()->onSelectionDone();
+    };
+    connect(select_all_key, &QAction::triggered, this, all);
+    connect(select_all_button, &QPushButton::clicked, this, all);
     bottom->addWidget(selection_label, 1);
     bottom->addWidget(hover_label);
     bottom->addWidget(select_all_button);
-    bottom->addWidget(new_rule_button);
     layout->addLayout(bottom);
 
-    // Two headed sections side by side, set apart by space rather than boxes.
     auto section = [this](const QString &title) {
         auto box = new QWidget(this);
         auto v = new QVBoxLayout(box);
@@ -447,57 +454,9 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     copies_layout->addStretch(1);
     copies_list->hide();
 
-    auto [regions_box, regions_layout] = section(tr("Named areas"));
-    regions_list = new QListWidget(regions_box);
-    regions_list->setObjectName("regions");
-    regions_list->setMaximumHeight(110);
-    regions_list->setToolTip(tr("Names you gave parts of memory, for rules to aim at (\"enemy stats\"). Select bytes, "
-                                "then Name Selection."));
-    regions_empty = new QLabel(tr("None yet. Select bytes, then Name Selection to give them a name rules can use."),
-                               regions_box);
-    regions_empty->setWordWrap(true);
-    ui::setTone(regions_empty, ui::Tone::Secondary);
-    auto region_buttons = new QHBoxLayout;
-    name_button = new QPushButton(ui::icon("tag"), tr("Name Selection…"), regions_box);
-    name_button->setObjectName("name_selection");
-    name_button->setEnabled(false);
-    name_button->setToolTip(tr("Give the selected bytes a name, so rules can aim at them (\"enemy stats\")"));
-    rename_button = new QPushButton(ui::icon("pencil"), tr("Rename…"), regions_box);
-    rename_button->setObjectName("rename_region");
-    rename_button->setToolTip(tr("Rename the selected area; rules that use it follow the new name"));
-    delete_button = new QPushButton(ui::icon("trash"), tr("Delete…"), regions_box);
-    delete_button->setObjectName("delete_region");
-    delete_button->setToolTip(tr("Forget the selected area's name; rules that used it keep its range"));
-    region_buttons->addWidget(name_button); // the three together
-    region_buttons->addWidget(rename_button);
-    region_buttons->addWidget(delete_button);
-    region_buttons->addStretch(1);
-    regions_layout->addWidget(regions_empty);
-    regions_layout->addWidget(regions_list);
-    regions_layout->addStretch(1); // the heading stays at the top, the buttons at the bottom
-    regions_layout->addLayout(region_buttons);
-
-    auto lists = new QHBoxLayout;
-    lists->setSpacing(ui::sectionGap(this));
     layout->addSpacing(ui::sectionGap(this) / 2);
-    lists->addWidget(copies_box, 1);
-    lists->addWidget(regions_box, 1);
-    layout->addLayout(lists);
+    layout->addWidget(copies_box);
 
-    connect(regions_list, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {
-        auto name = item->data(Qt::UserRole).toString().toStdString();
-        auto all = this->source.regions();
-        auto it = all.find(name);
-        if (it == all.end())
-            return;
-        pending_select = std::pair{ it->second.first, it->second.last };
-        int index = target_combo->findData(QString(target_name(it->second.target)));
-        if (target_combo->currentIndex() != index)
-            target_combo->setCurrentIndex(index);
-        else
-            refresh();
-    });
-    connect(regions_list, &QListWidget::itemClicked, regions_list, &QListWidget::itemActivated);
     connect(map_list, &QListWidget::itemActivated, this, [this](QListWidgetItem *item) {
         int row = map_list->row(item);
         if (row < 0 || row >= int(shown_map.size()))
@@ -511,10 +470,6 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         pane()->select(area.range.first, area.range.last);
     });
     connect(map_list, &QListWidget::itemClicked, map_list, &QListWidget::itemActivated);
-    connect(name_button, &QPushButton::clicked, this, [this] { askNameSelection(); });
-    connect(rename_button, &QPushButton::clicked, this, [this] { askRename(); });
-    connect(delete_button, &QPushButton::clicked, this, [this] { askDelete(); });
-
     connect(target_combo, &QComboBox::currentIndexChanged, this, [this] { targetChanged(); });
     connect(overlay_combo, &QComboBox::currentIndexChanged, this, [this] {
         auto overlay = overlayNamed(overlay_combo->currentData().toString());
@@ -539,9 +494,37 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
             refresh();
     });
     connect(copies_list, &QListWidget::itemClicked, copies_list, &QListWidget::itemActivated);
-    connect(new_rule_button, &QPushButton::clicked, this, [this] { newRule(); });
     view->onSelectionChanged = [this] { selectionChanged(); };
     pixels->onSelectionChanged = [this] { selectionChanged(); };
+    // Places are picked from the picture: a drag draws a rectangle (Alt-drag a run of bytes),
+    // and when the mouse lets go the new place's name is open for typing in the Areas list.
+    pixels->setRectDrag(true);
+    auto name_it = [this] {
+        if (auto p = areas->picked(); p && p->pending)
+            areas->editName();
+    };
+    view->onSelectionDone = name_it;
+    pixels->onSelectionDone = name_it;
+    tiles->onSelectionDone = name_it;
+    pixels->onAreaClicked = [this](size_t index) {
+        if (index >= marked.size() || index >= pixels->areas().size())
+            return;
+        auto where = pixels->areas()[index].where;
+        areas->pick(marked[index]);
+        showArea(where);
+    };
+    areas->onShow = [this](const Region &where) { showArea(where); };
+    areas->onSay = [this](const QString &text, bool error) { say(text, error); };
+    areas->onPicked = [this] {
+        markAreas();
+        if (!paint_button->isChecked())
+            return;
+        // The brush stays inside the picked area; with none picked there's nowhere to paint.
+        if (auto p = areas->picked())
+            pixels->setPaintClip(p->where);
+        else
+            paint_button->setChecked(false);
+    };
     pixels->onZoomChanged = [this] { zoomChanged(); };
     pixels->onHover = [this](std::optional<uint32_t> offset) { hovered(offset); };
     pixels->onPaint = [this](const std::vector<uint32_t> &offsets) {
@@ -554,12 +537,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         this->source.endStroke();
         refresh();
     };
-    connect(paint_button, &QPushButton::toggled, this, [this](bool on) {
-        pixels->setPaintMode(on);
-        paint_value->setVisible(on); // the paint tools only while painting
-        brush_spin->setVisible(on);
-        paintToolsShown();
-    });
+    connect(paint_button, &QPushButton::toggled, this, [this](bool on) { paintToggled(on); });
     connect(export_png, &QAction::triggered, this, [this] {
         auto path = QFileDialog::getSaveFileName(this, tr("Export PNG"),
                                                  QDir::home().filePath(QString("%1.png").arg(target_name(target()))),
@@ -615,8 +593,9 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         // A ROM is megabytes and only changes when a rule writes it: twice a second is plenty.
         if (pane()->snapshot().bytes.size() > 0x100000 && ++slow_ticks % 5)
             return;
-        refresh();
+        refreshView();
     });
+    selectionChanged();
     resize(std::max(900, view->sizeHint().width() + 260), 700);
 }
 
@@ -861,7 +840,7 @@ void MemoryViewer::showEvent(QShowEvent *event)
     QWidget::showEvent(event);
     open = true;
     source.watch(target());
-    refreshRegions();
+    areas->refresh();
     refresh();
     timer.start(100);
 }
@@ -880,6 +859,7 @@ void MemoryViewer::targetChanged()
     row_width->setValue(row_widths[size_t(target())]); // each memory keeps its own
     if (open)
         source.watch(target());
+    areas->setMemory(target()); // before the bytes: a selection that arrives with them is this memory's
     refresh();
 }
 
@@ -961,6 +941,18 @@ void MemoryViewer::showLegend()
 
 void MemoryViewer::refresh()
 {
+    area_ticks = 0;
+    refreshView();
+}
+
+void MemoryViewer::refreshView()
+{
+    // The areas come from the recipe and the library's file: twice a second is plenty.
+    if (area_ticks++ % 5 == 0)
+    {
+        areas->refresh();
+        markAreas();
+    }
     auto snap = source.snapshot();
     if (snap.target != target() && !snap.bytes.empty())
         return; // the switch hasn't reached the emulation thread yet
@@ -989,6 +981,8 @@ void MemoryViewer::paintToolsShown()
     bool on = mode() == "pixels" && paint_button->isChecked();
     paint_bar->setVisible(on);
     history_box->setVisible(on);
+    map_heading->setVisible(!on); // while painting, the strokes are listed in its place
+    map_list->setVisible(!on);
     if (on)
         refreshPaint();
 }
@@ -1084,47 +1078,101 @@ void MemoryViewer::goTo()
         pane()->scrollTo(uint32_t(*n));
 }
 
-void MemoryViewer::selectionChanged()
+void MemoryViewer::say(const QString &text, bool error)
 {
-    auto sel = pane()->selection();
-    new_rule_button->setEnabled(sel.has_value());
-    name_button->setEnabled(sel.has_value());
-    if (!sel)
-    {
-        selection_label->setText(tr("Drag across bytes to select them (Alt-drag in Pixels: a rectangle)"));
-        return;
-    }
-    if (auto rect = mode() == "pixels" ? pixels->rectSelection() : std::nullopt)
-    {
-        selection_label->setText(tr("%1 %2x%3 at %4 in rows of %5 (%6 bytes)")
-                                     .arg(target_name(pane()->snapshot().target))
-                                     .arg(rect->width)
-                                     .arg(rect->height)
-                                     .arg(hexa(rect->start, pane()->snapshot().target))
-                                     .arg(rect->row)
-                                     .arg(rect->width * rect->height));
-        return;
-    }
-    selection_label->setText(QString("%1 %2..%3 (%4 bytes)")
-                                 .arg(target_name(pane()->snapshot().target), hexa(sel->first, pane()->snapshot().target), hexa(sel->second, pane()->snapshot().target))
-                                 .arg(sel->second - sel->first + 1));
+    selection_label->setText(text);
+    ui::setTone(selection_label, error ? ui::Tone::Warning : ui::Tone::Normal);
 }
 
-Rule MemoryViewer::ruleFromSelection() const
+std::optional<Region> MemoryViewer::selectedPlace() const
 {
-    Rule r = default_rule();
+    auto sel = pane()->selection();
+    if (!sel)
+        return std::nullopt;
+    Target t = pane()->snapshot().target;
     if (auto rect = mode() == "pixels" ? pixels->rectSelection() : std::nullopt)
+        if (rect->height > 1 && rect->width < rect->row) // else it's a run of bytes
+            return rect_region(t, rect->start, Rect{ rect->row, rect->width, rect->height });
+    return Region(t, sel->first, sel->second);
+}
+
+void MemoryViewer::selectionChanged()
+{
+    auto place = selectedPlace();
+    // What the console or the game keeps exactly there gives the new area its name.
+    QString suggested;
+    if (place && !place->rect)
+        for (auto &known : shown_map)
+            if (known.range.first == place->first && known.range.last == place->last && !validate_region_name(known.name))
+                suggested = QString::fromStdString(known.name);
+    areas->setSelection(place, suggested);
+    markAreas();
+    if (!place)
+        return say(mode() == "pixels" ? tr("Drag on the picture to pick a place (Alt-drag: a run of bytes), or press Select All")
+                                      : tr("Drag across bytes to pick a place, or press Select All"));
+    say(tr("%1, %2").arg(target_name(place->target), placeText(*place)));
+}
+
+void MemoryViewer::showArea(const Region &where)
+{
+    if (where.target != target())
+        return;
+    if (!where.rect)
+        return pane()->select(where.first, where.last);
+    // A rectangle is one only at the row width it was drawn in: the picture takes that width.
+    if (mode() != "pixels")
     {
-        set_rect(r, pane()->snapshot().target, rect->start, Rect{ rect->row, rect->width, rect->height });
-        r.name = std::string(target_name(r.range.target)) + " " + std::to_string(rect->width) + "x" +
-                 std::to_string(rect->height) + " at " + hexa(rect->start, pane()->snapshot().target).toStdString();
+        pane()->clearSelection();
+        return pane()->scrollTo(where.first);
     }
-    else if (auto sel = pane()->selection())
+    if (pixels->columns() != int(where.rect->row))
+        row_width->setValue(int(where.rect->row));
+    if (pixels->columns() == int(where.rect->row))
+        pixels->selectRect(where.first, where.rect->width, where.rect->height);
+    else
+        pixels->scrollTo(where.first);
+}
+
+void MemoryViewer::markAreas()
+{
+    std::vector<PixelView::AreaMark> marks;
+    marked.clear();
+    auto p = areas->picked();
+    for (auto &row : areas->rows())
     {
-        r.range = { pane()->snapshot().target, sel->first, sel->second };
-        r.name = std::string(target_name(r.range.target)) + " " + hexa(sel->first, pane()->snapshot().target).toStdString();
+        if (row.kind == AreaRow::Kind::Paint)
+            continue;
+        QString name = QString::fromStdString(row.name);
+        bool is_picked = p && !p->pending && p->kind == row.kind && p->name == name && p->where.same_place(row.where);
+        marks.push_back({ row.where, name, is_picked });
+        marked.push_back(name);
     }
-    return r;
+    pixels->setAreas(std::move(marks));
+}
+
+void MemoryViewer::paintToggled(bool on)
+{
+    if (on)
+    {
+        // Paint is something done to an area (UX-15): the picked one, kept in the recipe if it
+        // was only the selection. The brush stays inside it.
+        QString error = areas->picked() ? areas->keepPicked() : tr("nothing is picked");
+        auto p = areas->picked();
+        if (!error.isEmpty() || !p)
+        {
+            QSignalBlocker quiet(paint_button);
+            paint_button->setChecked(false);
+            return say(tr("To paint, pick an area first: drag on the picture or press Select All, then Paint Mode."), true);
+        }
+        pixels->setPaintClip(p->where);
+        say(tr("Painting in \"%1\": the brush stays inside it.").arg(p->name));
+    }
+    else
+        pixels->setPaintClip(std::nullopt);
+    pixels->setPaintMode(on);
+    paint_value->setVisible(on); // the paint tools only while painting
+    brush_spin->setVisible(on);
+    paintToolsShown();
 }
 
 namespace
@@ -1188,21 +1236,6 @@ void MemoryViewer::importPng(const QString &path)
     selection_label->setText(err.empty() ? done : tr("Couldn't import: %1").arg(QString::fromStdString(err)));
 }
 
-void MemoryViewer::newRule()
-{
-    if (!pane()->selection())
-        return;
-    SizedMemory sizes;
-    sizes.sizes = source.sizes();
-    RuleEditor editor(ruleFromSelection(), source.regions(), sizes, this);
-    editor.setWindowTitle(tr("New Rule from Selection"));
-    if (editor.exec() != QDialog::Accepted)
-        return;
-    auto error = source.addRule(editor.rule());
-    selection_label->setText(error.empty() ? tr("Added rule \"%1\" to the recipe").arg(QString::fromStdString(editor.rule().name))
-                                           : tr("Couldn't add the rule: %1").arg(QString::fromStdString(error)));
-}
-
 void MemoryViewer::findCopies()
 {
     if (auto hint = findChild<QLabel *>("copies_hint"))
@@ -1222,116 +1255,6 @@ void MemoryViewer::findCopies()
         }
     if (copies_list->count() == 0)
         copies_list->addItem(tr("No copies found. Try again in the middle of gameplay."));
-}
-
-void MemoryViewer::refreshRegions()
-{
-    QString current = regions_list->currentItem() ? regions_list->currentItem()->data(Qt::UserRole).toString() : QString();
-    regions_list->clear();
-    for (auto &[name, range] : source.regions()) // a std::map: sorted by name
-    {
-        auto item = new QListWidgetItem(QString("%1 · %2 %3..%4")
-                                            .arg(QString::fromStdString(name), target_name(range.target),
-                                                 hexa(range.first, range.target), hexa(range.last, range.target)),
-                                        regions_list);
-        item->setData(Qt::UserRole, QString::fromStdString(name));
-        if (item->data(Qt::UserRole).toString() == current)
-            regions_list->setCurrentItem(item);
-    }
-    rename_button->setEnabled(regions_list->count() > 0);
-    delete_button->setEnabled(regions_list->count() > 0);
-    regions_empty->setVisible(regions_list->count() == 0);
-    regions_list->setVisible(regions_list->count() > 0);
-}
-
-QString MemoryViewer::nameSelection(const QString &name, bool overwrite)
-{
-    auto sel = pane()->selection();
-    if (!sel)
-        return tr("select some bytes first");
-    if (!overwrite && source.regions().count(name.toStdString()))
-        return tr("there's already an area called '%1'").arg(name);
-    auto error = source.saveRegion(name.toStdString(), { pane()->snapshot().target, sel->first, sel->second });
-    refreshRegions();
-    return QString::fromStdString(error);
-}
-
-QString MemoryViewer::renameRegion(const QString &from, const QString &to)
-{
-    auto error = source.renameRegion(from.toStdString(), to.toStdString());
-    refreshRegions();
-    return QString::fromStdString(error);
-}
-
-QString MemoryViewer::deleteRegion(const QString &name)
-{
-    auto error = source.deleteRegion(name.toStdString());
-    refreshRegions();
-    return QString::fromStdString(error);
-}
-
-QString MemoryViewer::usersText(const QString &name)
-{
-    auto users = source.regionUsers(name.toStdString());
-    if (users.empty())
-        return tr("No recipe uses it.");
-    QStringList names;
-    for (auto &u : users)
-        names << QString::fromStdString(u);
-    return tr("Used by: %1.").arg(names.join(", "));
-}
-
-void MemoryViewer::showResult(const QString &error, const QString &done)
-{
-    selection_label->setText(error.isEmpty() ? done : tr("Couldn't do that: %1").arg(error));
-}
-
-void MemoryViewer::askNameSelection()
-{
-    bool ok = false;
-    auto name = QInputDialog::getText(this, tr("Name this area"), tr("Name (e.g. player stats):"), QLineEdit::Normal,
-                                      QString(), &ok)
-                    .trimmed();
-    if (!ok || name.isEmpty())
-        return;
-    bool overwrite = false;
-    if (source.regions().count(name.toStdString()))
-    {
-        if (QMessageBox::question(this, tr("Name this area"),
-                                  tr("'%1' already exists. Point it at this selection instead?\n%2")
-                                      .arg(name, usersText(name))) != QMessageBox::Yes)
-            return;
-        overwrite = true;
-    }
-    showResult(nameSelection(name, overwrite), tr("Named '%1'. Use it as a range in any rule for this game.").arg(name));
-}
-
-void MemoryViewer::askRename()
-{
-    auto item = regions_list->currentItem();
-    if (!item)
-        return showResult(tr("pick an area in the list first"), {});
-    auto from = item->data(Qt::UserRole).toString();
-    bool ok = false;
-    auto to = QInputDialog::getText(this, tr("Rename area"), tr("New name for '%1':").arg(from), QLineEdit::Normal,
-                                    from, &ok)
-                  .trimmed();
-    if (!ok || to.isEmpty() || to == from)
-        return;
-    showResult(renameRegion(from, to), tr("Renamed '%1' to '%2'; recipes using it follow.").arg(from, to));
-}
-
-void MemoryViewer::askDelete()
-{
-    auto item = regions_list->currentItem();
-    if (!item)
-        return showResult(tr("pick an area in the list first"), {});
-    auto name = item->data(Qt::UserRole).toString();
-    if (QMessageBox::question(this, tr("Delete area"),
-                              tr("Delete '%1'? %2\nRecipes using it keep its range, just without the name.")
-                                  .arg(name, usersText(name))) != QMessageBox::Yes)
-        return;
-    showResult(deleteRegion(name), tr("Deleted '%1'.").arg(name));
 }
 
 void MemoryViewer::refreshMap()

@@ -116,10 +116,17 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Measure: `--copies`.
 - Docs: `memory-viewer-plan`; QA 12.
 
-**Named areas / regions (#16)** - name a selection; rename rewrites recipes, delete inlines the range.
-- Code: `corrupt/library.cpp` (`set_region`, `rename_region`, `delete_region`, `regions.json`), viewer "Name Selection" and "Named areas" list.
+**Named areas / regions (#16)** - a place of the game with a name, for every recipe; rename rewrites recipes, delete inlines the place. Since the areas plan a region can be a rectangle, and they are made with **Keep for This Game** in the Areas list (the old "Name Selection" and "Named areas" list are gone).
+- Code: `corrupt/library.cpp` (`set_region`, `rename_region`, `delete_region`, `regions.json`), `Region` in `corrupt/area_ops.h`.
 - Tests: `tests/corrupt/library_test.cpp`.
-- Docs: `phase3-live-panel-plan` "#16"; QA 13.
+- Docs: `phase3-live-panel-plan` "#16"; QA 60.
+
+**Areas: the Where picked on the picture (UX-12 to UX-15)** - drag on the Memory page's pixel view (or Select All, or a typed range in the full editor) and the place is listed under **Areas** with its name open for typing; **+ Rule** puts any What on it (a short editor without Where), Paint Mode paints inside it, Keep for This Game shares it. Areas live in the recipe (`"areas"`, rules say `"area"`); moving an area moves its rules. An area is only the Where: When and How Much stay per rule.
+- Code: engine `corrupt/recipe_areas.{h,cpp}` (`area_rows`, `check_area`, `free_area_name`, `painted_in`, `loose_paint`), `Recipe::areas`, `Rule::area`, `Engine::put_area/rename_area/remove_area/set_rule_area/area_to_region`; app `qt/src/AreasList.{hpp,cpp}` (the list: selection first, naming, + Rule, on/off, Strength, remove, keep), `MemoryViewer` (`selectedPlace`, `showArea`, `markAreas`, `paintToggled`), `PixelView` (`setRectDrag`, `setAreas`/`AreaMark`, `setPaintClip`, `onAreaClicked`), `RuleEditor` (`setAreas`, `setCompact`, `setOp`, `opGroups`), session `areaRows`, `saveArea`, `renameArea`, `deleteArea`, `nameRulesPlace`, `keepArea`, `removePaintIn`, `removeLoosePaint`, `recipeAreas`.
+- Tests: `tests/corrupt/recipe_areas_test.cpp`, `recipe_json_test.cpp` (areas), `tests/qt/memory_viewer_test.cpp` suite "areas in the viewer".
+- Smoke: the UI tour's `06a`-`06c` and `10b`.
+- Docs: `2026-12-10-areas-plan`; GUIDE "Areas: pick the place on the picture"; README recipe format; QA 60.
+- Gotchas: paint isn't tied to an area in the recipe (the patches inside its place are its paint), so two overlapping areas both list the same painted bytes. Imported pictures and the remote page's paint aren't clipped to an area. A rectangle area is one only at its own row width (picking it sets the width). The list is read from the recipe and `regions.json` twice a second, not every frame.
 
 **Memory Map sidebar** - fixed hardware layout, plus live VRAM and ARAM layout from PPU/DSP registers.
 - Code: `corrupt/memory_map.cpp` (MapArea, VideoLayout, SoundLayout; `video_map`, `sound_map`), `SnesCoreAccess::video_layout/sound_layout`.
@@ -160,7 +167,7 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `rom-corruption-plan` Phase 1; QA 20.
 
 **Area ops, Paint, PNG (phase 2, the Photoshop way)** - shift, flip, levels, filter, stamp, fill on a rectangle; paint bytes with a brush; export/import PNG.
-- Code: `corrupt/area_ops.cpp` (Area, Rect), `Rule.rect`, `corrupt/patches.cpp` (Patch: runs of hex, `Recipe.patches`, applied at run start), `PixelView` Alt-drag selection and Paint mode, `qt/src/AreaImage.cpp` (PNG text chunk "snes9x-area"), session `setBytes`.
+- Code: `corrupt/area_ops.cpp` (Area, Rect), `Rule.rect`, `corrupt/patches.cpp` (Patch: runs of hex, `Recipe.patches`, applied at run start), `PixelView` rectangle selection (a drag on the Memory page, Alt-drag elsewhere) and Paint mode, `qt/src/AreaImage.cpp` (PNG text chunk "snes9x-area"), session `setBytes`.
 - Tests: `tests/corrupt/{area_ops,patches}_test.cpp`, `tests/qt/area_image_test.cpp`.
 - Docs: `rom-corruption-plan` Phase 2; QA 21; starter `rom-region-shift`.
 

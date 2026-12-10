@@ -131,6 +131,7 @@ class CorruptionControl
     virtual std::string importRecipe(const std::filesystem::path &path, std::string &name) = 0;
     virtual void setSavedMoments(bool on) = 0;
     virtual corrupt::Regions regions() = 0;
+    virtual std::vector<corrupt::RecipeArea> areas() { return {}; } // the recipe's own (UX-14), for a rule's Where
     virtual std::string addRule(const corrupt::Rule &rule) = 0;
     virtual std::string replaceRule(size_t index, const corrupt::Rule &rule) = 0;
     virtual std::string removeRule(size_t index) = 0;

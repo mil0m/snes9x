@@ -1,4 +1,6 @@
 #include "CorruptionDock.hpp"
+#include "AreasList.hpp"
+#include "PixelView.hpp"
 #include "Cockpit.hpp"
 #include "CorruptionSession.hpp"
 #include "EmuApplication.hpp"
@@ -28,6 +30,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSpinBox>
 #include <QTableWidget>
 #include <QTimer>
 
@@ -77,6 +80,8 @@ struct SessionMemorySource : MemorySource
     }
     std::string keepArea(const std::string &name) override { return s.keepArea(name); }
     std::string removePaintIn(const Region &where) override { return s.removePaintIn(where); }
+    std::string removeLoosePaint(Target t) override { return s.removeLoosePaint(t); }
+    std::vector<RecipeArea> areas() override { return s.recipeAreas(); }
     std::string replaceRule(size_t index, const Rule &rule) override { return s.replaceRule(index, rule); }
     std::string removeRule(size_t index) override { return s.removeRule(index); }
     void setRuleEnabled(size_t index, bool on) override { s.setRuleEnabled(index, on); }
@@ -353,6 +358,45 @@ void CorruptionDock::tour(const QString &dir)
         openWorkshop(WorkshopPage::Memory);
     });
     steps->push_back([=, this] { shot(workshop, "06-workshop-memory-wram"); });
+    // Areas (UX-12 to UX-15): a place drawn on the picture with its name open, then named,
+    // with a rule on it (the short editor) and a second place beside it.
+    steps->push_back([=, this] {
+        auto page = workshop->memoryPage();
+        auto pixels = page->findChild<PixelView *>("pixels");
+        auto row = page->findChild<QSpinBox *>("row_width");
+        if (!pixels || !row)
+            return;
+        row->setValue(256);
+        pixels->selectRect(0x2020, 96, 40);
+        page->areasList()->editName();
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "06a-workshop-memory-area-drawn");
+        auto page = workshop->memoryPage();
+        auto list = page->areasList();
+        list->rename("status bar");
+        SizedMemory sizes;
+        sizes.sizes = CorruptionSession::get().status().sizes;
+        RuleEditor editor(list->ruleFor(OpType::Shift), CorruptionSession::get().regions(), sizes, this);
+        editor.setAreas(CorruptionSession::get().recipeAreas());
+        editor.setOp(OpType::Shift);
+        editor.setCompact(true);
+        editor.setWindowTitle(tr("Shift on status bar"));
+        editor.show();
+        editor.adjustSize();
+        shot(&editor, "06b-rule-on-an-area");
+        list->addRule(editor.rule());
+        list->pick("status bar");
+        list->addRule(list->ruleFor(OpType::Random));
+        if (auto pixels = page->findChild<PixelView *>("pixels"))
+        {
+            pixels->selectRect(0x8040, 64, 64);
+            list->rename("enemy table");
+            list->pick("status bar");
+        }
+        page->refresh();
+    });
+    steps->push_back([=, this] { shot(workshop, "06c-workshop-memory-areas"); });
     // A live ROM recipe for a while: the instant revert catches what derails (#51).
     steps->push_back([=] { load(":/corruption-examples/rom-code-drip.json"); });
     for (int i = 0; i < 8; i++)
@@ -392,6 +436,12 @@ void CorruptionDock::tour(const QString &dir)
     // game runs into it, the watch rolls back and the stroke is back in the draft.
     steps->push_back([=, this] {
         auto memory_page = workshop->memoryPage();
+        // Paint is done to an area (UX-15): the ROM's first kilobyte.
+        if (auto pixels = memory_page->findChild<PixelView *>("pixels"))
+        {
+            pixels->select(0, 0x3FF);
+            memory_page->areasList()->rename("first kilobyte");
+        }
         if (auto paint = memory_page->findChild<QPushButton *>("paint"); paint && !paint->isChecked())
             paint->click();
         std::vector<uint32_t> offsets;

@@ -165,4 +165,46 @@ Outside the UX files (`corrupt/`, `tests/corrupt/`), to be asked for, not made i
 
 ## How it went
 
-*Not built yet.*
+Built 2026-12-10, in the order of the steps: UX-11 (`95cf6deb`), the engine part
+(`3369ca51`), then UX-12 to UX-15 together, because the list, naming, + Rule and paint are
+one widget (`qt/src/AreasList`) and one set of tests.
+
+What was built as planned: the Areas list beside the picture, the selection listed first
+with its name open the moment the mouse lets go, + Rule with every What, on/off and Strength
+on each rule's line, outlines and names on the picture, areas in the recipe (`"areas"`,
+`"area"`), rectangles in `regions.json`, Keep for This Game, paint only inside a picked
+area, old recipes shown by their rules' places without converting anything.
+
+What was built differently, and why:
+
+- **Doing nothing doesn't keep an area.** The plan kept the made-up name when the name
+  field was left alone. Tried, it filled the recipe with *Area 1..N* while just looking
+  around. Now Return keeps it, typing a name keeps it (even when the next drag starts
+  before Return), and adding a rule or painting keeps it. A bare selection is replaced by
+  the next one.
+- **+ Rule opens a short rule editor**, not settings inside the list. Each op's settings
+  page already exists in the rule editor, with its checks and summary; the short form hides
+  Where and the What list and keeps the rest. The left column is also too narrow for them.
+- **`Patch` has no area name.** An area's paint is the painted bytes inside its place.
+  Nothing in the engine changed for paint, old recipes need no conversion, and moving an
+  area doesn't have to move bytes. The cost: overlapping areas list the same bytes, and
+  paint outside every area gets its own line (*Other paint*).
+- **A drag is a rectangle, Alt-drag a run** on the Memory page (the other way round before),
+  since rectangles are what areas mostly are. `PixelView` alone keeps the old way.
+- **Picking a rectangle sets the picture's row width** to the one it was drawn in; at
+  another width it's drawn as the stripes it is.
+- The old *Named areas* list and its three buttons, and *New Rule from Selection…*, are
+  removed; the game's areas are in the same list with a bookmark.
+
+Checked: 642 engine tests, 67 real-core tests, 209 Qt tests (10 new for areas, in `memory_viewer_test.cpp`),
+both also under AddressSanitizer; the UI tour (`06a`-`06c`, `10b`), `audit.txt` empty. No
+`corrupt-smoke` numbers: nothing about how rules run changed.
+
+Left open:
+
+- **The naming choice** above (an area is the recipe's until *Keep for This Game*) is built
+  that way and waits for Mikael and Erik to say whether naming should share instead.
+- Imported pictures and the remote page's paint aren't clipped to an area.
+- A rule's line in the list is cut short at the Workshop's default width.
+- Other shapes than a rectangle (lasso, several pieces) need the larger engine change
+  noted under *Needs from the engine*.

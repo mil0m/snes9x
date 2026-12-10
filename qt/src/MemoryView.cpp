@@ -239,7 +239,10 @@ void MemoryView::mouseMoveEvent(QMouseEvent *event)
 
 void MemoryView::mouseReleaseEvent(QMouseEvent *)
 {
+    bool selected = dragging;
     dragging = false;
+    if (selected && onSelectionDone)
+        onSelectionDone();
 }
 
 void MemoryView::paintEvent(QPaintEvent *)

@@ -66,6 +66,7 @@ class MemoryPane
     virtual uint32_t firstVisibleOffset() const = 0;
 
     std::function<void()> onSelectionChanged;
+    std::function<void()> onSelectionDone; // the mouse let go: the selection is what was meant
 
   protected:
     // The busiest byte or block, for the overlays that count.

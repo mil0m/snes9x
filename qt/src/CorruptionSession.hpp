@@ -151,6 +151,8 @@ class CorruptionSession
     std::string keepArea(const std::string &name); // into the game's library, for every recipe; rules follow
     // Forgets the paint inside a place. Like clearPatches(): the bytes stay until the next run.
     std::string removePaintIn(const corrupt::Region &where);
+    std::string removeLoosePaint(corrupt::Target target); // ...the paint no area holds
+    std::vector<corrupt::RecipeArea> recipeAreas();       // every memory's, for the rule editor's Where
 
     // The ROM. A run always starts from the clean ROM; these act on the current one.
     void restoreCleanRom();

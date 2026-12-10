@@ -189,6 +189,7 @@ list(APPEND QT_GUI_SOURCES
     src/UiKit.cpp
     src/PixelView.cpp
     src/AreaImage.cpp
+    src/AreasList.cpp
     src/TileView.cpp
     src/QuitSignals.cpp
     src/SoftwareScalers.cpp

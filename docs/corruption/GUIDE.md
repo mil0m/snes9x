@@ -260,10 +260,13 @@ that rule only.
 
 **The rule editor**, top to bottom:
 
-- **Where**: the **Memory**, then a range **From**/**to** (offsets like `0x1A00`), or a
-  **Region** you named in the Memory page. Choosing a memory fills in all of it, first byte
-  to last; an address past its end becomes its last byte when you leave the field. **Shape: a rectangle** comes from drawing one
-  in the Memory page's pixel view.
+- **Where**: the easy way is not to type it: draw the place on the Memory page and add the
+  rule there (see *Areas* below). Here it is the **Memory**, then an **Area** drawn or named
+  in the Memory page (this recipe's, or one kept for the game), or a range **From**/**to**
+  (offsets like `0x1A00`). A rule on an area is wherever the area is: move the area and the
+  rule follows. Choosing a memory fills in all of it, first byte to last; an address past
+  its end becomes its last byte when you leave the field. **Shape: a rectangle** comes from
+  drawing one in the Memory page's pixel view.
 - **What**: what happens to each picked byte, in three groups. **Bytes**: *Random value*,
   *Add / subtract* (−2..2 is a gentle nudge), *Flip bits*, *Swap bytes*, *Copy a block*,
   *Freeze* (stuck timers, infinite health), *Shuffle a window*. **Areas, like a picture**:
@@ -317,8 +320,8 @@ kept in your library, and adds up with your friend's.
 **Share…** (Workshop, **Recipe** page, or **Corruption > Share Recipe…**) writes one
 `.s9xrecipe` file: the recipe, its pins and its start moment. Send it any way you like. Your
 friend opens the same game and chooses **Import…** (or **Corruption > Import a Shared
-Recipe…**); it lands in their recipes and loads. (Named areas travel as plain
-ranges.) If their copy of the game is a different version, the recipe still loads but may
+Recipe…**); it lands in their recipes and loads. (The recipe's own areas travel with
+it, names and all; areas kept for the game travel as plain places.) If their copy of the game is a different version, the recipe still loads but may
 hit different things, the start moment is skipped (it starts where they are), and pins
 made for the other version are left out.
 
@@ -351,15 +354,50 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
   tiles…); click one to select it. Italic ones are read from the game right now and can
   move.
 - **Hover** a byte for what it is: its value, and for the ROM the instruction it's part of.
-- **Select** by dragging; then **New Rule from Selection…** makes a rule for exactly those
-  bytes. **Select All** (Cmd+A) takes the whole memory, which a ROM is too long to drag
-  across. **Go to** jumps to an offset.
-- **Named areas**: select bytes, **Name Selection…** ("player stats"), and the name works in
-  any rule of that game.
+- **Select** by dragging: in Pixels a drag draws a rectangle (**Alt-drag** a run of bytes,
+  row after row). **Select All** (Cmd+A) takes the whole memory, which a ROM is too long to
+  drag across. **Go to** jumps to an offset. What you select becomes an **area**: see below.
 - **Find Copies in WRAM** (wram, oam, cgram) shows where the game keeps its own copies of
   the sprite table and palette (see Tips).
-- **Region** in the rule editor lists these names; with none yet, it only offers *Custom
-  range*.
+
+### Areas: pick the place on the picture
+
+An **area** is a place in a memory with a name: a rectangle you drew, a run of bytes, or the
+whole memory. Rules and paint are things you do *to* an area, like layers in a picture
+editor. The **Areas** list beside the picture shows the areas of the memory you're looking
+at, each with the rules on it and the paint in it.
+
+1. **Draw it.** Drag on the picture (or press **Select All**, or click a line of *What's
+   where*). The selection appears first in the list, in italics, and **its name is open
+   for typing** right away.
+2. **Name it.** Type a name ("title tiles") and press Return: it is now an area of this
+   recipe, outlined on the picture with its name. Return without typing keeps the made-up
+   name (*Area 1*). If you just select something else instead, nothing is kept, so you can
+   look around freely. A name you typed is kept even if you click away.
+3. **Do something to it.** **+ Rule** offers everything a rule can do (the same list as
+   **What** in the rule editor; the code ones only for the ROM). Pick one and a short
+   editor opens with only that op's settings, **When** and **How Much**: the place is
+   settled. **More…** opens the whole rule editor, starting on the area. Adding a rule to a
+   selection keeps it as an area too.
+
+In the list, a rule's line has a box (on and off) and its **Strength**; double-click it
+for all its settings. Click an area, or its name on the picture, to pick it; the picked one
+is outlined in the highlight colour. Double-click an area's name (or the pencil) to rename
+it: its rules follow. The bin removes what's picked: a rule (it asks), the paint in an area
+(it asks), or an area's name (its rules keep their place; nothing is lost).
+
+A rectangle is a rectangle only at the row width it was drawn in; picking it sets the
+picture to that width. In Hex and Tiles, and at other widths, it shows as the bytes it is.
+
+**Where areas live.** An area belongs to the recipe it was made in, and is saved and shared
+with it. **Keep for This Game** (the bookmark) moves the picked area into the game's
+library instead, where every recipe, and everyone who shares the library, can use it; those
+are marked with a bookmark in the list. A recipe from before areas shows its rules under
+the place they're at, named for the first rule: name that place and it becomes an area
+with those rules on it.
+
+Triggers have nothing to do with this: an area only says *where*. Each rule keeps its own
+**When** (every N frames, a chance, once, a button, when the run starts).
 - In **Pixels**, **Row** sets how many bytes make one row of dots: step it until the
   picture snaps into columns, and a row of dots is a row of the game's data. In **Tiles**,
   pick the format (*bpp*, bits per pixel: how many colours a tile can have, 2 bpp = 4
@@ -608,11 +646,17 @@ tests with it, against 33 of 60 without.
 
 The old Photoshop way, built in. In the Memory page's **Pixels** view:
 
-- **Alt-drag** draws a rectangle; **New Rule from Selection…** makes a rule for it, and the
-  whole-area ops (*Shift*, *Flip*, *Levels*, *Filter*, *Stamp*, *Fill*) act on all of it.
-- **Paint Mode**: drag to set bytes to **Value** with a **Brush**; Alt-click picks a byte's
-  value. Each drag is one **stroke**. Painted bytes go into the recipe; **Clear Paint** on
-  the ROM page forgets them.
+- **Drag** to draw a rectangle and name it in the **Areas** list; **+ Rule** puts a rule on
+  it, and the whole-area ops (*Shift*, *Flip*, *Levels*, *Filter*, *Stamp*, *Fill*) act on
+  all of it.
+- **Paint Mode** paints *in an area*: pick one first (or just select a place: it is kept as
+  an area when you start painting; **Select All** for the whole memory). Drag to set bytes
+  to **Value** with a **Brush**; the brush stays inside the area. Alt-click picks a byte's
+  value. Each drag is one **stroke**. Painted bytes go into the recipe and are listed under
+  their area as **Paint**; pick that line and press the bin to forget them (**Clear
+  Paint** on the ROM page forgets all the ROM's paint). Paint outside every area (from an
+  older recipe, or an imported picture) is listed as **Other paint**. While painting, the
+  strokes' history takes the place of *What's where*.
 - **Picture ▾ > Export PNG…** saves the selection (or the whole memory) as a greyscale
   picture; edit it in any image editor and **Picture ▾ > Import PNG…** puts the changed
   pixels back as paint (one stroke).

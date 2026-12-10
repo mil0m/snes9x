@@ -103,6 +103,19 @@ so typos fail loudly.
 Or **`rect`** instead: `{ "start": "0x1000", "row": 64, "width": 16, "height": 32 }`, a
 rectangle with its top-left at `start`, in rows of `row` bytes.
 
+**`areas`** (optional, beside `rules`): the recipe's own named places, drawn on the Memory
+page. Each has a `name`, a `target` and a `range` or a `rect`, as above:
+
+```json
+"areas": [ { "name": "title tiles", "target": "vram", "rect": { "start": "0x1000", "row": 64, "width": 16, "height": 32 } } ],
+"rules": [ { "name": "slide", "area": "title tiles", "target": "vram", "rect": { … }, "op": { "type": "shift", "dx": 1 }, … } ]
+```
+
+A rule with **`area`** is on that area: the area says where, and the rule's own `range` or
+`rect` (written too, so the file reads on its own) must be the same place; an unknown name
+or another memory is an error. Area names follow the region-name rules below. Paint isn't
+tied to an area in the file: the painted bytes inside an area's place are its paint.
+
 **`op`**, by `type`:
 
 | type | fields | does |
@@ -180,6 +193,10 @@ A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-
 ```json
 { "format": 1, "regions": { "player stats": { "target": "wram", "range": [ "0x0F00", "0x0F3F" ], "notes": "HP, MP, level" } } }
 ```
+
+A region can be a rectangle: `"rect": { "start", "row", "width", "height" }` in place of
+`"range"`. **Keep for This Game** in the Memory page's Areas list writes them; a rule that
+names one in its `range` gets the rectangle.
 
 Region names have 1–40 characters, start with a letter, and use letters, digits, spaces,
 `_` and `-`.
