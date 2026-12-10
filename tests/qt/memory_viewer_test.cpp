@@ -862,31 +862,43 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
             return answer;
         };
         auto keep = child<QPushButton>(v, "area_keep");
-        auto remove = child<QPushButton>(v, "area_remove");
         auto rename = child<QPushButton>(v, "area_rename");
         CHECK_FALSE(keep->isEnabled()); // nothing picked
-        CHECK_FALSE(remove->isEnabled());
         CHECK_FALSE(rename->isEnabled());
+        // Each line has its own bin (UX-5): no picking first, and none above the list.
+        CHECK(v.findChild<QPushButton *>("area_remove") == nullptr);
+        auto tree = child<QTreeWidget>(v, "areas");
+        auto area_bin = [&](const QString &name) -> QPushButton * {
+            for (int i = 0; i < tree->topLevelItemCount(); i++)
+                if (tree->topLevelItem(i)->text(0) == name)
+                    return qobject_cast<QPushButton *>(tree->itemWidget(tree->topLevelItem(i), 2));
+            return nullptr;
+        };
+        auto press = [](QPushButton *bin) {
+            REQUIRE(bin);
+            bin->click();
+            QApplication::processEvents();
+        };
 
         pixels->selectRect(0x1000, 16, 8);
         CHECK(rename->isEnabled());
         CHECK(keep->isEnabled());
-        CHECK_FALSE(remove->isEnabled()); // the selection has nothing to remove
+        CHECK(tree->itemWidget(tree->topLevelItem(0), 2) == nullptr); // the selection has nothing to remove
         CHECK(list->rename("title").isEmpty());
         CHECK(list->addRule(list->ruleFor(OpType::Random)).isEmpty());
         list->pick("title");
         CHECK(list->addRule(list->ruleFor(OpType::Bitflip)).isEmpty());
         REQUIRE(src.recipe().rules.size() == 2);
 
-        list->pickRule(1);
-        CHECK(remove->isEnabled());
+        list->pickRule(0); // another line is picked: the bin removes its own
+        CHECK(child<QPushButton>(v, "rule_remove_1")->toolTip().contains(QString::fromStdString(src.recipe().rules[1].name)));
         answer = false; // asked first; No keeps it
-        remove->click();
+        press(child<QPushButton>(v, "rule_remove_1"));
         CHECK(src.recipe().rules.size() == 2);
         REQUIRE(questions.size() == 1);
         CHECK(questions[0].contains(QString::fromStdString(src.recipe().rules[1].name)));
         answer = true;
-        remove->click();
+        press(child<QPushButton>(v, "rule_remove_1"));
         REQUIRE(src.recipe().rules.size() == 1);
 
         // Keep for This Game: the rectangle goes into the library, the rule points there.
@@ -903,7 +915,7 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
 
         // Removing the game's area asks, saying who uses it; the rule keeps its place.
         questions.clear();
-        remove->click();
+        press(area_bin("title"));
         REQUIRE(questions.size() == 1);
         CHECK(questions[0].contains("title"));
         CHECK_FALSE(src.named.count("title"));
@@ -915,8 +927,7 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         list->pick(QString::fromStdString(src.recipe().rules[0].name)); // its place, listed by its rule now
         CHECK(list->rename("again").isEmpty());
         questions.clear();
-        list->pick("again");
-        remove->click();
+        press(area_bin("again"));
         CHECK(questions.isEmpty());
         CHECK(src.recipe().areas.empty());
         CHECK(src.recipe().rules.size() == 1);
@@ -1048,8 +1059,8 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         paint->click();
         CHECK_FALSE(pixels->paintMode());
         list->confirm = [](const QString &, const QString &) { return true; };
-        tree->setCurrentItem(tree->topLevelItem(0)->child(0));
-        child<QPushButton>(v, "area_remove")->click();
+        child<QPushButton>(v, "paint_remove_0")->click(); // the paint line's own bin (UX-5)
+        QApplication::processEvents();
         CHECK(src.recipe().patches.empty());
         CHECK(tree->topLevelItem(0)->childCount() == 0);
         CHECK(src.recipe().areas.size() == 1); // the area stays
@@ -1060,8 +1071,8 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         REQUIRE(tree->topLevelItemCount() == 2);
         CHECK(tree->topLevelItem(1)->text(0) == "Other paint");
         CHECK(tree->topLevelItem(1)->text(1) == "2 bytes");
-        tree->setCurrentItem(tree->topLevelItem(1));
-        child<QPushButton>(v, "area_remove")->click();
+        child<QPushButton>(v, "area_remove_1")->click();
+        QApplication::processEvents();
         CHECK(src.recipe().patches.empty());
 
         // Painting follows the picked area; with none picked (another memory) it's off.

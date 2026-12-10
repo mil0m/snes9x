@@ -24,6 +24,7 @@
 #include <QRegularExpressionValidator>
 #include <QTextEdit>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSlider>
 #include <QStyle>
 
@@ -506,6 +507,23 @@ class ClickAway : public QObject
 };
 
 } // namespace
+
+QPushButton *rowBin(const QString &what, QWidget *parent)
+{
+    auto b = new QPushButton(icon("trash"), QString(), parent);
+    b->setFlat(true);
+    b->setAutoDefault(false);
+    b->setToolTip(what);
+    b->setAccessibleName(what);
+    b->setFocusPolicy(Qt::TabFocus); // a click on it doesn't pick the row's other cells
+    b->setFixedWidth(rowBinWidth(parent));
+    return b;
+}
+
+int rowBinWidth(const QWidget *widget)
+{
+    return widget->style()->pixelMetric(QStyle::PM_SmallIconSize, nullptr, widget) + 12;
+}
 
 void numbersOnly(QLineEdit *field, bool negative)
 {

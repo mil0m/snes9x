@@ -582,7 +582,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 5. On **Functions**, select a function and press **Show in ROM**.
    - [ ] The Workshop switches to the **Memory** page, on the ROM, with the function's bytes selected.
 6. Keep a switch (Functions: pick a busy function, **Button 1**, **Keep in Recipe**). Open **Recipe** > **Also in This Recipe**.
-   - [ ] The switch is listed on one line. Select it and press **Remove from Recipe**: the line goes, the panel's button for it goes, and **Save** becomes enabled.
+   - [ ] The switch is listed on one line. Press the bin at the end of its line and say Yes (UX-5): the line goes, the panel's button for it goes, and **Save** becomes enabled.
 7. On **Safety**, untick **Undo a ROM change the moment it derails the game**. Load **Starter: Code drip**, press **Corrupt (F7)**, and play two minutes.
    - [ ] The ROM page's *bad jumps put back* count does not grow, and no *Caught at* lines appear (crashes are caught by the guard instead). Tick it again: the count grows again.
    - [ ] The switch is for the app, not the recipe: loading another recipe keeps it off (a recipe's own `"instant_revert": false` still turns it off when the switch is on).
@@ -976,7 +976,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] At the other width `hud` shows as stripes; clicking it puts **Row** back to the width it was drawn in and selects the box.
 13. Pick `enemies` and press the bookmark (**Keep for This Game**).
    - [ ] It gets a bookmark in the list; the game's `regions.json` has it with a `"rect"`. Make a new recipe (**New**): `enemies` is still listed, `hud` isn't. In the rule editor, **Area** offers *enemies (wram, this game's)*.
-14. Back in the first recipe: pick `hud` and press the bin; then pick a rule line and press the bin.
+14. Back in the first recipe: press the bin on `hud`'s line; then the bin on a rule's line (with another line picked).
    - [ ] The area's name goes without a question and its rules are listed under their place again. Removing a rule asks first.
 15. **Save** the recipe and open its JSON.
    - [ ] `"areas"` lists the recipe's areas with `range` or `rect`; rules on one say `"area"`. Load it again: the same list.
@@ -984,7 +984,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] It doesn't switch on; the line under the view says to pick an area first.
 17. Drag a small box, press **Paint Mode**, and scribble across its edge with a big brush.
    - [ ] The box became *Area N*. Only the bytes inside it change; outside nothing happens. Under the area a line **Paint · N bytes** appears. *What's where* gives its place to **Paint History**.
-18. Switch Paint Mode off, pick the **Paint** line, press the bin and say Yes.
+18. Switch Paint Mode off, press the bin on the **Paint** line and say Yes.
    - [ ] The line is gone; the ROM page's painted count drops. The area stays.
 19. **Picture ▾ > Import PNG…** something outside every area (or load an older recipe with paint).
    - [ ] It's listed last as **Other paint · N bytes**, and the bin forgets it.
@@ -1018,3 +1018,15 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The last-crash text says *Soft lock (marked as soft locked) …*, the crash count went up by one each time, and the game went back again.
 5. Press **It Crashed**.
    - [ ] The message says *Crash caught: went back …* again.
+
+## 63. A bin on every line (UX-5)
+1. With a recipe of two rules, look at the panel's **Rules**.
+   - [ ] Each rule ends in a small bin; hovering it names the rule. Pressing one asks *Remove the rule "…"?*; No keeps it, Yes removes that rule and not the selected one.
+2. Workshop > Recipe.
+   - [ ] **Rules** has the same bin per rule, and no bin button beside the pencil and copy. Each line of **Also in This Recipe** (add a switch from Functions and a pin from the ROM page) has one; it asks before taking the line out.
+3. Workshop > Moments, with two moments kept.
+   - [ ] Each has a bin; it deletes its own moment after asking, whichever is selected. Play, rename and the folder button are as before.
+4. Workshop > Memory: a named area with a rule and paint, an area kept for the game, and a fresh selection.
+   - [ ] The area, its rule, its **Paint** line and the game's area each end in a bin that removes just that; the selection has none. There is no bin beside the heading.
+5. Narrow the Workshop as far as it goes, and the panel.
+   - [ ] The bins stay visible and the names shorten instead.

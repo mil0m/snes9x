@@ -73,17 +73,6 @@ Template:
 
 Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
-### UX-5: A delete button on each entry of every list you fill
-- **Who:**
-- **Files:** `qt/src/Cockpit.cpp` (the Rules table), `qt/src/WorkshopPages.cpp` (the Recipe
-  page and *Also in This Recipe*), others found along the way, `tests/qt/cockpit_test.cpp`,
-  `tests/qt/workshop_test.cpp`; shared: `CorruptionControl.hpp` if the Cockpit has no
-  remove-rule action yet
-- **Problem:** removing a rule from the main panel means opening the Workshop's Recipe page.
-- **Done when:** every row of a list the player fills (rules, kept switches, changes,
-  protects, pins, named areas, moments) has its own remove button on the row. A removal
-  that loses work asks first or can be undone.
-
 ### UX-7: Keep the game window on top
 - **Who:**
 - **Files:** shared: `qt/src/EmuMainWindow.cpp` (the menu), `EmuConfig.*` (upstream's
@@ -134,6 +123,29 @@ until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkou
 and **UX-9** beside them. Files as listed in each task.
 
 ## Done
+
+### UX-5: A delete button on each entry of every list you fill
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/Cockpit.cpp` (the Rules table), `qt/src/WorkshopPages.cpp` (the Recipe
+  page and *Also in This Recipe*), others found along the way, `tests/qt/cockpit_test.cpp`,
+  `tests/qt/workshop_test.cpp`; shared: `CorruptionControl.hpp` if the Cockpit has no
+  remove-rule action yet
+- **Problem:** removing a rule from the main panel means opening the Workshop's Recipe page.
+- **Done when:** every row of a list the player fills (rules, kept switches, changes,
+  protects, pins, named areas, moments) has its own remove button on the row. A removal
+  that loses work asks first or can be undone.
+- **How it went:** ui::rowBin is a small frameless bin whose tooltip names what it removes;
+  every line of a list the player fills ends in one. The panel's Rules (which had no way to
+  remove a rule) and the Recipe page's Rules use RecipeActions::removeRule, which already
+  asked. Also in This Recipe (switches, changes, protects, pins, paint) asks now too, since
+  a pin or paint can't be had back with a click. Moments: each deletes its own file after
+  the same question as before. The Areas list: each area, rule and Paint line has its own; a
+  selection that isn't kept has none. The buttons that removed "the selected one" are gone
+  (Recipe page, Also in This Recipe, Moments, the Areas heading), so there is one way to
+  remove a line. A bin answers its click after the event (a queued call): removing the row
+  deletes the button. Explorations are picked from a dropdown, not a list of rows, and keep
+  their one button. Not done: the bin's icon stays dark on a selected row's highlight in the
+  Fusion pictures. Tests in cockpit_test, workshop_test, memory_viewer_test. QA 63.
 
 ### UX-9: "It Soft Locked" beside "It Crashed"
 - **Who:** Mikael, with Claude (2026-12-10)

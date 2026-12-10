@@ -111,5 +111,4 @@ class AreasList : public QWidget
     QMenu *add_rule_menu;
     QPushButton *rename_button;
     QPushButton *keep_button;
-    QPushButton *remove_button;
 };

@@ -194,7 +194,11 @@ TEST_SUITE("cockpit")
         f.cockpit->refresh();
         auto table = child<QTableWidget>(*f.cockpit, "rules");
         REQUIRE(table->rowCount() == 3);
-        CHECK(table->columnCount() == 3);
+        CHECK(table->columnCount() == 4); // the last is each rule's bin (UX-5)
+        child<QPushButton>(*f.cockpit, "remove_rule_1")->click();
+        QApplication::processEvents();
+        CHECK(f.control.calls.back() == "remove rule 1"); // asked first by RecipeActions
+        CHECK(child<QPushButton>(*f.cockpit, "remove_rule_1")->toolTip().contains("rule 2"));
         CHECK(table->item(1, 1)->text() == "rule 2");
         CHECK(table->item(1, 1)->toolTip().contains("wram")); // what it does, on hover
         table->item(1, 0)->setCheckState(Qt::Unchecked);

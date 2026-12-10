@@ -99,7 +99,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     auto t = new Tree(this);
     tree = t;
     tree->setObjectName("areas");
-    tree->setColumnCount(2);
+    tree->setColumnCount(3); // the line, its size or Strength, its bin (UX-5)
     tree->setHeaderHidden(true);
     tree->setRootIsDecorated(false);
     tree->setIndentation(14);
@@ -110,6 +110,8 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     tree->header()->setStretchLastSection(false);
     tree->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     tree->header()->setSectionResizeMode(1, QHeaderView::Interactive);
+    tree->header()->setSectionResizeMode(2, QHeaderView::Fixed);
+    tree->header()->resizeSection(2, ui::rowBinWidth(tree));
     tree->setAccessibleName(tr("Areas of this memory"));
     tree->setToolTip(tr("The places of this memory the recipe works on, each with the rules on it and the paint in "
                         "it. Click one to see it on the picture; double-click its name to change it. The "
@@ -143,11 +145,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     keep_button = icon_button("bookmark", "area_keep", tr("Keep for this game"),
                               tr("Keep for This Game: move the picked area into the game's library, where every "
                                  "recipe (and everyone sharing the library) can use it"));
-    remove_button = icon_button("trash", "area_remove", tr("Remove"),
-                                tr("Remove what's picked: a rule, the paint in an area, or an area's name (its "
-                                   "rules keep their place)"));
     head->addWidget(rename_button);
-    head->addWidget(remove_button);
     auto foot = new QHBoxLayout;
     foot->addWidget(add_rule_button, 1);
     foot->addWidget(keep_button);
@@ -222,10 +220,6 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     connect(keep_button, &QPushButton::clicked, this, [this] {
         if (auto err = keepForGame(); !err.isEmpty())
             say(tr("Couldn't keep it: %1").arg(err), true);
-    });
-    connect(remove_button, &QPushButton::clicked, this, [this] {
-        if (auto err = removePicked(); !err.isEmpty())
-            say(tr("Couldn't remove it: %1").arg(err), true);
     });
     setMemory(target);
 }
@@ -361,6 +355,26 @@ void AreasList::rebuild()
     auto before = picked();
     filling = true;
     tree->clear();
+    // UX-5: each line that can be removed has its own bin, named for tests and screen readers
+    // after what it removes. It picks its line first, so the question names the right thing.
+    auto bin = [&](QTreeWidgetItem *line, const QString &name, const QString &what) {
+        auto b = ui::rowBin(what, tree);
+        b->setObjectName(name);
+        connect(
+            b, &QPushButton::clicked, this,
+            [this, b] {
+                for (QTreeWidgetItemIterator it(tree); *it; ++it)
+                    if (tree->itemWidget(*it, 2) == b)
+                    {
+                        tree->setCurrentItem(*it);
+                        if (auto err = removePicked(); !err.isEmpty())
+                            say(tr("Couldn't remove it: %1").arg(err), true);
+                        return;
+                    }
+            },
+            Qt::QueuedConnection);
+        tree->setItemWidget(line, 2, b);
+    };
     auto area_line = [&](int row, const QString &name, bool editable) {
         auto item = new QTreeWidgetItem(tree);
         item->setData(0, RowRole, row);
@@ -384,7 +398,16 @@ void AreasList::rebuild()
         if (row.kind == AreaRow::Kind::Library)
             item->setIcon(0, ui::icon("bookmark"));
         if (paint_only)
+        {
             item->setData(0, PaintRole, true);
+            bin(item, QString("area_remove_%1").arg(i), tr("Forget the paint that's in no area (asks first)"));
+        }
+        else if (row.kind == AreaRow::Kind::Recipe)
+            bin(item, QString("area_remove_%1").arg(i),
+                tr("Remove the area \"%1\". Its rules and paint stay where they are, without the name.").arg(qs(row.name)));
+        else if (row.kind == AreaRow::Kind::Library)
+            bin(item, QString("area_remove_%1").arg(i),
+                tr("Delete \"%1\" from this game's library, for every recipe (asks first)").arg(qs(row.name)));
         for (auto &r : row.rules)
         {
             auto line = new QTreeWidgetItem(item);
@@ -405,6 +428,8 @@ void AreasList::rebuild()
                     setRuleStrength(index, percent);
             });
             tree->setItemWidget(line, 1, spin);
+            bin(line, QString("rule_remove_%1").arg(r.index),
+                tr("Remove the rule \"%1\" from the recipe (asks first)").arg(qs(r.rule.name)));
         }
         if (row.painted && !paint_only)
         {
@@ -412,6 +437,7 @@ void AreasList::rebuild()
             line->setData(0, RowRole, int(i));
             line->setData(0, PaintRole, true);
             line->setFlags(line->flags() & ~Qt::ItemIsEditable);
+            bin(line, QString("paint_remove_%1").arg(i), tr("Forget the paint in \"%1\" (asks first)").arg(qs(row.name)));
         }
     }
     tree->expandAll();
@@ -537,7 +563,6 @@ void AreasList::pickChanged()
     keep_button->setEnabled(p && (p->pending || p->kind == AreaRow::Kind::Recipe || p->kind == AreaRow::Kind::Implied));
     // An area's own line: a name can be taken away (the recipe's, the game's); the selection
     // and a place rules share have none to take.
-    remove_button->setEnabled(p && (!area_line || (!p->pending && p->kind != AreaRow::Kind::Implied)));
     if (onPicked && !settling)
         onPicked();
 }

@@ -28,7 +28,7 @@ game's name, a **state bar** says what is going on (*Pick a recipe to start*, *C
 · 6 changes*, *Stopped · its changes stay until Back to Normal*). Then the recipe list
 and **Save** (enabled when there is something to save), a message line with short news that
 fades after a few seconds (hover it for the full story), **Corrupt (F7)** / **Stop (F7)** and **Back to Normal**, **Chaos** and **Seed**
-with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, and strength).
+with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, strength, and a bin at the end of each to remove it).
 Below them, one line about the crash guard (with **It Crashed** and **It Soft Locked** buttons) and one about the
 ROM; each opens its Workshop page. Double-click a rule to edit it. Until a recipe is loaded, a *Start here* card shows
 what to do first.
@@ -110,7 +110,7 @@ library. Newest are first.
 - When it ends, the game is yours from the golden moment on, corrupted ROM and all. Back to
   Normal cleans up as usual, and Corrupt starts a new run.
 - **Stop Playing** in the panel stops a playback where it is.
-- The pencil renames a moment and the bin deletes it.
+- The pencil renames the picked moment; the bin at the end of each line deletes that one (it asks).
 - The folder button shows the files: send one to share it. Its file is about 100 KB.
 
 ## Exploring a moment
@@ -254,8 +254,9 @@ save recipes without touching where the game is.
 **Strength** to tone it down (hover the slider: it says what the rule does at that
 setting, times **Strength, all rules**), double-click to edit. The Workshop's **Recipe** page lists them
 in full, and shows how often the crash guard blamed each under **Crashes**. **Add Rule…**
-is there too; the small pencil, copy and bin buttons
-beside it edit, duplicate and remove the selected rule. Edits apply on the next frame, to
+is there too; the small pencil and copy buttons beside it edit and duplicate the selected
+rule. Every rule has a bin at the end of its line, in the panel too, that removes it (it
+asks first), and so has every line under **Also in This Recipe**. Edits apply on the next frame, to
 that rule only.
 
 **The rule editor**, top to bottom:
@@ -388,8 +389,9 @@ at, each with the rules on it and the paint in it.
 In the list, a rule's line has a box (on and off) and its **Strength**; double-click it
 for all its settings. Click an area, or its name on the picture, to pick it; the picked one
 is outlined in the highlight colour. Double-click an area's name (or the pencil) to rename
-it: its rules follow. The bin removes what's picked: a rule (it asks), the paint in an area
-(it asks), or an area's name (its rules keep their place; nothing is lost).
+it: its rules follow. Each line ends in its own bin: it removes that rule (it asks), the
+paint in that area (it asks), or that area's name (its rules keep their place; nothing is
+lost). A selection that isn't kept has none: the next selection replaces it.
 
 A rectangle is a rectangle only at the row width it was drawn in; picking it sets the
 picture to that width. In Hex and Tiles, and at other widths, it shows as the bytes it is.
@@ -658,7 +660,7 @@ The old Photoshop way, built in. In the Memory page's **Pixels** view:
   an area when you start painting; **Select All** for the whole memory). Drag to set bytes
   to **Value** with a **Brush**; the brush stays inside the area. Alt-click picks a byte's
   value. Each drag is one **stroke**. Painted bytes go into the recipe and are listed under
-  their area as **Paint**; pick that line and press the bin to forget them (**Clear
+  their area as **Paint**; the bin on that line forgets them (**Clear
   Paint** on the ROM page forgets all the ROM's paint). Paint outside every area (from an
   older recipe, or an imported picture) is listed as **Other paint**. While painting, the
   strokes' history takes the place of *What's where*.

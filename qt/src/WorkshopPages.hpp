@@ -65,6 +65,7 @@ class RecipePage : public QWidget
   private:
     void rebuildRules(const PanelStatus &status);
     void rebuildKept(const PanelStatus &status);
+    void removeKept(int row); // asks first (UX-5)
     void fitTables();
     int selectedRule() const;
 
@@ -82,17 +83,15 @@ class RecipePage : public QWidget
     QPushButton *add_button;
     QPushButton *edit_button;
     QPushButton *duplicate_button;
-    QPushButton *remove_button;
     QTableWidget *kept_table;
     QLabel *kept_empty;
-    QPushButton *remove_kept_button;
     std::vector<corrupt::KeptItem> kept;
     uint64_t shown_generation = UINT64_MAX;
     uint64_t shown_rules_generation = UINT64_MAX;
     std::vector<unsigned> shown_crashes;
     bool has_recipe = false;
 
-    enum { kOn, kName, kWhat, kStrength, kCrashes, kColumns };
+    enum { kOn, kName, kWhat, kStrength, kCrashes, kRemove, kColumns };
 };
 
 // The ROM: what changed, what the game taught the map, survivors and pins, and the actions
@@ -154,6 +153,7 @@ class MomentsPage : public QWidget
   private:
     std::optional<corrupt::MomentInfo> selected() const;
     void showSelected();
+    void deleteMoment(const std::filesystem::path &path); // asks first (UX-5)
 
     CorruptionControl &control;
     std::vector<corrupt::MomentInfo> list;
@@ -161,7 +161,7 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *delete_button, *folder_button, *explore_button = nullptr;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr;
     ui::StatusLine *message;
     ExploreRunner *runner;
     PanelStatus last;

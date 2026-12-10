@@ -189,7 +189,7 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
     layout->addWidget(ui::heading(tr("Rules"), this));
     rules_table = new QTableWidget(0, kColumns, this);
     rules_table->setObjectName("rules");
-    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("What it does"), tr("Strength"), tr("Crashes") });
+    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("What it does"), tr("Strength"), tr("Crashes"), QString() });
     rules_table->horizontalHeaderItem(kStrength)->setToolTip(tr("How hard each rule hits, times Strength, all rules in the panel. Hover a slider to see what it means for that rule."));
     rules_table->horizontalHeaderItem(kCrashes)->setToolTip(tr("How often the crash guard blamed this rule"));
     rules_table->horizontalHeaderItem(kCrashes)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
@@ -200,6 +200,8 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
     header->setSectionResizeMode(kWhat, QHeaderView::Stretch);
     header->setSectionResizeMode(kStrength, QHeaderView::Fixed);
     header->setSectionResizeMode(kCrashes, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
+    rules_table->setColumnWidth(kRemove, ui::rowBinWidth(rules_table));
     header->setHighlightSections(false);
     rules_table->setColumnWidth(kStrength, fontMetrics().horizontalAdvance("100%") + 72);
     rules_table->setWordWrap(true);
@@ -226,18 +228,15 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
     edit_button->setObjectName("edit_rule");
     duplicate_button = tool("copy", tr("Duplicate the selected rule"), this);
     duplicate_button->setObjectName("duplicate_rule");
-    remove_button = tool("trash", tr("Remove the selected rule"), this);
-    remove_button->setObjectName("remove_rule");
-    for (auto b : { add_button, edit_button, duplicate_button, remove_button })
+    for (auto b : { add_button, edit_button, duplicate_button })
         rule_row->addWidget(b);
     rule_row->addStretch(1);
     layout->addLayout(rule_row);
     connect(add_button, &QPushButton::clicked, this, [this] { this->actions.addRule(); });
     connect(edit_button, &QPushButton::clicked, this, [this] { this->actions.editRule(selectedRule()); });
     connect(duplicate_button, &QPushButton::clicked, this, [this] { this->actions.duplicateRule(selectedRule()); });
-    connect(remove_button, &QPushButton::clicked, this, [this] { this->actions.removeRule(selectedRule()); });
     connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
-        if (column != kOn && column != kStrength)
+        if (column != kOn && column != kStrength && column != kRemove)
             this->actions.editRule(row);
     });
     connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
@@ -248,20 +247,21 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
         bool any = selectedRule() >= 0;
         edit_button->setEnabled(any);
         duplicate_button->setEnabled(any);
-        remove_button->setEnabled(any);
     });
 
     // Everything else the recipe keeps.
     layout->addSpacing(ui::sectionGap(this));
     layout->addWidget(ui::heading(tr("Also in This Recipe"), this));
-    kept_table = new QTableWidget(0, 2, this);
+    kept_table = new QTableWidget(0, 3, this);
     kept_table->setObjectName("kept");
     kept_table->setToolTip(tr("What the recipe keeps besides its rules: switches, code changes, protected functions, "
                               "pins and paint"));
-    kept_table->setHorizontalHeaderLabels({ tr("What"), tr("Details") });
+    kept_table->setHorizontalHeaderLabels({ tr("What"), tr("Details"), QString() });
     kept_table->verticalHeader()->setVisible(false);
     kept_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     kept_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Stretch);
+    kept_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Fixed);
+    kept_table->setColumnWidth(2, ui::rowBinWidth(kept_table));
     kept_table->horizontalHeader()->setHighlightSections(false);
     kept_table->setWordWrap(true);
     kept_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -276,31 +276,10 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
                       this);
     kept_empty->setObjectName("kept_empty");
     layout->addWidget(kept_empty);
-    auto kept_row = new QHBoxLayout;
-    remove_kept_button = button(tr("Remove from Recipe"), this, "trash");
-    remove_kept_button->setObjectName("remove_kept");
-    remove_kept_button->setToolTip(tr("Take the selected line out of the recipe. What it changed in the game stays "
-                                      "until the next run starts."));
-    kept_row->addWidget(remove_kept_button);
-    kept_row->addStretch(1);
-    layout->addLayout(kept_row);
-    connect(kept_table, &QTableWidget::itemSelectionChanged, this,
-            [this] { remove_kept_button->setEnabled(!kept_table->selectionModel()->selectedRows().isEmpty()); });
-    connect(remove_kept_button, &QPushButton::clicked, this, [this] {
-        auto rows = kept_table->selectionModel()->selectedRows();
-        if (rows.isEmpty() || size_t(rows.first().row()) >= kept.size())
-            return;
-        auto err = this->control.removeKept(kept[size_t(rows.first().row())]);
-        if (!err.empty())
-            say(qs(err), true);
-        refresh(this->control.status());
-    });
     layout->addStretch(1);
 
     edit_button->setEnabled(false);
     duplicate_button->setEnabled(false);
-    remove_button->setEnabled(false);
-    remove_kept_button->setEnabled(false);
 }
 
 void RecipePage::say(const QString &text, bool error)
@@ -377,7 +356,6 @@ void RecipePage::refresh(const PanelStatus &status)
         rebuildKept(status);
     kept_table->setVisible(!kept.empty());
     kept_empty->setVisible(kept.empty() && status.has_recipe);
-    remove_kept_button->setVisible(!kept.empty());
 }
 
 void RecipePage::rebuildRules(const PanelStatus &status)
@@ -415,6 +393,11 @@ void RecipePage::rebuildRules(const PanelStatus &status)
         slider->onChanged = [this, i](double v) { control.setRuleIntensity(size_t(i), v); };
         rules_table->setCellWidget(i, kStrength, slider);
         rule_sliders.push_back(slider);
+        // UX-5: its own bin; the question is RecipeActions'.
+        auto bin = ui::rowBin(tr("Remove the rule \"%1\" from the recipe (asks first)").arg(qs(r.name)), rules_table);
+        bin->setObjectName(QString("remove_rule_%1").arg(i));
+        connect(bin, &QPushButton::clicked, this, [this, i] { actions.removeRule(i); }, Qt::QueuedConnection);
+        rules_table->setCellWidget(i, kRemove, bin);
     }
     rules_table->resizeColumnToContents(kName);
     rules_table->setColumnWidth(kName, std::min(rules_table->columnWidth(kName), fontMetrics().horizontalAdvance("M") * 12));
@@ -422,6 +405,21 @@ void RecipePage::rebuildRules(const PanelStatus &status)
     if (selected >= 0 && selected < rules_table->rowCount())
         rules_table->selectRow(selected);
     fitTables();
+}
+
+void RecipePage::removeKept(int row)
+{
+    if (row < 0 || size_t(row) >= kept.size())
+        return;
+    auto item = kept[size_t(row)];
+    if (actions.confirm && !actions.confirm(tr("Remove from recipe"),
+                                            tr("Take \"%1\" out of the recipe? What it changed in the game stays "
+                                               "until the next run starts.")
+                                                .arg(qs(item.what))))
+        return;
+    if (auto err = control.removeKept(item); !err.empty())
+        say(qs(err), true);
+    refresh(control.status());
 }
 
 void RecipePage::rebuildKept(const PanelStatus &status)
@@ -432,8 +430,15 @@ void RecipePage::rebuildKept(const PanelStatus &status)
     {
         kept_table->setItem(i, 0, new QTableWidgetItem(qs(kept[size_t(i)].what)));
         kept_table->setItem(i, 1, new QTableWidgetItem(qs(kept[size_t(i)].details)));
+        // UX-5: its own bin. It asks: a pin, a change or paint can't be had back with a click.
+        auto bin = ui::rowBin(tr("Take \"%1\" out of the recipe (asks first). What it changed in the game stays "
+                                 "until the next run starts.")
+                                  .arg(qs(kept[size_t(i)].what)),
+                              kept_table);
+        bin->setObjectName(QString("remove_kept_%1").arg(i));
+        connect(bin, &QPushButton::clicked, this, [this, i] { removeKept(i); }, Qt::QueuedConnection);
+        kept_table->setCellWidget(i, 2, bin);
     }
-    remove_kept_button->setEnabled(!kept_table->selectionModel()->selectedRows().isEmpty());
     fitTables();
 }
 
@@ -930,14 +935,16 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     ui::setTone(intro, ui::Tone::Secondary);
     layout->addWidget(intro);
 
-    table = new QTableWidget(0, 3, this);
+    table = new QTableWidget(0, 4, this);
     table->setObjectName("moments");
-    table->setHorizontalHeaderLabels({ tr("Moment"), tr("Length"), tr("Kept") });
+    table->setHorizontalHeaderLabels({ tr("Moment"), tr("Length"), tr("Kept"), QString() });
     table->verticalHeader()->setVisible(false);
     auto header = table->horizontalHeader();
     header->setSectionResizeMode(0, QHeaderView::Stretch);
     header->setSectionResizeMode(1, QHeaderView::Interactive);
     header->setSectionResizeMode(2, QHeaderView::Interactive);
+    header->setSectionResizeMode(3, QHeaderView::Fixed);
+    table->setColumnWidth(3, ui::rowBinWidth(table));
     header->setHighlightSections(false);
     table->setWordWrap(true);
     table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -985,7 +992,6 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
         return b;
     };
     rename_button = icon_button("pencil", tr("Rename"), tr("Rename the moment"), "rename_moment");
-    delete_button = icon_button("trash", tr("Delete"), tr("Delete the moment's file"), "delete_moment");
     folder_button = icon_button("folder-open", tr("Show in Folder"),
                                 tr("Show the moments' folder: send the file to share a moment"), "moments_folder");
     row->addWidget(play_button);
@@ -1004,7 +1010,6 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     }
     row->addStretch(1);
     row->addWidget(rename_button);
-    row->addWidget(delete_button);
     row->addWidget(folder_button);
     layout->addWidget(actions_row);
     message = new ui::StatusLine(this);
@@ -1045,14 +1050,6 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
         if (name == m.name)
             return;
         say(this->control.renameMoment(m.path, name));
-        reload();
-    });
-    connect(delete_button, &QPushButton::clicked, this, [this, say] {
-        auto m = selected();
-        if (!m || !confirm(tr("Delete this moment"),
-                           tr("Delete \u201c%1\u201d? Its file goes, for everyone sharing the library.").arg(qs(m->name))))
-            return;
-        say(this->control.deleteMoment(m->path));
         reload();
     });
     if (explore_button)
@@ -1104,7 +1101,6 @@ void MomentsPage::showSelected()
     if (explore_button)
         explore_button->setEnabled(m.has_value() && !runner->state().running);
     rename_button->setEnabled(m.has_value());
-    delete_button->setEnabled(m.has_value());
     if (!m)
     {
         details->setText(list.empty() ? QString() : tr("Pick a moment to play it."));
@@ -1118,6 +1114,22 @@ void MomentsPage::showSelected()
     if (!m->starts.empty())
         text += " " + tr("It starts where %1, so it's shorter than usual.").arg(qs(m->starts));
     details->setText(text);
+}
+
+void MomentsPage::deleteMoment(const std::filesystem::path &path)
+{
+    for (auto &m : list)
+        if (m.path == path)
+        {
+            if (!confirm(tr("Delete this moment"),
+                         tr("Delete \u201c%1\u201d? Its file goes, for everyone sharing the library.").arg(qs(m.name))))
+                return;
+            auto error = control.deleteMoment(path);
+            message->setMessage(qs(error), ui::Tone::Error);
+            message->setVisible(!error.empty());
+            reload();
+            return;
+        }
 }
 
 void MomentsPage::reload()
@@ -1144,6 +1156,13 @@ void MomentsPage::reload()
         auto kept = new QTableWidgetItem(m.made_by.empty() ? when : tr("%1 · %2").arg(qs(m.made_by), when));
         kept->setFlags(kept->flags() & ~Qt::ItemIsEditable);
         table->setItem(i, 2, kept);
+        // UX-5: its own bin.
+        auto bin = ui::rowBin(tr("Delete \u201c%1\u201d: its file goes, for everyone sharing the library (asks first)")
+                                  .arg(qs(m.name)),
+                              table);
+        bin->setObjectName(QString("delete_moment_%1").arg(i));
+        connect(bin, &QPushButton::clicked, this, [this, path = m.path] { deleteMoment(path); }, Qt::QueuedConnection);
+        table->setCellWidget(i, 3, bin);
         if (m.path.string() == current)
             select = i;
     }

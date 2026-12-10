@@ -276,21 +276,23 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_head->addStretch(1);
     auto rules_link = new QLabel(link("recipe", tr("Add or change rules")), rules_box);
     rules_link->setObjectName("rules_link");
-    rules_link->setToolTip(tr("Opens the Workshop's Recipe page, where rules are added, edited and removed"));
+    rules_link->setToolTip(tr("Opens the Workshop's Recipe page, where rules are added and edited"));
     connect(rules_link, &QLabel::linkActivated, this, followLink);
     rules_head->addWidget(rules_link);
     rules_layout->addLayout(rules_head);
     rules_table = new QTableWidget(0, kColumns, rules_box);
     rules_table->setObjectName("rules");
-    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength") });
+    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength"), QString() });
     rules_table->horizontalHeaderItem(kStrength)->setToolTip(tr("How hard each rule hits, times Strength, all rules. Hover a slider to see what it means for that rule."));
     rules_table->verticalHeader()->setVisible(false);
     auto header = rules_table->horizontalHeader();
     header->setSectionResizeMode(kOn, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(kName, QHeaderView::Stretch);
     header->setSectionResizeMode(kStrength, QHeaderView::Fixed);
+    header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
     header->setHighlightSections(false);
     rules_table->setColumnWidth(kStrength, fontMetrics().horizontalAdvance("100%") + 72);
+    rules_table->setColumnWidth(kRemove, ui::rowBinWidth(rules_table));
     rules_table->setTextElideMode(Qt::ElideRight);
     rules_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     rules_table->setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -307,7 +309,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_layout->addWidget(rules_empty);
     layout->addWidget(rules_box);
     connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
-        if (column != kOn && column != kStrength)
+        if (column != kOn && column != kStrength && column != kRemove)
             this->actions.editRule(row);
     });
     connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
@@ -721,6 +723,11 @@ void Cockpit::rebuildRules(const PanelStatus &status)
         slider->onChanged = [this, i](double v) { control.setRuleIntensity(size_t(i), v); };
         rules_table->setCellWidget(i, kStrength, slider);
         rule_sliders.push_back(slider);
+        // UX-5: its own bin; the question is RecipeActions'.
+        auto bin = ui::rowBin(tr("Remove the rule \"%1\" from the recipe (asks first)").arg(qs(r.name)), rules_table);
+        bin->setObjectName(QString("remove_rule_%1").arg(i));
+        connect(bin, &QPushButton::clicked, this, [this, i] { actions.removeRule(i); }, Qt::QueuedConnection);
+        rules_table->setCellWidget(i, kRemove, bin);
     }
     fitRulesTable();
     rules_table->setVisible(!status.rules.empty());

@@ -103,5 +103,5 @@ class Cockpit : public QWidget
     int shown_blank = -1;
     int shown_active = -1;
 
-    enum { kOn, kName, kStrength, kColumns };
+    enum { kOn, kName, kStrength, kRemove, kColumns };
 };

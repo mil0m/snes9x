@@ -14,6 +14,7 @@
 
 class QComboBox;
 class QLineEdit;
+class QPushButton;
 
 #include <cstddef>
 #include <cstdint>
@@ -74,6 +75,12 @@ QLayout *row(QWidget *w);
 // One label column for every form under root: the same width, so fields line up from
 // section to section.
 void alignForms(QWidget *root);
+
+// UX-5: the bin at the end of a row in a list the player fills: a small button without a
+// frame whose tooltip and accessible name say what it removes. Its click should be
+// answered after the event (a queued call): removing the row deletes the button.
+QPushButton *rowBin(const QString &what, QWidget *parent);
+int rowBinWidth(const QWidget *widget); // the column it needs
 
 // UX-6: a field for a number takes only what makes one. Digits, or hex after 0x or $ (what
 // corrupt::parse_number reads), with spaces around it so a pasted address goes in; a minus

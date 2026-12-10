@@ -116,18 +116,32 @@ TEST_SUITE("workshop")
         CHECK(child<QLabel>(page, "recipe_name")->text() == "Gravity mess");
         auto rules = child<QTableWidget>(page, "rules");
         REQUIRE(rules->rowCount() == 2);
-        CHECK(rules->columnCount() == 5);
+        CHECK(rules->columnCount() == 6); // the last is each rule's bin (UX-5)
         CHECK(rules->item(1, 4)->text() == "4");
         auto kept = child<QTableWidget>(page, "kept");
         REQUIRE(kept->rowCount() == 2);
         CHECK(kept->item(0, 0)->text() == "gravity off");
         CHECK(kept->item(1, 1)->text() == "ROM changes kept from the survivors");
-        auto remove = child<QPushButton>(page, "remove_kept");
-        CHECK_FALSE(remove->isEnabled());
-        kept->selectRow(0);
-        CHECK(remove->isEnabled());
-        remove->click();
+        // Each line has its own bin (UX-5), which asks first.
+        CHECK(page.findChild<QPushButton *>("remove_kept") == nullptr);
+        QStringList asked;
+        bool answer = false;
+        f.actions.confirm = [&](const QString &, const QString &question) {
+            asked << question;
+            return answer;
+        };
+        auto calls = f.control.calls.size();
+        child<QPushButton>(page, "remove_kept_1")->click();
+        QApplication::processEvents();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].contains("12 pinned bytes"));
+        CHECK(f.control.calls.size() == calls); // asked, and no
+        answer = true;
+        CHECK(child<QPushButton>(page, "remove_kept_0")->toolTip().contains("gravity off"));
+        child<QPushButton>(page, "remove_kept_0")->click();
+        QApplication::processEvents();
         CHECK(f.control.calls.back() == "remove kept gravity off");
+        CHECK(ui::audit(&page).isEmpty());
         f.shot("workshop-recipe");
     }
 
@@ -166,9 +180,10 @@ TEST_SUITE("workshop")
         CHECK(f.control.calls.back() == "new "); // Untitled: no name asked (#74)
         child<QCheckBox>(page, "moments")->setChecked(!child<QCheckBox>(page, "moments")->isChecked());
         CHECK(f.control.calls.back().rfind("moments", 0) == 0);
-        auto rules = child<QTableWidget>(page, "rules");
-        rules->selectRow(0);
-        child<QPushButton>(page, "remove_rule")->click();
+        // Each rule has its own bin (UX-5): no picking the row first.
+        CHECK(page.findChild<QPushButton *>("remove_rule") == nullptr);
+        child<QPushButton>(page, "remove_rule_0")->click();
+        QApplication::processEvents();
         CHECK(f.control.calls.back() == "remove rule 0");
     }
 
@@ -681,11 +696,16 @@ TEST_CASE("Moments (#47): the kept moments, newest first; play, rename, delete; 
     CHECK(f.control.calls.back() == "rename the-hud-eats-max.s9xmoment to Max walks on the ceiling");
     CHECK(table->item(0, 0)->text() == "Max walks on the ceiling");
 
+    // Each moment has its own bin (UX-5); it needn't be the picked one.
+    CHECK(page.findChild<QPushButton *>("delete_moment") == nullptr);
+    table->selectRow(1);
     page.confirm = [](const QString &, const QString &) { return false; };
-    child<QPushButton>(page, "delete_moment")->click();
+    child<QPushButton>(page, "delete_moment_0")->click();
+    QApplication::processEvents();
     CHECK(f.control.calls.back().rfind("rename", 0) == 0); // asked, and no
     page.confirm = [](const QString &, const QString &) { return true; };
-    child<QPushButton>(page, "delete_moment")->click();
+    child<QPushButton>(page, "delete_moment_0")->click();
+    QApplication::processEvents();
     CHECK(f.control.calls.back() == "delete the-hud-eats-max.s9xmoment");
     CHECK(table->rowCount() == 1);
     CHECK(ui::audit(&page).isEmpty());
