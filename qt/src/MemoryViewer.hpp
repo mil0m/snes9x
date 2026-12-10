@@ -44,6 +44,10 @@ struct MemorySource
     virtual std::string addRule(const corrupt::Rule &rule) = 0; // error or empty
     // Sets those bytes to `value` now and keeps them in the recipe as patches. Error or empty.
     virtual std::string paint(corrupt::Target target, const std::vector<uint32_t> &offsets, uint8_t value) = 0;
+    // The eraser: a dab that takes the paint off these bytes; and the recipe's painted bytes
+    // of a memory, marked on the picture while erasing.
+    virtual std::string erasePaint(corrupt::Target, const std::vector<uint32_t> &) { return {}; }
+    virtual std::vector<uint32_t> paintedOffsets(corrupt::Target) { return {}; }
     // The same for bytes that each get their own value (an imported picture).
     virtual std::string setBytes(corrupt::Target target, const std::vector<std::pair<uint32_t, uint8_t>> &bytes) = 0;
     virtual std::string saveRegion(const std::string &name, const corrupt::Region &where) = 0;
@@ -163,6 +167,8 @@ class MemoryViewer : public QWidget
     QPushButton *paint_button;
     QPushButton *picture_button; // Export PNG… and Import PNG…, in a menu
     QSpinBox *paint_value;
+    QPushButton *eraser_button;
+    void showPainted(); // the painted bytes, marked while the eraser is on
     QSpinBox *brush_spin;
     std::array<int, corrupt::kTargetCount> row_widths{}; // chosen per memory, 0 = auto
     QStackedWidget *stack;

@@ -95,7 +95,8 @@ Not ready to take yet: each needs the task before it, or a plan first.
 - **All Workshop pages in the main panel**, after UX-8.
 - **Paint layers** and **a painted area as a named area**: now the areas plan (UX-11 to
   UX-15).
-- **An eraser for paint**, after UX-15.
+- ~~An eraser for paint~~: built 2026-12-10, see the
+  [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
 - **Areas that aren't rectangles** (a brushed or lasso shape), after UX-15: needs a Where in
   the engine that is neither one range nor one rectangle.
 - **Reordering areas and their rules** by dragging, after UX-12.

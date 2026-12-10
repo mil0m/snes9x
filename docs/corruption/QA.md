@@ -1042,3 +1042,21 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The game fills the screen, comes back to its old size, and is still on top. (Not checked when it was built: full screen couldn't be entered in that session.)
 5. Quit and start again; then turn it off, quit, start.
    - [ ] The item is checked and the window on top from the start; then off.
+
+## 65. The paint eraser
+1. Workshop > Memory, wram, Pixels. Draw an area, **Paint Mode**, paint a few strokes.
+   - [ ] An eraser button sits beside Undo and Redo, only while painting; its tooltip explains it.
+2. Press the eraser.
+   - [ ] **Value** greys out and the painted bytes are marked on the picture. Drag over some of them: their marks go, the area's **Paint** count in the list drops, and the history says *Erased · N bytes of wram at …*. The bytes on the picture don't jump to another value.
+3. Drag over bytes that were never painted.
+   - [ ] Nothing is added to the history.
+4. Cmd+Z, then Shift+Cmd+Z.
+   - [ ] Undo puts the paint (and its marks) back; redo takes it off again.
+5. Switch to rom, paint a small stroke on bytes the game doesn't run, **Apply Paint**, wait out the ten seconds. Press the eraser and drag over half of it.
+   - [ ] The erased bytes show the clean game's values with the draft's tint; the bar says *N bytes drafted*. The game still has the paint.
+6. **Apply Paint**.
+   - [ ] The ROM page's changed and painted counts drop by the erased bytes; the history says *Applied*. Undo brings the paint back into the game.
+7. Paint a stroke on the ROM without applying, then erase part of it.
+   - [ ] The erased part leaves the draft; the drafted count drops.
+8. Switch **Paint Mode** off and on.
+   - [ ] The eraser is off again and Value is enabled.

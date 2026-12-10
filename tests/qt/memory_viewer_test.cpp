@@ -248,6 +248,22 @@ struct FakeSource : MemorySource
         engine.add_patches(t, bytes);
         return {};
     }
+    std::vector<std::pair<Target, std::vector<uint32_t>>> erased;
+    std::string erasePaint(Target t, const std::vector<uint32_t> &offsets) override
+    {
+        erased.push_back({ t, offsets });
+        engine.remove_patches(t, offsets);
+        return {};
+    }
+    std::vector<uint32_t> paintedOffsets(Target t) override
+    {
+        std::vector<uint32_t> out;
+        for (auto &p : engine.recipe().patches)
+            if (p.target == t)
+                for (size_t i = 0; i < p.bytes.size(); i++)
+                    out.push_back(p.at + uint32_t(i));
+        return out;
+    }
     std::string saveRegion(const std::string &name, const Region &range) override
     {
         if (auto err = validate_region_name(name))
@@ -1278,6 +1294,81 @@ TEST_SUITE("the pixel view in the viewer")
         CHECK_FALSE(child<QSpinBox>(v, "brush")->isVisible());
         choose(v, "mode", "hex");
         CHECK_FALSE(paint->isVisible());
+    }
+
+    TEST_CASE("the Eraser: beside the brush while painting; a drag takes paint off, and the painted bytes are marked")
+    {
+        FakeSource src;
+        MemoryViewer v(src);
+        v.show();
+        v.refresh();
+        choose(v, "mode", "pixels");
+        auto pixels = child<PixelView>(v, "pixels");
+        pixels->setRowWidth(64);
+        auto paint = child<QPushButton>(v, "paint");
+        auto eraser = child<QPushButton>(v, "eraser");
+        auto value = child<QSpinBox>(v, "paint_value");
+        CHECK_FALSE(eraser->isVisible()); // a paint tool: only while painting
+        CHECK(eraser->isCheckable());
+        CHECK_FALSE(eraser->toolTip().isEmpty());
+        CHECK_FALSE(eraser->accessibleName().isEmpty());
+        auto drag_at = [&](uint32_t offset) {
+            QPoint at = pixels->pixelRect(offset).center();
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(pixels->viewport(), &press);
+            QMouseEvent release(QEvent::MouseButtonRelease, QPointF(at), pixels->viewport()->mapToGlobal(QPointF(at)),
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(pixels->viewport(), &release);
+        };
+        v.selectAll();
+        paint->click();
+        CHECK(eraser->isVisible());
+        child<QSpinBox>(v, "brush")->setValue(2);
+        value->setValue(0xEA);
+        drag_at(0x200); // four painted bytes
+        REQUIRE(src.painted.size() == 1);
+        CHECK(pixels->paintedMarks() == 0); // not marked while painting: the picture shows them
+
+        eraser->click();
+        CHECK(pixels->erasing());
+        CHECK_FALSE(value->isEnabled()); // the eraser has no value
+        CHECK(pixels->paintedMarks() == 4);
+        child<QSpinBox>(v, "brush")->setValue(1);
+        uint8_t before = pixels->snapshot().bytes[0x200];
+        drag_at(0x200);
+        CHECK(src.painted.size() == 1); // not painted again
+        REQUIRE(src.erased.size() == 1);
+        CHECK(src.erased[0].first == Target::WRAM);
+        CHECK(src.erased[0].second == std::vector<uint32_t>{ 0x200 });
+        CHECK(pixels->snapshot().bytes[0x200] == before); // the view doesn't make up a value
+        CHECK(pixels->paintedMarks() == 3);
+        CHECK(src.strokes_ended == 2);
+
+        // The history says so.
+        PaintHistory::Row row;
+        row.kind = PaintEntry::Live;
+        row.target = Target::WRAM;
+        row.erase = true;
+        row.bytes = 1;
+        row.first = 0x200;
+        src.rows = { row };
+        v.refresh();
+        auto history = child<QListWidget>(v, "paint_history");
+        REQUIRE(history->count() == 1);
+        CHECK(history->item(0)->text().startsWith("Erased"));
+        CHECK(history->item(0)->text().contains("1 byte"));
+
+        eraser->click(); // back to the brush
+        CHECK_FALSE(pixels->erasing());
+        CHECK(value->isEnabled());
+        CHECK(pixels->paintedMarks() == 0);
+        eraser->click();
+        paint->click(); // leaving Paint Mode puts the eraser down
+        CHECK_FALSE(eraser->isChecked());
+        CHECK_FALSE(eraser->isVisible());
+        CHECK_FALSE(pixels->erasing());
+        CHECK(ui::audit(&v).isEmpty());
     }
 
     TEST_CASE("ROM paint is drafted: Apply Paint and Throw Away show for the ROM only, and a stroke ends on release")

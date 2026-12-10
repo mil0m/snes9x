@@ -23,9 +23,51 @@ void PaintHistory::drop_redo()
     entries.resize(active);
 }
 
+void PaintHistory::erase(Target t, const std::vector<uint32_t> &offsets)
+{
+    if (open && (open->target != t || !open->erase))
+        close_open();
+    // Only bytes that have paint: a patch, or a value in the draft.
+    std::vector<uint32_t> painted;
+    if (drafted(t))
+    {
+        auto now = pending();
+        for (auto o : offsets)
+            if (o < store.size(t) && (now.values.count(o) || (store.patch(t, o) && !now.erased.count(o))))
+                painted.push_back(o);
+    }
+    else
+        for (auto o : offsets)
+            if (o < store.size(t) && store.patch(t, o) && !store.skip(t, o))
+                painted.push_back(o);
+    if (painted.empty())
+        return;
+    if (!open)
+    {
+        drop_redo();
+        open = PaintEntry{};
+        open->kind = drafted(t) ? PaintEntry::Draft : PaintEntry::Live;
+        open->target = t;
+        open->erase = true;
+        open->strokes.emplace_back();
+    }
+    std::vector<std::pair<uint32_t, std::optional<uint8_t>>> patches;
+    for (auto o : painted)
+    {
+        open->strokes.front().push_back({ o, 0 });
+        if (open->kind != PaintEntry::Live)
+            continue;
+        uint8_t now = store.read(t, o);
+        open->written.push_back({ o, now, now, store.patch(t, o), true }); // the byte stays; only the patch goes
+        patches.push_back({ o, std::nullopt });
+    }
+    if (!patches.empty())
+        store.set_patches(t, patches);
+}
+
 void PaintHistory::dab(Target t, const PaintBytes &bytes)
 {
-    if (open && open->target != t)
+    if (open && (open->target != t || open->erase))
         close_open();
     if (!open)
     {
@@ -80,7 +122,8 @@ void PaintHistory::undo_writes(const PaintEntry &e)
     std::vector<std::pair<uint32_t, std::optional<uint8_t>>> patches;
     for (auto it = e.written.rbegin(); it != e.written.rend(); ++it)
     {
-        store.write(e.target, it->offset, it->old_byte);
+        if (it->old_byte != it->new_byte || !it->unpatch) // an erased byte that stayed isn't written over
+            store.write(e.target, it->offset, it->old_byte);
         patches.push_back({ it->offset, it->old_patch });
     }
     if (!patches.empty())
@@ -92,8 +135,9 @@ void PaintHistory::redo_writes(const PaintEntry &e)
     std::vector<std::pair<uint32_t, std::optional<uint8_t>>> patches;
     for (auto &w : e.written)
     {
-        store.write(e.target, w.offset, w.new_byte);
-        patches.push_back({ w.offset, w.new_byte });
+        if (w.old_byte != w.new_byte || !w.unpatch)
+            store.write(e.target, w.offset, w.new_byte);
+        patches.push_back({ w.offset, w.unpatch ? std::nullopt : std::optional<uint8_t>(w.new_byte) });
     }
     if (!patches.empty())
         store.set_patches(e.target, patches);
@@ -103,12 +147,13 @@ void PaintHistory::expand(size_t index)
 {
     PaintEntry e = std::move(entries[index]);
     std::vector<PaintEntry> back;
-    for (auto &s : e.strokes)
+    for (size_t i = 0; i < e.strokes.size(); i++)
     {
         PaintEntry d;
         d.kind = PaintEntry::Draft;
         d.target = e.target;
-        d.strokes = { s };
+        d.erase = i < e.erasers.size() && e.erasers[i];
+        d.strokes = { e.strokes[i] };
         back.push_back(std::move(d));
     }
     entries.erase(entries.begin() + long(index));
@@ -163,19 +208,43 @@ void PaintHistory::go_to(size_t count)
     }
 }
 
-std::map<uint32_t, uint8_t> PaintHistory::draft() const
+PaintHistory::Pending PaintHistory::pending() const
 {
-    std::map<uint32_t, uint8_t> out;
+    Pending out;
     auto add = [&](const PaintEntry &e) {
-        if (e.kind == PaintEntry::Draft)
-            for (auto &s : e.strokes)
-                for (auto [o, v] : s)
-                    out[o] = v;
+        if (e.kind != PaintEntry::Draft)
+            return;
+        for (auto &s : e.strokes)
+            for (auto [o, v] : s)
+                if (e.erase)
+                {
+                    out.values.erase(o);
+                    out.erased.insert(o);
+                }
+                else
+                {
+                    out.values[o] = v;
+                    out.erased.erase(o);
+                }
     };
     for (size_t i = 0; i < active; i++)
         add(entries[i]);
     if (open)
         add(*open);
+    return out;
+}
+
+std::map<uint32_t, uint8_t> PaintHistory::draft() const
+{
+    return pending().values;
+}
+
+std::set<uint32_t> PaintHistory::erasing() const
+{
+    std::set<uint32_t> out;
+    for (auto o : pending().erased)
+        if (store.patch(Target::ROM, o)) // paint that's in the game; a drafted value just left the draft
+            out.insert(o);
     return out;
 }
 
@@ -187,13 +256,16 @@ std::optional<PaintHistory::Applied> PaintHistory::apply()
     for (size_t i = 0; i < active; i++)
         if (entries[i].kind == PaintEntry::Draft)
             drafted_at.push_back(i);
-    if (drafted_at.empty())
+    if (drafted_at.empty() || !has_draft())
         return std::nullopt;
     PaintEntry batch;
     batch.kind = PaintEntry::Applied;
     batch.target = Target::ROM;
     for (auto i : drafted_at)
+    {
         batch.strokes.push_back(entries[i].strokes.front());
+        batch.erasers.push_back(entries[i].erase);
+    }
     for (auto [o, v] : draft())
     {
         if (store.skip(Target::ROM, o))
@@ -202,6 +274,16 @@ std::optional<PaintHistory::Applied> PaintHistory::apply()
             continue;
         }
         batch.written.push_back({ o, store.read(Target::ROM, o), v, store.patch(Target::ROM, o) });
+    }
+    for (auto o : erasing())
+    {
+        if (store.skip(Target::ROM, o))
+        {
+            batch.skipped++;
+            continue;
+        }
+        uint8_t now = store.read(Target::ROM, o);
+        batch.written.push_back({ o, now, store.unpainted(Target::ROM, o).value_or(now), store.patch(Target::ROM, o), true });
     }
     redo_writes(batch);
     drop_redo();
@@ -225,7 +307,10 @@ void PaintHistory::discard_draft()
     PaintEntry gone;
     gone.kind = PaintEntry::Discarded;
     for (auto i : drafted_at)
+    {
         gone.strokes.push_back(entries[i].strokes.front());
+        gone.erasers.push_back(entries[i].erase);
+    }
     drop_redo();
     for (auto it = drafted_at.rbegin(); it != drafted_at.rend(); ++it)
         entries.erase(entries.begin() + long(*it));
@@ -268,6 +353,7 @@ std::vector<PaintHistory::Row> PaintHistory::rows() const
         r.strokes = e.strokes.size();
         r.bytes = e.kind == PaintEntry::Applied ? e.written.size() : byte_count(e.strokes);
         r.skipped = e.skipped;
+        r.erase = e.erase;
         r.active = i < active;
         r.index = i;
         uint32_t first = UINT32_MAX;
@@ -279,7 +365,7 @@ std::vector<PaintHistory::Row> PaintHistory::rows() const
                 values.insert(v);
             }
         r.first = first == UINT32_MAX ? 0 : first;
-        r.value = values.size() == 1 ? *values.begin() : -1;
+        r.value = values.size() == 1 && !e.erase ? *values.begin() : -1;
         out.push_back(r);
     }
     return out;

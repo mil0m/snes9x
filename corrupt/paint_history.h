@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,9 @@ struct PaintStore
     // Many at once (the recipe's patch list is rebuilt on every change). Empty value: no patch.
     virtual void set_patches(Target t, const std::vector<std::pair<uint32_t, std::optional<uint8_t>>> &patches) = 0;
     virtual bool skip(Target, uint32_t) const { return false; } // locked or guarded (#58)
+    // The byte as the game has it without any paint, where that is known: the clean ROM's.
+    // The memories the game writes itself have no such value.
+    virtual std::optional<uint8_t> unpainted(Target, uint32_t) const { return std::nullopt; }
     virtual ~PaintStore() = default;
 };
 
@@ -42,10 +46,13 @@ struct PaintEntry
         uint32_t offset;
         uint8_t old_byte, new_byte;
         std::optional<uint8_t> old_patch;
+        bool unpatch = false; // the eraser: afterwards the byte has no patch (else new_byte is its patch)
     };
     Kind kind = Draft;
     Target target = Target::ROM;
+    bool erase = false;              // Draft and Live: a stroke of the eraser (its bytes' values mean nothing)
     std::vector<PaintBytes> strokes; // Draft and Live: one; Applied and Discarded: the strokes they took
+    std::vector<char> erasers;       // Applied and Discarded: which of those strokes were the eraser's
     std::vector<Written> written;    // Live and Applied: what changed, to take it out again
     size_t skipped = 0;              // Applied: guarded bytes left alone
 };
@@ -64,6 +71,10 @@ class PaintHistory
 
     // A dab of the brush: part of the stroke being drawn until end_stroke().
     void dab(Target t, const PaintBytes &bytes);
+    // A dab of the eraser: the paint on these bytes goes (the patch, or the draft's value).
+    // Bytes with no paint are passed over. Drafted for the ROM, where Apply also gives the
+    // byte its unpainted value back; at once for the others, where the byte stays as it is.
+    void erase(Target t, const std::vector<uint32_t> &offsets);
     void end_stroke();
     void stroke(Target t, const PaintBytes &bytes) // a whole stroke at once (an imported picture)
     {
@@ -78,7 +89,8 @@ class PaintHistory
     void go_to(size_t count); // keep the oldest `count` entries in effect
 
     std::map<uint32_t, uint8_t> draft() const; // ROM offset -> value, later strokes win
-    bool has_draft() const { return !draft().empty(); }
+    std::set<uint32_t> erasing() const; // ROM offsets whose paint the draft takes out at Apply
+    bool has_draft() const { return !draft().empty() || !erasing().empty(); }
 
     struct Applied
     {
@@ -102,6 +114,7 @@ class PaintHistory
         uint32_t first = 0;
         int value = -1; // the one value painted, or -1 for several
         size_t skipped = 0;
+        bool erase = false; // a stroke of the eraser
         bool active = true; // false: undone, can be redone
         size_t index = 0;   // go_to(index + 1) goes back to just after it
     };
@@ -109,6 +122,14 @@ class PaintHistory
 
   private:
     void close_open();
+    // What the drafted strokes in effect come to: the values to paint, and the bytes whose
+    // last stroke was the eraser's.
+    struct Pending
+    {
+        std::map<uint32_t, uint8_t> values;
+        std::set<uint32_t> erased;
+    };
+    Pending pending() const;
     void drop_redo();
     void undo_writes(const PaintEntry &e);
     void redo_writes(const PaintEntry &e);

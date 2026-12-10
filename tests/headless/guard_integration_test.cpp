@@ -787,6 +787,49 @@ TEST_SUITE("ROM corruption in the real core")
         CHECK(alive(h));
     }
 
+    TEST_CASE("paint: the eraser gives applied ROM paint its clean byte back at Apply, and takes RAM paint out of the recipe")
+    {
+        Harness h(testrom::Crash::None, Recipe{}, PolicyKind::Skip);
+        h.engine.set_active(false);
+        Painting p(h);
+        h.run(30);
+        constexpr uint32_t kData = 0x3000; // padding the game never runs
+        uint8_t clean = h.memory.read(Target::ROM, kData);
+        uint8_t clean2 = h.memory.read(Target::ROM, kData + 1);
+        p.history.stroke(Target::ROM, { { kData, uint8_t(clean ^ 0x55) }, { kData + 1, uint8_t(clean2 ^ 0x66) } });
+        REQUIRE(p.history.apply());
+        CHECK(h.memory.read(Target::ROM, kData) == uint8_t(clean ^ 0x55));
+        CHECK(h.rom.changed() == 2);
+
+        p.history.erase(Target::ROM, { kData, kData + 7 }); // the second wasn't painted
+        p.history.end_stroke();
+        CHECK(h.memory.read(Target::ROM, kData) == uint8_t(clean ^ 0x55)); // drafted
+        CHECK(p.history.erasing() == std::set<uint32_t>{ kData });
+        auto applied = p.history.apply();
+        REQUIRE(applied);
+        CHECK(applied->bytes == 1);
+        CHECK(h.memory.read(Target::ROM, kData) == clean); // the clean game's byte
+        CHECK(h.memory.read(Target::ROM, kData + 1) == uint8_t(clean2 ^ 0x66));
+        CHECK_FALSE(patch_byte(h.engine.recipe().patches, Target::ROM, kData));
+        CHECK(patch_byte(h.engine.recipe().patches, Target::ROM, kData + 1));
+        CHECK(h.rom.changed() == 1);
+        h.run(60);
+        CHECK(alive(h));
+
+        // Undo: the paint is back, in the game and the recipe.
+        CHECK(p.history.undo());
+        CHECK(h.memory.read(Target::ROM, kData) == uint8_t(clean ^ 0x55));
+        CHECK(patch_byte(h.engine.recipe().patches, Target::ROM, kData) == uint8_t(clean ^ 0x55));
+
+        // RAM: the patch goes, the byte is the game's.
+        p.history.stroke(Target::WRAM, { { 0x1F00, 0x42 } });
+        CHECK(patch_byte(h.engine.recipe().patches, Target::WRAM, 0x1F00) == 0x42);
+        p.history.erase(Target::WRAM, { 0x1F00 });
+        p.history.end_stroke();
+        CHECK_FALSE(patch_byte(h.engine.recipe().patches, Target::WRAM, 0x1F00));
+        CHECK(h.memory.read(Target::WRAM, 0x1F00) == 0x42); // as it is, until the game or the next run changes it
+    }
+
     TEST_CASE("paint: a stroke the game survives for ten seconds stays, in the game and the recipe")
     {
         Harness h(testrom::Crash::None, Recipe{}, PolicyKind::Skip);

@@ -298,6 +298,28 @@ void PixelView::setPaintMode(bool on)
     viewport()->setCursor(on ? Qt::CrossCursor : Qt::ArrowCursor);
 }
 
+void PixelView::setErasing(bool on)
+{
+    erasing_ = on;
+    if (!on)
+        painted.clear();
+    viewport()->update();
+}
+
+void PixelView::setPainted(const std::vector<uint32_t> &offsets)
+{
+    painted.assign(offsets.empty() || !erasing_ ? 0 : snap.bytes.size(), 0);
+    for (auto o : offsets)
+        if (o < painted.size())
+            painted[o] = 1;
+    viewport()->update();
+}
+
+size_t PixelView::paintedMarks() const
+{
+    return size_t(std::count(painted.begin(), painted.end(), uint8_t(1)));
+}
+
 void PixelView::paintAt(uint32_t offset)
 {
     // A square brush centred on the byte, clipped to its row's edges and the memory's end.
@@ -313,6 +335,12 @@ void PixelView::paintAt(uint32_t offset)
             if (o < snap.bytes.size() && (!paint_clip || paint_clip->contains(uint32_t(o))))
             {
                 offsets.push_back(uint32_t(o));
+                if (erasing_)
+                {
+                    if (o < painted.size())
+                        painted[o] = 0; // at once; what the byte is now comes with the next look
+                    continue;
+                }
                 snap.bytes[o] = paint_value;
                 if (snap.target == corrupt::Target::ROM) // drafted until Apply Paint (#66)
                 {
@@ -638,6 +666,8 @@ void PixelView::paintEvent(QPaintEvent *)
             }
             if (sel && offset >= sel->first && offset <= sel->second && (!rect_sel || rect_sel->contains(uint32_t(offset))))
                 colour = blend(colour, highlight, 0.45f);
+            if (offset < painted.size() && painted[offset])
+                colour = blend(colour, highlight, 0.6f); // paint the eraser can take off
             if (offset < drafted.size() && drafted[offset])
             {
                 colour = blend(colour, highlight, 0.35f); // drafted paint, not in the game yet

@@ -35,6 +35,12 @@ class RecipePaintStore : public PaintStore
         if (!set.empty())
             engine.add_patches(t, set);
     }
+    std::optional<uint8_t> unpainted(Target t, uint32_t offset) const override
+    {
+        if (is_code_memory(t) && offset < rom.clean().size())
+            return rom.clean()[offset];
+        return std::nullopt;
+    }
     bool skip(Target t, uint32_t offset) const override
     {
         return rom.locked_mask().is_hot(t, offset) || engine.guarded_mask().is_hot(t, offset);

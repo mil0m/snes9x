@@ -234,6 +234,15 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     brush_spin->setPrefix(tr("Brush "));
     brush_spin->setAccessibleName(tr("Brush size"));
     brush_spin->setToolTip(tr("Brush size in bytes, square"));
+    eraser_button = new QPushButton(ui::icon("eraser"), QString(), view_options);
+    eraser_button->setObjectName("eraser");
+    eraser_button->setCheckable(true);
+    eraser_button->setAutoDefault(false);
+    eraser_button->setAccessibleName(tr("Eraser"));
+    eraser_button->setToolTip(tr("Eraser: drag to take the paint off bytes, inside the picked area. While it's on, "
+                                 "the painted bytes are marked. On the ROM it's a draft like paint: Apply Paint gives "
+                                 "those bytes the clean game's values back. On other memories the paint leaves the "
+                                 "recipe and the bytes stay as they are until the next run. Cmd+Z undoes a stroke."));
     // The picture round trip, in one menu button (two buttons made the Workshop too wide).
     picture_button = new QPushButton(ui::icon("chevron-down"), tr("Picture"), view_options);
     picture_button->setObjectName("picture");
@@ -296,6 +305,8 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     discard_button->setToolTip(tr("Forget the drafted strokes (Undo brings them back)"));
     paint_row->addWidget(undo_button);
     paint_row->addWidget(redo_button);
+    eraser_button->setParent(paint_bar); // with undo and redo: the row above has no room left at the Workshop's narrowest
+    paint_row->addWidget(eraser_button);
     paint_row->addWidget(draft_label, 1);
     paint_row->addWidget(apply_button);
     paint_row->addWidget(discard_button);
@@ -530,7 +541,8 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     pixels->onZoomChanged = [this] { zoomChanged(); };
     pixels->onHover = [this](std::optional<uint32_t> offset) { hovered(offset); };
     pixels->onPaint = [this](const std::vector<uint32_t> &offsets) {
-        auto err = this->source.paint(target(), offsets, uint8_t(paint_value->value()));
+        auto err = eraser_button->isChecked() ? this->source.erasePaint(target(), offsets)
+                                              : this->source.paint(target(), offsets, uint8_t(paint_value->value()));
         if (!err.empty())
             selection_label->setText(tr("Couldn't paint: %1").arg(QString::fromStdString(err)));
     };
@@ -540,6 +552,11 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         refresh();
     };
     connect(paint_button, &QPushButton::toggled, this, [this](bool on) { paintToggled(on); });
+    connect(eraser_button, &QPushButton::toggled, this, [this](bool on) {
+        pixels->setErasing(on);
+        paint_value->setEnabled(!on);
+        showPainted();
+    });
     connect(export_png, &QAction::triggered, this, [this] {
         auto path = QFileDialog::getSaveFileName(this, tr("Export PNG"),
                                                  QDir::home().filePath(QString("%1.png").arg(target_name(target()))),
@@ -1003,6 +1020,12 @@ void MemoryViewer::paintToolsShown()
         refreshPaint();
 }
 
+void MemoryViewer::showPainted()
+{
+    if (eraser_button->isChecked())
+        pixels->setPainted(source.paintedOffsets(target()));
+}
+
 void MemoryViewer::refreshPaint()
 {
     if (!paint_bar->isVisible())
@@ -1040,10 +1063,11 @@ void MemoryViewer::refreshPaint()
     auto rows = source.paintRows();
     QString key;
     for (auto &r : rows)
-        key += QString("%1:%2:%3:%4:%5;").arg(r.index).arg(int(r.kind)).arg(r.active).arg(r.bytes).arg(r.strokes);
+        key += QString("%1:%2:%3:%4:%5:%6;").arg(r.index).arg(int(r.kind)).arg(r.active).arg(r.bytes).arg(r.strokes).arg(r.erase);
     if (key == shown_history)
         return;
     shown_history = key;
+    showPainted(); // a stroke, an undo: what's painted changed
     history_list->clear();
     QColor quiet = ui::toneColor(ui::Tone::Secondary, palette());
     for (auto &r : rows)
@@ -1054,12 +1078,16 @@ void MemoryViewer::refreshPaint()
         switch (r.kind)
         {
         case corrupt::PaintEntry::Draft:
-            text = tr("Stroke · %1 at %2 → %3").arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), where, value);
+            text = r.erase ? tr("Erased · %1 at %2").arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), where)
+                           : tr("Stroke · %1 at %2 → %3").arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), where, value);
             break;
         case corrupt::PaintEntry::Live:
-            text = tr("Stroke · %1 of %2 at %3 → %4")
-                       .arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), QString(corrupt::target_name(r.target)), where,
-                            value);
+            text = r.erase ? tr("Erased · %1 of %2 at %3")
+                                 .arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), QString(corrupt::target_name(r.target)),
+                                      where)
+                           : tr("Stroke · %1 of %2 at %3 → %4")
+                                 .arg(count(r.bytes, tr("1 byte"), tr("%1 bytes")), QString(corrupt::target_name(r.target)),
+                                      where, value);
             break;
         case corrupt::PaintEntry::Applied:
             text = tr("Applied · %1, %2")
@@ -1188,6 +1216,8 @@ void MemoryViewer::paintToggled(bool on)
     pixels->setPaintMode(on);
     paint_value->setVisible(on); // the paint tools only while painting
     brush_spin->setVisible(on);
+    if (!on)
+        eraser_button->setChecked(false);
     paintToolsShown();
 }
 

@@ -43,6 +43,11 @@ struct FakeStore : PaintStore
                 patches.erase({ t, o });
     }
     bool skip(Target t, uint32_t o) const override { return t == Target::ROM && guarded.count(o); }
+    // The game without paint: known for the ROM (here every clean byte is its offset's low byte).
+    std::optional<uint8_t> unpainted(Target t, uint32_t o) const override
+    {
+        return t == Target::ROM ? std::optional<uint8_t>(uint8_t(o)) : std::nullopt;
+    }
 
     uint8_t rom(uint32_t o) const { return read(Target::ROM, o); }
     uint8_t wram(uint32_t o) const { return read(Target::WRAM, o); }
@@ -218,5 +223,137 @@ TEST_SUITE("paint history")
         CHECK(h.rows().empty());
         CHECK(h.draft().empty());
         CHECK_FALSE(h.undo());
+    }
+
+    TEST_CASE("the eraser on RAM: the patch goes and the byte stays; undo puts the patch back")
+    {
+        FakeStore store;
+        PaintHistory h(store);
+        h.stroke(Target::WRAM, bytes({ 0x20, 0x21, 0x22 }, 0x55));
+        store.bytes[{ Target::WRAM, 0x21 }] = 0x99; // the game wrote it since
+        size_t writes = store.writes;
+        h.erase(Target::WRAM, { 0x21, 0x22, 0x30 }); // 0x30 was never painted
+        h.erase(Target::WRAM, { 0x20 });             // the same drag
+        h.end_stroke();
+        CHECK(store.patches.empty());
+        CHECK(store.wram(0x21) == 0x99); // nothing knows what it was: it stays
+        CHECK(store.wram(0x22) == 0x55);
+        CHECK(store.writes == writes);
+        auto rows = h.rows();
+        REQUIRE(rows.size() == 2);
+        CHECK(rows[0].erase);
+        CHECK(rows[0].kind == PaintEntry::Live);
+        CHECK(rows[0].bytes == 3); // the painted ones only
+        CHECK(rows[0].first == 0x20);
+        CHECK_FALSE(rows[1].erase);
+
+        CHECK(h.undo());
+        CHECK(store.patches.size() == 3);
+        CHECK(store.patches[{ Target::WRAM, 0x21 }] == 0x55);
+        CHECK(store.wram(0x21) == 0x99); // undo gives the paint back, not an old byte
+        CHECK(h.redo());
+        CHECK(store.patches.empty());
+    }
+
+    TEST_CASE("an eraser drag over bytes with no paint is no stroke")
+    {
+        FakeStore store;
+        PaintHistory h(store);
+        h.erase(Target::WRAM, { 1, 2, 3 });
+        h.end_stroke();
+        h.erase(Target::ROM, { 1, 2, 3 });
+        h.end_stroke();
+        CHECK(h.rows().empty());
+        CHECK_FALSE(h.can_undo());
+        CHECK_FALSE(h.has_draft());
+    }
+
+    TEST_CASE("the eraser on the ROM's draft: drafted bytes leave it, and a later stroke paints again")
+    {
+        FakeStore store;
+        PaintHistory h(store);
+        h.stroke(Target::ROM, bytes({ 0x10, 0x11, 0x12 }, 0xEA));
+        h.erase(Target::ROM, { 0x11, 0x12, 0x40 });
+        h.end_stroke();
+        CHECK(h.draft() == std::map<uint32_t, uint8_t>{ { 0x10, 0xEA } });
+        CHECK(h.erasing().empty()); // nothing of it was in the game
+        CHECK(store.writes == 0);
+        h.stroke(Target::ROM, bytes({ 0x12 }, 0x01));
+        CHECK(h.draft() == std::map<uint32_t, uint8_t>{ { 0x10, 0xEA }, { 0x12, 0x01 } });
+        CHECK(h.undo()); // the repaint
+        CHECK(h.undo()); // the erasing
+        CHECK(h.draft().size() == 3);
+        CHECK(h.redo());
+        CHECK(h.draft().size() == 1);
+        // Erasing all of it leaves nothing to apply.
+        h.erase(Target::ROM, { 0x10 });
+        h.end_stroke();
+        CHECK_FALSE(h.has_draft());
+        CHECK_FALSE(h.apply().has_value());
+    }
+
+    TEST_CASE("the eraser on applied ROM paint: drafted, then Apply writes the clean byte and drops the patch")
+    {
+        FakeStore store;
+        store.bytes[{ Target::ROM, 0x10 }] = 0x10; // the clean game
+        store.bytes[{ Target::ROM, 0x11 }] = 0x11;
+        PaintHistory h(store);
+        h.stroke(Target::ROM, bytes({ 0x10, 0x11 }, 0xEA));
+        REQUIRE(h.apply());
+        CHECK(store.rom(0x10) == 0xEA);
+
+        h.erase(Target::ROM, { 0x10 });
+        h.end_stroke();
+        CHECK(store.rom(0x10) == 0xEA); // a draft: not in the game yet
+        CHECK(store.patches.size() == 2);
+        CHECK(h.erasing() == std::set<uint32_t>{ 0x10 });
+        CHECK(h.has_draft());
+        CHECK(h.draft().empty());
+        h.stroke(Target::ROM, bytes({ 0x12 }, 0x77)); // paint and erasing go in together
+
+        auto applied = h.apply();
+        REQUIRE(applied);
+        CHECK(applied->bytes == 2);
+        CHECK(store.rom(0x10) == 0x10); // clean again
+        CHECK(store.rom(0x11) == 0xEA);
+        CHECK(store.rom(0x12) == 0x77);
+        CHECK(store.patches.count({ Target::ROM, 0x10 }) == 0);
+        CHECK(store.patches.size() == 2);
+        CHECK(h.erasing().empty());
+
+        // Undo: the batch comes out, the paint is back in the game, and both strokes are drafted again.
+        CHECK(h.undo());
+        CHECK(store.rom(0x10) == 0xEA);
+        CHECK(store.patches[{ Target::ROM, 0x10 }] == 0xEA);
+        CHECK(store.patches.count({ Target::ROM, 0x12 }) == 0);
+        CHECK(h.erasing() == std::set<uint32_t>{ 0x10 });
+        CHECK(h.draft() == std::map<uint32_t, uint8_t>{ { 0x12, 0x77 } });
+        auto rows = h.rows();
+        REQUIRE(rows.size() == 3);
+        CHECK(rows[1].erase); // the erasing stroke, as it was
+        CHECK_FALSE(rows[0].erase);
+
+        // Guarded bytes keep their paint, and are counted.
+        store.guarded.insert(0x10);
+        applied = h.apply();
+        REQUIRE(applied);
+        CHECK(applied->skipped == 1);
+        CHECK(store.rom(0x10) == 0xEA);
+    }
+
+    TEST_CASE("erasing paint that came with the recipe (no stroke of this session)")
+    {
+        FakeStore store;
+        store.bytes[{ Target::ROM, 0x50 }] = 0xEA;
+        store.patches[{ Target::ROM, 0x50 }] = 0xEA;
+        store.patches[{ Target::VRAM, 0x08 }] = 0x01;
+        PaintHistory h(store);
+        h.erase(Target::ROM, { 0x50 });
+        h.end_stroke();
+        REQUIRE(h.apply());
+        CHECK(store.rom(0x50) == 0x50);
+        h.erase(Target::VRAM, { 0x08 });
+        h.end_stroke();
+        CHECK(store.patches.empty());
     }
 }

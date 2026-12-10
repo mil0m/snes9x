@@ -99,6 +99,8 @@ struct SessionMemorySource : MemorySource
     bool canUndoPaint() override { return s.canUndoPaint(); }
     bool canRedoPaint() override { return s.canRedoPaint(); }
     size_t draftSize() override { return s.draftSize(); }
+    std::string erasePaint(Target t, const std::vector<uint32_t> &offsets) override { return s.erasePaint(t, offsets); }
+    std::vector<uint32_t> paintedOffsets(Target t) override { return s.paintedOffsets(t); }
     bool paintWatching() override { return s.paintWatching(); }
     std::string paintNews() override { return s.paintNews(); }
 };
@@ -474,6 +476,25 @@ void CorruptionDock::tour(const QString &dir)
                 .arg(status.rom_changed));
         cockpit->refresh();
         shot(cockpit, "10d-cockpit-paint-taken-back");
+    });
+    // The eraser: half of the drafted stroke rubbed out again.
+    steps->push_back([=, this] {
+        auto memory_page = workshop->memoryPage();
+        if (auto eraser = memory_page->findChild<QPushButton *>("eraser"); eraser && eraser->isVisible())
+            eraser->setChecked(true);
+        std::vector<uint32_t> offsets;
+        for (uint32_t o = 0x200; o < 0x400; o++)
+            offsets.push_back(o);
+        auto &session = CorruptionSession::get();
+        session.erasePaint(Target::ROM, offsets);
+        session.endStroke();
+        memory_page->refresh();
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "10e-workshop-memory-eraser");
+        log(QString("eraser: draft %1").arg(CorruptionSession::get().draftSize()));
+        if (auto eraser = workshop->memoryPage()->findChild<QPushButton *>("eraser"))
+            eraser->setChecked(false);
     });
     steps->push_back([=, this] {
         choose(workshop->memoryPage(), "target", "vram");

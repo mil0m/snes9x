@@ -69,6 +69,13 @@ class PixelView : public QAbstractScrollArea, public MemoryPane
     bool paintMode() const { return paint_mode; }
     void setPaintValue(uint8_t value) { paint_value = value; }
     void setBrush(int size) { brush = std::clamp(size, 1, 64); }
+    // The eraser: the drag is handed to onPaint as ever, but shows no value of its own (what
+    // an erased byte becomes is the game's business). While it is on, the bytes given to
+    // setPainted are marked, so there is something to aim at.
+    void setErasing(bool on);
+    bool erasing() const { return erasing_; }
+    void setPainted(const std::vector<uint32_t> &offsets);
+    size_t paintedMarks() const; // how many are marked now (none while not erasing)
     std::function<void(const std::vector<uint32_t> &)> onPaint;
     std::function<void(uint8_t)> onPick;
     std::function<void()> onStrokeEnd; // the mouse let go: one stroke for the paint history (#66)
@@ -118,6 +125,8 @@ class PixelView : public QAbstractScrollArea, public MemoryPane
     void zoomTo(int zoom, std::optional<QPoint> around);
 
     corrupt::MemorySnapshot snap;
+    bool erasing_ = false;
+    std::vector<uint8_t> painted; // per byte: 1 where the recipe has paint, for the eraser
     std::vector<uint8_t> drafted; // per byte: 1 where paint is drafted, not in the game yet (#66)
     Overlay overlay = Overlay::Activity;
     std::optional<uint32_t> anchor;

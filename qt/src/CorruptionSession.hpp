@@ -165,6 +165,10 @@ class CorruptionSession
     // painted. Painted bytes are kept in the recipe as patches (a new recipe is made if none
     // is loaded). Error or empty.
     std::string paint(corrupt::Target t, const std::vector<uint32_t> &offsets, uint8_t value);
+    // A dab of the eraser: the paint on these bytes goes. Drafted for the ROM (Apply gives the
+    // clean bytes back); for the others the patch goes and the byte stays.
+    std::string erasePaint(corrupt::Target t, const std::vector<uint32_t> &offsets);
+    std::vector<uint32_t> paintedOffsets(corrupt::Target t); // the recipe's painted bytes there, for the eraser to aim at
     void endStroke();
     std::string applyPaint(); // at once while paused, else between the next two frames
     bool undoPaint();

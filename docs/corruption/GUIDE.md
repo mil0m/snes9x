@@ -664,6 +664,12 @@ The old Photoshop way, built in. In the Memory page's **Pixels** view:
   Paint** on the ROM page forgets all the ROM's paint). Paint outside every area (from an
   older recipe, or an imported picture) is listed as **Other paint**. While painting, the
   strokes' history takes the place of *What's where*.
+- **The eraser** (beside Undo and Redo while painting) turns the brush around: a drag takes
+  the paint off the bytes it passes, inside the picked area. While it's on, the painted
+  bytes are marked on the picture. On the ROM it is a draft like paint, and **Apply Paint**
+  gives those bytes the clean game's values back. On the other memories the paint leaves
+  the recipe and the bytes stay as they are until the next run. An erasing stroke is in the
+  history and can be undone like any other.
 - **Picture ▾ > Export PNG…** saves the selection (or the whole memory) as a greyscale
   picture; edit it in any image editor and **Picture ▾ > Import PNG…** puts the changed
   pixels back as paint (one stroke).

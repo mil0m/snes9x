@@ -142,3 +142,64 @@ widget cases, and a tour step that paints a real game.
   of a running RAM value can't be "applied" (it's live by choice); a crash caught first by
   the instant revert (#51, only while corrupting with ROM rules) fixes the byte without the
   history knowing, so that batch shows as kept.
+
+## An eraser (2026-12-10, from UX.md's *Later*)
+
+Paint could be undone stroke by stroke, or forgotten for a whole area (UX-15), but not
+rubbed out where it is wrong. The eraser is the brush turned around: a drag takes the paint
+off the bytes it passes.
+
+### What erasing a byte means
+
+- **Its paint leaves the recipe** (the patch goes), or leaves the draft if it wasn't
+  applied yet.
+- **On the ROM the byte gets the clean game's value back**, since the app keeps the clean
+  ROM. Like paint, that is drafted: the picture shows the clean value with the draft's
+  mark, and **Apply Paint** takes the paint out of the game (with the same ten-second
+  crash watch, though going back to clean is the safe direction).
+- **On the other memories the byte stays as it is.** Nothing knows what it "was": the game
+  has rewritten it since, or will. Its paint just isn't put back when the next run starts.
+  This is what forgetting an area's paint already does.
+- Bytes with no paint are passed over, so a drag over clean bytes makes no history entry.
+- The eraser stays inside the picked area, as the brush does.
+
+### In the history
+
+An erasing stroke is a stroke: *Erased · 12 bytes at 0x1234*. Undo puts the paint back
+(the patch, and on the ROM the painted value, once applied); redo takes it out again. A
+later stroke over an erased byte paints it again; an eraser over a drafted byte takes it
+out of the draft. Apply writes paint and erasures together as one batch.
+
+### How it's built
+
+- `PaintHistory::erase(target, offsets)`, a dab of the eraser, beside `dab()`. An entry
+  says whether it erases; a batch remembers it per stroke, so undoing Apply gives the
+  strokes back as they were.
+- `PaintHistory::erasing()`: the ROM bytes whose paint the draft takes out at Apply.
+  `PaintStore::unpainted(target, offset)`: the byte without any paint, where that is known
+  (the clean ROM), for the value to write and to show.
+- Session `erasePaint`, `MemorySource::erasePaint`; the snapshot shows erased ROM bytes
+  clean, with the draft mark.
+- Viewer: an **Eraser** toggle beside the brush's value while painting. While it is on, the
+  painted bytes of this memory are marked on the picture, so there is something to aim at.
+- Not in this step: the remote page (its paint is whole strokes of one value).
+
+### How it went (the eraser)
+
+Built as planned, in one evening. The history needed three small things: an entry that says
+it erases, a batch that remembers which of its strokes did (so undoing Apply returns them
+as they were), and a written byte that says its patch goes instead of being set. An erased
+byte that stays (every memory but the ROM) is not written over on undo or redo, only its
+patch comes and goes: writing the "old" byte back would have put a stale value into a
+memory the game is using.
+
+- The button went beside Undo and Redo, not beside the brush's value as first planned: the
+  toolbar row had no room left at the Workshop's default width (the tour's picture showed
+  *Picture* pushed off the edge).
+- The marks on painted bytes show only while the eraser is on. With the brush, the picture
+  itself shows what was painted.
+- Tests: five cases in `paint_history_test.cpp`, one on the real core (applied ROM paint
+  erased, the clean byte back, the ROM's changed count down by one, undo), one in
+  `memory_viewer_test.cpp`. Tour shot `10e`.
+- Left out: the remote page has no eraser; imported pictures can't erase (a pixel is
+  always a value).

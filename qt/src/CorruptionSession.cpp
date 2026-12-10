@@ -821,6 +821,14 @@ MemorySnapshot CorruptionSession::memorySnapshot()
                 snap.bytes[o] = v;
                 snap.draft.push_back(o);
             }
+        // Drafted erasing: the clean byte, as Apply will leave it.
+        for (auto o : paint_history.erasing())
+            if (o < snap.bytes.size() && o < rom.clean().size())
+            {
+                snap.bytes[o] = rom.clean()[o];
+                snap.draft.push_back(o);
+            }
+        std::sort(snap.draft.begin(), snap.draft.end());
     }
     return snap;
 }
@@ -1608,6 +1616,32 @@ std::string CorruptionSession::paint(Target t, const std::vector<uint32_t> &offs
     return paintLocked(t, bytes, false);
 }
 
+std::string CorruptionSession::erasePaint(Target t, const std::vector<uint32_t> &offsets)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (!has_recipe)
+        return {}; // no recipe, no paint
+    paint_history.erase(t, offsets);
+    paint_news.clear();
+    if (!PaintHistory::drafted(t))
+        lookNow();
+    return {};
+}
+
+std::vector<uint32_t> CorruptionSession::paintedOffsets(Target t)
+{
+    std::lock_guard lock(mutex);
+    std::vector<uint32_t> out;
+    if (has_recipe)
+        for (auto &p : engine.recipe().patches)
+            if (p.target == t)
+                for (size_t i = 0; i < p.bytes.size(); i++)
+                    out.push_back(p.at + uint32_t(i));
+    return out;
+}
+
 std::string CorruptionSession::setBytes(Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes)
 {
     std::lock_guard lock(mutex);
@@ -1695,6 +1729,13 @@ void CorruptionSession::applyPaintLocked()
             first_kept = o;
             break;
         }
+    if (!first_kept)
+        for (auto o : paint_history.erasing())
+            if (paint_store.skip(Target::ROM, o))
+            {
+                first_kept = o;
+                break;
+            }
     auto state = access.save_state();
     auto applied = paint_history.apply();
     if (!applied)
@@ -1819,7 +1860,7 @@ bool CorruptionSession::canRedoPaint()
 size_t CorruptionSession::draftSize()
 {
     std::lock_guard lock(mutex);
-    return paint_history.draft().size();
+    return paint_history.draft().size() + paint_history.erasing().size();
 }
 
 std::string CorruptionSession::paintNews()
