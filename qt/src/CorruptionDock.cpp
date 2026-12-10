@@ -146,6 +146,7 @@ struct SessionFunctions : FunctionSource
 CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidget(tr("Corruption"), parent), app(app)
 {
     setObjectName("CorruptionDock");
+    ui::leaveFieldsOnClickAway(); // UX-6, for every window
     remote = new RemoteControl(this);
     control = std::make_unique<SessionControl>(app, *remote);
     actions = std::make_unique<RecipeActions>(*control, this, bundled_starters());

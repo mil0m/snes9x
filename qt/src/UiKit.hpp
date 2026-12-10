@@ -13,6 +13,7 @@
 #include <QWidget>
 
 class QComboBox;
+class QLineEdit;
 
 #include <cstddef>
 #include <cstdint>
@@ -73,6 +74,19 @@ QLayout *row(QWidget *w);
 // One label column for every form under root: the same width, so fields line up from
 // section to section.
 void alignForms(QWidget *root);
+
+// UX-6: a field for a number takes only what makes one. Digits, or hex after 0x or $ (what
+// corrupt::parse_number reads), with spaces around it so a pasted address goes in; a minus
+// only when asked. A key or a paste that doesn't fit changes nothing. What the program puts
+// in the field (setText) is shown as it is.
+void numbersOnly(QLineEdit *field, bool negative = false);
+// The same, and on leaving the field a number below lo becomes lo and one above hi becomes
+// hi, written the way it was typed (hex stays hex).
+void numberField(QLineEdit *field, qint64 lo, qint64 hi);
+// UX-6: a click on a window's background, its words, or a control that doesn't take the
+// focus itself ends the typing in a field (a line of text or a number box), in every
+// window: what was typed is taken, as with Tab. Call it from anywhere, once is enough.
+void leaveFieldsOnClickAway();
 
 // A home folder path written with ~.
 QString shortPath(const QString &path);

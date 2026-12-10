@@ -1034,6 +1034,12 @@ void RuleEditor::buildForm()
     for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, stamp_from, fill_value,
                     freeze_value, shift_fill, bitflip_mask })
         e->setFont(fixed);
+    // UX-6: these take only numbers; a byte's value past 255 becomes 255 on leaving (the
+    // addresses clamp to their memory below, UX-3).
+    for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, stamp_from })
+        ui::numbersOnly(e);
+    for (auto e : { fill_value, freeze_value, shift_fill, bitflip_mask })
+        ui::numberField(e, 0, 255);
 
     // Every change re-validates.
     auto changed = [this] { refresh(); };

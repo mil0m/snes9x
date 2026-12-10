@@ -15,6 +15,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMouseEvent>
 #include <QSpinBox>
 #include <QToolButton>
 #include <QVBoxLayout>
@@ -255,4 +256,150 @@ TEST_CASE("forms in different sections share one label width, so their fields li
     auto field = [](QFormLayout *f) { return f->itemAt(0, QFormLayout::FieldRole)->widget()->x(); };
     CHECK(field(a) == field(b));
     CHECK(ui::row(new QLineEdit(&w))->count() == 1);
+}
+
+namespace
+{
+
+// Types text a key at a time, as a person does: the field takes or refuses each one.
+void type(QLineEdit *e, const QString &text)
+{
+    e->selectAll();
+    e->del();
+    for (auto c : text)
+        e->insert(QString(c));
+}
+
+void click(QWidget *w)
+{
+    QPointF at(w->width() / 2.0, w->height() / 2.0);
+    QMouseEvent press(QEvent::MouseButtonPress, at, w->mapToGlobal(at), Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(w, &press);
+    QMouseEvent release(QEvent::MouseButtonRelease, at, w->mapToGlobal(at), Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+    QApplication::sendEvent(w, &release);
+}
+
+} // namespace
+
+TEST_CASE("a number field takes only what makes a number: digits, or hex after 0x or $ (UX-6)")
+{
+    QLineEdit e;
+    ui::numbersOnly(&e);
+    type(&e, "12ab3");
+    CHECK(e.text() == "123"); // letters aren't decimal digits
+    type(&e, "0x1Ag0");
+    CHECK(e.text() == "0x1A0");
+    type(&e, "$7fzf");
+    CHECK(e.text() == "$7ff");
+    type(&e, "-5");
+    CHECK(e.text() == "5"); // no minus unless the field asks for one
+    type(&e, "1 2");
+    CHECK(e.text() == "1 "); // a space ends the number
+    e.selectAll();
+    e.insert("  0x1A00 "); // a pasted address keeps the spaces around it
+    CHECK(e.text() == "  0x1A00 ");
+    e.selectAll();
+    e.insert("hello");
+    CHECK(e.text() == "  0x1A00 "); // a paste that isn't a number changes nothing
+    e.setText("banana"); // what the program puts there (a loaded file) is shown as it is
+    CHECK(e.text() == "banana");
+
+    QLineEdit signed_field;
+    ui::numbersOnly(&signed_field, true);
+    type(&signed_field, "-12-3");
+    CHECK(signed_field.text() == "-123");
+}
+
+TEST_CASE("a number field with a range moves a number outside it to the nearest end on leaving (UX-6)")
+{
+    QLineEdit e;
+    ui::numberField(&e, 0, 255);
+    type(&e, "300");
+    CHECK(e.text() == "300"); // while typing it stays: 300 may be on its way to 30
+    emit e.editingFinished();
+    CHECK(e.text() == "255");
+    type(&e, "0x1FF");
+    emit e.editingFinished();
+    CHECK(e.text() == "0xFF"); // hex stays hex
+    type(&e, "$100");
+    emit e.editingFinished();
+    CHECK(e.text() == "$FF");
+    type(&e, "0x7f");
+    emit e.editingFinished();
+    CHECK(e.text() == "0x7f"); // in range: left as typed
+    type(&e, "");
+    emit e.editingFinished();
+    CHECK(e.text().isEmpty()); // nothing to fix: the form's error line says it's missing
+
+    QLineEdit low;
+    ui::numberField(&low, -8, 8);
+    type(&low, "-20");
+    emit low.editingFinished();
+    CHECK(low.text() == "-8");
+}
+
+TEST_CASE("clicking a window's background takes the focus out of a field (UX-6)")
+{
+    ui::leaveFieldsOnClickAway();
+    ui::leaveFieldsOnClickAway(); // asked for by every window: once is enough
+    QWidget w;
+    auto v = new QVBoxLayout(&w);
+    auto field = new QLineEdit(&w);
+    auto other = new QLineEdit(&w);
+    auto spin = new QSpinBox(&w);
+    auto label = new QLabel("Some words", &w);
+    auto button = new QPushButton("Go", &w);
+    button->setFocusPolicy(Qt::TabFocus); // as on the Mac, where a click doesn't focus a button
+    auto check = new QCheckBox("Tick", &w);
+    check->setFocusPolicy(Qt::TabFocus);
+    for (QWidget *c : std::initializer_list<QWidget *>{ field, other, spin, label, button, check })
+        v->addWidget(c);
+    w.show();
+    w.activateWindow();
+    QApplication::processEvents();
+    int finished = 0;
+    QObject::connect(field, &QLineEdit::editingFinished, [&] { finished++; });
+
+    field->setFocus();
+    REQUIRE(field->hasFocus());
+    click(field); // in itself: stays
+    CHECK(field->hasFocus());
+    field->insert("7");
+    click(label); // on words
+    CHECK_FALSE(field->hasFocus());
+    CHECK(finished == 1); // and what was typed is taken, as with Tab
+
+    field->setFocus();
+    click(&w); // on the window itself
+    CHECK_FALSE(field->hasFocus());
+
+    field->setFocus();
+    click(button); // a button that doesn't take the focus still ends the typing
+    CHECK_FALSE(field->hasFocus());
+
+    spin->setFocus();
+    REQUIRE(spin->hasFocus());
+    click(spin->findChild<QLineEdit *>()); // inside the number box: stays
+    CHECK(spin->hasFocus());
+    click(label);
+    CHECK_FALSE(spin->hasFocus());
+
+    // Only a field is left: a button or checkbox that has the focus keeps it (keyboard users).
+    check->setFocusPolicy(Qt::StrongFocus);
+    check->setFocus();
+    REQUIRE(check->hasFocus());
+    click(label);
+    CHECK(check->hasFocus());
+
+    // A click in another window (a menu, a list that dropped down) leaves the field alone.
+    QWidget elsewhere;
+    elsewhere.show();
+    field->setFocus();
+    w.activateWindow();
+    QApplication::processEvents();
+    if (field->hasFocus())
+    {
+        click(&elsewhere);
+        CHECK(QApplication::focusWidget() == field);
+    }
 }

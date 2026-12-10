@@ -990,3 +990,19 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] It's listed last as **Other paint · N bytes**, and the bin forgets it.
 20. Run the UI tour.
    - [ ] `06a` shows a drawn place with its name open, `06b` the short rule editor, `06c` two named areas outlined on the picture with rules under one; `audit.txt` is empty.
+
+## 61. Number fields and leaving a field (UX-6)
+1. Workshop > Recipe > **Add Rule…**. In **From**, type `12ab`, then clear it and type `0x1Ag0`, then `$7f`.
+   - [ ] The field shows `12`, then `0x1A0`, then `$7f`: a key that doesn't belong in a number does nothing.
+2. Copy the word `hello` and paste it into **From**; then paste ` 0x1A00 ` (with spaces).
+   - [ ] The word changes nothing; the address goes in.
+3. Pick **What** *Fill with a value*, type `999` in **Value** and click the dialog's background.
+   - [ ] The cursor leaves the field and it says `255`. Typing `0x1FF` and pressing Tab gives `0xFF`.
+4. Do the same in *Freeze* (**Value**), *Flip bits* (**Mask**) and *Shift* with wrap off (**Fill**).
+   - [ ] Each becomes 255 (or 0xFF) on leaving.
+5. In the panel, click the seed, type letters, then digits, and click the panel's background.
+   - [ ] Only the digits go in; the click outside ends the typing. Enter still sets the seed.
+6. Workshop > Memory: type in **Go to**, then click the words under the picture; open the rule editor, click into **Name**, then click a label, an empty part of the dialog, and a checkbox.
+   - [ ] Each click takes the cursor out of the field. A click on another field or a list moves it there as before. Opening a dropdown or a menu while typing doesn't lose what was typed.
+7. Memory page: draw an area, type a name without pressing Return, and click the page's background.
+   - [ ] The area is kept under the typed name.

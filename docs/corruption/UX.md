@@ -84,16 +84,6 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
   protects, pins, named areas, moments) has its own remove button on the row. A removal
   that loses work asks first or can be undone.
 
-### UX-6: Input fields refuse what isn't valid; clicking outside leaves a field
-- **Who:**
-- **Files:** `qt/src/UiKit.*` (one helper for number fields), `RuleEditor.cpp`,
-  `MemoryViewer.cpp`, the other pages with fields
-- **Problem:** text fields take any characters and complain only on apply. Clicking empty
-  space in a window doesn't take the focus out of a field.
-- **Done when:** hex fields take only hex digits, number fields only digits, and values out
-  of range clamp (UX-3). Clicking a window's background clears the focus from a field, in
-  every window.
-
 ### UX-7: Keep the game window on top
 - **Who:**
 - **Files:** shared: `qt/src/EmuMainWindow.cpp` (the menu), `EmuConfig.*` (upstream's
@@ -155,6 +145,29 @@ until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkou
 and **UX-9** beside them. Files as listed in each task.
 
 ## Done
+
+### UX-6: Input fields refuse what isn't valid; clicking outside leaves a field
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/UiKit.*` (one helper for number fields), `RuleEditor.cpp`,
+  `MemoryViewer.cpp`, the other pages with fields
+- **Problem:** text fields take any characters and complain only on apply. Clicking empty
+  space in a window doesn't take the focus out of a field.
+- **Done when:** hex fields take only hex digits, number fields only digits, and values out
+  of range clamp (UX-3). Clicking a window's background clears the focus from a field, in
+  every window.
+- **How it went:** Two helpers in UiKit. ui::numbersOnly gives a field a validator for what
+  the recipe's number parser reads (digits, or hex after 0x or $, spaces around it so a
+  pasted address goes in): a key or paste that doesn't fit changes nothing. ui::numberField
+  adds a clamp on leaving, written the way it was typed (0x1FF becomes 0xFF). The rule
+  editor's seven address fields take numbers only and keep UX-3's clamp to the memory; its
+  four byte values (Fill, Freeze, the shift's fill, the bit mask) clamp to 0..255; the
+  panel's seed and the Memory page's Go to take numbers only. The spin boxes already did
+  both. Names and filters stay free text. ui::leaveFieldsOnClickAway is one event filter on
+  the application, installed by the dock, so it covers every window including Snes9x's own:
+  a click that wouldn't move the focus itself (background, words, and on the Mac buttons and
+  checkboxes) clears it from a line of text or a number box, which takes what was typed as
+  Tab does. A click in another window (a menu, a dropped-down list) is left alone, and so is
+  the focus of anything that isn't a field. Tests in ui_kit_test (three cases, UX-6). QA 61.
 
 ### UX-10: Paint: grey out the options that don't fit the memory
 - **Who:** Mikael, with Claude (2026-12-10)

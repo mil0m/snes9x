@@ -20,10 +20,15 @@
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QLineEdit>
+#include <QMouseEvent>
+#include <QRegularExpressionValidator>
+#include <QTextEdit>
+#include <QPlainTextEdit>
 #include <QSlider>
 #include <QStyle>
 
 #include <algorithm>
+#include <optional>
 #include <cmath>
 
 // The icons live in a resource file of their own, which the app and the tests both link.
@@ -436,6 +441,100 @@ void StatusLine::setMessage(const QString &text, Tone tone)
     setTone(text_label, tone);
     setVisible(!text.isEmpty());
     refreshIcon();
+}
+
+namespace
+{
+
+// A number as parse_number reads it, or nothing: 12, 0x1A, $1A, with a minus before.
+std::optional<qint64> number_in(QString text, QString *prefix)
+{
+    text = text.trimmed();
+    bool minus = text.startsWith('-');
+    if (minus)
+        text.remove(0, 1);
+    int base = 10;
+    if (text.startsWith("0x", Qt::CaseInsensitive))
+    {
+        *prefix = text.left(2);
+        base = 16;
+        text.remove(0, 2);
+    }
+    else if (text.startsWith('$'))
+    {
+        *prefix = "$";
+        base = 16;
+        text.remove(0, 1);
+    }
+    bool ok = false;
+    qint64 n = text.toLongLong(&ok, base);
+    if (!ok)
+        return std::nullopt;
+    return minus ? -n : n;
+}
+
+class ClickAway : public QObject
+{
+  public:
+    using QObject::QObject;
+
+  protected:
+    bool eventFilter(QObject *object, QEvent *event) override
+    {
+        if (event->type() != QEvent::MouseButtonPress || !object->isWidgetType())
+            return false;
+        auto clicked = static_cast<QWidget *>(object);
+        auto focused = QApplication::focusWidget();
+        if (!focused || clicked == focused || focused->isAncestorOf(clicked) || clicked->window() != focused->window())
+            return false;
+        bool field = qobject_cast<QLineEdit *>(focused) || qobject_cast<QAbstractSpinBox *>(focused) ||
+                     qobject_cast<QTextEdit *>(focused) || qobject_cast<QPlainTextEdit *>(focused) ||
+                     (qobject_cast<QComboBox *>(focused) && static_cast<QComboBox *>(focused)->isEditable());
+        if (!field)
+            return false;
+        // Where the click itself moves the focus (another field, a list), Qt does it.
+        for (auto w = clicked; w; w = w->parentWidget())
+        {
+            if (w->isEnabled() && (w->focusPolicy() & Qt::ClickFocus) == Qt::ClickFocus)
+                return false;
+            if (w->isWindow())
+                break;
+        }
+        focused->clearFocus();
+        return false;
+    }
+};
+
+} // namespace
+
+void numbersOnly(QLineEdit *field, bool negative)
+{
+    static const QRegularExpression plain(R"(\s*(0[xX][0-9A-Fa-f]{0,16}|\$[0-9A-Fa-f]{0,16}|[0-9]{0,20})\s*)");
+    static const QRegularExpression with_minus(R"(\s*-?(0[xX][0-9A-Fa-f]{0,16}|\$[0-9A-Fa-f]{0,16}|[0-9]{0,20})\s*)");
+    field->setValidator(new QRegularExpressionValidator(negative ? with_minus : plain, field));
+}
+
+void numberField(QLineEdit *field, qint64 lo, qint64 hi)
+{
+    numbersOnly(field, lo < 0);
+    QObject::connect(field, &QLineEdit::editingFinished, field, [field, lo, hi] {
+        QString prefix;
+        auto n = number_in(field->text(), &prefix);
+        if (!n || (*n >= lo && *n <= hi))
+            return;
+        qint64 to = std::clamp(*n, lo, hi);
+        QString digits = prefix.isEmpty() ? QString::number(qAbs(to)) : QString::number(qAbs(to), 16).toUpper();
+        field->setText((to < 0 ? "-" : "") + prefix + digits);
+    });
+}
+
+void leaveFieldsOnClickAway()
+{
+    static ClickAway *filter = nullptr;
+    if (filter || !qApp)
+        return;
+    filter = new ClickAway(qApp);
+    qApp->installEventFilter(filter);
 }
 
 QString StatusLine::text() const

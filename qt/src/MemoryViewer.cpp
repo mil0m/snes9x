@@ -165,6 +165,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     goto_edit->setObjectName("goto");
     goto_edit->setPlaceholderText(tr("Go to 0x…"));
     goto_edit->setAccessibleName(tr("Go to address"));
+    ui::numbersOnly(goto_edit); // UX-6
     goto_edit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     // Wide enough for its hint and a ROM address, in either font.
     goto_edit->setMinimumWidth(std::max(goto_edit->fontMetrics().horizontalAdvance("0x000000"),

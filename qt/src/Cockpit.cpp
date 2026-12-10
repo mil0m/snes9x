@@ -219,6 +219,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     seed_edit = new QLineEdit(this);
     seed_edit->setObjectName("seed");
     seed_edit->setFrame(false); // a quiet number; click it to type another
+    ui::numbersOnly(seed_edit);  // UX-6
     seed_edit->setToolTip(tr("The dice. The same recipe with the same seed, from the same start, does the same "
                              "thing every time. Click and type one, then press Enter to use it."));
     reroll_button = button(tr("Re-roll"), this, "dice-5");
