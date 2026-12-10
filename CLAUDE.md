@@ -48,8 +48,10 @@ except for a few small, null-guarded hooks in the core.
    clone's own config (`git config user.name` / `user.email`), always a GitHub noreply
    address: a work or private email would be public in the history.
    `tools/install-hooks.sh` once per clone: the pre-commit privacy check.
-6. Then `./build-mac.sh qt` once more, so Mikael's launcher (`Snes9x Corruptions.app`) opens
-   the new feature at once instead of building it on his next launch.
+6. **Build the app after every milestone**, unasked: a finished task or subtask, a merge into
+   `master`, and a pull that brought anything new. `./build-mac.sh qt`, then check that
+   `build/qt/built-from` names HEAD. That way the launcher (`Snes9x Corruptions.app`) opens the
+   latest code at once, instead of building it on the next launch.
 
 ## Commands
 
