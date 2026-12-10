@@ -205,6 +205,7 @@ bool EmuConfig::setDefaults(int section)
         corruption_library_root = (fs::path(QDir::homePath().toStdString()) / "Documents" / "Snes9x Corruptions").string();
         corruption_panel_visible = false;
         corruption_saved_moments = true;
+        corruption_memory_view = "pixels";
         corruption_remote_enabled = false;
         corruption_remote_port = 8095;
         corruption_remote_address.clear();
@@ -567,6 +568,7 @@ void EmuConfig::config(const std::string &filename, bool write)
     Bool("PanelVisible", corruption_panel_visible);
     Bool("SavedMoments", corruption_saved_moments);
     Int("WorkshopPage", corruption_workshop_page);
+    String("MemoryView", corruption_memory_view);
     Bool("StartPaused", corruption_start_paused);
     Int("WorkshopWidth", corruption_workshop_width);
     Int("WorkshopHeight", corruption_workshop_height);

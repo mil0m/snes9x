@@ -10,6 +10,7 @@
 #include "corrupt/recipe_json.h"
 
 #include <array>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -78,6 +79,13 @@ class MemoryViewer : public QWidget
     // (its combo box value, like "functions"; empty keeps the colours).
     void showRange(corrupt::Target target, uint32_t first, uint32_t last, const QString &overlay = {});
     corrupt::Rule ruleFromSelection() const; // what New Rule from Selection starts from
+
+    // How the memory shows: "pixels" (what it opens in), "hex" or "tiles". The app keeps the
+    // last one between launches (UX-11): it sets it when the page is made and hears changes.
+    QString viewMode() const { return mode(); }
+    void setViewMode(const QString &mode);
+    std::function<void(const QString &)> onViewModeChanged;
+    void selectAll(); // the whole memory, in whichever view shows
 
     // The picture round trip (the buttons ask for a file, then call these). Export writes
     // the rectangle, the selected range or the whole memory, in the pixel view's row width.
@@ -154,6 +162,7 @@ class MemoryViewer : public QWidget
     QWidget *copies_box = nullptr;
     QLabel *selection_label;
     QPushButton *new_rule_button;
+    QPushButton *select_all_button;
     QListWidget *copies_list;
     QListWidget *regions_list;
     QListWidget *map_list;

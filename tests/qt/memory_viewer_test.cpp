@@ -224,6 +224,7 @@ TEST_CASE("the viewer watches while it's open, and follows the target")
     FakeSource src;
     {
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         QApplication::processEvents();
         REQUIRE_FALSE(src.watched.empty());
@@ -237,10 +238,61 @@ TEST_CASE("the viewer watches while it's open, and follows the target")
     }
 }
 
+TEST_CASE("it opens in Pixels, tells the app when the view changes, and Select All takes the whole memory (UX-11)")
+{
+    FakeSource src;
+    MemoryViewer v(src);
+    CHECK(v.viewMode() == "pixels");
+    QStringList heard;
+    v.onViewModeChanged = [&](const QString &m) { heard << m; };
+    v.show();
+    CHECK(child<PixelView>(v, "pixels")->isVisible());
+
+    auto all = child<QPushButton>(v, "select_all");
+    CHECK(all->isVisible());
+    for (auto mode : { "pixels", "hex", "tiles" })
+    {
+        CAPTURE(mode);
+        v.setViewMode(mode);
+        CHECK(v.viewMode() == mode);
+        choose(v, "target", "rom");
+        v.refresh();
+        child<PixelView>(v, "pixels")->scrollTo(0x8000);
+        all->click();
+        Rule r = v.ruleFromSelection();
+        CHECK(r.range.target == Target::ROM);
+        CHECK(r.range.first == 0u);
+        CHECK(r.range.last == uint32_t(nominal_size(Target::ROM) - 1));
+        CHECK_FALSE(r.rect);
+        choose(v, "target", "oam");
+        v.refresh();
+        child<QAction>(v, "select_all_key")->trigger(); // Cmd+A does the same
+        CHECK(v.ruleFromSelection().range.last == 0x21Fu);
+    }
+    CHECK(heard == QStringList{ "hex", "tiles" }); // only changes; it was in pixels already
+    v.setViewMode("no such view");
+    CHECK(v.viewMode() == "tiles");
+    v.hide();
+
+    // A big memory stays where it was looked at: Select All doesn't jump to its top.
+    MemoryViewer w(src);
+    w.show();
+    choose(w, "target", "rom");
+    w.refresh();
+    auto pixels = child<PixelView>(w, "pixels");
+    pixels->scrollTo(uint32_t(pixels->columns()) * 40);
+    uint32_t place = pixels->firstVisibleOffset();
+    REQUIRE(place > 0);
+    w.selectAll();
+    CHECK(pixels->firstVisibleOffset() == place);
+    w.hide();
+}
+
 TEST_CASE("go to an address, and the selection becomes a ready-made rule")
 {
     FakeSource src;
     MemoryViewer v(src);
+    choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
     v.show();
     v.refresh();
     auto view = child<MemoryView>(v, "view");
@@ -263,6 +315,7 @@ TEST_CASE("found copies are listed, and a click selects the copy in WRAM")
 {
     FakeSource src;
     MemoryViewer v(src);
+    choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
     v.show();
     choose(v, "target", "vram");
     v.refresh();
@@ -336,6 +389,7 @@ TEST_SUITE("named regions in the viewer")
     {
         FakeSource src;
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
         CHECK_FALSE(child<QPushButton>(v, "name_selection")->isEnabled());
@@ -356,6 +410,7 @@ TEST_SUITE("named regions in the viewer")
         FakeSource src;
         src.named["stats"] = { Target::WRAM, 0, 1 };
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
         child<MemoryView>(v, "view")->select(0x10, 0x1F);
@@ -371,6 +426,7 @@ TEST_SUITE("named regions in the viewer")
         src.named["palette copy"] = { Target::WRAM, 0x0100, 0x02FF };
         src.named["sprite 0"] = { Target::OAM, 0x0000, 0x0003 };
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         choose(v, "target", "vram");
         v.refresh();
@@ -407,6 +463,7 @@ TEST_SUITE("the memory map")
     {
         FakeSource src;
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
         auto map = child<QListWidget>(v, "map");
@@ -483,6 +540,7 @@ TEST_SUITE("the pixel view in the viewer")
     {
         FakeSource src;
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
         auto hex = child<MemoryView>(v, "view");
@@ -974,6 +1032,7 @@ TEST_SUITE("the pixel view in the viewer")
     {
         FakeSource src;
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         v.refresh();
         auto width = child<QSpinBox>(v, "row_width");
@@ -1029,6 +1088,7 @@ TEST_SUITE("the tile view in the viewer")
     {
         FakeSource src;
         MemoryViewer v(src);
+        choose(v, "mode", "hex"); // it opens in Pixels (UX-11)
         v.show();
         choose(v, "target", "vram");
         v.refresh();

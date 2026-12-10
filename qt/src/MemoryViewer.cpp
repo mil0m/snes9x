@@ -67,6 +67,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     mode_combo->addItem(tr("Hex"), QString("hex"));
     mode_combo->addItem(tr("Pixels"), QString("pixels"));
     mode_combo->addItem(tr("Tiles"), QString("tiles"));
+    mode_combo->setCurrentIndex(1); // Pixels: places are picked from the picture (UX-11)
     ui::itemTips(mode_combo, { tr("Every byte as two hex digits, with its address: for reading and finding exact values"),
                                tr("Every byte as one dot coloured by its value: a whole memory fits on screen"),
                                tr("The bytes decoded as SNES graphics, in the game's own colours") });
@@ -396,8 +397,21 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     new_rule_button->setToolTip(tr("A rule that corrupts the selected bytes, ready to adjust"));
     new_rule_button->setObjectName("new_rule");
     new_rule_button->setEnabled(false);
+    select_all_button = new QPushButton(ui::icon("select-all"), tr("Select All"), this);
+    select_all_button->setObjectName("select_all");
+    select_all_button->setAutoDefault(false);
+    select_all_button->setToolTip(tr("Select the whole of this memory, first byte to last (Cmd+A): a big memory "
+                                     "is too long to drag across"));
+    auto select_all_key = new QAction(tr("Select All"), this);
+    select_all_key->setObjectName("select_all_key");
+    select_all_key->setShortcut(QKeySequence::SelectAll);
+    select_all_key->setShortcutContext(Qt::WidgetWithChildrenShortcut);
+    addAction(select_all_key);
+    connect(select_all_key, &QAction::triggered, this, [this] { selectAll(); });
+    connect(select_all_button, &QPushButton::clicked, this, [this] { selectAll(); });
     bottom->addWidget(selection_label, 1);
     bottom->addWidget(hover_label);
+    bottom->addWidget(select_all_button);
     bottom->addWidget(new_rule_button);
     layout->addLayout(bottom);
 
@@ -560,7 +574,11 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     });
     connect(paint_value, &QSpinBox::valueChanged, this, [this](int v) { pixels->setPaintValue(uint8_t(v)); });
     connect(brush_spin, &QSpinBox::valueChanged, this, [this](int v) { pixels->setBrush(v); });
-    connect(mode_combo, &QComboBox::currentIndexChanged, this, [this] { modeChanged(); });
+    connect(mode_combo, &QComboBox::currentIndexChanged, this, [this] {
+        modeChanged();
+        if (onViewModeChanged)
+            onViewModeChanged(mode());
+    });
     connect(row_width, &QSpinBox::valueChanged, this, [this](int bytes) {
         row_widths[size_t(target())] = bytes;
         pixels->setRowWidth(bytes);
@@ -658,6 +676,24 @@ void MemoryViewer::modeChanged()
             to->clearSelection();
     }
     zoomChanged();
+}
+
+void MemoryViewer::setViewMode(const QString &m)
+{
+    if (int i = mode_combo->findData(m); i >= 0)
+        mode_combo->setCurrentIndex(i);
+}
+
+void MemoryViewer::selectAll()
+{
+    auto size = pane()->snapshot().bytes.size();
+    if (!size)
+        return;
+    // In place: select() scrolls to the selection's start, and the whole memory is in view
+    // wherever the view is.
+    uint32_t place = pane()->firstVisibleOffset();
+    pane()->select(0, uint32_t(size - 1));
+    pane()->scrollTo(place);
 }
 
 void MemoryViewer::zoomChanged()

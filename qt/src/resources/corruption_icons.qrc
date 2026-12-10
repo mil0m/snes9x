@@ -19,6 +19,10 @@
     <file alias="history.svg">corruption-icons/history.svg</file>
     <file alias="info-circle.svg">corruption-icons/info-circle.svg</file>
     <file alias="pencil.svg">corruption-icons/pencil.svg</file>
+    <file alias="select-all.svg">corruption-icons/select-all.svg</file>
+    <file alias="brush.svg">corruption-icons/brush.svg</file>
+    <file alias="stack-2.svg">corruption-icons/stack-2.svg</file>
+    <file alias="bookmark.svg">corruption-icons/bookmark.svg</file>
     <file alias="pin.svg">corruption-icons/pin.svg</file>
     <file alias="pinned-off.svg">corruption-icons/pinned-off.svg</file>
     <file alias="power.svg">corruption-icons/power.svg</file>

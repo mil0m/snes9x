@@ -128,7 +128,7 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Docs: `memory-viewer-plan`; QA 14.
 
 **Pixel view and row width** - memory as colours (cubehelix), rows a power of two >= sqrt(size) by default; row width 1-4096 (0 = auto); zoom 1-16; hover label.
-- Code: `corrupt/byte_colour.cpp`, `qt/src/PixelView.cpp` (`setRowWidth`), viewer Hex/Pixels combo.
+- Code: `corrupt/byte_colour.cpp`, `qt/src/PixelView.cpp` (`setRowWidth`), viewer Hex/Pixels combo. Pixels is what the page opens in, the last view is kept between launches (`EmuConfig::corruption_memory_view`, set and heard by the dock through `setViewMode`/`onViewModeChanged`), and **Select All** (Cmd+A, `selectAll`) selects the whole memory without scrolling (UX-11).
 - Tests: `tests/corrupt/byte_colour_test.cpp`, `tests/qt/pixel_view_test.cpp`.
 - Measure: `--dump <dir>` writes raw `.bin` per target; env `CORRUPT_DUMP_DIR`, `CORRUPT_SHOTS_DIR` make the Qt tests render real memory PNGs.
 - Docs: `memory-viewer-plan`; QA 15.

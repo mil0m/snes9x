@@ -334,9 +334,10 @@ conflict copies.
 
 The Workshop's **Memory** page shows what's inside the game while it runs.
 
-- **Memory** picks which one. **Show as**: **Hex** (the numbers), **Pixels** (one dot per
-  byte, so a whole memory fits on screen; brighter is a bigger value) or **Tiles** (the
-  bytes drawn as the game's graphics, in its own colours).
+- **Memory** picks which one. **Show as**: **Pixels** (one dot per byte, so a whole memory
+  fits on screen; brighter is a bigger value; it opens this way), **Hex** (the numbers) or
+  **Tiles** (the bytes drawn as the game's graphics, in its own colours). It opens the way
+  you last left it.
 - **Colour by** paints on top of the bytes. The line under the view explains the colours;
   only the ones that mean something for the memory are offered.
   - **Activity**: what the game changes, brighter the more often.
@@ -351,7 +352,8 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
   move.
 - **Hover** a byte for what it is: its value, and for the ROM the instruction it's part of.
 - **Select** by dragging; then **New Rule from Selection…** makes a rule for exactly those
-  bytes. **Go to** jumps to an offset.
+  bytes. **Select All** (Cmd+A) takes the whole memory, which a ROM is too long to drag
+  across. **Go to** jumps to an offset.
 - **Named areas**: select bytes, **Name Selection…** ("player stats"), and the name works in
   any rule of that game.
 - **Find Copies in WRAM** (wram, oam, cgram) shows where the game keeps its own copies of

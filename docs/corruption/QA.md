@@ -175,8 +175,8 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
 
 ## 12. Memory viewer
 1. In the middle of gameplay, press **Workshop** in the panel and choose the **Memory** page.
-   - [ ] The page shows WRAM in hex, with the dropdowns **Memory**, **Show as** and **Colour by**; some areas glow orange and keep changing, others stay plain.
-   - [ ] The strip on the right shows where the busy areas are; clicking it jumps there.
+   - [ ] The page shows WRAM as pixels (UX-11), with the dropdowns **Memory**, **Show as** and **Colour by**; some areas glow orange and keep changing, others stay plain.
+   - [ ] Set **Show as** to **Hex**: the strip on the right shows where the busy areas are; clicking it jumps there.
 2. Pause the game (P), wait, then unpause and stand still.
    - [ ] While paused the picture holds still; after unpausing, areas that stopped changing fade within a couple of seconds.
 3. Pick **Starter: Gentle WRAM noise**, press **Corrupt (F7)**, and set **Colour by** to **Hits**.
@@ -192,6 +192,10 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
    - [ ] The game runs as before (it stops watching when the Memory page isn't shown).
 8. Look at the **Colour by** list for wram, then for rom.
    - [ ] Reads and Writes are offered only for wram; Code, Data, DMA and Changes only for rom.
+9. On rom, scroll to the middle and press **Select All** (or Cmd+A) (UX-11).
+   - [ ] The line under the view says the whole ROM is selected, first byte to last, and the view stays where it was.
+10. Leave **Show as** on **Tiles**, quit the app, start it again and open the Memory page.
+   - [ ] It opens in Tiles. Set it back to **Pixels**.
 
 ## 13. Named areas
 1. In the Workshop's **Memory** page, select a range (for example a palette copy from **Find Copies in WRAM**; shown as *Sprite and palette copies in WRAM* when the memory is wram, oam or cgram), **Name Selection…**, and call it `palette copy`.

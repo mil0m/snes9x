@@ -176,14 +176,6 @@ Mikael's (2026-12-10). One design, in [the areas plan](./2026-12-10-areas-plan.m
 before taking any of these, and take them in order. Erik to read the plan before UX-14 and
 UX-15, which change paint and the shared library.
 
-### UX-11: Memory page: Pixels by default, Select All, the view remembered
-- **Who:** Mikael, with Claude (2026-12-10)
-- **Files:** `qt/src/MemoryViewer.cpp`, `PixelView.*`, `tests/qt/memory_viewer_test.cpp`
-- **Problem:** the Memory page opens in Hex, and selecting a whole ROM means dragging from
-  its top to its bottom.
-- **Done when:** the page opens in Pixels the first time and in the view last used after
-  that; **Select All** selects the whole memory in every view.
-
 ### UX-12: The Areas list beside the map
 - **Who:** Mikael, with Claude (2026-12-10)
 - **Files:** `qt/src/MemoryViewer.*`, `PixelView.*`, a new `AreasList.*`,
@@ -230,6 +222,19 @@ UX-15, which change paint and the shared library.
 - **Needs from another epic:** `Patch` knows its area (the plan's *Needs from the engine*).
 
 ## Done
+
+### UX-11: Memory page: Pixels by default, Select All, the view remembered
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/MemoryViewer.cpp`, `PixelView.*`, `tests/qt/memory_viewer_test.cpp`
+- **Problem:** the Memory page opens in Hex, and selecting a whole ROM means dragging from
+  its top to its bottom.
+- **Done when:** the page opens in Pixels the first time and in the view last used after
+  that; **Select All** selects the whole memory in every view.
+- **How it went:** the page opens in Pixels; the app keeps the last view in its settings
+  (`MemoryView` under `[Corruption]`) and the dock hands it to the page. **Select All** sits
+  beside *New Rule from Selection…*, with Cmd+A, and selects without scrolling (a select
+  normally jumps to its first byte, which threw a ROM back to its top). Tests that relied on
+  Hex now ask for it. QA 12 steps 1, 9 and 10.
 
 ### UX-3: Rule editor: From and To clamp to the memory's range
 - **Who:** Mikael, with Claude (2026-12-09)

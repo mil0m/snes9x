@@ -40,6 +40,7 @@ struct EmuConfig
     bool corruption_panel_visible = false;
     bool corruption_start_paused = false;  // a game opens paused, to paint before its first frame (#66)
     int corruption_workshop_page = 0;      // the Workshop opens where it was (#64)
+    std::string corruption_memory_view = "pixels"; // how the Memory page shows: pixels, hex or tiles (UX-11)
     int corruption_workshop_width = 0;     // 0: as wide as its pages need
     int corruption_workshop_height = 720;
     bool corruption_saved_moments = true; // save the moment a run starts with its recipe, and load it back

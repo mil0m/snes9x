@@ -214,6 +214,11 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
         QSize size(std::max(config.corruption_workshop_width, workshop->width()),
                    std::max(config.corruption_workshop_height, 480));
         workshop->resize(size);
+        // The Memory page shows the way it last did (UX-11).
+        workshop->memoryPage()->setViewMode(QString::fromStdString(config.corruption_memory_view));
+        workshop->memoryPage()->onViewModeChanged = [this](const QString &mode) {
+            app.config->corruption_memory_view = mode.toStdString();
+        };
         workshop->onClosed = [this](WorkshopPage page, QSize size) {
             app.config->corruption_workshop_page = int(page);
             app.config->corruption_workshop_width = size.width();
