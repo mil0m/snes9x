@@ -689,6 +689,9 @@ is never committed) or anything shaped like a secret.
 
 ## Tips
 
+- **Hover anything.** In the corruption panel, the Workshop and its editors, every button,
+  field and list entry says what it does when you rest the pointer on it, down to each
+  choice in an open list.
 - **Sprites and colours often bounce back.** Most games repaint the sprite table and the
   palette every frame from their own copy in work RAM, so corrupting oam or cgram only
   flashes. Corrupt the copy instead: **Find Copies in WRAM** shows where it is.

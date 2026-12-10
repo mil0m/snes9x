@@ -67,6 +67,9 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     mode_combo->addItem(tr("Hex"), QString("hex"));
     mode_combo->addItem(tr("Pixels"), QString("pixels"));
     mode_combo->addItem(tr("Tiles"), QString("tiles"));
+    ui::itemTips(mode_combo, { tr("Every byte as two hex digits, with its address: for reading and finding exact values"),
+                               tr("Every byte as one dot coloured by its value: a whole memory fits on screen"),
+                               tr("The bytes decoded as SNES graphics, in the game's own colours") });
     mode_combo->setToolTip(tr("Pixels: every byte is one dot coloured by its value, so a whole memory fits on screen.\n"
                               "Tiles: the bytes decoded as SNES graphics, in the game's own colours."));
     zoom_out_button = new QPushButton(this);
@@ -96,6 +99,10 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     format_combo->setObjectName("tile_format");
     for (auto f : { TileFormat::Bpp2, TileFormat::Bpp4, TileFormat::Bpp8, TileFormat::Mode7 })
         format_combo->addItem(tile_format_name(f), QString(tile_format_id(f)));
+    ui::itemTips(format_combo, { tr("4 colours a tile: fonts, status bars, simple backgrounds"),
+                                 tr("16 colours a tile: most backgrounds and every sprite"),
+                                 tr("256 colours a tile: big detailed pictures"),
+                                 tr("The rotating, scaling floor of mode 7: 256-colour tiles stored beside the map") });
     format_combo->setCurrentIndex(1); // 4 bpp: most backgrounds and every sprite
     format_combo->setAccessibleName(tr("Tile format"));
     format_combo->setToolTip(tr("How the tiles are stored. Clicking a tile area in the Map picks this for you."));
@@ -116,7 +123,10 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     target_combo = new QComboBox(this);
     target_combo->setObjectName("target");
     for (auto t : kAllTargets)
+    {
         target_combo->addItem(targetLabel(t), QString(target_name(t)));
+        target_combo->setItemData(target_combo->count() - 1, targetTip(t), Qt::ToolTipRole);
+    }
     overlay_combo = new QComboBox(this);
     overlay_combo->setObjectName("overlay");
     overlay_combo->addItem(tr("Activity: what the game changes"), QString("activity"));
@@ -134,6 +144,22 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     overlay_combo->addItem(tr("Functions: the game's functions, guarded ones stronger (ROM)"), QString("functions"));
     overlay_combo->addItem(tr("Scripts: the commands of the game's scripts, for script changes (ROM)"), QString("scripts"));
     overlay_combo->addItem(tr("Plain"), QString("none"));
+    ui::itemTips(overlay_combo, {
+        tr("Bytes the game changes light up and fade: what's alive in this memory right now"),
+        tr("Bytes the recipe wrote light up: where the corruption lands"),
+        tr("Where corruption crashed the game before: red is risky to change"),
+        tr("How often a change here crashed it: the redder, the more often"),
+        tr("How often the game reads each byte, in work RAM only"),
+        tr("How often the game writes each byte, in work RAM only"),
+        tr("The ROM's code: the bytes the CPU ran as instructions"),
+        tr("The ROM's data: the bytes the CPU read as tables, text and numbers"),
+        tr("The ROM's graphics: the bytes copied to the graphics chip by DMA"),
+        tr("ROM bytes that differ from the clean game; bright once the game used them"),
+        tr("The jump tables the game was seen using, for pointer swaps"),
+        tr("What the game runs and reads in the ROM this frame, fading after"),
+        tr("The game's functions, as the tracer found them; guarded ones are stronger"),
+        tr("The commands of the game's scripts, for script swaps and nudges"),
+        tr("No colours: just the bytes") });
     goto_edit = new QLineEdit(this);
     goto_edit->setObjectName("goto");
     goto_edit->setPlaceholderText(tr("Go to 0x…"));
@@ -421,8 +447,13 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     name_button = new QPushButton(ui::icon("tag"), tr("Name Selection…"), regions_box);
     name_button->setObjectName("name_selection");
     name_button->setEnabled(false);
+    name_button->setToolTip(tr("Give the selected bytes a name, so rules can aim at them (\"enemy stats\")"));
     rename_button = new QPushButton(ui::icon("pencil"), tr("Rename…"), regions_box);
+    rename_button->setObjectName("rename_region");
+    rename_button->setToolTip(tr("Rename the selected area; rules that use it follow the new name"));
     delete_button = new QPushButton(ui::icon("trash"), tr("Delete…"), regions_box);
+    delete_button->setObjectName("delete_region");
+    delete_button->setToolTip(tr("Forget the selected area's name; rules that used it keep its range"));
     region_buttons->addWidget(name_button); // the three together
     region_buttons->addWidget(rename_button);
     region_buttons->addWidget(delete_button);

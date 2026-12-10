@@ -90,7 +90,8 @@ tools/privacy_check.sh [--staged]            # nothing private in tracked files
   `wait -n`).
 - **Every control gets a tooltip**: each new button, field, list entry and option, in
   every window, says in a sentence what it does (UX-2 in `docs/corruption/UX.md`). A
-  combo box's entries get their own tooltips (`Qt::ToolTipRole`), not only the box.
+  combo box's entries get their own tooltips (`ui::itemTips`), not only the box. `ui::audit`
+  fails a window's test, and fills the tour's `audit.txt`, for any control or entry without one.
 - **Qt widgets are tested offscreen**; offscreen can't paint the macOS style, so look at
   the Fusion pictures for layout and use `TOUR_PLATFORM=cocoa` for the real look.
 - **lldb and sample can't attach here**; for a hang, a watchdog thread printing

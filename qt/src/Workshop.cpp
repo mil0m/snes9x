@@ -112,6 +112,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     sidebar = new QListWidget(this);
     sidebar->setObjectName("workshop_pages");
     sidebar->setAccessibleName(tr("Workshop pages"));
+    sidebar->setToolTip(tr("The Workshop's pages: pick one to show it"));
     sidebar->setIconSize(QSize(18, 18));
     sidebar->setFrameShape(QFrame::NoFrame);
     struct Entry

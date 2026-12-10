@@ -71,18 +71,7 @@ Template:
 
 ## Open
 
-Erik's list (2026-12-09), in his order. UX-1 is the highest priority; Erik's second-highest
-is still to be named.
-
-### UX-2: Tooltips on everything
-- **Who:**
-- **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
-- **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
-  tooltips in the rule editor; more controls came after.
-- **Done when:** every control in the Cockpit, the Workshop pages, the rule editor and the
-  memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
-  and unnamed inputs) reports any control without one, so a new one can't slip in. The
-  rule is in CLAUDE.md.
+Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
 ### UX-4: Rule editor: only the options that apply to the chosen memory
 - **Who:**
@@ -202,6 +191,25 @@ Came up with the UX list; not UX work. Each also goes in
   range, using the game's real sizes (a 1 MB ROM gives 0xFFFFF). It hooks `activated`, which
   only a person's pick fires, so loading a rule or a named region keeps that rule's range.
   Test: "From and To clamp...(UX-3)". QA 45 steps 6-8.
+
+### UX-2: Tooltips on everything
+- **Who:** Erik, with Claude (2026-12-09)
+- **Files:** every file in the UX lane; `qt/src/UiKit.cpp` (`ui::audit`)
+- **Problem:** many controls have no tooltip. The UX pass counted 58 controls and 2
+  tooltips in the rule editor; more controls came after.
+- **Done when:** every control in the Cockpit, the Workshop pages, the rule editor and the
+  memory viewer has a tooltip, and `ui::audit` (which today checks only icon-only buttons
+  and unnamed inputs) reports any control without one, so a new one can't slip in. The
+  rule is in CLAUDE.md.
+- **How it went:** `ui::audit` now also lists every button, checkbox, field, slider, list,
+  table and link without a tooltip, and every combo box entry without one (separators,
+  table headers, a table's cell editor and OK/Cancel are left out). Every window's test
+  already asserts the audit is empty, and the tour writes it to `audit.txt`, so a new
+  control without a tooltip fails a test. Turning it on found 178 gaps (most of them
+  dropdown entries); all are filled: `ui::itemTips` sets a combo's entry tips in order,
+  `targetTip` says what each memory holds (rule editor and viewer), lists made from data
+  (recipes, named areas, explorations) build theirs from it, and `IntensitySlider` passes
+  its tooltip to its slider. The tour on Super Mario World: `audit.txt` empty. QA 59.
 
 ### UX-1: A tooltip on every entry of the rule editor's What list (highest priority)
 - **Who:** Erik, with Claude (2026-12-09)

@@ -18,6 +18,8 @@ class QStackedWidget;
 
 // "wram (work RAM)", "cgram (palette)": a target's name with what it holds.
 QString targetLabel(corrupt::Target target);
+// What each memory holds, for its entry's tooltip (UX-2).
+QString targetTip(corrupt::Target target);
 
 // Edits one corruption rule: where (target and range, or a named region), what
 // (the op and its settings), when (the trigger) and how much. Every change is

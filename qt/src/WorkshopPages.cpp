@@ -154,8 +154,10 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
     new_button->setToolTip(tr("Start an empty, Untitled recipe for this game. Save gives it a name."));
     save_button = button(tr("Save"), this, "device-floppy");
     save_button->setObjectName("save");
+    save_button->setToolTip(tr("Save the recipe's changes to its file in this game's library"));
     auto save_as = button(tr("Save As…"), this);
     save_as->setObjectName("save_as");
+    save_as->setToolTip(tr("Save the recipe under a new name, as a new file; the old one stays"));
     auto share = button(tr("Share…"), this);
     share->setObjectName("share");
     share->setToolTip(tr("One file with the recipe, its pins and its start moment, to send to a friend"));
@@ -254,6 +256,8 @@ RecipePage::RecipePage(CorruptionControl &control, RecipeActions &actions, QWidg
     layout->addWidget(ui::heading(tr("Also in This Recipe"), this));
     kept_table = new QTableWidget(0, 2, this);
     kept_table->setObjectName("kept");
+    kept_table->setToolTip(tr("What the recipe keeps besides its rules: switches, code changes, protected functions, "
+                              "pins and paint"));
     kept_table->setHorizontalHeaderLabels({ tr("What"), tr("Details") });
     kept_table->verticalHeader()->setVisible(false);
     kept_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
@@ -594,12 +598,18 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     };
     detect_check = new QCheckBox(tr("Catch crashes and go back a few seconds"), this);
     detect_check->setObjectName("detect");
+    detect_check->setToolTip(tr("Keeps a save point every second; a crash takes the game back to before the change "
+                                "that caused it"));
     detect_note = under(detect_check, "detect_note");
     test_first_check = new QCheckBox(tr("Test ROM changes before they reach the game"), this);
     test_first_check->setObjectName("test_first");
+    test_first_check->setToolTip(tr("Each ROM change plays a few seconds ahead unseen first, and only lands if the "
+                                    "game survives it"));
     test_first_note = under(test_first_check, "test_first_note");
     instant_check = new QCheckBox(tr("Undo a ROM change the moment it derails the game"), this);
     instant_check->setObjectName("instant_revert");
+    instant_check->setToolTip(tr("When the game runs into something that isn't code right after a changed byte, that "
+                                 "change is put back at once"));
     instant_note_label = under(instant_check, "instant_note");
     auto form = ui::form();
     policy_combo = new QComboBox(this);
@@ -609,6 +619,13 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     policy_combo->addItem(tr("Whatever the recipe says"), QString());
     for (auto p : { PolicyKind::Reroll, PolicyKind::Skip, PolicyKind::Dampen, PolicyKind::Disable, PolicyKind::Escalate })
         policy_combo->addItem(policyText(p), QString(policy_name(p)));
+    policy_combo->setToolTip(tr("What happens to the rule that caused a crash, once the game has gone back"));
+    ui::itemTips(policy_combo, { tr("What the loaded recipe asks for (its crash_policy)"),
+                                 tr("Its dice are rolled again: it changes other bytes next time"),
+                                 tr("Its last changes are left out; it carries on as it was"),
+                                 tr("Its strength is halved each time it causes a crash"),
+                                 tr("It's turned off for the rest of the run"),
+                                 tr("Re-rolled the first two times, then halved, then turned off") });
     form->addRow(tr("After a crash"), policy_combo);
     policy_note_label = help({}, this);
     policy_note_label->setObjectName("policy_note");
@@ -643,6 +660,7 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     backup_list = new QListWidget(this);
     backup_list->setObjectName("backups");
     backup_list->setAccessibleName(tr("Game save backups"));
+    backup_list->setToolTip(tr("Copies of your in-game save, newest first. Select one, then Restore This Save."));
     backup_list->setMaximumHeight(backup_list->fontMetrics().height() * 10);
     layout->addWidget(backup_list);
     backups_empty = help(tr("None yet: the first copy is made when the game loads with a save."), this);
@@ -655,6 +673,7 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
                            "save is copied first."));
     auto open = button(tr("Open Folder"), this, "folder-open");
     open->setObjectName("open_backups");
+    open->setToolTip(tr("Open the folder the save backups are in"));
     backup_row->addWidget(restore);
     backup_row->addWidget(open);
     backup_row->addStretch(1);
@@ -1390,6 +1409,8 @@ void ExploredPage::reload()
     {
         auto &e = list[size_t(i)].exploration;
         chooser->addItem(tr("%1 · %2").arg(qs(e.moment), qs(e.made_at.substr(0, 16))));
+        chooser->setItemData(i, tr("Explored from the moment %1, started %2").arg(qs(e.moment), qs(e.made_at.substr(0, 16))),
+                             Qt::ToolTipRole);
         if (list[size_t(i)].dir.string() == current)
             select = i;
     }
@@ -1646,6 +1667,7 @@ SharingPage::SharingPage(CorruptionControl &control, QWidget *parent) : QWidget(
     choose->setToolTip(tr("Use another folder as the library"));
     auto open = button(tr("Open This Game's Folder"), this);
     open->setObjectName("open_game_folder");
+    open->setToolTip(tr("Show this game's folder in the library: its recipes, moments and what the app learned"));
     auto rescan = button(tr("Look for New Recipes"), this, "refresh");
     rescan->setObjectName("rescan");
     rescan->setToolTip(tr("Read the recipe files again (they're also noticed by themselves within half a minute)"));
@@ -1682,6 +1704,7 @@ SharingPage::SharingPage(CorruptionControl &control, QWidget *parent) : QWidget(
     players_list = new QListWidget(this);
     players_list->setObjectName("players");
     players_list->setAccessibleName(tr("Players with files for this game"));
+    players_list->setToolTip(tr("Who has files for this game in the shared library, and what each has"));
     players_list->setSelectionMode(QAbstractItemView::NoSelection);
     players_list->setFrameShape(QFrame::NoFrame);
     players_list->setFocusPolicy(Qt::NoFocus);

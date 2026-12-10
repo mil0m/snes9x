@@ -93,6 +93,7 @@ SurvivorsPanel::SurvivorsPanel(SurvivorSource &source, QWidget *parent) : QWidge
     table->horizontalHeader()->setStretchLastSection(false);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    table->setToolTip(tr("ROM changes the game kept using without crashing. Select some, then Pin Selected to keep them."));
     layout->addWidget(table, 2);
 
     pin_row = new QWidget(this);
@@ -102,9 +103,11 @@ SurvivorsPanel::SurvivorsPanel(SurvivorSource &source, QWidget *parent) : QWidge
     note_edit->setObjectName("note");
     note_edit->setPlaceholderText(tr("A note for the pin, like \"doors stay shut\" (optional)"));
     note_edit->setAccessibleName(tr("Note for the pin"));
+    note_edit->setToolTip(tr("Says what the pinned change does, for you and whoever you share the recipe with"));
     pin_button = new QPushButton(ui::icon("pin"), tr("Pin Selected"), this);
     pin_button->setObjectName("pin");
     pin_button->setAutoDefault(false);
+    pin_button->setToolTip(tr("Keep the selected changes in the recipe: they go in every time it runs"));
     pin_layout->addWidget(note_edit, 1);
     pin_layout->addWidget(pin_button);
     layout->addWidget(pin_row);
@@ -123,6 +126,7 @@ SurvivorsPanel::SurvivorsPanel(SurvivorSource &source, QWidget *parent) : QWidge
     pins_table = make_table(this, "pins", { tr("Where"), tr("Change"), tr("Note") });
     pins_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     pins_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    pins_table->setToolTip(tr("Changes kept in this recipe: they go in before the rules each time it runs"));
     layout->addWidget(pins_table, 1);
     layout->addStretch(0); // takes the slack only when both tables are hidden
 
@@ -130,6 +134,7 @@ SurvivorsPanel::SurvivorsPanel(SurvivorSource &source, QWidget *parent) : QWidge
     unpin_button = new QPushButton(ui::icon("pinned-off"), tr("Unpin Selected"), this);
     unpin_button->setObjectName("unpin");
     unpin_button->setAutoDefault(false);
+    unpin_button->setToolTip(tr("Take the selected changes out of the recipe"));
     bottom->addWidget(unpin_button);
     bottom->addStretch(1);
     layout->addLayout(bottom);

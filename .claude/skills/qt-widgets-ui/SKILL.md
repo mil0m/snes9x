@@ -24,7 +24,8 @@ dark both first-class**. Words and flow come first (the UX pass); this is how it
 | A checkbox or combo box in a vertical layout | `layout->addLayout(ui::row(w))`, never `addWidget(w)` (see the Mac pitfalls) |
 | A long path | `ui::ElidedLabel` + `ui::shortPath()` (`~`, middle elision, full path in tooltip) |
 | An address | `corrupt::hex_address(offset, target)` — same digits everywhere (wram/sram 5, rom 6, else 4) |
-| Accessibility check | `ui::audit(widget)` → list of unnamed icon buttons and unlabelled inputs; assert empty in the widget's test |
+| Accessibility check | `ui::audit(widget)` → list of unnamed icon buttons, unlabelled inputs, and (UX-2) any control or combo entry without a tooltip; assert empty in the widget's test |
+| A combo box's entries | `ui::itemTips(combo, { ... })` after adding them, one tooltip per entry in order; an entry added later gets `setItemData(i, tip, Qt::ToolTipRole)` |
 
 New icon: download the Tabler outline SVG at the pinned version into
 `qt/src/resources/corruption-icons/`, add it to `corruption_icons.qrc` and to `kIcons` in
