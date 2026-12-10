@@ -126,17 +126,6 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
 - **Needs from another epic:** whether a soft lock should be recorded differently from a
   crash (crash map, blame). See *Ideas for other epics* below.
 
-### UX-10: Paint: grey out the options that don't fit the memory
-- **Who:**
-- **Files:** `qt/src/MemoryViewer.cpp` (`overlay_combo`, paint tools),
-  `tests/qt/memory_viewer_test.cpp`
-- **Problem:** the highlight list shows every mode on every memory. Reads and Writes are
-  WRAM only; Code, Data, DMA and Changes are ROM only. They are labelled that way but can
-  still be picked.
-- **Done when:** picking a memory greys out, with a tooltip saying why, the highlights and
-  paint tools that don't apply to it. If the current highlight doesn't apply, the viewer
-  switches to Activity.
-
 ## Later
 
 Not ready to take yet: each needs the task before it, or a plan first.
@@ -166,6 +155,27 @@ until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkou
 and **UX-9** beside them. Files as listed in each task.
 
 ## Done
+
+### UX-10: Paint: grey out the options that don't fit the memory
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/MemoryViewer.cpp` (`overlay_combo`, paint tools),
+  `tests/qt/memory_viewer_test.cpp`
+- **Problem:** the highlight list shows every mode on every memory. Reads and Writes are
+  WRAM only; Code, Data, DMA and Changes are ROM only. They are labelled that way but can
+  still be picked.
+- **Done when:** picking a memory greys out, with a tooltip saying why, the highlights and
+  paint tools that don't apply to it. If the current highlight doesn't apply, the viewer
+  switches to Activity.
+- **How it went:** The list already left out the highlights a memory doesn't have
+  (filterOverlays hides their rows), with two holes, which is how they could still be
+  picked. The page opened on work RAM without filtering, so the ROM's highlights were
+  offered until the memory was switched once; and a hidden row was still on, so the arrow
+  keys and the wheel stepped onto it with the list closed. Now the filter runs from the
+  start and the left-out entries are off too, each with a tooltip that says which memory has
+  it. They stay hidden, not greyed, as in the rule editor (UX-4): a greyed row would only be
+  seen by opening the list, where it is gone. No paint tool depends on the memory (the ROM's
+  draft row already shows only there), so nothing changed there. Test: "the keyboard can't
+  step onto a highlight...(UX-10)". QA 12 step 8.
 
 ### UX-4: Rule editor: only the options that apply to the chosen memory
 - **Who:** Mikael, with Claude (2026-12-10)

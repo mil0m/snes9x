@@ -25,6 +25,7 @@
 #include <QTreeWidget>
 #include <QMenu>
 #include <QKeyEvent>
+#include <QStandardItemModel>
 
 using namespace corrupt;
 
@@ -1121,6 +1122,48 @@ TEST_SUITE("the memory map")
         CHECK(!child<QPushButton>(v, "clear_hits")->isVisible());
         choose(v, "overlay", "hits");
         CHECK(child<QPushButton>(v, "clear_hits")->isVisible());
+    }
+
+    TEST_CASE("the keyboard can't step onto a highlight the memory doesn't have (UX-10)")
+    {
+        FakeSource src;
+        MemoryViewer v(src);
+        v.show();
+        auto overlay = child<QComboBox>(v, "overlay");
+        auto model = qobject_cast<QStandardItemModel *>(overlay->model());
+        REQUIRE(model);
+        auto item = [&](const char *o) { return model->item(overlay->findData(QString(o))); };
+        auto walk = [&](Qt::Key key) { // every stop from one end of the list to the other
+            QStringList seen{ overlay->currentData().toString() };
+            for (int i = 0; i < overlay->count(); i++)
+            {
+                QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+                QApplication::sendEvent(overlay, &press);
+                if (seen.last() != overlay->currentData().toString())
+                    seen << overlay->currentData().toString();
+            }
+            return seen;
+        };
+        choose(v, "target", "wram");
+        choose(v, "overlay", "activity");
+        CHECK(walk(Qt::Key_Down) == QStringList{ "activity", "hits", "danger", "crashes", "reads", "writes", "none" });
+        CHECK_FALSE(item("code")->isEnabled());
+        CHECK(item("code")->toolTip().contains("only the rom"));
+        CHECK(item("code")->toolTip().contains("instructions")); // and still what it is
+
+        choose(v, "target", "vram");
+        CHECK(walk(Qt::Key_Up) == QStringList{ "none", "crashes", "danger", "hits", "activity" });
+        CHECK(item("reads")->toolTip().contains("only wram"));
+
+        choose(v, "target", "rom");
+        choose(v, "overlay", "activity");
+        auto stops = walk(Qt::Key_Down);
+        CHECK(stops.contains("code"));
+        CHECK(stops.contains("scripts"));
+        CHECK_FALSE(stops.contains("reads"));
+        CHECK(item("code")->isEnabled());
+        CHECK_FALSE(item("code")->toolTip().contains("Greyed"));
+        CHECK(ui::audit(&v).isEmpty());
     }
 
     TEST_CASE("switching memory switches the map, and live areas follow the game")

@@ -24,6 +24,7 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QSpinBox>
+#include <QStandardItemModel>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
@@ -596,6 +597,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         refreshView();
     });
     selectionChanged();
+    filterOverlays(); // from the start (UX-10): it opened on work RAM offering the ROM's highlights
     resize(std::max(900, view->sizeHint().width() + 260), 700);
 }
 
@@ -897,6 +899,19 @@ void MemoryViewer::filterOverlays()
                     ((o == "reads" || o == "writes") && t == "wram") || (t == "rom" && o != "reads" && o != "writes");
         if (view)
             view->setRowHidden(i, !fits);
+        // Off as well (UX-10), or the arrow keys and the wheel still step onto a hidden one.
+        if (auto model = qobject_cast<QStandardItemModel *>(overlay_combo->model()))
+        {
+            auto item = model->item(i);
+            QString tip = item->data(Qt::UserRole + 1).toString(); // its own tip, kept apart from the reason
+            if (tip.isEmpty())
+                item->setData(tip = item->toolTip(), Qt::UserRole + 1);
+            item->setEnabled(fits);
+            item->setToolTip(fits ? tip
+                                  : tip + "\n\n" +
+                                        (rom_only ? tr("Greyed: only the rom has this. Choose rom under Memory.")
+                                                  : tr("Greyed: only wram is counted. Choose wram under Memory.")));
+        }
         if (!fits && overlay_combo->currentIndex() == i)
             overlay_combo->setCurrentIndex(overlay_combo->findData(QString("activity")));
     }

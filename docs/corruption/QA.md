@@ -192,6 +192,7 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
    - [ ] The game runs as before (it stops watching when the Memory page isn't shown).
 8. Look at the **Colour by** list for wram, then for rom.
    - [ ] Reads and Writes are offered only for wram; Code, Data, DMA and Changes only for rom.
+   - [ ] Right after opening the page (wram, before switching memory) the list already leaves the ROM's out (UX-10). With the list closed and the box focused, the arrow keys and the mouse wheel never land on one that isn't offered.
 9. On rom, scroll to the middle and press **Select All** (or Cmd+A) (UX-11).
    - [ ] The line under the view says the whole ROM is selected, first byte to last, and the view stays where it was.
 10. Leave **Show as** on **Tiles**, quit the app, start it again and open the Memory page.
