@@ -434,6 +434,7 @@ void EmuConfig::config(const std::string &filename, bool write)
     String("LastROMFolder", last_rom_folder);
     Int("MainWindowWidth", main_window_width);
     Int("MainWindowHeight", main_window_height);
+    Bool("KeepGameOnTop", main_window_on_top);
     Int("ShaderParametersDialogWidth", shader_parameters_dialog_width);
     Int("ShaderParametersDialogHeight", shader_parameters_dialog_height);
     Int("CheatDialogWidth", cheat_dialog_width);

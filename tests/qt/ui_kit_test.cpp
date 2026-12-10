@@ -7,6 +7,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QListWidget>
 #include <QPushButton>
@@ -402,4 +403,75 @@ TEST_CASE("clicking a window's background takes the focus out of a field (UX-6)"
         click(&elsewhere);
         CHECK(QApplication::focusWidget() == field);
     }
+}
+
+// UX-7, Keep Game on Top: the game window and the windows it owns stay above other apps.
+TEST_CASE("keepOnTop sets and clears the hint, and the window stays shown where it was")
+{
+    QWidget game;
+    game.setGeometry(120, 90, 400, 300);
+    game.show();
+    QApplication::processEvents();
+    CHECK_FALSE(ui::isKeptOnTop(&game));
+
+    ui::keepOnTop(&game, true);
+    CHECK(game.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+    CHECK(ui::isKeptOnTop(&game));
+    CHECK(game.isVisible()); // setWindowFlags hides a window: it is shown again
+    CHECK(game.geometry() == QRect(120, 90, 400, 300));
+
+    ui::keepOnTop(&game, false);
+    CHECK_FALSE(game.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+    CHECK(game.isVisible());
+    CHECK(game.geometry() == QRect(120, 90, 400, 300));
+    CHECK(game.windowType() == Qt::Window); // nothing else about the window changed
+}
+
+TEST_CASE("keepOnTop leaves a hidden window hidden, and a full screen one full screen")
+{
+    QWidget hidden;
+    ui::keepOnTop(&hidden, true);
+    CHECK(ui::isKeptOnTop(&hidden));
+    CHECK_FALSE(hidden.isVisible());
+    // Never placed: the hint doesn't pin it to a place before its first show.
+    CHECK_FALSE(hidden.testAttribute(Qt::WA_Moved));
+
+    QWidget game;
+    game.showFullScreen();
+    QApplication::processEvents();
+    ui::keepOnTop(&game, true);
+    CHECK(ui::isKeptOnTop(&game));
+    CHECK(game.isVisible());
+    CHECK(game.isFullScreen());
+    ui::keepOnTop(&game, false);
+    CHECK(game.isVisible());
+    CHECK(game.isFullScreen());
+}
+
+TEST_CASE("keepOnTop takes the windows the game window owns with it, so they aren't left behind it")
+{
+    QWidget game;
+    auto panel = new QWidget(&game);                // a part of the game window
+    auto workshop = new QWidget(panel, Qt::Window); // its own window, like the Workshop
+    auto dialog = new QDialog(workshop);            // a dialog over that, made earlier and hidden
+    auto menu = new QWidget(&game, Qt::Popup);      // menus and tooltips have their own level
+    game.show();
+    workshop->setGeometry(600, 80, 500, 400);
+    workshop->show();
+    QApplication::processEvents();
+
+    ui::keepOnTop(&game, true);
+    CHECK(ui::isKeptOnTop(workshop));
+    CHECK(workshop->isVisible());
+    CHECK(workshop->geometry() == QRect(600, 80, 500, 400));
+    CHECK(ui::isKeptOnTop(dialog));
+    CHECK_FALSE(dialog->isVisible());
+    CHECK_FALSE(menu->windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+    CHECK_FALSE(panel->isWindow()); // still inside the game window
+    CHECK(panel->isVisible());
+
+    ui::keepOnTop(&game, false);
+    CHECK_FALSE(ui::isKeptOnTop(workshop));
+    CHECK_FALSE(ui::isKeptOnTop(dialog));
+    CHECK(workshop->isVisible());
 }

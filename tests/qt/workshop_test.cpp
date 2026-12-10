@@ -1036,3 +1036,37 @@ TEST_CASE("Moments: Explore starts the explorer on the picked moment (#45)")
     CHECK(explore->toolTip().contains("4,000 tries an hour"));
     f.workshop.close();
 }
+
+TEST_CASE("Keep Game on Top (UX-7): the Workshop goes on top with the game window and stays usable")
+{
+    FakeControl control;
+    FakeFunctions functions;
+    EmptySurvivors survivors;
+    EmptyMemory memory;
+    QWidget game; // stands in for the game window, which owns the Workshop
+    RecipeActions actions{ control, &game, {} };
+    auto workshop = new Workshop(control, actions, functions, survivors, memory, &game);
+    workshop->resize(std::max(1000, workshop->minimumSizeHint().width()), 720);
+    game.show();
+    workshop->showPage(WorkshopPage::Safety);
+    QApplication::processEvents();
+    QSize size = workshop->size();
+
+    ui::keepOnTop(&game, true);
+    CHECK(ui::isKeptOnTop(&game));
+    CHECK(ui::isKeptOnTop(workshop)); // or it would sit behind the game window
+    CHECK(workshop->isVisible());
+    CHECK(workshop->isWindow());
+    CHECK(workshop->size() == size);
+    CHECK(workshop->page() == WorkshopPage::Safety);
+
+    // A page opened from the panel still comes forward, and the hint stays.
+    workshop->showPage(WorkshopPage::Recipe);
+    CHECK(workshop->page() == WorkshopPage::Recipe);
+    CHECK(ui::isKeptOnTop(workshop));
+
+    ui::keepOnTop(&game, false);
+    CHECK_FALSE(ui::isKeptOnTop(workshop));
+    CHECK(workshop->isVisible());
+    workshop->close();
+}

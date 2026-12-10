@@ -73,16 +73,6 @@ Template:
 
 Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
-### UX-7: Keep the game window on top
-- **Who:**
-- **Files:** shared: `qt/src/EmuMainWindow.cpp` (the menu), `EmuConfig.*` (upstream's
-  settings; keep the change small)
-- **Problem:** when the Workshop or another app has the focus, the game window can end up
-  behind it.
-- **Done when:** a menu toggle, *Keep Game on Top*, keeps the game window above other
-  windows and is remembered between launches. The Workshop and dialogs can still be used
-  over it.
-
 ### UX-8: The Recipe page in the main panel
 - **Who:**
 - **Files:** `qt/src/Cockpit.cpp`, `Workshop.cpp`, `WorkshopPages.cpp` (`RecipePage`);
@@ -118,11 +108,30 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-Taken 2026-12-10 by Mikael (one session, in this order; the task texts stay under *Open*
-until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkout, **UX-7**
-and **UX-9** beside them. Files as listed in each task.
+*Nothing.*
 
 ## Done
+
+### UX-7: Keep the game window on top
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** shared: `qt/src/EmuMainWindow.cpp` (the menu), `EmuConfig.*` (upstream's
+  settings; keep the change small)
+- **Problem:** when the Workshop or another app has the focus, the game window can end up
+  behind it.
+- **Done when:** a menu toggle, *Keep Game on Top*, keeps the game window above other
+  windows and is remembered between launches. The Workshop and dialogs can still be used
+  over it.
+- **How it went:** Built in a worktree beside the others. View > Keep Game on Top is a
+  checkable item under Fullscreen, remembered as KeepGameOnTop (one field and one line in
+  EmuConfig). ui::keepOnTop sets the stays-on-top hint on the game window and on every
+  window it owns (the Workshop, the guide, dialogs), each shown again where it was, and the
+  dock gives it to a Workshop or guide made while it is on. So with it on, those float above
+  other apps too. A Vulkan or OpenGL canvas is made again around the change, since the hint
+  makes the native window anew; the Mac has only the Qt canvas, so that path hasn't run.
+  Checked on the real Mac with a game running: the window's level goes up and back, a
+  Workshop opened while on comes up above it, the setting survives a restart. Not checked:
+  the Mac's full screen with it on (QA 64 step 4). Tests in ui_kit_test and workshop_test.
+  QA 64.
 
 ### UX-5: A delete button on each entry of every list you fill
 - **Who:** Mikael, with Claude (2026-12-10)

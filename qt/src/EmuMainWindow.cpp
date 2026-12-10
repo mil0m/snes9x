@@ -19,6 +19,7 @@
 #include "EmuCanvasVulkan.hpp"
 #include "EmuMainWindow.hpp"
 #include "EmuSettingsWindow.hpp"
+#include "UiKit.hpp"
 
 #include <QMessageBox>
 #undef KeyPress
@@ -344,6 +345,32 @@ void EmuMainWindow::createWidgets()
         toggleFullscreen();
     });
 
+    auto on_top_item = view_menu->addAction(tr("Keep Game on &Top"));
+    on_top_item->setCheckable(true);
+    on_top_item->setChecked(app.config->main_window_on_top);
+    QString on_top_tip = tr("Keeps the game window above other apps' windows, also while you work in another "
+                            "app. The Workshop, the guide and dialogs stay above it too.");
+    on_top_item->setToolTip(on_top_tip);
+    on_top_item->setStatusTip(on_top_tip);
+    view_menu->setToolTipsVisible(true);
+    connect(on_top_item, &QAction::toggled, this, [this](bool on) {
+        app.config->main_window_on_top = on;
+        // The change makes the window anew, and a Vulkan or OpenGL canvas draws straight to
+        // the old one: such a canvas is made again around it, as a display setting does.
+        bool remake = canvas && app.config->display_driver != "qt";
+        if (remake)
+        {
+            app.suspendThread();
+            destroyCanvas();
+        }
+        ui::keepOnTop(this, on); // and the windows it owns
+        if (remake)
+        {
+            createCanvas();
+            app.unsuspendThread();
+        }
+    });
+
     menuBar()->addMenu(view_menu);
 
     // Options Menu
@@ -392,6 +419,10 @@ void EmuMainWindow::createWidgets()
         resize(app.config->main_window_width, app.config->main_window_height);
 
     setCentralWidget(new DefaultBackground(this));
+
+    // Before the window is first shown, so nothing has to be hidden and shown again.
+    if (app.config->main_window_on_top)
+        ui::keepOnTop(this, true);
 }
 
 void EmuMainWindow::resizeToMultiple(int multiple)

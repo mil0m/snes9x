@@ -29,6 +29,7 @@ struct EmuConfig
     std::string last_rom_folder;
     int main_window_width = 0;
     int main_window_height = 0;
+    bool main_window_on_top = false; // View > Keep Game on Top (UX-7)
     int cheat_dialog_width = 0;
     int cheat_dialog_height = 0;
     int shader_parameters_dialog_width = 0;

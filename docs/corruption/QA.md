@@ -1030,3 +1030,15 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The area, its rule, its **Paint** line and the game's area each end in a bin that removes just that; the selection has none. There is no bin beside the heading.
 5. Narrow the Workshop as far as it goes, and the panel.
    - [ ] The bins stay visible and the names shorten instead.
+
+## 64. Keep Game on Top (UX-7)
+1. Open a game and pick **View > Keep Game on Top**. Click another app (a browser).
+   - [ ] The window stays where it was, at the same size, the game keeps running, and it stays in front of the other app.
+2. Open the Workshop (F7), then the guide; open a rule editor, a confirm dialog (New Recipe with unsaved changes) and a file dialog (Save As…).
+   - [ ] Each comes up above the game window and can be used.
+3. With the Workshop open, turn **Keep Game on Top** off and on again.
+   - [ ] The Workshop stays open at its place and size each time.
+4. With it on, **View > Fullscreen** and back; toggle it once while full screen too.
+   - [ ] The game fills the screen, comes back to its old size, and is still on top. (Not checked when it was built: full screen couldn't be entered in that session.)
+5. Quit and start again; then turn it off, quit, start.
+   - [ ] The item is checked and the window on top from the start; then off.

@@ -745,6 +745,10 @@ is never committed) or anything shaped like a secret.
 - **Hover anything.** In the corruption panel, the Workshop and its editors, every button,
   field and list entry says what it does when you rest the pointer on it, down to each
   choice in an open list.
+- **Keep Game on Top.** *View > Keep Game on Top* keeps the game window above other apps'
+  windows, so you still see the game while you type in a terminal or a browser. The
+  Workshop, the guide and dialogs stay above the game, so you can work in them as before.
+  The choice is remembered between launches; pick it again to turn it off.
 - **Number fields take only numbers.** An address or a byte's value is digits, or hex
   written `0x1A00` or `$1A00`; any other key does nothing. A number too big for the field
   becomes the biggest it takes when you leave it. Click a window's background (or press

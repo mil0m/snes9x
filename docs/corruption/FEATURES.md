@@ -91,6 +91,10 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Measure: `--guard [noblame]` (prints crashes, rollbacks, liveness).
 - Docs: `phase2-crash-rollback-plan` ("Findings while building"); QA 7; GUIDE "When the game crashes".
 
+**Keep Game on Top (UX-7)** - *View > Keep Game on Top* keeps the game window above other apps; the windows it owns (Workshop, guide, dialogs) get the same so none is left behind it. Remembered as `KeepGameOnTop` (Operational).
+- Code: `ui::keepOnTop` / `ui::isKeptOnTop` in `qt/src/UiKit.*`, the menu item in `EmuMainWindow.cpp`, `CorruptionDock.cpp` (Workshop and guide made while it is on), `EmuConfig.*` (`main_window_on_top`).
+- Tests: `tests/qt/ui_kit_test.cpp` ("keepOnTop …"), `tests/qt/workshop_test.cpp` ("Keep Game on Top (UX-7) …"). QA 64.
+
 **It Soft Locked (UX-9)** - a button beside *It Crashed* (panel and Safety page) for a game that still draws but no longer responds. Same path as a marked crash (`CrashSignal::Manual`: same rollback, blame, counts, journal signal); only the words say soft lock (headline "Soft lock: went back …", journal text "marked as soft locked"). Whether it should teach the crash map or blame something else is open (UX.md, *Ideas for other epics*). No hotkey; not on the remote page.
 - Code: `corrupt/crash_guard.*` (`mark_soft_lock`), `CorruptionControl::markSoftLock`, `CorruptionSession::markSoftLock`, `qt/src/Cockpit.cpp`, `qt/src/WorkshopPages.cpp` (Safety).
 - Tests: `tests/corrupt/crash_guard_test.cpp` ("marking a soft lock…"), `tests/qt/cockpit_test.cpp`, `tests/qt/workshop_test.cpp`. QA 62.

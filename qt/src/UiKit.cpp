@@ -303,6 +303,39 @@ QFormLayout *form(QWidget *parent)
     return f;
 }
 
+static void setOnTop(QWidget *window, bool on)
+{
+    if (window->windowFlags().testFlag(Qt::WindowStaysOnTopHint) == on)
+        return;
+    // Only a window that is shown at its normal size has a place worth keeping: one never
+    // shown is placed by the system, a full screen or maximized one by its state.
+    bool shown = window->isVisible();
+    bool placed = shown && !(window->windowState() & (Qt::WindowFullScreen | Qt::WindowMaximized | Qt::WindowMinimized));
+    QRect place = window->geometry();
+    window->setWindowFlag(Qt::WindowStaysOnTopHint, on); // hides it
+    if (placed)
+        window->setGeometry(place);
+    if (shown)
+        window->show();
+}
+
+void keepOnTop(QWidget *window, bool on)
+{
+    setOnTop(window, on);
+    // Windows it owns, at any depth. Menus, tooltips and the like have their own level.
+    for (auto w : window->findChildren<QWidget *>())
+    {
+        auto type = w->windowType();
+        if (w->isWindow() && (type == Qt::Window || type == Qt::Dialog || type == Qt::Tool))
+            setOnTop(w, on);
+    }
+}
+
+bool isKeptOnTop(const QWidget *window)
+{
+    return window->windowFlags().testFlag(Qt::WindowStaysOnTopHint);
+}
+
 QStringList audit(QWidget *root)
 {
     QStringList issues;

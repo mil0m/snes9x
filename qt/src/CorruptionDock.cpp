@@ -228,6 +228,8 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
     if (!workshop)
     {
         workshop = new Workshop(*control, *actions, *function_source, *survivor_source, *memory_source, this);
+        // Keep Game on Top (UX-7): made while it is on, the Workshop is on top too.
+        ui::keepOnTop(workshop, app.config->main_window_on_top);
         workshop->sharingPage()->libraryChanged = [this] { refreshRecipes(); };
         workshop->sharingPage()->lookForRecipes = [this] { refreshRecipes(); };
         // As big as it was last time, never smaller than its pages need.
@@ -258,7 +260,10 @@ void CorruptionDock::openWorkshopAgain()
 void CorruptionDock::openGuide(const QString &section)
 {
     if (!guide)
+    {
         guide = new GuideWindow(this);
+        ui::keepOnTop(guide, app.config->main_window_on_top);
+    }
     guide->showSection(section);
     guide->show();
     guide->raise();

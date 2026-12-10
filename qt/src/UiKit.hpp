@@ -63,6 +63,13 @@ QFormLayout *form(QWidget *parent = nullptr);
 // each, naming the widget.
 QStringList audit(QWidget *root);
 
+// Keep Game on Top (UX-7): keeps a window above the other apps' windows, or stops. The
+// windows it owns (the Workshop, the guide, dialogs made earlier) get the same, so none is
+// left behind it. Changing this hides a window (setWindowFlags): it is shown again where it
+// was. A window made later gets it with keepOnTop(that, isKeptOnTop(owner)).
+void keepOnTop(QWidget *window, bool on);
+bool isKeptOnTop(const QWidget *window);
+
 // Gives a combo box's entries their tooltips, in order from the first (UX-2): hovering an
 // entry in the open list says what picking it does.
 void itemTips(QComboBox *combo, const QStringList &tips);
