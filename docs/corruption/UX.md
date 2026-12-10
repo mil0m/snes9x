@@ -85,9 +85,7 @@ Not ready to take yet: each needs the task before it, or a plan first.
   UX-15).
 - ~~An eraser for paint~~: built 2026-12-10, see the
   [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
-- **Areas that aren't rectangles** (a brushed or lasso shape), after UX-15: needs a Where in
-  the engine that is neither one range nor one rectangle.
-- **Reordering areas and their rules** by dragging, after UX-12.
+- **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
 
 ## Ideas for other epics
 
@@ -101,7 +99,28 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-16: Reorder areas and their rules by dragging
+- **Who:** Erik, with Claude (started 2026-12-10)
+- **Files:** `qt/src/AreasList.*`, `tests/qt/memory_viewer_test.cpp`; shared:
+  `CorruptionControl.hpp`, `CorruptionSession.*`, `tests/qt/fake_control.h` (a move); engine:
+  `corrupt/` (moving a rule or an area in the recipe)
+- **Problem:** the Areas list's order is the recipe's order (rules fire top to bottom, so
+  where areas overlap a later rule works on what an earlier one left), but nothing changes
+  it: a rule added first stays first.
+- **Done when:** dragging a rule within its area, or an area among the memory's areas,
+  changes the recipe's order, saved with it; the list and the Recipe page show the new
+  order. A plan section first, in the [areas plan](./2026-12-10-areas-plan.md).
+
+### UX-17: Areas that aren't rectangles, step 1: the shape in the engine
+- **Who:** Erik, with Claude (started 2026-12-10)
+- **Files:** engine: `corrupt/area_ops.*`, `recipe_json.cpp`, `rule.*`, `recipe_areas.*`,
+  `tests/corrupt/`. No UX yet (Erik, 2026-12-10: the data structure first).
+- **Problem:** an area is one run of bytes or one rectangle. A brushed or lasso shape needs a
+  Where that is neither, and the areas plan calls it the larger change (every op's pick,
+  the aim, validation).
+- **Done when:** a shape of any bytes in one memory can be made, saved and read back in a
+  recipe's areas, a rule and `regions.json` (old files unchanged), and asked what it holds.
+  A plan section first, with the choice of representation. Drawing one comes later.
 
 ## Done
 
