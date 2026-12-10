@@ -83,6 +83,10 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
   This reverses part of #63's split, which kept the panel short enough to play beside
   ([plan](./2026-11-02-cockpit-workshop-plan.md)): write a plan section first that says
   what the panel gains and how it stays usable at its width.
+- **Plan (2026-12-10):** written, three choices, A recommended:
+  [The recipe without the Workshop](./2026-11-02-cockpit-workshop-plan.md#the-recipe-without-the-workshop-ux-8-proposed-2026-12-10).
+  Waiting for Mikael and Erik to choose. Since UX-5 the panel removes rules; what's
+  missing is adding one and New, Save As, Share, Import.
 
 ## Later
 

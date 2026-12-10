@@ -539,3 +539,63 @@ page showing them under renamed switches with matching accessible descriptions).
   its menu (the form row was sized for three lines and centred two); it's top-aligned now.
 - **The old tooltips are gone**: they said the same as the lines, hidden.
 - Tests 548/57/189 (unit/real-core/Qt), ASan clean.
+
+## The recipe without the Workshop (UX-8, proposed 2026-12-10)
+
+**Status:** a proposal, waiting for Mikael and Erik. Nothing of it is built.
+
+Erik's task: saving and loading a recipe, and adding and removing rules, should not need
+the Workshop window. #63 moved those out of the panel on purpose, so the panel fits beside
+the game without scrolling. This section says what would come back and what it costs.
+
+### What the panel can and can't do today
+
+| | In the panel | Needs the Workshop |
+|---|---|---|
+| Load a recipe | the list (yours and the starters) | |
+| Save | **Save** | Save As, New, Share, Import |
+| A rule on or off, its strength | the Rules table | |
+| Edit a rule | double-click it (the rule editor is a dialog) | |
+| Remove a rule | its bin, since UX-5 | |
+| Add a rule | | **Add Rule…**, or + Rule on the Memory page |
+| Duplicate a rule | | the Recipe page |
+| Switches, changes, pins, paint the recipe keeps | their Buttons | the list, and removing one |
+
+So after UX-5 three things are missing: adding a rule, the rarer recipe actions (New, Save
+As, Share, Import), and the list under *Also in This Recipe*.
+
+### Choice A (recommended): two small additions, no new rows
+
+- **+ Rule** at the right of the *Rules* heading, where the link *Add or change rules*
+  is now. It opens the rule editor as *Add Rule…* does. The link stays reachable: the
+  heading's row keeps a small arrow button that opens the Recipe page.
+- **A menu button beside Save** (a chevron, the house way: a plain button that pops a
+  menu): *New Recipe*, *Save As…*, *Share…*, *Import…*. These are `RecipeActions` already,
+  so the panel and the Recipe page stay one behaviour.
+- *Also in This Recipe* stays in the Workshop. Its entries come from the Functions, ROM and
+  Memory pages, which are in the Workshop anyway, and the panel already has their Buttons.
+
+Cost: no extra height (both go on rows that exist), about 30 px of width on the recipe row,
+which the list gives up. The panel's narrowest width (360 px) is checked by
+`cockpit_test`; the recipe's name already shortens with an ellipsis.
+
+### Choice B: the whole Recipe page as a section of the panel
+
+The Recipe page's widgets, folded into the panel under a heading that opens and closes.
+Everything is there, but open it is about 300 px taller, which brings back the scrolling
+#63 removed, and the *What it does* column has no room at 360 px. It would also be the
+first step of *All Workshop pages in the main panel* (UX.md, *Later*), which needs its own
+answer to the same question for seven more pages.
+
+### Choice C: the Workshop docks beside the game
+
+Keep the pages where they are and let the Workshop attach to the game window's side
+instead of floating. It answers "I don't want a second window" without squeezing pages into
+360 px, but it is a different task from Erik's and wants a wide screen.
+
+### What to decide
+
+1. A, B or C. A is a small change (a day, with tests and the tour); B and C are larger
+   and change #63's split.
+2. With A: is duplicating a rule wanted in the panel too (a third small button per row is
+   too many at 360 px; it could go in a right-click menu on the rule)?
