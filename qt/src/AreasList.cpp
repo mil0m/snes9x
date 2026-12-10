@@ -419,6 +419,7 @@ void AreasList::rebuild()
             spin->setSingleStep(5);
             spin->setSuffix(tr(" %"));
             spin->setFrame(false);
+            spin->setButtonSymbols(QAbstractSpinBox::NoButtons); // room for the rule's words; type, or the arrow keys
             spin->setAlignment(Qt::AlignRight);
             spin->setObjectName(QString("area_strength_%1").arg(r.index));
             spin->setAccessibleName(tr("Strength of %1").arg(qs(r.rule.name)));
@@ -545,7 +546,7 @@ void AreasList::updateTexts()
                     int percent = int(std::lround(r.rule.intensity * 100.0));
                     if (!spin->hasFocus() && spin->value() != percent)
                         spin->setValue(percent);
-                    spin->setToolTip(tr("Strength: how hard this rule hits, 0 to 100 %. %1")
+                    spin->setToolTip(tr("Strength: how hard this rule hits, 0 to 100 %. Type a number, or use the arrow keys or the wheel. %1")
                                          .arg(qs(describe_strength(r.rule))));
                 }
             }
