@@ -370,7 +370,7 @@ The **Named areas** list and its buttons are gone: the game's named areas are in
    - [ ] The summary line ends `operands of arith, compare`. OK is greyed out if you tick nothing under *Only*.
    - [ ] While it runs, every new orange dot is on a lighter-teal (operand) byte, never on a bright opcode.
 5. Switch the rule's **Memory** to **wram**.
-   - [ ] The **Aim** section disappears (it's hidden, not greyed), and a hint *To pick bytes by what they are…* shows instead.
+   - [ ] The **Aim** section disappears (it's hidden, not greyed), and nothing about the ROM is left on the form (UX-4).
 6. Load a game you've never played (no code map), choose a recipe with an aimed rule, and press **Corrupt (F7)**.
    - [ ] It changes nothing: nothing is known to aim at yet.
 
@@ -707,9 +707,9 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 
 ## 45. What follows Where in the rule editor (#69)
 1. Workshop > Recipe > **Add Rule…**, with **Memory** wram. Open **What**.
-   - [ ] The list has three bold headings, *Bytes*, *Areas, like a picture* and *Code: the ROM only*, that can't be picked. The code options are greyed; hovering one says what it does, then to choose rom under Where. No option says "(ROM)".
+   - [ ] The list has two bold headings, *Bytes* and *Areas, like a picture*, that can't be picked. The code options and their heading aren't in it (UX-4), and the arrow keys with the list closed never land on one. No option says "(ROM)".
 2. Set **Memory** to rom and open **What** again.
-   - [ ] The code options can be picked. Pick *NOP out instructions*.
+   - [ ] A third heading, *Code: the ROM only*, is there with the code options under it. Pick *NOP out instructions*.
 3. Set **Memory** back to wram.
    - [ ] **What** becomes *Random value*, and a line under it says *NOP out instructions works on the game's code, which only the rom has: switched to Random value.* OK stays enabled. Picking another option hides the line.
 4. Edit an existing ROM rule that uses *Flip branches*.
@@ -722,6 +722,10 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] **to** becomes 0x1FFFF and OK is enabled again. Text that isn't a number stays as typed, with its error.
 8. Edit an existing rule with a small range.
    - [ ] It opens with its own range, not the whole memory.
+9. On a game without battery save (most action games), open **Memory** in the rule editor, and the *Copy a block* option's **Copy from** (UX-4).
+   - [ ] Neither lists sram. On a game with a save (an RPG) both do.
+10. Load a recipe with an sram rule on the game without battery save and edit that rule.
+   - [ ] **Memory** shows sram; in its list sram is greyed and its tooltip ends *this game has no sram (save RAM). Choose another memory.* OK is off until another memory is chosen.
 
 ## 46. Normal, Stay Here (#70)
 1. Pick **Starter: Code drip** on Pocky & Rocky, press **Corrupt (F7)**, play until the ROM line counts changed bytes, and walk somewhere new.

@@ -15,6 +15,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -312,6 +313,30 @@ void fill_targets(QComboBox *c)
     }
 }
 
+// UX-4: a memory this game doesn't have (save RAM on a cartridge without a battery) is left
+// out of the list. The one a loaded rule is on stays, greyed, and says why.
+void hide_missing_targets(QComboBox *c, const MemoryAccess &sizes)
+{
+    auto model = qobject_cast<QStandardItemModel *>(c->model());
+    auto view = qobject_cast<QListView *>(c->view());
+    bool any = false;
+    for (auto t : kAllTargets)
+        any = any || sizes.size(t) > 0;
+    if (!model || !view || !any) // no game yet: nothing to go by
+        return;
+    for (auto t : kAllTargets)
+    {
+        if (sizes.size(t) > 0)
+            continue;
+        int row = c->findData(QString(target_name(t)));
+        auto item = model->item(row);
+        item->setEnabled(false);
+        item->setToolTip(targetTip(t) + "\n\n" +
+                         QObject::tr("Greyed: this game has no %1. Choose another memory.").arg(targetLabel(t)));
+        view->setRowHidden(row, row != c->currentIndex());
+    }
+}
+
 // Shows "5 %" rather than "5.0000 %", but keeps four decimals for values like 0.0625.
 class CompactSpinBox : public QDoubleSpinBox
 {
@@ -385,6 +410,8 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
     setWindowTitle(tr("Edit Rule"));
     buildForm();
     load(rule);
+    hide_missing_targets(target_combo, sizes);
+    hide_missing_targets(copy_target, sizes);
     refresh();
     ui::alignForms(sections); // one label column through every section
     fitToContents();          // now, so it never first opens too short
@@ -482,9 +509,6 @@ void RuleEditor::buildForm()
     rect_height->setToolTip(tr("How many rows tall the rectangle is"));
     rect_row->setToolTip(tr("The row width it was drawn in: the pixel view's bytes per row"));
     where->addRow(tr("Rectangle"), rect_fields);
-    no_aim_hint = hint_label(tr("To pick bytes by what they are (code, data, graphics), choose rom (the game)."), where_box);
-    no_aim_hint->setObjectName("no_aim_hint");
-    where->addRow(no_aim_hint);
     layout->addWidget(where_box);
     where_line = hint_label({}, this);
     where_line->setObjectName("where_line");
@@ -511,6 +535,8 @@ void RuleEditor::buildForm()
     for (auto &group : opGroups())
     {
         heading_item(group.heading, group.tip);
+        if (!group.ops.empty() && rom_only(group.ops.front()))
+            code_heading = op_combo->count() - 1;
         for (auto t : group.ops)
         {
             op_combo->addItem(op_label(t), QString(op_name(t)));
@@ -1530,18 +1556,25 @@ void RuleEditor::setScriptEngines(const std::vector<std::pair<uint32_t, QString>
 void RuleEditor::refresh()
 {
     // What follows Where (#69): code ops only for the ROM; leaving the ROM with one picked
-    // moves to Random value and says why.
+    // moves to Random value and says why. Off the ROM they aren't listed at all (UX-4), and
+    // are off as well, so the arrow keys and the wheel pass them by.
     {
         bool on_rom = target_of(target_combo) == Target::ROM;
+        auto view = qobject_cast<QListView *>(op_combo->view());
         if (auto model = qobject_cast<QStandardItemModel *>(op_combo->model()))
             for (auto t : kOps)
                 if (rom_only(t))
                 {
-                    auto item = model->item(op_combo->findData(QString(op_name(t))));
+                    int row = op_combo->findData(QString(op_name(t)));
+                    auto item = model->item(row);
                     item->setEnabled(on_rom);
                     item->setToolTip(on_rom ? op_tip(t)
                                             : op_tip(t) + "\n\n" + tr("Greyed: it works on the game's code. To use it, choose rom under Where."));
+                    if (view)
+                        view->setRowHidden(row, !on_rom);
                 }
+        if (view && code_heading >= 0)
+            view->setRowHidden(code_heading, !on_rom);
         auto picked = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
         if (!on_rom && rom_only(picked))
         {
@@ -1594,11 +1627,10 @@ void RuleEditor::refresh()
     // Sections that don't apply are hidden, and the pages take only the room they need;
     // the dialog fits itself again when that changes.
     bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = rect;
-    bool layout_changed = aim_box->isVisibleTo(this) != show_aim || no_aim_hint->isVisibleTo(this) == rom ||
+    bool layout_changed = aim_box->isVisibleTo(this) != show_aim ||
                           shown_page != op_pages->currentIndex() || shown_when_page != when_pages->currentIndex() ||
                           rect_fields->isVisibleTo(this) != show_rect;
     aim_box->setVisible(show_aim);
-    no_aim_hint->setVisible(!rom);
     where_form->setRowVisible(rect_fields, show_rect);
     for (auto *pages : { op_pages, when_pages })
         for (int i = 0; i < pages->count(); i++)

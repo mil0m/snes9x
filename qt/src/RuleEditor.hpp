@@ -163,7 +163,7 @@ class RuleEditor : public QDialog
     QWidget *aim_box;
     class QFormLayout *where_form;
     class QFormLayout *how_form = nullptr;
-    QLabel *no_aim_hint;
+    int code_heading = -1; // What's "Code: the ROM only" heading: its row
     int shown_page = -1, shown_when_page = -1;
     QComboBox *role_combo;
     QCheckBox *in_functions;

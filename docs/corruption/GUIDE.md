@@ -273,8 +273,9 @@ that rule only.
   *Shift*, *Flip*, *Levels*, *Filter*, *Stamp*, *Fill* (see *Editing memory like a picture*;
   best on graphics). **Code: the ROM only**: *Swap opcodes*, *Flip branches*, *NOP out*,
   *Swap pointers in jump tables*, *Turn functions off* (see *Corrupting the ROM*). The code
-  ones are greyed unless **Where** is rom; switch away from the ROM with one picked and it
-  becomes *Random value*, with a line saying why. Hover an entry in the list to see what it
+  ones are listed only when **Where** is rom; switch away from the ROM with one picked and it
+  becomes *Random value*, with a line saying why. A memory the game doesn't have (save RAM
+  on a cartridge without a battery) isn't listed under **Memory** either. Hover an entry in the list to see what it
   does and which memory it works on.
 - **Aim** (ROM only): pick bytes by what they are. See *Corrupting the ROM*.
 - **When**: every N frames (60 is about a second), a chance per frame, once at a frame,

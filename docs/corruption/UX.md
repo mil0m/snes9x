@@ -73,16 +73,6 @@ Template:
 
 Erik's list (2026-12-09), in his order. Erik's second-highest priority is still to be named.
 
-### UX-4: Rule editor: only the options that apply to the chosen memory
-- **Who:**
-- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
-- **Problem:** options that only work on some memory stay on screen for every memory, for
-  example the *Code: the ROM only* ops in What, and the aim choices with their hint
-  "choose rom (the game)".
-- **Done when:** picking a memory removes the options that can't apply to it. If removing
-  one would make a loaded rule's choice vanish, it stays, greyed, with a tooltip saying
-  why (the UX pass found unexplained greyed controls confusing).
-
 ### UX-5: A delete button on each entry of every list you fill
 - **Who:**
 - **Files:** `qt/src/Cockpit.cpp` (the Rules table), `qt/src/WorkshopPages.cpp` (the Recipe
@@ -176,6 +166,25 @@ until each is done): **UX-4**, **UX-10**, **UX-6**, **UX-5** in the main checkou
 and **UX-9** beside them. Files as listed in each task.
 
 ## Done
+
+### UX-4: Rule editor: only the options that apply to the chosen memory
+- **Who:** Mikael, with Claude (2026-12-10)
+- **Files:** `qt/src/RuleEditor.cpp`, `tests/qt/rule_editor_test.cpp`
+- **Problem:** options that only work on some memory stay on screen for every memory, for
+  example the *Code: the ROM only* ops in What, and the aim choices with their hint
+  "choose rom (the game)".
+- **Done when:** picking a memory removes the options that can't apply to it. If removing
+  one would make a loaded rule's choice vanish, it stays, greyed, with a tooltip saying
+  why (the UX pass found unexplained greyed controls confusing).
+- **How it went:** Off the ROM the code options and their heading are no longer in What
+  (hidden rows, and off, so the arrow keys and the wheel pass them); on the ROM they are
+  back. The "choose rom (the game)" hint under Where is gone. The case the task feared, a
+  loaded rule whose choice vanishes, was already handled for What (#69: it becomes Random
+  value and a line says why), so that stays. The greyed-with-a-reason case is the memory
+  list: a memory the game doesn't have (save RAM without a battery) is left out of Memory
+  and of Copy from, and a loaded rule on one keeps it, greyed, with a tooltip saying the
+  game has none. The Memory page's + Rule menu already left the code ones out. Tests: "What
+  follows Where", "a memory the game lacks isn't offered...(UX-4)". QA 45 steps 1, 2, 9, 10.
 
 ### The areas plan, UX-11 to UX-15 (done)
 The Where is picked on the Memory page's picture: plan and what was built differently in

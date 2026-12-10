@@ -15,6 +15,7 @@
 #include <QScrollArea>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QAbstractItemView>
@@ -489,6 +490,52 @@ TEST_CASE("a game without save RAM can't take an sram rule")
     CHECK_FALSE(ok_enabled(e));
 }
 
+TEST_CASE("a memory the game lacks isn't offered; a loaded rule on it keeps it, greyed, saying why (UX-4)")
+{
+    SizedMemory sizes;
+    sizes.sizes[size_t(Target::SRAM)] = 0;
+    auto hidden = [](RuleEditor &e, const char *combo, const char *target) {
+        auto c = child<QComboBox>(e, combo);
+        return qobject_cast<QListView *>(c->view())->isRowHidden(c->findData(QString(target)));
+    };
+    auto item = [](RuleEditor &e, const char *combo, const char *target) {
+        auto c = child<QComboBox>(e, combo);
+        return qobject_cast<QStandardItemModel *>(c->model())->item(c->findData(QString(target)));
+    };
+    {
+        RuleEditor e(default_rule(), {}, sizes); // a work RAM rule
+        for (auto combo : { "target", "copy_target" })
+        {
+            INFO(combo);
+            CHECK(hidden(e, combo, "sram"));
+            CHECK_FALSE(item(e, combo, "sram")->isEnabled());
+            CHECK_FALSE(hidden(e, combo, "wram"));
+            CHECK_FALSE(hidden(e, combo, "rom"));
+            CHECK(item(e, combo, "rom")->isEnabled());
+        }
+    }
+    {
+        Rule r = default_rule();
+        r.range = { Target::SRAM, 0, 0xFF };
+        RuleEditor e(r, {}, sizes); // a recipe made for another game
+        CHECK(child<QComboBox>(e, "target")->currentData().toString() == "sram");
+        CHECK_FALSE(hidden(e, "target", "sram"));
+        CHECK_FALSE(item(e, "target", "sram")->isEnabled());
+        CHECK(item(e, "target", "sram")->toolTip().contains("this game has no"));
+        CHECK_FALSE(ok_enabled(e));
+        choose(e, "target", "wram"); // and can be moved to a memory the game has
+        CHECK(ok_enabled(e));
+    }
+    {
+        SizedMemory none; // no game yet: every size is 0, so nothing to go by
+        for (auto &n : none.sizes)
+            n = 0;
+        RuleEditor e(default_rule(), {}, none);
+        CHECK_FALSE(hidden(e, "target", "sram"));
+        CHECK(item(e, "target", "sram")->isEnabled());
+    }
+}
+
 TEST_CASE("a named region fills the range and is kept for saving")
 {
     SizedMemory sizes;
@@ -661,10 +708,17 @@ TEST_CASE("What follows Where: grouped under headings, code ones only for the RO
     CHECK_FALSE(model->item(code_heading)->isSelectable());
     CHECK(op->findText("Bytes") >= 0);
     CHECK(op->findText("Areas, like a picture") >= 0);
-    // The code ones are greyed for work RAM, say why, and lost their "(ROM)" tag.
+    // The code ones aren't listed for work RAM (UX-4), nor is their heading; they are off too,
+    // so the keyboard can't land on one, and lost their "(ROM)" tag.
+    auto list = qobject_cast<QListView *>(op->view());
+    REQUIRE(list);
+    CHECK(list->isRowHidden(code_heading));
+    CHECK_FALSE(list->isRowHidden(op->findText("Bytes")));
+    CHECK_FALSE(list->isRowHidden(op->findData(QString("shift"))));
     for (auto name : { "opcode_swap", "branch_flip", "nop_out", "pointer_swap", "kill", "script_swap", "script_nudge" })
     {
         INFO(name);
+        CHECK(list->isRowHidden(op->findData(QString(name))));
         CHECK_FALSE(item_for(name)->isEnabled());
         CHECK(item_for(name)->toolTip().contains("rom"));
         CHECK_FALSE(item_for(name)->text().contains("(ROM)"));
@@ -680,8 +734,17 @@ TEST_CASE("What follows Where: grouped under headings, code ones only for the RO
         op->hidePopup();
     }
     choose(e, "target", "rom");
+    CHECK_FALSE(list->isRowHidden(code_heading));
     for (auto name : { "opcode_swap", "branch_flip", "nop_out", "pointer_swap", "kill", "script_swap", "script_nudge" })
+    {
         CHECK(item_for(name)->isEnabled());
+        CHECK_FALSE(list->isRowHidden(op->findData(QString(name))));
+    }
+    // Nothing on the form tells a work RAM rule about the ROM's aim (UX-4).
+    choose(e, "target", "wram");
+    CHECK(e.findChild<QLabel *>("no_aim_hint") == nullptr);
+    CHECK_FALSE(child<QComboBox>(e, "role")->isVisibleTo(&e));
+    choose(e, "target", "rom");
     // The pages still follow the choice, headings or not.
     choose(e, "op", "freeze");
     CHECK(child<QStackedWidget>(e, "op_pages")->currentWidget()->isAncestorOf(child<QWidget>(e, "freeze_value")));
