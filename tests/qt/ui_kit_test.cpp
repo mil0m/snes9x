@@ -4,6 +4,7 @@
 
 #include "UiKit.hpp"
 
+#include <QTableWidget>
 #include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
@@ -474,4 +475,28 @@ TEST_CASE("keepOnTop takes the windows the game window owns with it, so they are
     CHECK_FALSE(ui::isKeptOnTop(workshop));
     CHECK_FALSE(ui::isKeptOnTop(dialog));
     CHECK(workshop->isVisible());
+}
+
+TEST_CASE("a row's bin knows when its line is selected, so it is drawn light on the highlight")
+{
+    QTableWidget table(2, 2);
+    table.setSelectionBehavior(QAbstractItemView::SelectRows);
+    table.resize(300, 120);
+    QPushButton *bins[2];
+    for (int r = 0; r < 2; r++)
+    {
+        table.setItem(r, 0, new QTableWidgetItem("rule"));
+        bins[r] = ui::rowBin("Remove it", &table);
+        table.setCellWidget(r, 1, bins[r]);
+    }
+    table.show();
+    QApplication::processEvents();
+    table.clearSelection(); // showing it may select the first line
+    CHECK_FALSE(ui::rowBinOnSelection(bins[0]));
+    table.selectRow(1);
+    CHECK_FALSE(ui::rowBinOnSelection(bins[0]));
+    CHECK(ui::rowBinOnSelection(bins[1]));
+    QPushButton loose;
+    CHECK_FALSE(ui::rowBinOnSelection(&loose));
+    bins[1]->grab(); // paints in the selected colour without trouble
 }

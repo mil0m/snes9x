@@ -87,6 +87,8 @@ void alignForms(QWidget *root);
 // frame whose tooltip and accessible name say what it removes. Its click should be
 // answered after the event (a queued call): removing the row deletes the button.
 QPushButton *rowBin(const QString &what, QWidget *parent);
+// True when the bin sits on a selected line of its list: it is then drawn light, like the line's text.
+bool rowBinOnSelection(const QPushButton *bin);
 int rowBinWidth(const QWidget *widget); // the column it needs
 
 // UX-6: a field for a number takes only what makes one. Digits, or hex after 0x or $ (what

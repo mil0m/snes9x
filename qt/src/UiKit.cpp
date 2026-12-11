@@ -1,5 +1,8 @@
 #include "UiKit.hpp"
 
+#include <QStyleOptionButton>
+#include <QStylePainter>
+#include <QItemSelectionModel>
 #include <QApplication>
 #include <QBuffer>
 #include <QDir>
@@ -541,9 +544,48 @@ class ClickAway : public QObject
 
 } // namespace
 
+namespace
+{
+// The bin at the end of a list's line. On a selected line it is drawn in the highlight's
+// text colour, like the line's words, instead of dark on the highlight.
+class RowBin : public QPushButton
+{
+  public:
+    RowBin(const QIcon &icon, QWidget *parent) : QPushButton(icon, QString(), parent)
+    {
+        if (auto view = qobject_cast<QAbstractItemView *>(parent); view && view->selectionModel())
+            connect(view->selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { update(); });
+    }
+
+  protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QStylePainter p(this);
+        QStyleOptionButton opt;
+        initStyleOption(&opt);
+        if (rowBinOnSelection(this) && isEnabled())
+            opt.icon = QIcon(icon().pixmap(opt.iconSize, devicePixelRatioF(), QIcon::Selected));
+        p.drawControl(QStyle::CE_PushButton, opt);
+    }
+};
+} // namespace
+
+bool rowBinOnSelection(const QPushButton *bin)
+{
+    for (const QWidget *w = bin->parentWidget(); w; w = w->parentWidget())
+        if (auto view = qobject_cast<const QAbstractItemView *>(w))
+        {
+            if (!view->selectionModel())
+                return false;
+            QModelIndex at = view->indexAt(bin->mapTo(view->viewport(), bin->rect().center()));
+            return at.isValid() && view->selectionModel()->isSelected(at);
+        }
+    return false;
+}
+
 QPushButton *rowBin(const QString &what, QWidget *parent)
 {
-    auto b = new QPushButton(icon("trash"), QString(), parent);
+    auto b = new RowBin(icon("trash"), parent);
     b->setFlat(true);
     b->setAutoDefault(false);
     b->setToolTip(what);

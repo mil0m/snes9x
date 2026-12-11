@@ -104,8 +104,9 @@ move one to *Open* with a number when it's wanted.
   against "explain in place", so Mikael and Erik decide.
 - **A calmer Memory page.** Find Copies and Picture into one Tools menu; *What's where*
   folds away once an area is picked.
-- **The bin on a selected row** stays dark on the highlight; it should turn light like
-  the text.
+- ~~The bin on a selected row stays dark on the highlight~~: fixed 2026-12-11. The bin
+  asks its list whether its line is selected (`ui::rowBinOnSelection`) and is then drawn
+  in the highlight's text colour; test in `ui_kit_test.cpp`.
 - **The panel is cut off in a small window** (the tour's 640 px shot loses the Workshop
   button and Save): the window could grow to fit when the panel first opens.
 
