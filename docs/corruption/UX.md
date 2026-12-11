@@ -87,6 +87,28 @@ Not ready to take yet: each needs the task before it, or a plan first.
   [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
 - **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
 
+## Ideas (2026-12-11)
+
+From Claude's walk through every tour picture, logged at Mikael's request. Not tasks yet:
+move one to *Open* with a number when it's wanted.
+
+- **Undo instead of asking.** One recipe-level undo (Cmd+Z) for removed rules, kept lines
+  and areas, wrong edits and moved areas; most "are you sure" questions can then go.
+- **Plain sentences for rules.** `wram 0x00000..0x01FFF: random 0..255 x3, every 90 frames`
+  becomes "Every 1.5 s, sets 3 bytes of work RAM to random values". Also shortens the
+  lines cut off in the Areas list and the panel. Seconds beside frames everywhere.
+- **A Try button in the rule editor**: fire the rule once without closing the dialog.
+- **Surprise Me** on the start card: picks a starter that fits the game and starts it.
+- **Shorter intros.** Explored opens with eight lines of prose, Functions with five. One
+  sentence in place, the rest behind "How this works" (the guide's section). Pushes
+  against "explain in place", so Mikael and Erik decide.
+- **A calmer Memory page.** Find Copies and Picture into one Tools menu; *What's where*
+  folds away once an area is picked.
+- **The bin on a selected row** stays dark on the highlight; it should turn light like
+  the text.
+- **The panel is cut off in a small window** (the tour's 640 px shot loses the Workshop
+  button and Save): the window could grow to fit when the panel first opens.
+
 ## Ideas for other epics
 
 Came up with the UX list; not UX work. Each also goes in
