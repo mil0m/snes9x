@@ -3490,9 +3490,13 @@ int run_picture(int frames, int seeds, const char *dir)
         PseudoPlayer p(100);
         for (int i = 0; i < lead; i++)
         {
-            p.menus = i < lead / 2;
+            // CORRUPT_PICTURE_MENUS=1: menu buttons all the way (through an intro's text);
+            // CORRUPT_PICTURE_SCAN=N: the mode every N frames, to find a mode 7 scene.
+            p.menus = i < lead / 2 || env("CORRUPT_PICTURE_MENUS", 0) != 0;
             access.set_pads(p.next());
             headless::run_frames(1);
+            if (env("CORRUPT_PICTURE_SCAN", 0) != 0 && i % int(env("CORRUPT_PICTURE_SCAN", 0)) == 0)
+                printf("  frame %d: mode %d\n", i + 1, SnesCoreAccess::video_layout().mode);
         }
     }
     clear_picture(memory);
@@ -3580,6 +3584,14 @@ int run_picture(int frames, int seeds, const char *dir)
             { "sprite-sizes", { { pc::SpriteSize, 6 } } },
             { "sprite-tiles", { { pc::SpriteTiles, 1 } } },
             { "sprites-shift", { { pc::SpritesX, 80 }, { pc::SpritesY, 40 } } },
+            { "m7-zoom-in", { { pc::M7Zoom, 60 } } },
+            { "m7-zoom-out", { { pc::M7Zoom, 256 - 60 } } },
+            { "m7-turn", { { pc::M7Turn, 32 } } },
+            { "m7-turn-half", { { pc::M7Turn, 128 } } },
+            { "m7-lean", { { pc::M7Lean, 60 } } },
+            { "m7-mirror", { { pc::M7Mirror, 1 } } },
+            { "m7-upside-down", { { pc::M7Mirror, 2 } } },
+            { "m7-all", { { pc::M7Zoom, 256 - 40 }, { pc::M7Turn, 20 }, { pc::M7Lean, 30 } } },
             { "mirror", { { pc::Mirror, 1 } } },
             { "layer1-shift", { { pc::Bg1X, 96 }, { pc::Bg1Y, 60 } } },
         };

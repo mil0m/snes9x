@@ -413,7 +413,7 @@ Used only while a frame is drawn, so the game never differs. Plan
   `memory_viewer_test`; the tour's `06d`–`06g`.
 - Smoke: `--picture [seeds] [dir]`: all settings re-rolled every frame against a clean run
   (0 state differences in 1,800 frames on each of Goof Troop, Pocky & Rocky, FE4, FF6,
-  Lufia II); with a folder, a PNG per effect.
+  Lufia II); with a folder, a PNG per effect (the `m7-*` ones need a mode 7 scene: `CORRUPT_PICTURE_SCAN=20` prints the mode every 20 frames of the lead-in, `CORRUPT_PICTURE_MENUS=1` keeps the menu buttons going; Zelda's overworld map is at `CORRUPT_CLIP_LEAD=7300` with menus).
 - Gotchas: the picture isn't the game, so anything that judges by the picture (*Try 5 s
   Ahead*, the explorer) can be fooled by a lens that keeps moving. A new setting goes at
   the end and bumps nothing else; `nominal_size(PICTURE)` in `memory.cpp` repeats the count.
