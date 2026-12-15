@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "name": "Picture: roulette",
+  "notes": "Every four seconds everything goes back to how the game set it, then two settings of the picture chip get a random value: any of the 47, so some turns are quiet and some are a mess. Only the picture changes, never the game.",
+  "seed": 1106,
+  "rules": [
+    {
+      "name": "clear",
+      "target": "picture",
+      "range": "Every setting",
+      "op": {
+        "type": "fill",
+        "value": 0
+      },
+      "when": {
+        "every_frames": 240
+      },
+      "count": 1
+    },
+    {
+      "name": "two at random",
+      "target": "picture",
+      "range": "Every setting",
+      "op": {
+        "type": "random",
+        "min": 1,
+        "max": 255
+      },
+      "when": {
+        "every_frames": 240
+      },
+      "count": 2
+    }
+  ]
+}

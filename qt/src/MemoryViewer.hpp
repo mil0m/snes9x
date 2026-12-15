@@ -174,6 +174,8 @@ class MemoryViewer : public QWidget
     void showPainted(); // the painted bytes, marked while the eraser is on
     QSpinBox *brush_spin;
     std::array<int, corrupt::kTargetCount> row_widths{}; // chosen per memory, 0 = auto
+    bool on_picture_memory = false; // the picture chip's settings show as Hex (#88)
+    int mode_before_picture = -1;
     QStackedWidget *stack;
     MemoryView *view;
     PixelView *pixels;

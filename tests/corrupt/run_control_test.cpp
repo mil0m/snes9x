@@ -285,6 +285,19 @@ TEST_SUITE("ROM runs")
         CHECK_FALSE(rig.wram_all(0x2000, 0x20FF, 0x55)); // the RAM rule wrote after the anchor
     }
 
+    TEST_CASE("a start clears the picture lens of the run before, so the anchor has none (#88)")
+    {
+        RomRig rig(classic());
+        rig.game.mem.of(Target::PICTURE)[0] = 40; // left over
+        rig.frames(5);
+        rig.engine.set_active(true);
+        rig.frames(1);
+        CHECK(rig.game.mem.of(Target::PICTURE)[0] == 0);
+        FakeGame anchor_view;
+        REQUIRE(anchor_view.load_state(rig.control.anchor()));
+        CHECK(anchor_view.mem.of(Target::PICTURE)[0] == 0);
+    }
+
     TEST_CASE("from the saved moment: no power cycle, and the same ROM and RAM as the first time")
     {
         RomRig rig(classic());

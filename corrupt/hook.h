@@ -10,3 +10,11 @@
 // would overwrite PPU corruption before it is ever drawn. At V=1 the game's
 // VBlank work is done and nothing of the new frame has been drawn yet.
 extern void (*S9xCorruptFrameHook)(void);
+
+// The second hook (#88, the picture lens): gfx.cpp defines the pointer and calls it around
+// the drawing of every run of lines, with 1 before and 0 after. Before, it may change what
+// the renderer is about to read (the lines' scroll, the mode, which layers show); after, it
+// puts every one of those back, so the game's code never sees a changed value. It returns
+// nonzero when it changed something. The sprite overflow flags the game can read ($213E)
+// are worked out before the first call.
+extern unsigned char (*S9xCorruptDrawHook)(unsigned char before);

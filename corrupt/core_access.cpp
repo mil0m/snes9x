@@ -1,4 +1,5 @@
 #include "core_access.h"
+#include "core_picture.h"
 #include "derail.h"
 #include "jump_tables.h"
 #include "script_engines.h"
@@ -682,8 +683,16 @@ void SnesCoreAccess::unwatch_resets()
 
 namespace
 {
-constexpr uint8_t kTrailerTag[4] = { 'S', 'X', 'T', '1' };
-constexpr size_t kTrailer = 3 + sizeof kTrailerTag; // RangeTimeOver, GFX.EndY (2), the tag
+// The first trailer: RangeTimeOver, GFX.EndY (2), the tag. The second (#88) puts the picture
+// lens between them: its bytes, then how many there were.
+constexpr uint8_t kTrailerTag1[4] = { 'S', 'X', 'T', '1' };
+constexpr uint8_t kTrailerTag[4] = { 'S', 'X', 'T', '2' };
+constexpr size_t kTrailer1 = 3 + sizeof kTrailerTag1;
+constexpr size_t kTrailer = 3 + kPictureBytes + 1 + sizeof kTrailerTag;
+bool ends_with(const std::vector<uint8_t> &state, const uint8_t (&tag)[4])
+{
+    return state.size() > 4 && std::equal(std::begin(tag), std::end(tag), state.end() - 4);
+}
 } // namespace
 
 bool freeze_state(std::vector<uint8_t> &state)
@@ -699,16 +708,21 @@ bool freeze_state(std::vector<uint8_t> &state)
     t[0] = PPU.RangeTimeOver;
     t[1] = uint8_t(GFX.EndY & 0xFF);
     t[2] = uint8_t(GFX.EndY >> 8);
-    std::copy(std::begin(kTrailerTag), std::end(kTrailerTag), t + 3);
+    std::copy(picture_lens().begin(), picture_lens().end(), t + 3);
+    t[3 + kPictureBytes] = uint8_t(kPictureBytes);
+    std::copy(std::begin(kTrailerTag), std::end(kTrailerTag), t + 3 + kPictureBytes + 1);
     return true;
 }
 
 bool thaw_state(const std::vector<uint8_t> &state)
 {
     size_t size = state.size();
-    bool trailer = size > kTrailer && std::equal(std::begin(kTrailerTag), std::end(kTrailerTag), state.end() - 4);
-    if (trailer)
-        size -= kTrailer;
+    // A state from a build with more or fewer settings: those it has, the rest 0.
+    size_t lens_bytes = ends_with(state, kTrailerTag) ? state[size - 5] : 0;
+    size_t trailer = ends_with(state, kTrailerTag) ? 3 + lens_bytes + 1 + 4 : ends_with(state, kTrailerTag1) ? kTrailer1 : 0;
+    if (trailer >= size)
+        return false;
+    size -= trailer;
     if (size == 0 || S9xUnfreezeGameMem(state.data(), uint32(size)) != SUCCESS)
         return false;
     if (trailer)
@@ -716,6 +730,10 @@ bool thaw_state(const std::vector<uint8_t> &state)
         const uint8_t *t = state.data() + size;
         PPU.RangeTimeOver = t[0];
         GFX.EndY = uint32(t[1] | t[2] << 8);
+        // The lens as it was then; a state from before there was one (the first trailer) had none.
+        PictureBytes then{};
+        std::copy_n(t + 3, std::min(lens_bytes, then.size()), then.begin());
+        set_picture_lens(then);
     }
     // The CPU flags come back from the state; the core's own stop switch (set by a deadlock)
     // doesn't. Left set, every run after a deadlocked one looked dead.

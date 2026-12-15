@@ -407,6 +407,45 @@ void CorruptionDock::tour(const QString &dir)
         page->refresh();
     });
     steps->push_back([=, this] { shot(workshop, "06c-workshop-memory-areas"); });
+    // The picture chip (#88): a starter on it, its rule in the editor with the setting's
+    // name under Area, and the memory itself on the Memory page.
+    steps->push_back([=] { load(":/corruption-examples/picture-slabs.json"); });
+    steps->push_back([=, this] {
+        auto status = CorruptionSession::get().status();
+        cockpit->refresh();
+        shot(cockpit, "06d-cockpit-picture-starter");
+        if (!status.rules.empty())
+        {
+            SizedMemory sizes;
+            sizes.sizes = status.sizes;
+            RuleEditor editor(status.rules[0], CorruptionSession::get().regions(), sizes, this);
+            editor.show();
+            editor.adjustSize();
+            shot(&editor, "06e-rule-editor-picture");
+        }
+        log(QString("picture starter: %1 rules, %2 crashes").arg(status.rules.size()).arg(status.crashes));
+        if (auto memory = workshop->memoryPage()->findChild<QComboBox *>("target"))
+        {
+            int i = memory->findData("picture");
+            if (i < 0)
+                i = memory->findText("picture", Qt::MatchStartsWith);
+            log(QString("picture on the Memory page: entry %1").arg(i));
+            if (i >= 0)
+            {
+                memory->setCurrentIndex(i);
+                emit memory->activated(i);
+            }
+        }
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "06f-workshop-memory-picture");
+        shot(window(), "06g-window-picture");
+        if (auto memory = workshop->memoryPage()->findChild<QComboBox *>("target"))
+        {
+            memory->setCurrentIndex(0);
+            emit memory->activated(0);
+        }
+    });
     // A live ROM recipe for a while: the instant revert catches what derails (#51).
     steps->push_back([=] { load(":/corruption-examples/rom-code-drip.json"); });
     for (int i = 0; i < 8; i++)

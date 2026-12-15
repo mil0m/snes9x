@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "name": "Picture: shifted",
+  "notes": "The whole drawn picture sits somewhere else, rolled round the edges, and moves to a new place every four seconds. Only the picture: the game plays on as it was, so this can't crash it. Back to Normal puts the picture back.",
+  "seed": 1101,
+  "rules": [
+    {
+      "name": "sideways",
+      "target": "picture",
+      "range": "Whole picture: sideways",
+      "op": {
+        "type": "random",
+        "min": 24,
+        "max": 232
+      },
+      "when": {
+        "every_frames": 240
+      },
+      "count": 1
+    },
+    {
+      "name": "up and down",
+      "target": "picture",
+      "range": "Whole picture: up and down",
+      "op": {
+        "type": "random",
+        "min": 16,
+        "max": 208
+      },
+      "when": {
+        "every_frames": 240
+      },
+      "count": 1
+    }
+  ]
+}

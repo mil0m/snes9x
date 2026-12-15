@@ -99,6 +99,7 @@ class RuleEditor : public QDialog
     QLineEdit *name_edit;
     QComboBox *target_combo;
     QComboBox *region_combo;
+    QLabel *place_note; // what the picked picture setting does (#88)
     QLineEdit *first_edit;
     QLineEdit *last_edit;
     QComboBox *shape_combo;

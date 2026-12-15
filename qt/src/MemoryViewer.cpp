@@ -352,6 +352,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     map_list->setMaximumWidth(340);
     // Whole names, wrapped: cutting them in the middle hid the useful part.
     map_list->setWordWrap(true);
+    map_list->setResizeMode(QListView::Adjust); // wrapped again when the width changes, or lines overlap
     map_list->setTextElideMode(Qt::ElideNone);
     map_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     map_list->setAccessibleName(tr("What's where"));
@@ -876,6 +877,19 @@ void MemoryViewer::hideEvent(QHideEvent *event)
 void MemoryViewer::targetChanged()
 {
     filterOverlays();
+    // The picture chip's 47 settings (#88) are numbers to read, not a picture: they open as
+    // Hex, and leaving them goes back to how the other memories were shown.
+    if (bool on_picture = target() == corrupt::Target::PICTURE; on_picture != on_picture_memory)
+    {
+        on_picture_memory = on_picture;
+        if (on_picture)
+        {
+            mode_before_picture = mode_combo->currentIndex();
+            mode_combo->setCurrentIndex(mode_combo->findData(QString("hex")));
+        }
+        else if (mode_before_picture >= 0)
+            mode_combo->setCurrentIndex(mode_before_picture);
+    }
     row_width->setValue(row_widths[size_t(target())]); // each memory keeps its own
     if (open)
         source.watch(target());
@@ -1318,9 +1332,12 @@ void MemoryViewer::refreshMap()
     shown_map = std::move(map);
     for (auto &area : shown_map)
     {
-        auto item = new QListWidgetItem(QString("%1 · %2..%3").arg(QString::fromStdString(area.name),
-                                                                    hexa(area.range.first, area.range.target), hexa(area.range.last, area.range.target)),
-                                        map_list);
+        auto item = new QListWidgetItem(
+            area.range.first == area.range.last // one byte: a picture setting (#88)
+                ? QString("%1 · %2").arg(QString::fromStdString(area.name), hexa(area.range.first, area.range.target))
+                : QString("%1 · %2..%3").arg(QString::fromStdString(area.name), hexa(area.range.first, area.range.target),
+                                             hexa(area.range.last, area.range.target)),
+            map_list);
         item->setToolTip(QString::fromStdString(area.about) +
                          (area.live ? tr("\n(Read from the game right now; it can move.)") : QString()));
         item->setData(Qt::UserRole, QString::fromStdString(area.name));

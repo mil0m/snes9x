@@ -1,5 +1,6 @@
 #include "RuleEditor.hpp"
 #include "UiKit.hpp"
+#include "corrupt/picture_chip.h"
 #include "corrupt/rule_text.h"
 
 #include <QCheckBox>
@@ -230,6 +231,11 @@ QString targetTip(Target t)
     case Target::CGRAM: return QObject::tr("The palette: every colour on screen.");
     case Target::ARAM: return QObject::tr("The sound chip's memory: its program, songs and samples.");
     case Target::ROM: return QObject::tr("The game itself: code, data and graphics.\nThe app keeps the original and can put it back.");
+    case Target::PICTURE:
+        return QObject::tr("What the game tells the picture chip: where the picture is, which mode, which layers show.\n"
+                           "47 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
+                           "stays until something writes again.\nUsed only while a frame is drawn: the game never "
+                           "reads it back, so nothing here can crash it.");
     }
     return {};
 }
@@ -245,6 +251,7 @@ QString targetLabel(Target t)
     case Target::CGRAM: return QObject::tr("cgram (palette)");
     case Target::ARAM: return QObject::tr("aram (sound)");
     case Target::ROM: return QObject::tr("rom (the game)");
+    case Target::PICTURE: return QObject::tr("picture (what the chip is told)");
     }
     return {};
 }
@@ -307,6 +314,9 @@ QString placeText(const Region &where)
 
 namespace
 {
+
+// On an Area entry: it is one of the picture chip's settings (#88), not an area of the game.
+constexpr int kPictureRole = Qt::UserRole + 7;
 
 void fill_targets(QComboBox *c)
 {
@@ -461,7 +471,8 @@ void RuleEditor::buildForm()
     fill_targets(target_combo);
     target_combo->setToolTip(tr("Which of the console's memories to change: wram is the game's working memory "
                                 "(positions, health, timers), vram graphics, cgram colours, oam sprites, aram "
-                                "sound, sram the battery save, rom the game itself"));
+                                "sound, sram the battery save, rom the game itself, picture what the picture chip "
+                                "is told (it can't crash the game)"));
     where->addRow(tr("Memory"), target_combo);
     where_form = where;
     region_combo = combo(where_box, "region");
@@ -475,9 +486,34 @@ void RuleEditor::buildForm()
                                       .arg(placeText(range), targetLabel(range.target)),
                                   Qt::ToolTipRole);
     }
-    region_combo->setToolTip(tr("Use an area drawn or named in the Memory page, or type a range"));
+    // The picture chip's settings by name (#88), the same for every game: each one, in the
+    // memory's order, then the groups. Listed only while Memory is picture (see refresh).
+    {
+        auto add = [&](const std::string &name, const QString &tip) {
+            if (this->regions.count(name)) // the game has an area of that name: it's listed above
+                return;
+            this->regions.emplace(name, picture_regions().at(name));
+            region_combo->addItem(qs(name), qs(name));
+            region_combo->setItemData(region_combo->count() - 1, tip, Qt::ToolTipRole);
+            region_combo->setItemData(region_combo->count() - 1, true, kPictureRole);
+        };
+        for (auto &setting : picture_settings())
+            add(setting.name, tr("%1.\n0: as the game set it.").arg(tr(setting.about)));
+        for (auto &[name, where] : picture_regions())
+            if (where.length() > 1)
+                add(name, where.length() == kPictureBytes
+                              ? tr("All %1 settings: the rule picks among them each time it fires").arg(where.length())
+                              : tr("%1 settings side by side (%2 to %3): the rule picks among them each time it fires")
+                                    .arg(where.length())
+                                    .arg(tr(picture_settings()[where.first].name), tr(picture_settings()[where.last].name)));
+    }
+    region_combo->setToolTip(tr("Use an area drawn or named in the Memory page, or type a range. "
+                                "On picture: one of the chip's settings, by name"));
     where->addRow(tr("Area"), region_combo);
-    where->setRowVisible(region_combo, !regions.empty());
+    place_note = hint_label(QString(), where_box);
+    place_note->setObjectName("place_note");
+    where->addRow(QString(), place_note);
+    where->setRowVisible(place_note, false);
     auto range_row = new QHBoxLayout;
     first_edit = line(where_box, "first", "0x0000");
     last_edit = line(where_box, "last", "0xFFFF");
@@ -1059,6 +1095,16 @@ void RuleEditor::buildForm()
         if (c != region_combo)
             connect(c, &QComboBox::currentIndexChanged, this, changed);
     connect(region_combo, &QComboBox::currentIndexChanged, this, [this] { regionChosen(); refresh(); });
+    // A picture setting picked by hand (#88): Random value starts on the values worth trying.
+    connect(region_combo, &QComboBox::activated, this, [this] {
+        auto where = chosenPlace();
+        if (!where || where->target != Target::PICTURE || where->length() != 1)
+            return;
+        auto &setting = picture_settings()[where->first];
+        random_min->setValue(setting.lowest);
+        random_max->setValue(setting.highest);
+        refresh();
+    });
 
     // UX-3: address fields stay inside their memory, and picking another memory under Where
     // (by hand, not when a rule or a named region loads) starts with all of it.
@@ -1073,6 +1119,7 @@ void RuleEditor::buildForm()
             first_edit->setText(hexa(0, t));
             last_edit->setText(hexa(uint32_t(size - 1), t));
         }
+        refresh(); // the Area list follows the memory (#88)
     });
 }
 
@@ -1259,7 +1306,7 @@ void RuleEditor::setAreas(const std::vector<RecipeArea> &list)
                                             .arg(placeText(a.where), targetLabel(a.where.target)),
                                   Qt::ToolTipRole);
     }
-    where_form->setRowVisible(region_combo, region_combo->count() > 1);
+    refresh(); // the Area row shows when it has something to offer
     if (!original.area.empty())
         if (int i = region_combo->findData(kAreaKey + qs(original.area)); i >= 0)
             region_combo->setCurrentIndex(i);
@@ -1610,6 +1657,35 @@ void RuleEditor::refresh()
     freeze_value->setEnabled(freeze_mode->currentData() == "value");
     shift_fill->setEnabled(!shift_wrap->isChecked());
     levels_amount->setEnabled(levels_curve->currentData() != QString(curve_name(Curve::Invert)));
+    // The picture chip's settings are offered under Area only while Memory is picture (#88);
+    // the row is there when it has something to offer.
+    {
+        bool on_picture = target_of(target_combo) == Target::PICTURE;
+        auto view = qobject_cast<QListView *>(region_combo->view());
+        auto model = qobject_cast<QStandardItemModel *>(region_combo->model());
+        int offered = 0;
+        for (int i = 1; i < region_combo->count(); i++)
+        {
+            bool picture_entry = region_combo->itemData(i, kPictureRole).toBool();
+            bool shown = !picture_entry || on_picture;
+            if (view && model)
+            {
+                view->setRowHidden(i, !shown);
+                model->item(i)->setEnabled(shown);
+            }
+            offered += shown;
+        }
+        where_form->setRowVisible(region_combo, offered > 0);
+        auto where = chosenPlace();
+        QString note;
+        if (where && where->target == Target::PICTURE && region_combo->currentData(kPictureRole).toBool())
+            note = region_combo->currentData(Qt::ToolTipRole).toString().replace('\n', ' ');
+        else if (on_picture)
+            note = tr("Each byte is one setting of the picture chip; 0 leaves it as the game set it. "
+                      "Pick one by name under Area, or let the rule pick among a range of them.");
+        place_note->setText(note);
+        where_form->setRowVisible(place_note, !note.isEmpty());
+    }
     bool custom_range = region_combo->currentData().toString().isEmpty();
     bool rect = shape_combo->currentData() == "rect";
     shape_combo->setEnabled(custom_range);

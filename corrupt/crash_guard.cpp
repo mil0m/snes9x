@@ -125,7 +125,8 @@ std::vector<uint32_t> CrashGuard::suspects_between(const Engine &engine, uint64_
     {
         if (it->frame <= after)
             break;
-        if (it->frame <= through && seen.insert(it->rule_index).second)
+        // A write to the picture lens can't have crashed anything (#88).
+        if (it->frame <= through && can_crash(it->write.target) && seen.insert(it->rule_index).second)
             suspects.push_back(it->rule_index);
     }
     return suspects;

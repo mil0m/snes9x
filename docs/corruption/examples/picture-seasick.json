@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "name": "Picture: seasick",
+  "notes": "A wave runs down the picture and never stops; its size changes every five seconds. Only the picture changes, never the game.",
+  "seed": 1103,
+  "rules": [
+    {
+      "name": "size",
+      "target": "picture",
+      "range": "Wave: how far",
+      "op": {
+        "type": "random",
+        "min": 4,
+        "max": 28
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    },
+    {
+      "name": "length",
+      "target": "picture",
+      "range": "Wave: length",
+      "op": {
+        "type": "random",
+        "min": 24,
+        "max": 160
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    },
+    {
+      "name": "rolling",
+      "target": "picture",
+      "range": "Wave: phase",
+      "op": {
+        "type": "add",
+        "min": 3,
+        "max": 3,
+        "mode": "wrap"
+      },
+      "when": {
+        "every_frames": 1
+      },
+      "count": 1
+    }
+  ]
+}

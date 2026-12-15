@@ -2,6 +2,7 @@
 #include "corrupt/change_risk.h"
 #include "EmuConfig.hpp"
 #include "corrupt/hook.h"
+#include "corrupt/picture_chip.h"
 #include "corrupt/journal.h"
 #include "corrupt/recipe_json.h"
 
@@ -133,6 +134,7 @@ void CorruptionSession::betweenFrames()
         engine.set_active(false);
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
+        clear_picture(recorded); // normal has no lens (#88), also when it stays here or nothing loaded
         if (moment)
             recorder.cut("you went back to normal");
         player.stop();
@@ -430,6 +432,7 @@ void CorruptionSession::gameLoaded()
     std::lock_guard lock(mutex);
     game_loaded = true;
     game = current_game();
+    clear_picture(memory); // the lens of the game before (#88)
     recorder.reset();
     player.stop();
     play_pending.reset();
@@ -676,6 +679,7 @@ void CorruptionSession::gameClosing()
     rom.game_closed();
     SnesCoreAccess::unwatch_resets();
     forgetPaint();
+    clear_picture(memory);
     recorder.reset();
     player.stop();
     game_loaded = false;

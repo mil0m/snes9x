@@ -1,4 +1,5 @@
 #include "recipe_json.h"
+#include "picture_chip.h"
 
 #include "function_change.h"
 
@@ -210,8 +211,13 @@ get_range(Ctx &ctx, const json &obj, const std::string &path, std::optional<Targ
         auto it = regions.find(name);
         if (it == regions.end())
         {
-            ctx.fail(rpath, "unknown region '" + name + "' (not in this game's regions.json)");
-            return std::nullopt;
+            // The picture chip's settings have names every game shares (#88).
+            it = picture_regions().find(name);
+            if (it == picture_regions().end())
+            {
+                ctx.fail(rpath, "unknown region '" + name + "' (not in this game's regions.json)");
+                return std::nullopt;
+            }
         }
         if (target && *target != it->second.target)
         {

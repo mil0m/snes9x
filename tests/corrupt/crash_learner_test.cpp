@@ -52,6 +52,19 @@ TEST_SUITE("crash learner")
         CHECK(r.learner.pending() == 0);
     }
 
+    TEST_CASE("writes to the picture lens teach the map nothing: they can't crash a game (#88)")
+    {
+        Run r;
+        r.step_write(3, Target::PICTURE);
+        r.step_write(0x100);
+        r.learner.crash(0, r.frame, 0, r.map);
+        CHECK(r.map.counts(Target::PICTURE, 3).crashes == 0);
+        CHECK(r.map.counts(Target::WRAM, 0x100).crashes == 1);
+        r.step_write(4, Target::PICTURE);
+        r.until(r.frame + 901);
+        CHECK(r.map.counts(Target::PICTURE, 4).survivals == 0);
+    }
+
     TEST_CASE("a crash blames its window once per block, and forgets what the rollback undid")
     {
         Run r;

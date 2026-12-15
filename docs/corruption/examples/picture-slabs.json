@@ -1,0 +1,64 @@
+{
+  "format": 1,
+  "name": "Picture: slabs",
+  "notes": "Cuts the picture into bands that sit askew, dealt again every two seconds, with a lean now and then. Only the picture changes, never the game.",
+  "seed": 1102,
+  "rules": [
+    {
+      "name": "how far",
+      "target": "picture",
+      "range": "Slabs: how far",
+      "op": {
+        "type": "random",
+        "min": 12,
+        "max": 96
+      },
+      "when": {
+        "every_frames": 120
+      },
+      "count": 1
+    },
+    {
+      "name": "how tall",
+      "target": "picture",
+      "range": "Slabs: height",
+      "op": {
+        "type": "random",
+        "min": 6,
+        "max": 40
+      },
+      "when": {
+        "every_frames": 120
+      },
+      "count": 1
+    },
+    {
+      "name": "which way",
+      "target": "picture",
+      "range": "Slabs: pattern",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 255
+      },
+      "when": {
+        "every_frames": 120
+      },
+      "count": 1
+    },
+    {
+      "name": "lean",
+      "target": "picture",
+      "range": "Lean",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 255
+      },
+      "when": {
+        "every_frames": 600
+      },
+      "count": 1
+    }
+  ]
+}

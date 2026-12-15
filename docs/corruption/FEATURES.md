@@ -373,6 +373,51 @@ Corrupt scripts in their own vocabulary. Plan `2026-11-23-script-engines-plan.md
   `--script-swaps [seeds] [count]` (swap, nudge, any command, random byte and clean on the
   same upcoming places); `--clip` learns scripts too (the docs page's FF6 clip).
 
+### The picture chip as a memory (#88)
+
+An eighth memory, **picture**: 47 one-byte settings of what the game tells the picture chip
+(0 = as the game set it), written by rules like any memory and held until written again.
+Whole picture shifted, slabs, lean, wave, mirror, upside down, stretch, wrong mode, layers
+shown, colour maths, mosaic, layers reading other maps and tiles, sprite sizes, mode 7.
+Used only while a frame is drawn, so the game never differs. Plan
+`2026-12-15-picture-chip-plan.md`; GUIDE "Bending the picture"; QA 69.
+
+- `corrupt/memory.h`: `Target::PICTURE`, `kTargetCount` 8, `can_crash(Target)` (false for it:
+  `crash_learner.cpp` and `CrashGuard::suspects_between` skip it).
+- `corrupt/picture_chip.{h,cpp}` (no core): the offsets (`namespace picture`, fixed; new ones
+  at the end), `picture_settings()` (name, what a value does, values worth trying),
+  `picture_regions()` (each setting and the groups, as places a recipe names;
+  `parse_recipe` falls back to them), and the arithmetic: `row_slide`, `picture_roll`,
+  `mirrored` (the drawn lines), `layer_slide`, `line_rise`, `sprite_place`, `warp7`,
+  `picture_mode`, `layer_source`, `tiles_base`, `map_base`, … `clear_picture`.
+  `fixed_map(PICTURE)` names each byte for *What's where*.
+- `corrupt/core_picture.{h,cpp}` (the third glue file): the bytes, and `draw_hook`: before
+  a run of lines is drawn `apply()` changes the core's per-line scroll, mode 7 matrix and
+  PPU fields; after, `put_back()` restores them and `move_drawn_lines()` rolls and mirrors
+  the lines in `GFX.Screen` (the roll down after the frame's last line).
+- Core: `S9xCorruptDrawHook` (`gfx.cpp`, null elsewhere), called twice in `S9xUpdateScreen`;
+  `SetupOBJ()` runs before the first call so `$213E` comes from the game's own sprites.
+- State: the trailer (#86) is now `SXT2` and carries the bytes (`freeze_state`/`thaw_state`;
+  an `SXT1` state clears the lens). Cleared at a run's start (`run_control.cpp`), Back to
+  Normal, game load and close (`CorruptionSession`).
+- Also fixed: `CoreMemory::write(OAM)` now updates the core's decoded sprites
+  (`decode_sprite_byte`); before, `oam` rules didn't show.
+- App: `RuleEditor` (`targetLabel`/`targetTip`; the settings under *Area* only while Memory
+  is picture, `kPictureRole`; `place_note`; picking one sets Random's range),
+  `MemoryViewer` (picture opens as Hex; one-byte places listed with one address). Starters
+  `picture-*.json` (six).
+- Tests: `tests/corrupt/picture_chip_test.cpp`; `crash_learner_test`, `crash_guard_test`,
+  `run_control_test`; real core `guard_integration_test.cpp` suite *picture chip (#88)*
+  with `build_picture` (every setting changes the picture and never the game; a roll loses
+  no pixel; 300 random frames; the state trailer; a guarded recipe); `rule_editor_test`,
+  `memory_viewer_test`; the tour's `06d`–`06g`.
+- Smoke: `--picture [seeds] [dir]`: all settings re-rolled every frame against a clean run
+  (0 state differences in 1,800 frames on each of Goof Troop, Pocky & Rocky, FE4, FF6,
+  Lufia II); with a folder, a PNG per effect.
+- Gotchas: the picture isn't the game, so anything that judges by the picture (*Try 5 s
+  Ahead*, the explorer) can be fooled by a lens that keeps moving. A new setting goes at
+  the end and bumps nothing else; `nominal_size(PICTURE)` in `memory.cpp` repeats the count.
+
 ## Phase 7: safety (#50-#52, #57; #55 and #56 tried and removed)
 
 Plan for all: `safety-plan` (one section per item, each with "How it went").

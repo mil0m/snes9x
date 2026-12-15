@@ -716,6 +716,36 @@ panel says *Paused · Emulation > Run starts it*). Paint the ROM and Apply, then
 > Run**: the game boots with your paint, and the ten-second watch starts with its first
 frame.
 
+## Bending the picture
+
+Every frame the game tells the console's picture chip how to draw: which mode, where each
+layer is, which layers show. The memory called **picture** is that conversation: 47
+settings, one byte each. **0 leaves a setting as the game set it**; any other value
+changes it, and it stays that way until something writes again. So the picture is not
+jittered, it is *held*: shifted, cut into slabs, leaned, upside down, in the wrong mode.
+
+**It can't crash the game.** The settings are used only while a frame is drawn and the
+game never sees them: it plays exactly as it would without. Use it with a code recipe for
+a broken game in a broken picture, or alone for a hard mode (play a level mirrored).
+
+- **Starters**: **Picture: shifted**, **slabs**, **seasick**, **wrong mode**, **flip on a
+  key** (corruption hotkeys 1, 2, 3: upside down, mirror, stretch) and **roulette** (two
+  settings at random every four seconds).
+- **Your own rule**: **+ Rule**, **Memory: picture**, then pick a setting by name under
+  **Area**; the line below says what its values do, and *Random value* starts on values
+  worth trying. A group (*Slabs*, *Wave*, *Every setting*…) lets the rule pick among several.
+- **What** works as on any memory: *Random value* for a new look each time, *Add* to make
+  something travel (add 3 to *Wave: phase* every frame and the wave rolls), *Flip bits*
+  with a hotkey for on and off, *Freeze* to hold one value.
+- **The settings**: the whole picture sideways, up and down and **mirror**; each layer and
+  the sprites on their own; **slabs**, **lean**, **wave**; **upside down** and **stretch**;
+  **mode** (the game's graphics read as another mode); which **layers show** and how
+  **colours mix**; **mosaic**; a layer drawing another layer's map or tiles; tile and
+  sprite **sizes**; and, on a mode 7 picture, **zoom**, **turn**, **lean** and **mirror**.
+- The Memory page shows the 47 numbers (**Memory: picture**), named under *What's where*.
+- **Back to Normal** puts the picture back; so does a new run. Stopping a recipe leaves the
+  picture as it is, like any change.
+
 ## Remote control from a browser
 
 A friend (or you, from your phone) can run the corruption from a web page: load one of

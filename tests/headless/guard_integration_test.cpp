@@ -27,9 +27,13 @@
 #include "corrupt/paint_history.h"
 #include "corrupt/paint_store.h"
 #include "corrupt/paint_watch.h"
+#include "corrupt/core_picture.h"
+#include "corrupt/recipe_json.h"
+#include "corrupt/rng.h"
 
 #include "snes9x.h"
 #include "memmap.h"
+#include "ppu.h"
 void S9xSoftReset(void); // cpuexec.h pulls in the whole CPU core
 
 #include <atomic>
@@ -2122,7 +2126,7 @@ TEST_SUITE("keep a golden moment (#47)")
         CHECK(k.check(*m, false).exact);
         // Without the trailer (a moment kept before #86) the keyframe loads with the flags clear.
         Moment old = *m;
-        old.state.resize(old.state.size() - 7);
+        old.state.resize(old.state.size() - (3 + kPictureBytes + 1 + 4)); // the trailer, lens and all (#88)
         auto without = k.check(old, true);
         CHECK(without.played); // it still loads
         CHECK(!without.exact);
@@ -2182,5 +2186,292 @@ TEST_SUITE("keep a golden moment (#47)")
         }
         CHECK(played == int(m->frames.size()));
         CHECK(k.wram() == kept);
+    }
+}
+
+// The picture chip as a memory (#88): Target::PICTURE changes what is drawn and nothing else.
+namespace
+{
+namespace pc = corrupt::picture;
+
+// The picture test ROM with something on every layer: 16 tiles of noise per layer, maps
+// that don't repeat, a few sprites spread out (the rest at 0,0, too many for a line, so the
+// overflow flags are set).
+struct Scene
+{
+    CoreMemory memory;
+    std::vector<uint8_t> start;
+
+    Scene()
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_picture()));
+        clear_picture_lens();
+        headless::run_frames(20);
+        Rng rng(88);
+        auto noise = [&](uint32_t at, uint32_t n) {
+            for (uint32_t i = 0; i < n; i++)
+                memory.write(Target::VRAM, at + i, uint8_t(rng.range(0, 255)));
+        };
+        noise(testrom::picture::kTiles1, 16 * 32);
+        noise(testrom::picture::kTiles2, 16 * 32);
+        noise(testrom::picture::kSpriteTiles, 16 * 32);
+        for (uint32_t i = 0; i < 32 * 32; i++)
+        {
+            memory.write(Target::VRAM, testrom::picture::kMap1 + 2 * i, uint8_t((i * 7 + (i >> 5) * 5) % 15 + 1));
+            memory.write(Target::VRAM, testrom::picture::kMap1 + 2 * i + 1, uint8_t(((i >> 3) & 7) << 2)); // palettes
+            memory.write(Target::VRAM, testrom::picture::kMap2 + 2 * i, uint8_t((i * 11 + (i >> 5) * 3) % 16));
+            memory.write(Target::VRAM, testrom::picture::kMap2 + 2 * i + 1, 0);
+        }
+        for (uint32_t i = 2; i < 512; i++) // every colour but the backdrop
+            memory.write(Target::CGRAM, i, uint8_t(rng.range(0, i & 1 ? 0x7F : 0xFF)));
+        for (uint32_t i = 0; i < 6; i++) // sprites 0-5, through the table's bytes
+        {
+            memory.write(Target::OAM, 4 * i, uint8_t(20 + 37 * i));
+            memory.write(Target::OAM, 4 * i + 1, uint8_t(30 + 29 * i));
+            memory.write(Target::OAM, 4 * i + 2, uint8_t(i));
+            memory.write(Target::OAM, 4 * i + 3, uint8_t(0x30 | (i << 1))); // in front of the layers
+        }
+        headless::run_frames(3);
+        start = headless::save_state();
+    }
+    ~Scene() { clear_picture_lens(); }
+
+    struct After
+    {
+        uint64_t picture;
+        std::vector<uint8_t> game; // the state, without the lens it carries
+        bool operator==(const After &) const = default;
+    };
+    // The state with its lens bytes blanked: what the game is.
+    static std::vector<uint8_t> game_of(std::vector<uint8_t> state)
+    {
+        std::fill(state.end() - (kPictureBytes + 1 + 4), state.end() - 5, uint8_t(0));
+        return state;
+    }
+    // From the start, `frames` on with these settings.
+    After after(const PictureBytes &lens, int frames = 3)
+    {
+        REQUIRE(headless::load_state(start));
+        for (uint32_t i = 0; i < kPictureBytes; i++)
+            memory.write(Target::PICTURE, i, lens[i]);
+        headless::run_frames(frames);
+        return { headless::frame_hash(), game_of(headless::save_state()) };
+    }
+    After after(std::initializer_list<std::pair<int, int>> set, int frames = 3)
+    {
+        PictureBytes lens{};
+        for (auto [at, v] : set)
+            lens[size_t(at)] = uint8_t(v);
+        return after(lens, frames);
+    }
+};
+} // namespace
+
+TEST_SUITE("picture chip (#88)")
+{
+    TEST_CASE("a changed sprite table byte shows: the core's decoded sprites follow it")
+    {
+        Scene s;
+        auto before = s.after({});
+        REQUIRE(headless::load_state(s.start));
+        s.memory.write(Target::OAM, 0, 200); // sprite 0's x
+        CHECK(PPU.OBJ[0].HPos == 200);
+        s.memory.write(Target::OAM, 1, 99);
+        CHECK(PPU.OBJ[0].VPos == 99);
+        s.memory.write(Target::OAM, 3, 0xF5);
+        CHECK(PPU.OBJ[0].HFlip == 1);
+        CHECK(PPU.OBJ[0].VFlip == 1);
+        CHECK(PPU.OBJ[0].Priority == 3);
+        CHECK(PPU.OBJ[0].Palette == 2);
+        CHECK(PPU.OBJ[0].Name == 0x100);
+        s.memory.write(Target::OAM, 2, 5);
+        CHECK(PPU.OBJ[0].Name == 0x105);
+        s.memory.write(Target::OAM, 512, 0x0B); // sprite 0: x's ninth bit and large; sprite 1: large
+        CHECK(PPU.OBJ[0].HPos == 200 - 256);
+        CHECK(PPU.OBJ[0].Size != 0);
+        CHECK(PPU.OBJ[1].HPos == 20 + 37);
+        CHECK(PPU.OBJ[1].Size != 0);
+        CHECK(PPU.OBJ[2].Size == 0);
+        headless::run_frames(3);
+        CHECK(headless::frame_hash() != before.picture);
+    }
+
+    TEST_CASE("every kind of setting changes the picture, and the game is the same as without it")
+    {
+        Scene s;
+        auto clean = s.after({});
+        CHECK(s.memory.read(Target::WRAM, testrom::picture::kSum) != 0); // the flags do reach the game
+        CHECK(s.after({}) == clean);                                    // and it replays
+
+        struct Try
+        {
+            const char *what;
+            std::initializer_list<std::pair<int, int>> set;
+        };
+        const Try tries[] = {
+            { "whole picture sideways", { { pc::ShiftX, 40 } } },
+            { "whole picture down", { { pc::ShiftY, 10 } } },
+            { "layer 1 sideways", { { pc::Bg1X, 9 } } },
+            { "layer 2 down", { { pc::Bg2Y, 9 } } },
+            { "sprites sideways", { { pc::SpritesX, 30 } } },
+            { "sprites down", { { pc::SpritesY, 30 } } },
+            { "slabs", { { pc::SlabAmount, 20 } } },
+            { "lean", { { pc::Lean, 16 } } },
+            { "wave", { { pc::WaveAmount, 10 } } },
+            { "wave up and down", { { pc::WaveTall, 5 } } },
+            { "upside down", { { pc::UpsideDown, 1 } } },
+            { "stretch", { { pc::Stretch, 32 } } },
+            { "mode 0", { { pc::Mode, 1 } } },
+            { "mode 3", { { pc::Mode, 4 } } },
+            { "mode 5", { { pc::Mode, 6 } } },
+            { "mode 7", { { pc::Mode, 8 } } },
+            { "layer 1 hidden", { { pc::MainLayers, 1 } } },
+            { "layer 3 shown", { { pc::MainLayers, 4 } } },
+            { "mosaic", { { pc::Mosaic, 5 } } },
+            { "layer 1 draws layer 2", { { pc::Bg1Source, 2 } } },
+            { "layer 1's tiles from elsewhere", { { pc::Bg1Tiles, 1 } } },
+            { "layer 2's map from elsewhere", { { pc::Bg2Map, 1 } } },
+            { "16 pixel tiles", { { pc::TileSize, 1 } } },
+            { "sprite sizes", { { pc::SpriteSize, 6 } } },
+            { "sprite tiles from elsewhere", { { pc::SpriteTiles, 1 } } },
+            { "mirror", { { pc::Mirror, 1 } } },
+            { "everything at once", { { pc::ShiftX, 40 }, { pc::ShiftY, 100 }, { pc::Mirror, 1 }, { pc::Lean, 9 }, { pc::Mode, 6 } } },
+        };
+        for (auto &t : tries)
+        {
+            CAPTURE(t.what);
+            auto with = s.after(t.set);
+            CHECK(with.picture != clean.picture);
+            CHECK(with.game == clean.game);
+        }
+
+        // Mode 7's own settings, against a mode 7 picture.
+        auto seven = s.after({ { pc::Mode, 8 } });
+        for (int setting : { pc::M7Zoom, pc::M7Turn, pc::M7Lean, pc::M7Mirror })
+        {
+            CAPTURE(setting);
+            auto with = s.after({ { pc::Mode, 8 }, { setting, 33 } });
+            CHECK(with.picture != seven.picture);
+            CHECK(with.game == clean.game);
+        }
+        // Rolled a whole screen round, sideways or down, is where it started; so is mirrored twice
+        // over... which one setting can't be, so: an even Mirror.
+        CHECK(s.after({ { pc::ShiftY, 224 }, { pc::Mirror, 2 } }) == clean);
+        // Rolling moves the picture and loses none of it: the same pixels, elsewhere.
+        {
+            auto pixels = [&](std::initializer_list<std::pair<int, int>> set) {
+                s.after(set);
+                Picture p;
+                SnesCoreAccess().picture(p, false);
+                std::vector<uint32_t> sorted;
+                for (size_t i = 0; i + 2 < p.rgb.size(); i += 3)
+                    sorted.push_back(uint32_t(p.rgb[i] << 16 | p.rgb[i + 1] << 8 | p.rgb[i + 2]));
+                std::sort(sorted.begin(), sorted.end());
+                return sorted;
+            };
+            auto own = pixels({});
+            CHECK(pixels({ { pc::ShiftX, 77 }, { pc::ShiftY, 50 } }) == own);
+            CHECK(pixels({ { pc::Mirror, 1 }, { pc::SlabAmount, 40 }, { pc::Lean, 20 }, { pc::WaveAmount, 9 } }) == own);
+        }
+        // An even "upside down" and a pattern with no slabs are nothing.
+        CHECK(s.after({ { pc::UpsideDown, 2 }, { pc::SlabPattern, 9 }, { pc::WavePhase, 77 } }) == clean);
+    }
+
+    TEST_CASE("300 frames with every setting re-rolled each frame: the game never notices")
+    {
+        Scene s;
+        REQUIRE(headless::load_state(s.start));
+        std::vector<std::vector<uint8_t>> clean;
+        std::vector<uint64_t> pictures;
+        for (int f = 0; f < 300; f++)
+        {
+            headless::run_frames(1);
+            clean.push_back(Scene::game_of(headless::save_state()));
+            pictures.push_back(headless::frame_hash());
+        }
+        REQUIRE(headless::load_state(s.start));
+        Rng rng(2026);
+        int differ = 0, changed = 0;
+        for (int f = 0; f < 300; f++)
+        {
+            for (uint32_t i = 0; i < kPictureBytes; i++) // sparse and dense frames alike
+                s.memory.write(Target::PICTURE, i, rng.chance(f % 3 ? 0.3 : 1.0) ? uint8_t(rng.range(0, 255)) : 0);
+            headless::run_frames(1);
+            differ += Scene::game_of(headless::save_state()) != clean[size_t(f)];
+            changed += headless::frame_hash() != pictures[size_t(f)];
+        }
+        CHECK(differ == 0);
+        CHECK(changed > 280);
+        CHECK(s.memory.read(Target::WRAM, testrom::picture::kSum) != 0);
+
+        // Cleared, the picture is the game's own again.
+        clear_picture(s.memory);
+        headless::run_frames(1);
+        auto after_clear = headless::frame_hash();
+        REQUIRE(headless::load_state(s.start));
+        headless::run_frames(301);
+        CHECK(after_clear == headless::frame_hash());
+    }
+
+    TEST_CASE("a save state carries the lens; an older one has none; Snes9x's own leaves it be")
+    {
+        Scene s;
+        s.memory.write(Target::PICTURE, pc::ShiftX, 40);
+        s.memory.write(Target::PICTURE, pc::Mode, 3);
+        auto with = headless::save_state();
+        clear_picture(s.memory);
+        CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 0);
+        REQUIRE(headless::load_state(with));
+        CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 40);
+        CHECK(s.memory.read(Target::PICTURE, pc::Mode) == 3);
+        CHECK(s.memory.size(Target::PICTURE) == kPictureBytes);
+        REQUIRE(s.memory.data(Target::PICTURE));
+        CHECK(s.memory.data(Target::PICTURE)[pc::ShiftX] == 40);
+
+        // The first trailer (#86), from before there was a lens: RangeTimeOver, EndY, "SXT1".
+        std::vector<uint8_t> older(with.begin(), with.end() - (kPictureBytes + 1 + 4));
+        for (char c : { 'S', 'X', 'T', '1' })
+            older.push_back(uint8_t(c));
+        REQUIRE(headless::load_state(older));
+        CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 0);
+
+        // No trailer at all (a state Snes9x saved itself): the lens stays as it is.
+        s.memory.write(Target::PICTURE, pc::Lean, 7);
+        std::vector<uint8_t> bare(with.begin(), with.end() - (3 + kPictureBytes + 1 + 4));
+        REQUIRE(headless::load_state(bare));
+        CHECK(s.memory.read(Target::PICTURE, pc::Lean) == 7);
+
+        // A state from a build with fewer settings: those it has, the rest 0.
+        std::vector<uint8_t> fewer(with.begin(), with.end() - (kPictureBytes + 1 + 4));
+        fewer.push_back(40); // one setting: sideways
+        fewer.push_back(1);
+        for (char c : { 'S', 'X', 'T', '2' })
+            fewer.push_back(uint8_t(c));
+        REQUIRE(headless::load_state(fewer));
+        CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 40);
+        CHECK(s.memory.read(Target::PICTURE, pc::Mode) == 0);
+        CHECK(s.memory.read(Target::PICTURE, pc::Lean) == 0);
+    }
+
+    TEST_CASE("a recipe on the lens, guarded: it rolls picture settings and the guard never fires")
+    {
+        auto parsed = parse_recipe(R"({"format":1,"name":"roll","seed":7,"rules":[
+            {"name":"roll","range":"Whole picture: place","op":{"type":"random","min":1,"max":255},"when":{"every_frames":5},"count":2},
+            {"name":"slabs","range":"Slabs","op":{"type":"random","min":4,"max":60},"when":{"every_frames":30},"count":3}]})",
+                                   {});
+        REQUIRE(parsed.recipe);
+        Harness h(testrom::build_picture(), *parsed.recipe, PolicyKind::Reroll);
+        h.run(240);
+        CHECK(h.outcomes.empty());
+        CHECK(h.memory.read(Target::PICTURE, pc::ShiftX) != 0);
+        CHECK(h.memory.read(Target::PICTURE, pc::SlabAmount) != 0);
+        // The next run starts without the lens of this one.
+        h.engine.hold_starts(true);
+        h.engine.set_active(false);
+        h.engine.set_active(true);
+        CHECK(h.control.between_frames(h.engine, h.access, &h.rom) == RunControl::Started::Fresh);
+        CHECK(h.memory.read(Target::PICTURE, pc::ShiftX) == 0);
+        clear_picture_lens();
     }
 }

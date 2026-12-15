@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -86,6 +86,7 @@
 #include "corrupt/crash_map_keeper.h"
 #include "corrupt/engine.h"
 #include "corrupt/hook.h"
+#include "corrupt/picture_chip.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rom_keeper.h"
 #include "corrupt/run_control.h"
@@ -3474,6 +3475,134 @@ int run_scripts(int frames)
     return 0;
 }
 
+// --picture [seeds=3] [dir]: the picture lens (#88) on a real game. The pseudo-player plays
+// CORRUPT_CLIP_LEAD frames (default 1800, menus in the first half), then the same buttons for
+// `frames` frames clean and once per seed with every lens setting re-rolled each frame (two
+// frames in three sparsely, the third all of them). Prints in how many frames the game's
+// state (the save state without the lens it carries) differed from clean, which must be
+// none, and in how many the picture did. With a dir, also plays each of a list of single
+// settings and writes the last frame of each as <dir>/<name>.png, with clean.png.
+int run_picture(int frames, int seeds, const char *dir)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
+    {
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < lead / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+    }
+    clear_picture(memory);
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    {
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+            pads.push_back(p.next());
+    }
+    auto game_hash = [] {
+        auto state = headless::save_state();
+        std::fill(state.end() - (kPictureBytes + 1 + 4), state.end() - 5, uint8_t(0)); // not the lens itself
+        uint64_t h = 0xcbf29ce484222325ULL;
+        for (uint8_t b : state)
+            h = (h ^ b) * 0x100000001b3ULL;
+        return h;
+    };
+    std::vector<uint64_t> clean_game, clean_picture;
+    for (int i = 0; i < frames; i++)
+    {
+        access.set_pads(pads[size_t(i)]);
+        headless::run_frames(1);
+        clean_game.push_back(game_hash());
+        clean_picture.push_back(headless::frame_hash());
+    }
+    printf("picture  %d frames from %d of pseudo-play, mode %d\n", frames, lead, SnesCoreAccess::video_layout().mode);
+    int worst = 0;
+    for (int seed = 1; seed <= seeds; seed++)
+    {
+        headless::load_state(start);
+        Rng rng(uint64_t(seed) * 7919);
+        int differ = 0, changed = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < frames; i++)
+        {
+            for (uint32_t b = 0; b < kPictureBytes; b++)
+                memory.write(Target::PICTURE, b, rng.chance(i % 3 ? 0.3 : 1.0) ? uint8_t(rng.range(0, 255)) : 0);
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            differ += game_hash() != clean_game[size_t(i)];
+            changed += headless::frame_hash() != clean_picture[size_t(i)];
+        }
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+        printf("  seed %d  game differs in %d of %d frames; picture changed in %d; %.2f ms a frame\n", seed, differ, frames,
+               changed, ms / frames);
+        worst = std::max(worst, differ);
+    }
+    clear_picture(memory);
+    if (dir)
+    {
+        namespace fs = std::filesystem;
+        fs::create_directories(dir);
+        struct Shot
+        {
+            const char *name;
+            std::vector<std::pair<int, int>> set;
+        };
+        namespace pc = corrupt::picture;
+        const std::vector<Shot> shots = {
+            { "clean", {} },
+            { "shift", { { pc::ShiftX, 96 }, { pc::ShiftY, 60 } } },
+            { "slabs", { { pc::SlabAmount, 48 }, { pc::SlabHeight, 20 } } },
+            { "lean", { { pc::Lean, 20 } } },
+            { "wave", { { pc::WaveAmount, 14 }, { pc::WaveLength, 48 } } },
+            { "wave-tall", { { pc::WaveTall, 10 }, { pc::WaveLength, 64 } } },
+            { "upside-down", { { pc::UpsideDown, 1 } } },
+            { "stretch", { { pc::Stretch, 256 - 28 } } },
+            { "squeeze", { { pc::Stretch, 60 } } },
+            { "mode-0", { { pc::Mode, 1 } } },
+            { "mode-2", { { pc::Mode, 3 } } },
+            { "mode-3", { { pc::Mode, 4 } } },
+            { "mode-5", { { pc::Mode, 6 } } },
+            { "mode-7", { { pc::Mode, 8 } } },
+            { "mode-7-turned", { { pc::Mode, 8 }, { pc::M7Turn, 24 }, { pc::M7Zoom, 256 - 20 } } },
+            { "layers-flipped", { { pc::MainLayers, 0x0F } } },
+            { "colour-math", { { pc::ColourMath, 0xBF } } },
+            { "mosaic", { { pc::Mosaic, 5 } } },
+            { "layer1-draws-2", { { pc::Bg1Source, 2 } } },
+            { "layers-swapped", { { pc::Bg1Source, 2 }, { pc::Bg2Source, 1 } } },
+            { "tiles-from", { { pc::Bg1Tiles, 1 }, { pc::Bg2Tiles, 2 } } },
+            { "map-from", { { pc::Bg1Map, 3 } } },
+            { "tile-size", { { pc::TileSize, 3 } } },
+            { "sprite-sizes", { { pc::SpriteSize, 6 } } },
+            { "sprite-tiles", { { pc::SpriteTiles, 1 } } },
+            { "sprites-shift", { { pc::SpritesX, 80 }, { pc::SpritesY, 40 } } },
+            { "mirror", { { pc::Mirror, 1 } } },
+            { "layer1-shift", { { pc::Bg1X, 96 }, { pc::Bg1Y, 60 } } },
+        };
+        for (auto &shot : shots)
+        {
+            headless::load_state(start);
+            for (auto [at, v] : shot.set)
+                memory.write(Target::PICTURE, uint32_t(at), uint8_t(v));
+            for (int i = 0; i < frames; i++)
+            {
+                access.set_pads(pads[size_t(i)]);
+                headless::run_frames(1);
+            }
+            Picture pic;
+            access.picture(pic, false);
+            headless::write_png(std::string(dir) + "/" + shot.name + ".png", pic);
+            clear_picture(memory);
+        }
+        printf("  %zu pictures in %s\n", shots.size(), dir);
+    }
+    return worst ? 1 : 0;
+}
+
 // --clip <dir> [seeds=3]: pictures for the documentation page (docs/site, #87). Plays the game
 // with the pseudo-player for CORRUPT_CLIP_LEAD frames (default 1800; Start and Select only in
 // the first CORRUPT_CLIP_MENUS share of it, default 0.5, so a title screen is passed and the
@@ -3733,6 +3862,8 @@ int main(int argc, char **argv)
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
+    if (argc > 5 && std::string(argv[5]) == "--picture")
+        return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--scripts")
         return run_scripts(frames);
     if (argc > 6 && std::string(argv[5]) == "--clip")

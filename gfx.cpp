@@ -20,6 +20,11 @@ extern struct SLineMatrixData	LineMatrixData[240];
 
 void S9xComputeClipWindows (void);
 
+// Corruption tooling (corrupt/hook.h): called as a run of lines is about to be drawn (TRUE)
+// and again once it is (FALSE), when set. It may change what is drawn, and puts everything
+// the game can read back as it was. Returns TRUE if it changed anything.
+bool8 (*S9xCorruptDrawHook)(bool8 before) = nullptr;
+
 void (*S9xCustomDisplayString) (const char *, int, int, bool, int) = NULL;
 
 static void SetupOBJ (void);
@@ -450,6 +455,12 @@ void S9xUpdateScreen (void)
 	if ((GFX.EndY = IPPU.CurrentLine - 1) >= PPU.ScreenHeight)
 		GFX.EndY = PPU.ScreenHeight - 1;
 
+	// Corruption tooling: the sprite flags above came from the game's own sprites; from here
+	// to the second call only the drawing sees what the hook changed.
+	bool8	corrupt_lens = S9xCorruptDrawHook && S9xCorruptDrawHook(TRUE);
+	if (corrupt_lens && IPPU.OBJChanged)
+		SetupOBJ();
+
 	if (!PPU.ForcedBlanking)
 	{
 		// If force blank, may as well completely skip all this. We only did
@@ -511,6 +522,9 @@ void S9xUpdateScreen (void)
 			for (int x = 0; x < IPPU.RenderedScreenWidth; x++)
 				GFX.S[x] = black;
 	}
+
+	if (corrupt_lens)
+		S9xCorruptDrawHook(FALSE);
 
 	IPPU.PreviousLine = IPPU.CurrentLine;
 }

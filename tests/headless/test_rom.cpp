@@ -492,6 +492,37 @@ std::vector<uint8_t> build_overflow()
     return rom;
 }
 
+std::vector<uint8_t> build_picture()
+{
+    auto rom = build(Crash::None);
+    put(rom, 0x800E, { 0x4C, 0x90, 0x80 }); // JMP $8090 (instead of STA $4200)
+    put(rom, 0x8090, {
+        0xA9, 0x01, 0x8D, 0x05, 0x21, // LDA #$01; STA $2105   mode 1
+        0xA9, 0x04, 0x8D, 0x07, 0x21, // LDA #$04; STA $2107   layer 1's map at $0800
+        0xA9, 0x08, 0x8D, 0x08, 0x21, // LDA #$08; STA $2108   layer 2's map at $1000
+        0xA9, 0x21, 0x8D, 0x0B, 0x21, // LDA #$21; STA $210B   tiles at $2000 and $4000
+        0xA9, 0x13, 0x8D, 0x2C, 0x21, // LDA #$13; STA $212C   layers 1, 2 and sprites shown
+        0x64, 0x20,                   // STZ $20
+        0xA9, 0x80, 0x8D, 0x00, 0x42, // LDA #$80; STA $4200   NMI on
+        0x4C, 0x11, 0x80,             // JMP main
+    });
+    put(rom, 0x8030, { 0x4C, 0x40, 0x80 }); // nmi: JMP $8040
+    put(rom, 0x8040, {
+        0xAD, 0x3E, 0x21, // LDA $213E    the sprite overflow flags
+        0x29, 0xC0,       // AND #$C0
+        0x18,             // CLC
+        0x65, 0x20,       // ADC $20
+        0x85, 0x20,       // STA $20
+        0xE6, 0x11,       // INC $11
+        0xA5, 0x11,       // LDA $11
+        0x8D, 0x0D, 0x21, // STA $210D    layer 1 scrolls by the frame counter
+        0x9C, 0x0D, 0x21, // STZ $210D
+        0x40,             // RTI
+    });
+    fix_checksum(rom);
+    return rom;
+}
+
 std::vector<uint8_t> build_bodies()
 {
     auto rom = build(Crash::None);

@@ -4,6 +4,12 @@
     <file alias="low-wram-roulette.json">../../../docs/corruption/examples/low-wram-roulette.json</file>
     <file alias="music-mangler.json">../../../docs/corruption/examples/music-mangler.json</file>
     <file alias="palette-drift.json">../../../docs/corruption/examples/palette-drift.json</file>
+    <file alias="picture-shifted.json">../../../docs/corruption/examples/picture-shifted.json</file>
+    <file alias="picture-slabs.json">../../../docs/corruption/examples/picture-slabs.json</file>
+    <file alias="picture-seasick.json">../../../docs/corruption/examples/picture-seasick.json</file>
+    <file alias="picture-wrong-mode.json">../../../docs/corruption/examples/picture-wrong-mode.json</file>
+    <file alias="picture-flip-hotkeys.json">../../../docs/corruption/examples/picture-flip-hotkeys.json</file>
+    <file alias="picture-roulette.json">../../../docs/corruption/examples/picture-roulette.json</file>
     <file alias="rom-branch-flips.json">../../../docs/corruption/examples/rom-branch-flips.json</file>
     <file alias="rom-classic-sprinkle.json">../../../docs/corruption/examples/rom-classic-sprinkle.json</file>
     <file alias="rom-code-drip.json">../../../docs/corruption/examples/rom-code-drip.json</file>

@@ -145,6 +145,19 @@ TEST_CASE("checkpoints are taken at the start and every interval, up to the capa
     CHECK(rig.outcomes.empty());
 }
 
+TEST_CASE("a rule on the picture lens is never a crash's suspect (#88)")
+{
+    Rule lens;
+    lens.name = "lens";
+    lens.range = { Target::PICTURE, 0, 45 };
+    lens.op = { .type = OpType::Random, .min = 1, .max = 255 };
+    lens.when = { .type = TriggerType::EveryFrames, .every = 1 };
+    Rig rig(recipe_of({ poke_crash_byte(130, kCrashValue, kCrashValue), lens }), PolicyKind::Skip);
+    rig.frames(130);
+    REQUIRE(rig.outcomes.size() == 1);
+    CHECK(rig.outcomes[0].suspects == std::vector<uint32_t>{ 0 }); // the lens wrote last, and isn't blamed
+}
+
 TEST_CASE("a crash rolls back to before the guilty write and play continues")
 {
     Rig rig(recipe_of({ poke_crash_byte(130, kCrashValue, kCrashValue) }), PolicyKind::Skip);

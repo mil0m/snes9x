@@ -402,6 +402,25 @@ TEST_CASE("the viewer watches while it's open, and follows the target")
     }
 }
 
+TEST_CASE("the picture chip's settings (#88) show as Hex, and the view is as it was on leaving them")
+{
+    FakeSource src;
+    MemoryViewer v(src);
+    v.show();
+    REQUIRE(v.viewMode() == "pixels");
+    choose(v, "target", "picture");
+    CHECK(src.watched.back() == Target::PICTURE);
+    CHECK(v.viewMode() == "hex");
+    choose(v, "target", "vram");
+    CHECK(v.viewMode() == "pixels");
+    // Chosen by hand on picture, Pixels stays until the memory changes.
+    choose(v, "target", "picture");
+    v.setViewMode("pixels");
+    v.refresh();
+    CHECK(v.viewMode() == "pixels");
+    CHECK(ui::audit(&v).isEmpty());
+}
+
 TEST_CASE("it opens in Pixels, tells the app when the view changes, and Select All takes the whole memory (UX-11)")
 {
     FakeSource src;
@@ -806,7 +825,15 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         full.show();
         auto where = child<QComboBox>(full, "region");
         CHECK(where->isVisible());
-        REQUIRE(where->count() == 3); // custom, the recipe's, the game's
+        {
+            // custom, the recipe's, the game's; the picture chip's settings wait for their memory (#88)
+            auto model = qobject_cast<QStandardItemModel *>(where->model());
+            REQUIRE(model);
+            int offered = 0;
+            for (int i = 0; i < where->count(); i++)
+                offered += model->item(i)->isEnabled();
+            REQUIRE(offered == 3);
+        }
         CHECK(where->itemText(1).contains("title tiles"));
         CHECK_FALSE(where->itemData(1, Qt::ToolTipRole).toString().isEmpty());
         where->setCurrentIndex(1);

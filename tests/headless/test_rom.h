@@ -164,6 +164,18 @@ namespace overflow
 constexpr uint32_t kSum = 0x20; // WRAM
 } // namespace overflow
 
+// Crash::None with a picture (#88): mode 1, layers 1 and 2 and the sprites on the main
+// screen (maps at VRAM $0800 and $1000, tiles at $2000 and $4000, sprite tiles at $0000;
+// the test fills them). Its NMI handler scrolls layer 1 by the frame counter, so the game
+// keeps writing its own scroll, and adds the sprite overflow flags ($213E) into $7E:0020,
+// so anything that changed what the game reads there would show in its memory.
+std::vector<uint8_t> build_picture();
+namespace picture
+{
+constexpr uint32_t kSum = 0x20; // WRAM
+constexpr uint32_t kMap1 = 0x0800, kMap2 = 0x1000, kTiles1 = 0x2000, kTiles2 = 0x4000, kSpriteTiles = 0x0000; // VRAM
+} // namespace picture
+
 // A main loop calling a function with a body worth changing (#58, #60): step adds 1 to a
 // counter with ADC #$01, counts every other frame past a BEQ, and calls a helper; another
 // near function is called beside it, for redirecting the helper's call.

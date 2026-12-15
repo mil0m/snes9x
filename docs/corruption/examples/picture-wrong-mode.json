@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "name": "Picture: wrong mode",
+  "notes": "Every five seconds the picture chip is told another background mode than the game asked for, and the layers trade maps and tiles. The game's own graphics, read the wrong way. Only the picture changes, never the game.",
+  "seed": 1104,
+  "rules": [
+    {
+      "name": "mode",
+      "target": "picture",
+      "range": "Mode",
+      "op": {
+        "type": "random",
+        "min": 1,
+        "max": 8
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    },
+    {
+      "name": "maps",
+      "target": "picture",
+      "range": "Layers: maps from",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 4
+      },
+      "when": {
+        "every_frames": 450
+      },
+      "count": 1
+    },
+    {
+      "name": "tiles",
+      "target": "picture",
+      "range": "Layers: tiles from",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 4
+      },
+      "when": {
+        "every_frames": 700
+      },
+      "count": 1
+    }
+  ]
+}

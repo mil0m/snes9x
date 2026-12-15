@@ -1099,3 +1099,23 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] Only those 12 bytes change (watch them in the Hex view), not the bytes between the runs.
 4. Open the rule in the full editor and press OK without changing From or To; save the recipe.
    - [ ] The file still has the `shape`.
+
+## 69. Bending the picture (#88)
+1. Load a game, play into a level, pick **Starter: Picture: shifted**, Corrupt.
+   - [ ] The whole picture sits somewhere else, wrapped round the edges, sprites and status bar with it; it moves every four seconds and holds in between.
+   - [ ] The game plays as normal: the controls work, the music goes on, nothing crashes.
+2. **Back to Normal**.
+   - [ ] The picture is right again at once.
+3. **Starter: Picture: flip on a key**, Corrupt; press corruption hotkeys 1, 2 and 3, each twice.
+   - [ ] Upside down, mirrored, stretched; the second press puts each back.
+4. **Starter: Picture: slabs**, **seasick**, **wrong mode**, **roulette**, a while each.
+   - [ ] Bands askew; a rolling wave; the game's graphics in another mode; a new surprise every four seconds. No crash in any.
+5. **+ Rule**, **Memory: picture**.
+   - [ ] **Area** lists every setting by name; hovering one says what it does; under it a line says the same for the one picked.
+   - [ ] Picking **Mode** sets Lowest and Highest to 1 and 8. On another memory the settings aren't listed.
+6. Workshop, **Memory** page, **Memory: picture**.
+   - [ ] It shows as Hex, 47 bytes; *What's where* names them; the ones the recipe wrote are not 0. Back on wram it is Pixels again.
+7. With a picture starter running, **Keep This Moment** (F8), then play it from the Moments page.
+   - [ ] It plays back with the same bent picture.
+8. Run a ROM starter and a picture starter's rules in one recipe until the guard steps back.
+   - [ ] The Safety page never blames a picture rule; the picture is as it was at the checkpoint.

@@ -1,5 +1,6 @@
 #include "doctest/doctest.h"
 #include "corrupt/recipe_json.h"
+#include "corrupt/picture_chip.h"
 #include "corrupt/rule_text.h"
 #include "RuleEditor.hpp"
 #include "UiKit.hpp"
@@ -553,6 +554,87 @@ TEST_CASE("a named region fills the range and is kept for saving")
     CHECK(e.rule().region.empty());
     CHECK(child<QLineEdit>(e, "first")->isEnabled());
     CHECK(e.rule().range.first == 0x300u); // the range stays as a starting point
+}
+
+TEST_CASE("the picture chip (#88): a memory like the others; its settings are places under Area, only while it is the memory")
+{
+    SizedMemory sizes;
+    Rule r = default_rule();
+    r.name = "roll";
+    RuleEditor e(r, {}, sizes);
+    e.show();
+    auto memory = child<QComboBox>(e, "target");
+    auto area = child<QComboBox>(e, "region");
+    auto note = child<QLabel>(e, "place_note");
+    int picture = memory->findData("picture");
+    REQUIRE(picture >= 0);
+    CHECK(memory->itemText(picture).startsWith("picture"));
+    CHECK(memory->itemData(picture, Qt::ToolTipRole).toString().contains("nothing here can crash it"));
+
+    // On work RAM, with no areas of the game's: no Area row, nothing of the chip's offered.
+    CHECK_FALSE(area->isVisible());
+    CHECK_FALSE(note->isVisible());
+    auto model = qobject_cast<QStandardItemModel *>(area->model());
+    auto view = qobject_cast<QListView *>(area->view());
+    REQUIRE(model);
+    REQUIRE(view);
+    int lean = area->findData("Lean");
+    REQUIRE(lean > 0);
+    CHECK_FALSE(model->item(lean)->isEnabled());
+    CHECK(view->isRowHidden(lean));
+
+    // Picked by hand: all of it, and the settings are offered, each saying what it does.
+    memory->setCurrentIndex(picture);
+    emit memory->activated(picture);
+    CHECK(e.error().isEmpty());
+    CHECK(e.rule().range.target == Target::PICTURE);
+    CHECK(e.rule().range.first == 0u);
+    CHECK(e.rule().range.last == kPictureBytes - 1);
+    CHECK(area->isVisible());
+    CHECK(note->isVisible());
+    CHECK(note->text().contains("0 leaves it as the game set it"));
+    CHECK(model->item(lean)->isEnabled());
+    CHECK_FALSE(view->isRowHidden(lean));
+    CHECK(area->itemData(lean, Qt::ToolTipRole).toString().contains("leans right"));
+    for (auto &setting : picture_settings())
+        CHECK_MESSAGE(area->findData(QString(setting.name)) > 0, setting.name);
+    CHECK(area->findData("Whole picture: place") > 0);
+    CHECK(area->itemData(area->findData("Slabs"), Qt::ToolTipRole).toString().contains("3 settings"));
+
+    // One setting: the rule is on that byte, by name, and Random starts on values worth trying.
+    int mode = area->findData("Mode");
+    area->setCurrentIndex(mode);
+    emit area->activated(mode);
+    Rule on_mode = e.rule();
+    CHECK(e.error().isEmpty());
+    CHECK(on_mode.region == "Mode");
+    CHECK(on_mode.range.target == Target::PICTURE);
+    CHECK(on_mode.range.first == picture::Mode);
+    CHECK(on_mode.range.last == picture::Mode);
+    CHECK(on_mode.op.type == OpType::Random);
+    CHECK(on_mode.op.min == 1);
+    CHECK(on_mode.op.max == 8);
+    CHECK(note->text().contains("background mode 0 to 7"));
+    CHECK(describe_rule(on_mode).find("picture Mode") != std::string::npos);
+    CHECK(ui::audit(&e).isEmpty());
+
+    // It opens as it was saved, and comes back out the same.
+    auto parsed = parse_recipe(write_recipe(Recipe{ .name = "x", .rules = { on_mode } }), {});
+    REQUIRE(parsed.recipe);
+    RuleEditor again(parsed.recipe->rules[0], {}, sizes);
+    again.show();
+    CHECK(child<QComboBox>(again, "region")->currentData().toString() == "Mode");
+    CHECK(child<QComboBox>(again, "region")->isVisible());
+    CHECK(write_recipe(Recipe{ .name = "x", .rules = { again.rule() } }) == write_recipe(Recipe{ .name = "x", .rules = { on_mode } }));
+
+    // Back to a typed range frees the memory; off picture the settings go again.
+    area->setCurrentIndex(0);
+    CHECK(memory->isEnabled());
+    memory->setCurrentIndex(memory->findData("wram"));
+    emit memory->activated(memory->currentIndex());
+    CHECK_FALSE(model->item(lean)->isEnabled());
+    CHECK_FALSE(area->isVisible());
+    CHECK_FALSE(note->isVisible());
 }
 
 TEST_CASE("a rule on a shape keeps it while its memory and ends stay; typing other ends makes it a range (UX-17)")

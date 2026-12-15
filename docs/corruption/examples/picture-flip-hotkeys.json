@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "name": "Picture: flip on a key",
+  "notes": "Corruption hotkey 1 turns the picture upside down, 2 mirrors it, 3 blows it up; press again to put it back. Play a level that way. Only the picture changes, never the game.",
+  "seed": 1105,
+  "rules": [
+    {
+      "name": "upside down",
+      "target": "picture",
+      "range": "Upside down",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x01"
+      },
+      "when": {
+        "hotkey": 1
+      },
+      "count": 1
+    },
+    {
+      "name": "mirror",
+      "target": "picture",
+      "range": "Mirror",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x01"
+      },
+      "when": {
+        "hotkey": 2
+      },
+      "count": 1
+    },
+    {
+      "name": "stretch",
+      "target": "picture",
+      "range": "Stretch",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x02"
+      },
+      "when": {
+        "hotkey": 3
+      },
+      "count": 1
+    }
+  ]
+}
