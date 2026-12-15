@@ -28,7 +28,7 @@ constexpr PictureSetting kSettings[kPictureBytes] = {
     { "Slabs: how far", "Cuts the drawn picture into bands and rolls each sideways by up to this many pixels, sprites and all", 8, 96 },
     { "Slabs: height", "How many lines high each band is; 0 is 16", 4, 64 },
     { "Slabs: pattern", "Which way each band goes: every value is another arrangement", 0, 255 },
-    { "Lean", "Each line of the drawn picture rolls a little more than the one above: 1 to 127 leans right, 255 down to 129 left", 1, 255 },
+    { "Lean", "Each line of the drawn picture rolls a little more than the one above: 1 to 127 leans right, 255 down to 129 left; past 40 or so the picture is hard to read", 1, 40 },
     { "Wave: how far", "Bends the drawn picture into a wave, this many pixels to each side", 2, 32 },
     { "Wave: length", "How many lines one wave is; 0 is 32", 8, 120 },
     { "Wave: phase", "Where in the wave the top line is; adding to it every frame makes the wave travel", 0, 255 },
