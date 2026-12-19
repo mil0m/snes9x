@@ -6,6 +6,7 @@
 #include "memory.h"
 #include "ops.h"
 #include "pointer_swap.h"
+#include "revert_log.h"
 #include "script_swap.h"
 #include "strength_map.h"
 #include "trigger.h"
@@ -61,7 +62,8 @@ struct RuleRuntime
         WriteEvent write;
     };
     std::vector<PutBack> put_backs;
-    MapState map; // the strength map's (UX-19)
+    MapState map;      // the strength map's (UX-19)
+    RevertLog revert;  // what it changed, while its map has a Revert entry (UX-21)
 };
 
 // Whether the rule picks from what the game was seen doing: the code map (an aim, or a code

@@ -47,6 +47,17 @@ enum class MapChange
     Subtract,          // each press
     AddWhileHeld,      // every frame it's down
     SubtractWhileHeld, // every frame it's down
+    // Put the rule's own changes back, newest first (UX-21): `value` of them a frame while
+    // down, or a press. The rule doesn't fire in a frame it reverts; the strength stays.
+    RevertWhileHeld,
+    Revert,
+};
+
+// What one step of a revert is (UX-21): all the bytes one firing changed, or one byte.
+enum class RevertBy
+{
+    Firing,
+    Byte,
 };
 
 struct StrengthMapEntry
@@ -54,6 +65,7 @@ struct StrengthMapEntry
     MapInput input;
     MapChange change = MapChange::SetWhileHeld;
     double value = 100; // 0..100, decimals allowed
+    RevertBy by = RevertBy::Firing; // a revert's step
     bool operator==(const StrengthMapEntry &) const = default;
 };
 
@@ -71,6 +83,9 @@ struct MapState
     double base = -1;
     double now = -1;
     uint32_t held = 0; // bit j: entry j counted as down last frame (a not-held input: up)
+    // Reverts owed (UX-21): whole ones are done this frame, the rest carried.
+    double revert_firings = 0, revert_bytes = 0;
+    bool reverting = false; // a revert entry acted this frame: the rule doesn't fire
     bool started() const { return base >= 0; }
 };
 
@@ -79,6 +94,9 @@ bool input_down(const MapInput &input, const HeldInputs &held);
 uint32_t held_bits(const std::vector<StrengthMapEntry> &map, const HeldInputs &held);
 // One frame: the entries top to bottom; a Set While Held that's down decides `now`.
 MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t held, MapState state);
+
+bool is_revert(MapChange change);
+bool has_revert(const std::vector<StrengthMapEntry> &map); // keep a record of the rule's changes
 
 std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEntry> &map);
 

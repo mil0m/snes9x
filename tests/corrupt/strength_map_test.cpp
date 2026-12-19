@@ -348,5 +348,122 @@ TEST_SUITE("strength maps (UX-19)")
         CHECK(back.recipe->rules[0].strength_map[0].input.not_held);
         CHECK_FALSE(back.recipe->rules[0].strength_map[1].input.not_held);
     }
+
+    TEST_CASE("revert (UX-21): credits per frame held or per press, by firing or by byte; the strength stays")
+    {
+        auto held = key_entry("k", MapChange::RevertWhileHeld, 0.5);
+        auto press = key_entry("p", MapChange::Revert, 3);
+        press.by = RevertBy::Byte;
+        Stepper s{ { held, press }, { .base = 40, .now = 40 } };
+        CHECK(s.now(0b01) == 40);
+        CHECK(s.state.reverting);
+        CHECK(s.state.revert_firings == doctest::Approx(0.5));
+        s.now(0b01);
+        CHECK(s.state.revert_firings == doctest::Approx(1.0));
+        s.now(0b10); // p pressed
+        CHECK(s.state.revert_bytes == doctest::Approx(3));
+        CHECK(s.state.reverting);
+        s.now(0b10); // still held: once a press
+        CHECK(s.state.revert_bytes == doctest::Approx(3));
+        CHECK_FALSE(s.state.reverting);
+        CHECK(has_revert({ held }));
+        CHECK_FALSE(has_revert({ key_entry("k", MapChange::Add, 1) }));
+    }
+
+    TEST_CASE("revert in the engine: held, the rule's changes go back newest first and it doesn't fire")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        Rule r = mapped_rule({ key_entry("left", MapChange::RevertWhileHeld, 1) }, 1.0);
+        r.range = { Target::VRAM, 0x10, 0x10 };
+        r.op = { .type = OpType::Add, .min = 1, .max = 1 };
+        recipe.rules = { r };
+        // A second rule, on another byte, without a revert entry: nothing of it is put back.
+        Rule other = mapped_rule({}, 1.0);
+        other.range = { Target::VRAM, 0x20, 0x20 };
+        recipe.rules.push_back(other);
+        e.set_recipe(recipe);
+        e.set_active(true);
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::VRAM)[0x10] == 5);
+        CHECK(mem.of(Target::VRAM)[0x20] == 5);
+        CHECK(e.snapshot().runtimes[0].revert.bytes() == 1);
+        CHECK(e.snapshot().runtimes[1].revert.empty());
+
+        e.set_held_inputs(keys({ "left" }));
+        e.on_frame(mem);
+        // The byte's only entry goes back to before the rule, and the rule didn't fire.
+        CHECK(mem.of(Target::VRAM)[0x10] == 0);
+        CHECK(mem.of(Target::VRAM)[0x20] == 6);
+        e.on_frame(mem);
+        CHECK(mem.of(Target::VRAM)[0x10] == 0); // nothing left, still not firing
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(1.0)); // the strength is left alone
+        e.set_held_inputs({});
+        e.on_frame(mem);
+        CHECK(mem.of(Target::VRAM)[0x10] == 1); // let go: it corrupts again
+    }
+
+    TEST_CASE("revert by firing puts a whole area firing back; by byte one byte a step")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        auto by_byte = key_entry("b", MapChange::RevertWhileHeld, 1);
+        by_byte.by = RevertBy::Byte;
+        Rule r = mapped_rule({ key_entry("f", MapChange::Revert, 1), by_byte }, 1.0);
+        r.range = { Target::VRAM, 0x100, 0x103 };
+        r.op = { .type = OpType::Fill, .value = 9 };
+        r.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        recipe.rules = { r };
+        e.set_recipe(recipe);
+        e.set_active(true);
+        e.on_frame(mem);
+        for (uint32_t o = 0x100; o <= 0x103; o++)
+            CHECK(mem.of(Target::VRAM)[o] == 9);
+
+        e.set_held_inputs(keys({ "b" }));
+        e.on_frame(mem); // one byte: the last one written
+        int back = 0;
+        for (uint32_t o = 0x100; o <= 0x103; o++)
+            back += mem.of(Target::VRAM)[o] == 0;
+        CHECK(back == 1);
+
+        e.set_held_inputs(keys({ "f" }));
+        e.on_frame(mem); // the rest of that firing, together
+        for (uint32_t o = 0x100; o <= 0x103; o++)
+            CHECK(mem.of(Target::VRAM)[o] == 0);
+    }
+
+    TEST_CASE("revert is saved with its unit; a map without one keeps no record")
+    {
+        Recipe recipe;
+        auto entry = key_entry("k", MapChange::RevertWhileHeld, 2);
+        entry.by = RevertBy::Byte;
+        recipe.rules = { mapped_rule({ entry, key_entry("j", MapChange::Revert, 1) }) };
+        std::string json = write_recipe(recipe);
+        CHECK(json.find("\"by\": \"byte\"") != std::string::npos);
+        auto back = parse_recipe(json, {});
+        REQUIRE(back.recipe);
+        auto &map = back.recipe->rules[0].strength_map;
+        CHECK(map[0].change == MapChange::RevertWhileHeld);
+        CHECK(map[0].by == RevertBy::Byte);
+        CHECK(map[1].change == MapChange::Revert);
+        CHECK(map[1].by == RevertBy::Firing);
+
+        FakeMemory mem;
+        Engine e;
+        Recipe r2;
+        Rule rule = mapped_rule({ entry }, 1.0);
+        rule.range = { Target::VRAM, 0x10, 0x10 };
+        r2.rules = { rule };
+        e.set_recipe(r2);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK_FALSE(e.snapshot().runtimes[0].revert.empty());
+        e.set_rule_strength_map(0, { key_entry("k", MapChange::Add, 1) });
+        CHECK(e.snapshot().runtimes[0].revert.empty()); // no revert entry: the record goes
+    }
 }
 

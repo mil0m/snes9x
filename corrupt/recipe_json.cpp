@@ -630,8 +630,17 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                     ctx.fail(at, "expected an object");
                     continue;
                 }
-                check_keys(ctx, e, at, { "input", "change", "value" });
+                check_keys(ctx, e, at, { "input", "change", "value", "by" });
                 StrengthMapEntry entry;
+                if (e.contains("by"))
+                {
+                    if (e["by"] == "firing")
+                        entry.by = RevertBy::Firing;
+                    else if (e["by"] == "byte")
+                        entry.by = RevertBy::Byte;
+                    else
+                        ctx.fail(at + ".by", "expected firing or byte");
+                }
                 if (e.contains("input"))
                 {
                     auto &in = e["input"];
@@ -671,7 +680,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                     if (change)
                         entry.change = *change;
                     else
-                        ctx.fail(at + ".change", "expected set_while_held, set, add, subtract, add_while_held or subtract_while_held");
+                        ctx.fail(at + ".change", "expected set_while_held, set, add, subtract, add_while_held, subtract_while_held, revert_while_held or revert");
                 }
                 if (e.contains("value"))
                 {
@@ -1622,7 +1631,10 @@ std::string write_recipe(const Recipe &recipe)
                 }
                 if (e.input.not_held)
                     in["not"] = true;
-                map.push_back({ { "input", in }, { "change", map_change_name(e.change) }, { "value", e.value } });
+                ojson entry = { { "input", in }, { "change", map_change_name(e.change) }, { "value", e.value } };
+                if (is_revert(e.change))
+                    entry["by"] = e.by == RevertBy::Byte ? "byte" : "firing";
+                map.push_back(entry);
             }
             j["strength_map"] = map;
         }

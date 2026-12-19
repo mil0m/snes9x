@@ -674,17 +674,38 @@ void Engine::on_frame(MemoryAccess &real)
                 mem.read(b.write.target, b.write.offset) == b.write.new_value)
                 mem.write(b.write.target, b.write.offset, b.write.old_value);
         std::erase_if(backs, [&](const RuleRuntime::PutBack &b) { return b.frame <= frame; });
+        // Revert (UX-21): the rule's changes put back, newest first, and no firing this frame.
+        auto &map_state = runtimes[i].map;
+        auto &record = runtimes[i].revert;
+        if (map_state.revert_firings >= 1 || map_state.revert_bytes >= 1)
+        {
+            auto firings = size_t(map_state.revert_firings), bytes = size_t(map_state.revert_bytes);
+            map_state.revert_firings -= double(firings);
+            map_state.revert_bytes -= double(bytes);
+            record.revert_firings(firings, mem);
+            record.revert_bytes(bytes, mem);
+        }
+        if (record.empty())
+            map_state.revert_firings = map_state.revert_bytes = 0; // nothing to owe
+        if (map_state.reverting)
+            continue;
         if (frame <= mutes[i])
             continue;
         auto events = tick_rule(rule, runtimes[i], mem, Rng::rule_seed(current.seed, rule.salt), i, frame, hotkeys,
                                 current.intensity, &hot_and_locked, &rules_locked, aim_for(i, mem));
+        bool keep = has_revert(rule.strength_map);
+        std::vector<WriteEvent> landed;
         for (auto &e : events)
             if (!vetoes_now || !is_vetoed(e.target, e.offset))
             {
                 log.push_back({ frame, i, e });
                 if (is_function_op(rule.op.type) && rule.op.put_back)
                     backs.push_back({ frame + rule.op.put_back, e });
+                if (keep)
+                    landed.push_back(e);
             }
+        if (keep)
+            record.record(landed);
     }
 
     while (log.size() > kEventLogLimit)
@@ -912,7 +933,11 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
     current.rules[index].strength_map = std::move(map);
     // As held now: an input that is already down (or a not-held one that is up) isn't a press.
     if (index < runtimes.size())
+    {
         runtimes[index].map.held = held_bits(current.rules[index].strength_map, held_inputs);
+        if (!has_revert(current.rules[index].strength_map))
+            runtimes[index].revert = {}; // nothing will put it back: no record (UX-21)
+    }
 }
 
 void Engine::step_strength_maps()

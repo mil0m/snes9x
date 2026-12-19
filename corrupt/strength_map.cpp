@@ -41,6 +41,7 @@ MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t he
 {
     double base = std::clamp(state.base, 0.0, 100.0);
     std::optional<double> set_now;
+    state.reverting = false;
     for (size_t j = 0; j < map.size() && j < 32; j++)
     {
         auto &e = map[j];
@@ -74,6 +75,14 @@ MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t he
             if (down)
                 base -= e.value;
             break;
+        case MapChange::RevertWhileHeld:
+        case MapChange::Revert:
+            if (e.change == MapChange::RevertWhileHeld ? down : pressed)
+            {
+                (e.by == RevertBy::Byte ? state.revert_bytes : state.revert_firings) += e.value;
+                state.reverting = true;
+            }
+            break;
         }
         base = std::clamp(base, 0.0, 100.0);
     }
@@ -81,6 +90,16 @@ MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t he
     state.now = std::round(std::clamp(set_now.value_or(base), 0.0, 100.0));
     state.held = held;
     return state;
+}
+
+bool is_revert(MapChange change)
+{
+    return change == MapChange::RevertWhileHeld || change == MapChange::Revert;
+}
+
+bool has_revert(const std::vector<StrengthMapEntry> &map)
+{
+    return std::any_of(map.begin(), map.end(), [](auto &e) { return is_revert(e.change); });
 }
 
 std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEntry> &map)
@@ -109,7 +128,9 @@ constexpr ChangeName kChanges[] = { { MapChange::SetWhileHeld, "set_while_held" 
                                     { MapChange::Add, "add" },
                                     { MapChange::Subtract, "subtract" },
                                     { MapChange::AddWhileHeld, "add_while_held" },
-                                    { MapChange::SubtractWhileHeld, "subtract_while_held" } };
+                                    { MapChange::SubtractWhileHeld, "subtract_while_held" },
+                                    { MapChange::RevertWhileHeld, "revert_while_held" },
+                                    { MapChange::Revert, "revert" } };
 
 struct ButtonName
 {
