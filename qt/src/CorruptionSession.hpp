@@ -94,7 +94,7 @@ class CorruptionSession
     void pressHotkey(int n);
     void setRuleEnabled(size_t index, bool enabled);
     void setRuleIntensity(size_t index, double intensity);
-    std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map); // UX-19
+    std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset); // UX-19, UX-23
     // The front end's inputs, down and up (any thread): strength maps' keys (UX-19).
     void setKeyHeld(const std::string &key, bool down);
     void setIntensity(double intensity);  // the whole recipe

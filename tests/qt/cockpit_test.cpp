@@ -22,6 +22,7 @@
 #include <QSlider>
 #include <QStandardItemModel>
 #include <QTableWidget>
+#include <QSpinBox>
 #include <QToolButton>
 
 using namespace corrupt;
@@ -747,6 +748,59 @@ TEST_SUITE("cockpit")
 
         PadDialog fresh({});
         CHECK(fresh.input().buttons == 0); // and OK is greyed until a button is picked
+    }
+
+    TEST_CASE("Base strength on reset in the Strength Map (UX-23): at the top, on for a new map")
+    {
+        Fixture f;
+        f.control.running(2);
+        f.control.s.rules[0].intensity = 0.4;
+        f.control.s.rules_generation++;
+        f.cockpit->refresh();
+
+        child<QToolButton>(*f.cockpit, "map_rule_0")->click();
+        QApplication::processEvents();
+        auto dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        auto on = child<QCheckBox>(*dialog, "reset_on");
+        auto slider = child<QSlider>(*dialog, "reset_slider");
+        auto value = child<QSpinBox>(*dialog, "reset_value");
+        CHECK_FALSE(on->isChecked()); // opening changes nothing
+        CHECK_FALSE(slider->isEnabled());
+        CHECK(value->value() == 40); // shows the rule's strength
+        CHECK(f.control.s.rules[0].strength_reset == -1);
+
+        // A new map gets it, at the rule's strength.
+        child<QPushButton>(*dialog, "add_input")->click();
+        CHECK(on->isChecked());
+        CHECK(f.control.s.rules[0].strength_reset == 40);
+        value->setValue(15);
+        CHECK(slider->value() == 15);
+        CHECK(f.control.s.rules[0].strength_reset == 15);
+        slider->setValue(60);
+        CHECK(value->value() == 60);
+        CHECK(f.control.s.rules[0].strength_reset == 60);
+        on->setChecked(false);
+        CHECK(f.control.s.rules[0].strength_reset == -1);
+        CHECK_FALSE(value->isEnabled());
+        on->setChecked(true);
+        CHECK(f.control.s.rules[0].strength_reset == 60);
+        CHECK(f.control.s.rules[0].strength_map.size() == 1); // the map stays as it is
+
+        // Opened again: as it was left.
+        dialog->close();
+        QApplication::processEvents();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        child<QToolButton>(*f.cockpit, "map_rule_0")->click();
+        QApplication::processEvents();
+        dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        CHECK(child<QCheckBox>(*dialog, "reset_on")->isChecked());
+        CHECK(child<QSpinBox>(*dialog, "reset_value")->value() == 60);
+        dialog->show();
+        CHECK(ui::audit(dialog).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            dialog->grab().save(QString("%1/strength-map-reset.png").arg(QString::fromLocal8Bit(dir)));
     }
 
     TEST_CASE("Revert in the Strength Map (UX-21): by firing or byte beside it, greyed on the RAMs")

@@ -35,9 +35,9 @@ void SessionControl::setSeed(uint64_t seed) { session().setSeed(seed); }
 void SessionControl::pressButton(int key) { session().pressHotkey(key); }
 void SessionControl::setRuleEnabled(size_t index, bool on) { session().setRuleEnabled(index, on); }
 void SessionControl::setRuleIntensity(size_t index, double intensity) { session().setRuleIntensity(index, intensity); }
-std::string SessionControl::setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map)
+std::string SessionControl::setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset)
 {
-    return session().setStrengthMap(index, map);
+    return session().setStrengthMap(index, map, reset);
 }
 void SessionControl::setIntensity(double intensity) { session().setIntensity(intensity); }
 void SessionControl::markCrash() { session().markCrash(); }

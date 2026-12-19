@@ -187,3 +187,12 @@ rule's runtime, so the crash guard's rollbacks and runs ahead carry it.
   (greyed on wram with the reason, the warning, the by-choice); tour audit empty; the suites as
   before.
 
+### Base strength on reset (UX-23, 2026-12-19)
+
+Erik asked for a slider at the top of the map: what the strength goes back to when corrupting
+is stopped and started again. Choices made: it applies when a run *starts* (Corrupt from off,
+starting from a saved moment, a re-roll), not on stopping, so you can still see where the
+strength got to; only while the map has entries; a kept moment's playback is left alone (it
+doesn't start a run). A tick turns it off, so older recipes behave as before; a new map gets it
+on, at the rule's strength when the first input is added. 3 engine tests, a window test.
+

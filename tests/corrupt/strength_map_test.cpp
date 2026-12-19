@@ -465,5 +465,81 @@ TEST_SUITE("strength maps (UX-19)")
         e.set_rule_strength_map(0, { key_entry("k", MapChange::Add, 1) });
         CHECK(e.snapshot().runtimes[0].revert.empty()); // no revert entry: the record goes
     }
+
+    TEST_CASE("base strength on reset (UX-23): a run starts there; stopping leaves the strength where it got to")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        auto rule = mapped_rule({ key_entry("k", MapChange::AddWhileHeld, 10) });
+        rule.strength_reset = 30;
+        recipe.rules = { rule };
+        e.set_recipe(recipe);
+        e.set_active(true);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.3)); // from the base, not the saved 50
+        e.set_held_inputs(keys({ "k" }));
+        e.on_frame(mem);
+        e.on_frame(mem);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.5));
+        e.set_held_inputs({});
+        e.set_active(false);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.5)); // stopped: as it got
+        e.set_active(true);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.3)); // started again: the base
+        e.on_frame(mem);
+        e.set_active(true); // already corrupting: no reset
+        e.set_rule_intensity(0, 0.8);
+        e.set_active(true);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.8));
+        e.reroll(99); // a new seed is a new run
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.3));
+
+        // Set from the window: applies at the next start.
+        e.set_rule_strength_reset(0, 70);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.3));
+        e.set_active(false);
+        e.set_active(true);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.7));
+    }
+
+    TEST_CASE("base strength on reset: none keeps where it got to; a map with no entries doesn't reset")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        auto kept = mapped_rule({ key_entry("k", MapChange::AddWhileHeld, 10) }); // strength_reset -1
+        auto unmapped = mapped_rule({});
+        unmapped.strength_reset = 10;
+        recipe.rules = { kept, unmapped };
+        e.set_recipe(recipe);
+        e.set_active(true);
+        e.set_held_inputs(keys({ "k" }));
+        e.on_frame(mem);
+        e.set_active(false);
+        e.set_active(true);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.6));
+        CHECK(e.recipe().rules[1].intensity == doctest::Approx(0.5));
+    }
+
+    TEST_CASE("base strength on reset is saved with the rule and read back")
+    {
+        Recipe recipe;
+        auto rule = mapped_rule({ key_entry("Keyboard q", MapChange::Add, 3) });
+        rule.strength_reset = 25;
+        recipe.rules = { rule, mapped_rule({ key_entry("k", MapChange::Add, 1) }) };
+        std::string json = write_recipe(recipe);
+        CHECK(json.find("\"strength_reset\": 25") != std::string::npos);
+        auto back = parse_recipe(json, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].strength_reset == 25);
+        CHECK(back.recipe->rules[1].strength_reset == -1); // not written: none
+
+        rule.strength_reset = 150;
+        FakeMemory mem;
+        CHECK(validate_rule(rule, mem).has_value());
+        auto bad = json;
+        bad.replace(bad.find("\"strength_reset\": 25"), 20, "\"strength_reset\": \"x\"");
+        CHECK_FALSE(parse_recipe(bad, {}).recipe);
+    }
 }
 

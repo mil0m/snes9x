@@ -173,7 +173,9 @@ rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value"
 `L`, `R`, `Start`, `Select`, `Up`, `Down`, `Left`, `Right`, several joined by `+`), or `{}`
 (unassigned); `"not": true` in it makes it count while it is up (UX-20). `revert_while_held`
 and `revert` (UX-21) put the rule's own changes back instead, `value` of them a frame or a
-press, `"by": "firing"` (default) or `"byte"`. `change` is `set_while_held`, `set`, `add`, `subtract` (each press),
+press, `"by": "firing"` (default) or `"byte"`. `"strength_reset"` on the rule (UX-23), a whole
+number 0 to 100: the strength each run starts at while the map has entries; left out, a run
+starts where the last one left it. `change` is `set_while_held`, `set`, `add`, `subtract` (each press),
 `add_while_held` or `subtract_while_held` (each frame it is down); `value` is 0 to 100,
 decimals allowed (the rule uses the result rounded to a whole percent). At most 32 entries.
 ```json

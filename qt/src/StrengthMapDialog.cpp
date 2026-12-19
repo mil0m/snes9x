@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStandardItemModel>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -129,9 +130,9 @@ QString StrengthMapDialog::changeTip(MapChange change, bool not_held)
     return {};
 }
 
-StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, Target target,
-                                     QWidget *parent)
-    : QDialog(parent), entries(std::move(map)), target(target)
+StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, int reset,
+                                     int strength, Target target, QWidget *parent)
+    : QDialog(parent), entries(std::move(map)), base(std::clamp(reset, -1, 100)), target(target)
 {
     setObjectName("strength_map");
     setWindowTitle(tr("Strength Map: %1").arg(rule_name));
@@ -143,6 +144,44 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
                             this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
+
+    // Base strength on reset (UX-23): where each run starts, so a map's changes don't carry over.
+    auto reset_row = new QHBoxLayout;
+    reset_on = new QCheckBox(tr("Base strength on reset"), this);
+    reset_on->setObjectName("reset_on");
+    reset_on->setToolTip(tr("Ticked: each time you start corrupting, the rule's strength starts here, wherever the "
+                            "map took it last time. Unticked: it starts where it was left"));
+    reset_slider = new QSlider(Qt::Horizontal, this);
+    reset_slider->setObjectName("reset_slider");
+    reset_slider->setRange(0, 100);
+    reset_slider->setToolTip(tr("The strength each run starts at, 0 to 100"));
+    reset_slider->setAccessibleName(tr("Base strength on reset"));
+    reset_value = new QSpinBox(this);
+    reset_value->setObjectName("reset_value");
+    reset_value->setRange(0, 100);
+    reset_value->setToolTip(tr("The strength each run starts at, 0 to 100"));
+    reset_value->setAccessibleName(tr("Base strength on reset"));
+    int shown = base >= 0 ? base : std::clamp(strength, 0, 100);
+    reset_slider->setValue(shown);
+    reset_value->setValue(shown);
+    reset_on->setChecked(base >= 0);
+    reset_slider->setEnabled(base >= 0);
+    reset_value->setEnabled(base >= 0);
+    reset_row->addWidget(reset_on);
+    reset_row->addWidget(reset_slider, 1);
+    reset_row->addWidget(reset_value);
+    layout->addLayout(reset_row);
+    connect(reset_slider, &QSlider::valueChanged, this, [this](int v) {
+        reset_value->setValue(v);
+        if (reset_on->isChecked())
+            setBase(v);
+    });
+    connect(reset_value, &QSpinBox::valueChanged, this, [this](int v) { reset_slider->setValue(v); });
+    connect(reset_on, &QCheckBox::toggled, this, [this](bool on) {
+        reset_slider->setEnabled(on);
+        reset_value->setEnabled(on);
+        setBase(on ? reset_slider->value() : -1);
+    });
 
     auto head = new QHBoxLayout;
     head->addWidget(ui::heading(tr("Inputs"), this));
@@ -204,8 +243,24 @@ void StrengthMapDialog::addEntry()
     if (entries.size() >= kMaxMapEntries)
         return;
     entries.push_back({});
+    if (entries.size() == 1 && base < 0)
+    {
+        QSignalBlocker block(reset_on); // one change, not two
+        reset_on->setChecked(true);
+        reset_slider->setEnabled(true);
+        reset_value->setEnabled(true);
+        base = reset_slider->value(); // a new map starts its runs at the rule's strength
+    }
     changed();
     rebuild();
+}
+
+void StrengthMapDialog::setBase(int value)
+{
+    if (value == base)
+        return;
+    base = value;
+    changed();
 }
 
 void StrengthMapDialog::listenFor(int row)
@@ -299,7 +354,7 @@ void StrengthMapDialog::fitColumns()
 void StrengthMapDialog::changed()
 {
     if (onChanged)
-        onChanged(entries);
+        onChanged(entries, base);
 }
 
 void StrengthMapDialog::rebuild()

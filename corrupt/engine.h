@@ -54,7 +54,7 @@ class Engine
     bool active() const { return is_active; }
     uint64_t current_frame() const { return frame; }
 
-    void reroll(uint64_t seed); // new seed, restarts the run
+    void reroll(uint64_t seed); // new seed, restarts the run (and resets mapped strengths, UX-23)
     void press_hotkey(int n);   // used on the next frame
     void set_rule_enabled(size_t index, bool enabled);
     void set_info(std::string name, std::string notes); // no restart
@@ -206,6 +206,8 @@ class Engine
         held_inputs = std::move(held);
     }
     void set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> map);
+    // UX-23: 0..100 or -1 (none); takes effect when the next run starts.
+    void set_rule_strength_reset(size_t index, int reset);
 
     // Test before applying (#52). The writes the next frame will make (only those to `only`,
     // when given), worked out against memory that keeps none of them; the engine is left as
@@ -232,6 +234,7 @@ class Engine
 
   private:
     void restart();
+    void reset_strengths(); // a run starts: mapped rules to their base strength (UX-23)
     void reorder_rules(const std::vector<size_t> &order); // order[new index] = old index
     const AimedBytes *aim_for(uint32_t index, MemoryAccess &mem);
 

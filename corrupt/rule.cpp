@@ -276,6 +276,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return "intensity must be within 0..1";
     if (auto err = validate_strength_map(rule.strength_map))
         return *err;
+    if (rule.strength_reset < -1 || rule.strength_reset > 100)
+        return "the base strength on reset must be 0 to 100";
     return std::nullopt;
 }
 

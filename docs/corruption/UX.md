@@ -131,6 +131,14 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## Done
 
+### UX-23: Base strength on reset in the Strength Map
+- **Who:** Erik, with Claude (2026-12-19)
+- **What:** a *Base strength on reset* tick, slider and number at the top of the Strength Map
+  window: the strength the rule starts at each time corrupting starts (or re-rolls), so a
+  map's changes don't carry over to the next run. Stopping leaves it where it got to. A new
+  map gets it ticked at the rule's strength; older maps have it unticked (as before) until
+  ticked. Kept in the recipe as `"strength_reset"`. QA 71, step 17.
+
 ### UX-22: Change in words for a Not held input
 - **Who:** Erik, with Claude (2026-12-19)
 - **What:** with **Not held** ticked, the Strength Map's Change choices and their tooltips say

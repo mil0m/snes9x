@@ -47,6 +47,9 @@ struct Rule
     uint64_t salt = 0;      // mixed into this rule's seed; re-rolling one rule changes it
     // Inputs that move `intensity` while corrupting (UX-19); empty: none.
     std::vector<StrengthMapEntry> strength_map;
+    // Base strength on reset (UX-23): 0..100, the strength each run starts at while the map has
+    // entries; -1: none, a run starts where the last one left it.
+    int strength_reset = -1;
 };
 
 // What a rule remembers between frames. Reset when the recipe is (re)started.
