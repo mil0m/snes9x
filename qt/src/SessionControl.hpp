@@ -20,6 +20,7 @@ class SessionControl : public CorruptionControl
     void pressButton(int key) override;
     void setRuleEnabled(size_t index, bool on) override;
     void setRuleIntensity(size_t index, double intensity) override;
+    std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map) override;
     void setIntensity(double intensity) override;
     void markCrash() override;
     void markSoftLock() override;

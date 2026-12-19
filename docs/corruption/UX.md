@@ -122,8 +122,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing.*
+
+## Done
+
 ### UX-19: Strength maps: buttons that move a rule's strength
-- **Who:** Erik, with Claude (started 2026-12-19)
+- **Who:** Erik, with Claude (2026-12-19)
 - **What:** a **Map** button beside each rule's strength in the panel opens a *Strength Map*:
   entries of an input (a key or button, or the game pad's button on P1-P5 or any pad), a
   change (set while held, set, add, subtract, add or subtract while held) and a value (0-100,
@@ -131,8 +135,9 @@ Came up with the UX list; not UX work. Each also goes in
 - **Files:** new `corrupt/strength_map.*`, `qt/src/StrengthMapDialog.*`; shared: `corrupt/rule.*`,
   `engine.*`, `recipe_json.cpp`, `Cockpit.*`, `CorruptionSession.*`, `CorruptionControl.hpp`,
   `CorruptionDock.cpp`, `EmuApplication.*`.
-
-## Done
+- **How it went:** built as planned; the Map button became a compact one so rule names keep
+  their room, and the main window now passes every key to the panel (only bound ones
+  arrived before). Keys don't replay with a kept moment; pad buttons do. QA 71.
 
 ### UX-18: Pause and Play in the panel, with the hotkey
 - **Who:** Erik, with Claude (2026-12-19)

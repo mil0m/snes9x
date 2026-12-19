@@ -1,4 +1,5 @@
 #pragma once
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -16,6 +17,7 @@ class QPushButton;
 class QTableWidget;
 class QTimer;
 class RecipeActions;
+class StrengthMapDialog;
 namespace ui
 {
 class ElidedLabel;
@@ -39,6 +41,11 @@ class Cockpit : public QWidget
     void setPauseKey(const QString &key);  // Pause/Continue's (UX-18), or empty
     // Pauses (true) or plays the game: the emulator's own pause, as Emulation > Pause and Run.
     std::function<void(bool paused)> setPaused;
+    // Listening for the front end's next input (a strength map's key, UX-19): the dock's.
+    std::function<void(std::function<void(QString)>)> listenForInput;
+    std::function<void()> stopListening;
+    void openStrengthMap(int row); // the rule's Map button (UX-19)
+    StrengthMapDialog *strengthMap() const; // the one open, or null
     void refresh();                        // runs four times a second while shown
     void refreshRecipes();                 // the recipe list, read again
     void showMessage(const QString &text, bool error = false);
@@ -53,6 +60,7 @@ class Cockpit : public QWidget
     void syncRecipeChoice(const PanelStatus &status);
     void recipeChosen(int index);
     void fitRulesTable();
+    QPointer<StrengthMapDialog> strength_map;
     void showState(const QString &state, const QString &text);
     void setLink(QLabel *label, QLabel *icon, const char *icon_name, const QString &page, const QString &text,
                  const QString &where, ui::Tone tone);
@@ -110,5 +118,5 @@ class Cockpit : public QWidget
     int shown_blank = -1;
     int shown_active = -1;
 
-    enum { kOn, kName, kStrength, kRemove, kColumns };
+    enum { kOn, kName, kStrength, kMap, kRemove, kColumns };
 };

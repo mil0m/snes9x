@@ -177,6 +177,7 @@ list(APPEND QT_GUI_SOURCES
     src/FunctionEditor.cpp
     src/ButtonsBar.cpp
     src/Cockpit.cpp
+    src/StrengthMapDialog.cpp
     src/RecipeActions.cpp
     src/SessionControl.cpp
     src/Workshop.cpp

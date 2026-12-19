@@ -51,3 +51,22 @@ buttons): that stays as it is. A map changes **how strong** a rule is, not when 
 2. Panel: **Map** beside each rule's strength; the icon on mapped rules.
 3. The Strength Map window, the key capture and the game pad dialog.
 4. The front end's held keys and the pads into the engine each frame.
+
+## How it went (2026-12-19)
+
+- Built as planned, in three commits: the engine (11 tests with fakes: each change, decimals
+  and the whole percent, entries together, pads and any pad, the file format and its errors,
+  frames while corrupting only, runs ahead and restores, the hand on the slider, live edits),
+  then the panel's **Map** and the window, then the inputs.
+- **Found on the way:** the main window only passes on keys that are bound to something, so a
+  map's key alone would never have arrived. The key filter now tells the panel of every key
+  (bound or not, not swallowed), and `reportBinding` of every joystick input.
+- **Changed on the way:** the **Map** button is a compact tool button: a full push button took
+  half the rule's name at the panel's width. The pad dialog lays its buttons out as the pad
+  (d-pad left, A B X Y right, Select and Start between).
+- **Not done:** a key held while the game window loses focus stays held until pressed again
+  (its release goes elsewhere); a key with Shift held is a different input (as in Settings >
+  Shortcuts). The Workshop's Recipe page has no Map yet: the panel is where you play.
+- Not measured with `corrupt-smoke`: a map changes nothing unless an input is held, and a
+  recipe without one runs exactly as before (all engine and real-core tests unchanged).
+

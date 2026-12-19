@@ -79,6 +79,14 @@ struct FakeControl : CorruptionControl
     {
         call("strength " + std::to_string(i) + " " + std::to_string(int(v * 100)));
     }
+    std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map) override
+    {
+        call("strength map " + std::to_string(i) + " " + std::to_string(map.size()));
+        if (i < s.rules.size())
+            s.rules[i].strength_map = map;
+        s.rules_generation++;
+        return {};
+    }
     void setIntensity(double v) override { call("chaos " + std::to_string(int(v * 100))); }
     void markCrash() override { call("mark crash"); }
     void markSoftLock() override { call("mark soft lock"); }

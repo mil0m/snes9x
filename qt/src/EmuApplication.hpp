@@ -109,6 +109,9 @@ struct EmuApplication
     std::unordered_map<uint32_t, std::pair<std::string, Handler>> bindings;
     std::unique_ptr<QTimer> poll_input_timer;
     std::function<void(EmuBinding)> binding_callback = nullptr;
+    // Told of every input that goes down or up while the game has the keys, bound or not (the
+    // corruption panel's strength maps, UX-19); not while binding_callback listens.
+    std::function<void(EmuBinding, bool)> input_observer = nullptr;
     std::function<void()> joypads_changed_callback = nullptr;
     int save_slot = 0;
     int pause_count = 0;

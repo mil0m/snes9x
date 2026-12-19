@@ -37,6 +37,26 @@ Below them, one line about the crash guard (with **It Crashed** and **It Soft Lo
 ROM; each opens its Workshop page. Double-click a rule to edit it. Until a recipe is loaded, a *Start here* card shows
 what to do first.
 
+**Strength maps: buttons that move a rule's strength.** Each rule's **Map** button (beside its
+strength) opens its **Strength Map**: a list of inputs that set, raise or lower that rule's
+strength while you corrupt. **+ Input** adds one; click its **Input** to pick what it is:
+**Map to a Key or Button…** listens for the next key (or a joystick's button) as Settings >
+Shortcuts does (Esc leaves it as it was), and **Map to the Game Pad…** picks a button of the
+game's own pad, on P1 to P5 or any pad, whatever key or controller is mapped to it. Then what
+it does:
+
+- **Set while held**: the strength is the value while it is down; let go and it's back.
+- **Set**, **Add**, **Subtract**: once each press.
+- **Add while held**, **Subtract while held**: every frame it is down (60 a second: 0.5 adds
+  30 a second).
+
+The value is 0 to 100, with a decimal for the per-frame changes; the rule's strength is
+always a whole percent, and its slider in the panel moves as it changes. A rule with a map has
+a small game pad icon in the Rules list; hover its name to see which inputs. Maps are saved
+with the recipe. A game pad input replays with a kept moment; a key doesn't (the moment holds
+the game's pads, not your keyboard). Moving the slider by hand always wins: the map goes on
+from there.
+
 Everything else is in the **Workshop**: press the **Workshop** button at the top of the
 panel, or choose **Corruption > Open Workshop**. It is one window with a list of pages on the
 left. The Workshop opens on the page it was on last, at the size it had. The links in the panel

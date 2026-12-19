@@ -1133,3 +1133,26 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The button is greyed.
 6. A long game name, narrow panel.
    - [ ] The name is on one line, shortened in the middle; hovering shows all of it.
+
+## 71. Strength maps (UX-19)
+1. Load a recipe with two rules and press **Corrupt**.
+   - [ ] Each rule has a **Map** button beside its strength; the rule names still fit.
+2. Press **Map** on the first rule.
+   - [ ] *Strength Map: <rule>* opens with *No inputs yet*; every control has a tooltip, every entry of Change its own.
+3. **+ Input**; click **Unassigned**, **Map to a Key or Button…**, press **Q**.
+   - [ ] The input says *Keyboard q*. Set Change to **Set while held**, value 100. Close.
+4. In the game, hold **Q**, then let go.
+   - [ ] While held the rule's slider shows 100 %; let go and it is back to what it was. The rule has the game pad icon; hovering its name says *Keyboard q*.
+5. Open the map again; change it to **Add while held**, 0.5. Hold **Q** for two seconds.
+   - [ ] The slider climbs about 30 a second, whole percents, and stops at 100.
+6. Add an input, **Map to the Game Pad…**, pick **Any pad** and **R**, change **Subtract**, 25.
+   - [ ] Each press of the game's R (whatever key it is on) lowers the strength by 25, down to 0; holding it does it once.
+7. Escape while listening; the bin on an input; Unassign.
+   - [ ] Escape leaves the input as it was; the bin removes the row; Unassign makes it *Unassigned* (it then does nothing).
+8. **Save**, load the recipe again.
+   - [ ] The map is still there (the recipe file has `strength_map`).
+9. **Keep This Moment** while pressing the pad's R a few times, then play the moment back.
+   - [ ] The strength moves the same way in the replay (pad inputs replay; key inputs don't).
+10. While **Stop**ped, press the inputs.
+    - [ ] Nothing moves: maps work only while corrupting.
+

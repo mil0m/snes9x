@@ -89,6 +89,7 @@ void CorruptionSession::frameHook()
     {
         // A frame of a run ahead (#52): betweenFrames already holds the lock, and only the
         // engine belongs in it (no backups of a future that may not happen).
+        s.engine.set_held_inputs({ s.held_keys, s.access.pads() });
         s.engine.on_frame(s.rom);
         s.access.note_frame_start();
         return;
@@ -1288,6 +1289,27 @@ void CorruptionSession::setIntensity(double intensity)
 {
     std::lock_guard lock(mutex);
     engine.set_intensity(intensity);
+}
+
+std::string CorruptionSession::setStrengthMap(size_t index, const std::vector<StrengthMapEntry> &map)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || index >= engine.recipe().rules.size())
+        return "no such rule";
+    if (auto err = validate_strength_map(map))
+        return *err;
+    engine.set_rule_strength_map(index, map);
+    rules_generation++;
+    return {};
+}
+
+void CorruptionSession::setKeyHeld(const std::string &key, bool down)
+{
+    std::lock_guard lock(mutex);
+    if (down)
+        held_keys.insert(key);
+    else
+        held_keys.erase(key);
 }
 
 double CorruptionSession::stepIntensity(double delta)
@@ -2674,7 +2696,10 @@ void CorruptionSession::onFrame()
     if (player.playing())
         player.in_hook(rom); // a kept moment playing back writes what was written then (#47)
     else
+    {
+        engine.set_held_inputs({ held_keys, access.pads() }); // strength maps (UX-19)
         engine.on_frame(rom);
+    }
     recorder.hook_end();
     access.note_frame_start();
     if (++frames_since_check >= kBackupCheckFrames)

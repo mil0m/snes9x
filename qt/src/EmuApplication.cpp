@@ -276,6 +276,8 @@ void EmuApplication::reportBinding(EmuBinding b, bool active)
         binding_callback(b);
         return;
     }
+    if (input_observer && b.type != EmuBinding::Keyboard) // keys: the main window's filter tells it
+        input_observer(b, active);
 
     auto it = bindings.find(b.hash());
     if (it == bindings.end())

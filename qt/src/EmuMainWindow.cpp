@@ -735,6 +735,9 @@ bool EmuMainWindow::eventFilter(QObject *watched, QEvent *event)
                                         key_event->modifiers().testFlag(Qt::ControlModifier),
                                         key_event->modifiers().testFlag(Qt::MetaModifier));
 
+    if (app.input_observer && !app.binding_callback && !key_event->isAutoRepeat())
+        app.input_observer(binding, event->type() == QEvent::KeyPress); // bound or not (UX-19)
+
     if ((app.isBound(binding) || app.binding_callback) && !key_event->isAutoRepeat())
     {
         app.reportBinding(binding, event->type() == QEvent::KeyPress);

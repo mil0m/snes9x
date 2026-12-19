@@ -27,6 +27,7 @@
 #include <functional>
 #include <array>
 #include <mutex>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -93,6 +94,9 @@ class CorruptionSession
     void pressHotkey(int n);
     void setRuleEnabled(size_t index, bool enabled);
     void setRuleIntensity(size_t index, double intensity);
+    std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map); // UX-19
+    // The front end's inputs, down and up (any thread): strength maps' keys (UX-19).
+    void setKeyHeld(const std::string &key, bool down);
     void setIntensity(double intensity);  // the whole recipe
     double stepIntensity(double delta);   // returns the new value
     corrupt::SaveResult saveRecipeAs(const std::string &name, const std::string &notes);
@@ -271,6 +275,7 @@ class CorruptionSession
     std::string paintLocked(corrupt::Target t, const corrupt::PaintBytes &bytes, bool whole_stroke);
 
     std::mutex mutex;
+    std::set<std::string> held_keys; // the front end's inputs that are down (UX-19)
     corrupt::Engine engine;
     corrupt::CoreMemory memory;
     // Kept moments (#47): every write below goes through the recorder.

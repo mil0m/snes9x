@@ -1,6 +1,7 @@
 #include "Cockpit.hpp"
 #include "ButtonsBar.hpp"
 #include "IntensitySlider.hpp"
+#include "StrengthMapDialog.hpp"
 #include "RecipeActions.hpp"
 #include "UiKit.hpp"
 #include "corrupt/rule_text.h"
@@ -18,6 +19,7 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 using namespace corrupt;
@@ -336,7 +338,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_layout->addLayout(rules_head);
     rules_table = new QTableWidget(0, kColumns, rules_box);
     rules_table->setObjectName("rules");
-    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength"), QString() });
+    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength"), QString(), QString() });
     rules_table->horizontalHeaderItem(kStrength)->setToolTip(tr("How hard each rule hits, times Strength, all rules. Hover a slider to see what it means for that rule."));
     rules_table->verticalHeader()->setVisible(false);
     auto header = rules_table->horizontalHeader();
@@ -344,6 +346,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     header->setSectionResizeMode(kName, QHeaderView::Stretch);
     header->setSectionResizeMode(kStrength, QHeaderView::Fixed);
     header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
+    header->setSectionResizeMode(kMap, QHeaderView::ResizeToContents);
     header->setHighlightSections(false);
     rules_table->setColumnWidth(kStrength, fontMetrics().horizontalAdvance("100%") + 72);
     rules_table->setColumnWidth(kRemove, ui::rowBinWidth(rules_table));
@@ -363,7 +366,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_layout->addWidget(rules_empty);
     layout->addWidget(rules_box);
     connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
-        if (column != kOn && column != kStrength && column != kRemove)
+        if (column != kOn && column != kStrength && column != kMap && column != kRemove)
             this->actions.editRule(row);
     });
     connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
@@ -788,7 +791,15 @@ void Cockpit::rebuildRules(const PanelStatus &status)
         on->setCheckState(r.enabled ? Qt::Checked : Qt::Unchecked);
         rules_table->setItem(i, kOn, on);
         auto name = new QTableWidgetItem(qs(r.name));
-        name->setToolTip(qs(describe_rule(r)));
+        // A strength map (UX-19): the icon says the strength moves with inputs; hover says which.
+        QStringList inputs;
+        for (auto &e : r.strength_map)
+            if (e.input.assigned())
+                inputs << StrengthMapDialog::inputText(e.input);
+        name->setToolTip(qs(describe_rule(r)) +
+                         (inputs.isEmpty() ? QString() : "\n" + tr("Its strength moves with: %1").arg(inputs.join(", "))));
+        if (!inputs.isEmpty())
+            name->setIcon(ui::icon("device-gamepad"));
         rules_table->setItem(i, kName, name);
         auto slider = new IntensitySlider;
         slider->describe = [this, r](double v) {
@@ -801,6 +812,15 @@ void Cockpit::rebuildRules(const PanelStatus &status)
         slider->onChanged = [this, i](double v) { control.setRuleIntensity(size_t(i), v); };
         rules_table->setCellWidget(i, kStrength, slider);
         rule_sliders.push_back(slider);
+        auto map = new QToolButton(rules_table); // compact: the rule's name keeps its room
+        map->setText(tr("Map"));
+        map->setObjectName(QString("map_rule_%1").arg(i));
+        map->setToolTip(inputs.isEmpty()
+                            ? tr("Strength Map: keys, buttons or the game pad that set, raise or lower this rule's strength while you play")
+                            : inputs.size() == 1 ? tr("Strength Map: 1 input moves this rule's strength")
+                                                 : tr("Strength Map: %1 inputs move this rule's strength").arg(inputs.size()));
+        connect(map, &QToolButton::clicked, this, [this, i] { openStrengthMap(i); }, Qt::QueuedConnection);
+        rules_table->setCellWidget(i, kMap, map);
         // UX-5: its own bin; the question is RecipeActions'.
         auto bin = ui::rowBin(tr("Remove the rule \"%1\" from the recipe (asks first)").arg(qs(r.name)), rules_table);
         bin->setObjectName(QString("remove_rule_%1").arg(i));
@@ -809,6 +829,31 @@ void Cockpit::rebuildRules(const PanelStatus &status)
     }
     fitRulesTable();
     rules_table->setVisible(!status.rules.empty());
+}
+
+void Cockpit::openStrengthMap(int row)
+{
+    auto status = control.status();
+    if (row < 0 || row >= int(status.rules.size()))
+        return;
+    if (strength_map)
+        strength_map->close();
+    auto &rule = status.rules[size_t(row)];
+    strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, this);
+    strength_map->setAttribute(Qt::WA_DeleteOnClose);
+    strength_map->listen = listenForInput;
+    strength_map->stopListening = stopListening;
+    strength_map->onChanged = [this, row](const std::vector<corrupt::StrengthMapEntry> &map) {
+        auto err = control.setStrengthMap(size_t(row), map);
+        if (!err.empty())
+            showMessage(qs(err), true);
+    };
+    strength_map->open(); // over the panel, so the rules can't move under it
+}
+
+StrengthMapDialog *Cockpit::strengthMap() const
+{
+    return strength_map;
 }
 
 void Cockpit::fitRulesTable()

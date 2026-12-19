@@ -173,6 +173,19 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     cockpit->setToggleKey(toggleKey());
     cockpit->setKeepKey(keepKey());
     cockpit->setPauseKey(pauseKey());
+    // Strength maps (UX-19): listening for a key as Settings > Shortcuts does, and every input
+    // that goes down or up told to the session.
+    cockpit->listenForInput = [&app](std::function<void(QString)> heard) {
+        app.binding_callback = [&app, heard](EmuBinding b) {
+            auto tell = heard; // the closure ends when binding_callback is cleared
+            bool escape = b.type == EmuBinding::Keyboard && b.keycode == Qt::Key_Escape;
+            QString name = escape ? QString() : QString::fromStdString(b.to_config_string());
+            app.binding_callback = nullptr;
+            tell(name);
+        };
+    };
+    cockpit->stopListening = [&app] { app.binding_callback = nullptr; };
+    app.input_observer = [](EmuBinding b, bool down) { CorruptionSession::get().setKeyHeld(b.to_config_string(), down); };
     // The main window's pause, the one Emulation > Pause and Run use (UX-18).
     cockpit->setPaused = [&app](bool paused) {
         if (app.window)

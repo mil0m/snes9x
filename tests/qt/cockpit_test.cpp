@@ -3,6 +3,7 @@
 #include "Cockpit.hpp"
 #include "IntensitySlider.hpp"
 #include "RecipeActions.hpp"
+#include "StrengthMapDialog.hpp"
 #include "UiKit.hpp"
 #include "fake_control.h"
 #include "corrupt/rule_text.h"
@@ -10,6 +11,7 @@
 #include <QApplication>
 #include <algorithm>
 #include <QComboBox>
+#include <QDoubleSpinBox>
 #include <QElapsedTimer>
 #include <QDir>
 #include <QLabel>
@@ -18,6 +20,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QTableWidget>
+#include <QToolButton>
 
 using namespace corrupt;
 
@@ -198,7 +201,7 @@ TEST_SUITE("cockpit")
         f.cockpit->refresh();
         auto table = child<QTableWidget>(*f.cockpit, "rules");
         REQUIRE(table->rowCount() == 3);
-        CHECK(table->columnCount() == 4); // the last is each rule's bin (UX-5)
+        CHECK(table->columnCount() == 5); // Map (UX-19), then each rule's bin (UX-5)
         child<QPushButton>(*f.cockpit, "remove_rule_1")->click();
         QApplication::processEvents();
         CHECK(f.control.calls.back() == "remove rule 1"); // asked first by RecipeActions
@@ -583,4 +586,136 @@ TEST_SUITE("cockpit")
         CHECK_FALSE(here->isEnabled()); // nothing left to clean
         CHECK(ui::audit(f.cockpit.get()).isEmpty());
     }
+
+    TEST_CASE("Map opens a rule's Strength Map: inputs that move its strength, applied as you go (UX-19)")
+    {
+        Fixture f;
+        f.control.running(2);
+        f.cockpit->refresh();
+        auto table = child<QTableWidget>(*f.cockpit, "rules");
+        CHECK(table->item(1, 1)->icon().isNull()); // no map yet
+        auto map_button = child<QToolButton>(*f.cockpit, "map_rule_1");
+        CHECK(map_button->text() == "Map");
+        CHECK(map_button->toolTip().contains("Strength Map"));
+        // The rule's row is as tall as before and Strength keeps its room.
+        f.shot("cockpit-map-buttons");
+
+        std::function<void(QString)> heard;
+        bool stopped = false;
+        f.cockpit->listenForInput = [&](std::function<void(QString)> h) { heard = h; };
+        f.cockpit->stopListening = [&] { stopped = true; };
+        map_button->click();
+        QApplication::processEvents();
+        auto dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        CHECK(dialog->windowTitle().contains("rule 2"));
+        CHECK(child<QLabel>(*dialog, "") != nullptr);
+        CHECK_FALSE(child<QTableWidget>(*dialog, "inputs")->isVisible()); // empty: the hint instead
+
+        // + Input: Unassigned, Set while held, 100.
+        child<QPushButton>(*dialog, "add_input")->click();
+        CHECK(f.control.calls.back() == "strength map 1 1");
+        auto input = child<QPushButton>(*dialog, "input_0");
+        CHECK(input->text() == "Unassigned");
+        auto change = child<QComboBox>(*dialog, "change_0");
+        CHECK(change->count() == 6);
+        CHECK(change->currentText() == "Set while held");
+        for (int i = 0; i < change->count(); i++)
+            CHECK_FALSE(change->itemData(i, Qt::ToolTipRole).toString().isEmpty());
+
+        // Map to a Key or Button: it listens, then the key is the input.
+        auto menu = input->menu();
+        REQUIRE(menu);
+        QAction *key = nullptr, *pad = nullptr;
+        for (auto a : menu->actions())
+        {
+            if (a->objectName() == "map_key")
+                key = a;
+            if (a->objectName() == "map_pad")
+                pad = a;
+        }
+        REQUIRE(key);
+        REQUIRE(pad);
+        CHECK(key->isEnabled());
+        key->trigger();
+        REQUIRE(heard);
+        CHECK(child<QPushButton>(*dialog, "input_0")->text().startsWith("Press a key"));
+        heard("Keyboard q");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK(child<QPushButton>(*dialog, "input_0")->text() == "Keyboard q");
+        CHECK(f.control.s.rules[1].strength_map[0].input.key == "Keyboard q");
+
+        // Escape while listening: the input stays as it was.
+        dialog->listenFor(0);
+        heard(QString());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK(child<QPushButton>(*dialog, "input_0")->text() == "Keyboard q");
+
+        // The change and the value, with decimals; the rule gets them at once.
+        child<QComboBox>(*dialog, "change_0")->setCurrentIndex(4); // Add while held
+        child<QDoubleSpinBox>(*dialog, "value_0")->setValue(0.5);
+        CHECK(child<QSlider>(*dialog, "value_slider_0")->value() == 5);
+        auto &entry = f.control.s.rules[1].strength_map[0];
+        CHECK(entry.change == corrupt::MapChange::AddWhileHeld);
+        CHECK(entry.value == doctest::Approx(0.5));
+
+        // Map to the Game Pad: its dialog's choice is the input.
+        child<QPushButton>(*dialog, "add_input")->click();
+        dialog->choosePad = [](corrupt::MapInput &in) {
+            in.pad = 2;
+            in.buttons = corrupt::kPadA;
+            return true;
+        };
+        dialog->padFor(1);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK(child<QPushButton>(*dialog, "input_1")->text() == "P2: A");
+        CHECK(f.control.s.rules[1].strength_map.size() == 2);
+        dialog->show();
+        CHECK(ui::audit(dialog).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            dialog->grab().save(QString("%1/strength-map.png").arg(QString::fromLocal8Bit(dir)));
+
+        // The bin removes one.
+        child<QPushButton>(*dialog, "remove_input_1")->click();
+        QApplication::processEvents();
+        CHECK(f.control.s.rules[1].strength_map.size() == 1);
+
+        // Closing while listening stops listening.
+        dialog->listenFor(0);
+        dialog->close();
+        CHECK(stopped);
+        QApplication::processEvents();
+
+        // Back in the panel: the mapped rule has the icon, and hover says which input.
+        f.cockpit->refresh();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK_FALSE(table->item(1, 1)->icon().isNull());
+        CHECK(table->item(1, 1)->toolTip().contains("Keyboard q"));
+        CHECK(table->item(0, 1)->icon().isNull());
+        CHECK(child<QToolButton>(*f.cockpit, "map_rule_1")->toolTip().contains("1 input"));
+        CHECK(ui::audit(f.cockpit.get()).isEmpty());
+        f.shot("cockpit-mapped");
+    }
+
+    TEST_CASE("the game pad dialog: a pad (or any) and one of the twelve buttons (UX-19)")
+    {
+        corrupt::MapInput start;
+        start.pad = 3;
+        start.buttons = corrupt::kPadStart;
+        PadDialog d(start);
+        CHECK(d.input().pad == 3);
+        CHECK(d.input().buttons == corrupt::kPadStart);
+        child<QPushButton>(d, "pad_R")->click();
+        child<QComboBox>(d, "pad")->setCurrentIndex(0);
+        CHECK(d.input().pad == corrupt::kAnyPad);
+        CHECK(d.input().buttons == corrupt::kPadR);
+        CHECK(child<QPushButton>(d, "pad_Start")->isChecked() == false);
+        CHECK(ui::audit(&d).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            d.grab().save(QString("%1/pad-dialog.png").arg(QString::fromLocal8Bit(dir)));
+
+        PadDialog fresh({});
+        CHECK(fresh.input().buttons == 0); // and OK is greyed until a button is picked
+    }
 }
+

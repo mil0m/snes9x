@@ -34,6 +34,7 @@
     <file alias="player-stop.svg">corruption-icons/player-stop.svg</file>
     <file alias="player-play.svg">corruption-icons/player-play.svg</file>
     <file alias="player-pause.svg">corruption-icons/player-pause.svg</file>
+    <file alias="device-gamepad.svg">corruption-icons/device-gamepad.svg</file>
     <file alias="star.svg">corruption-icons/star.svg</file>
     <file alias="thumb-up.svg">corruption-icons/thumb-up.svg</file>
     <file alias="thumb-down.svg">corruption-icons/thumb-down.svg</file>
