@@ -639,7 +639,14 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                         ctx.fail(at + ".input", "expected an object");
                     else
                     {
-                        check_keys(ctx, in, at + ".input", { "key", "pad", "button" });
+                        check_keys(ctx, in, at + ".input", { "key", "pad", "button", "not" });
+                        if (in.contains("not"))
+                        {
+                            if (in["not"].is_boolean())
+                                entry.input.not_held = in["not"].get<bool>();
+                            else
+                                ctx.fail(at + ".input.not", "expected true or false");
+                        }
                         if (in.contains("key") && in["key"].is_string())
                             entry.input.key = in["key"].get<std::string>();
                         if (in.contains("pad"))
@@ -1613,6 +1620,8 @@ std::string write_recipe(const Recipe &recipe)
                         in["pad"] = e.input.pad;
                     in["button"] = pad_button_name(e.input.buttons);
                 }
+                if (e.input.not_held)
+                    in["not"] = true;
                 map.push_back({ { "input", in }, { "change", map_change_name(e.change) }, { "value", e.value } });
             }
             j["strength_map"] = map;

@@ -910,8 +910,9 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
     if (index >= current.rules.size())
         return;
     current.rules[index].strength_map = std::move(map);
+    // As held now: an input that is already down (or a not-held one that is up) isn't a press.
     if (index < runtimes.size())
-        runtimes[index].map.held = 0;
+        runtimes[index].map.held = held_bits(current.rules[index].strength_map, held_inputs);
 }
 
 void Engine::step_strength_maps()
@@ -923,7 +924,10 @@ void Engine::step_strength_maps()
             continue;
         auto &state = runtimes[i].map;
         if (!state.started())
+        {
             state.base = state.now = std::round(rule.intensity * 100.0);
+            state.held = held_bits(rule.strength_map, last_inputs); // as they were: no press at the start (UX-20)
+        }
         state = step_strength_map(rule.strength_map, held_bits(rule.strength_map, held_inputs), state);
         rule.intensity = state.now / 100.0;
     }

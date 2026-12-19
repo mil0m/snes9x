@@ -2,6 +2,7 @@
 #include "UiKit.hpp"
 
 #include <QButtonGroup>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
@@ -24,6 +25,7 @@ namespace
 enum
 {
     kInput,
+    kNot, // UX-20
     kChange,
     kValue,
     kRemove,
@@ -51,11 +53,13 @@ QString qs(const std::string &s) { return QString::fromStdString(s); }
 
 } // namespace
 
-QString StrengthMapDialog::inputText(const MapInput &input)
+QString StrengthMapDialog::inputText(const MapInput &input, bool with_not)
 {
     if (!input.assigned())
         return QObject::tr("Unassigned");
-    return qs(describe_input(input));
+    MapInput shown = input;
+    shown.not_held = shown.not_held && with_not;
+    return qs(describe_input(shown));
 }
 
 QString StrengthMapDialog::changeTip(MapChange change)
@@ -102,13 +106,15 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
 
     table = new QTableWidget(0, kColumns, this);
     table->setObjectName("inputs");
-    table->setHorizontalHeaderLabels({ tr("Input"), tr("Change"), tr("Strength"), QString() });
+    table->setHorizontalHeaderLabels({ tr("Input"), tr("Not held"), tr("Change"), tr("Strength"), QString() });
     table->horizontalHeaderItem(kInput)->setToolTip(tr("What moves the strength: a key or button, or the game pad's"));
+    table->horizontalHeaderItem(kNot)->setToolTip(tr("Ticked: the input counts while it is up, and letting go is its press"));
     table->horizontalHeaderItem(kChange)->setToolTip(tr("What a press does to the rule's strength"));
     table->horizontalHeaderItem(kValue)->setToolTip(tr("The value it sets, adds or takes off: 0 to 100"));
     table->verticalHeader()->setVisible(false);
     auto header = table->horizontalHeader();
     header->setSectionResizeMode(kInput, QHeaderView::Stretch);
+    header->setSectionResizeMode(kNot, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(kChange, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(kValue, QHeaderView::ResizeToContents);
     header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
@@ -166,7 +172,7 @@ void StrengthMapDialog::heard(int row, const QString &key)
     listening = -1;
     if (row >= 0 && row < int(entries.size()) && !key.isEmpty())
     {
-        entries[size_t(row)].input = MapInput{ .key = key.toStdString() };
+        entries[size_t(row)].input = MapInput{ .key = key.toStdString(), .not_held = entries[size_t(row)].input.not_held };
         changed();
     }
     showInput(row);
@@ -179,7 +185,7 @@ void StrengthMapDialog::showInput(int row)
     auto &input = entries[size_t(row)].input;
     if (auto b = qobject_cast<QPushButton *>(table->cellWidget(row, kInput)))
     {
-        b->setText(inputText(input));
+        b->setText(inputText(input, false));
         if (b->menu())
             for (auto a : b->menu()->actions())
                 if (a->objectName() == "unassign")
@@ -192,8 +198,10 @@ void StrengthMapDialog::padFor(int row)
     if (row < 0 || row >= int(entries.size()) || !choosePad)
         return;
     MapInput input = entries[size_t(row)].input;
+    bool not_held = input.not_held;
     if (!choosePad(input))
         return;
+    input.not_held = not_held; // a new input, the same way of counting
     entries[size_t(row)].input = input;
     changed();
     showInput(row);
@@ -221,7 +229,7 @@ void StrengthMapDialog::rebuild()
     {
         auto &e = entries[size_t(i)];
 
-        auto input = new QPushButton(inputText(e.input), table);
+        auto input = new QPushButton(inputText(e.input, false), table);
         input->setObjectName(QString("input_%1").arg(i));
         input->setAutoDefault(false);
         input->setToolTip(tr("What moves the strength: click to map a key or button, or the game pad's"));
@@ -244,6 +252,26 @@ void StrengthMapDialog::rebuild()
         none->setEnabled(e.input.assigned());
         input->setMenu(menu);
         table->setCellWidget(i, kInput, input);
+
+        // Not held (UX-20): the input counts while it is up. Centred in its cell.
+        auto not_box = new QWidget(table);
+        auto not_row = new QHBoxLayout(not_box);
+        not_row->setContentsMargins(0, 0, 0, 0);
+        auto not_held = new QCheckBox(not_box);
+        not_held->setObjectName(QString("not_held_%1").arg(i));
+        not_held->setChecked(e.input.not_held);
+        not_held->setToolTip(tr("Counts while the input is up instead: Add while held then adds whenever it isn't held, "
+                                "and a one-press change happens when you let go. A key counts as up while the game window "
+                                "doesn't have the keys"));
+        not_held->setAccessibleName(tr("Not held"));
+        connect(not_held, &QCheckBox::toggled, this, [this, i](bool on) {
+            entries[size_t(i)].input.not_held = on;
+            changed();
+        });
+        not_row->addStretch(1);
+        not_row->addWidget(not_held);
+        not_row->addStretch(1);
+        table->setCellWidget(i, kNot, not_box);
 
         auto change = new QComboBox(table);
         change->setObjectName(QString("change_%1").arg(i));

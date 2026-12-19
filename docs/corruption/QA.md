@@ -1155,4 +1155,8 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The strength moves the same way in the replay (pad inputs replay; key inputs don't).
 10. While **Stop**ped, press the inputs.
     - [ ] Nothing moves: maps work only while corrupting.
+11. Not held (UX-20): two entries on the pad's B: **Add while held** 1, and **Not held** ticked with **Subtract while held** 1.
+    - [ ] While B is held the strength climbs; let go and it falls, every frame, between 0 and 100. Starting the run with B up doesn't count as a press.
+12. One entry, **Not held**, **Add** 20, on a key.
+    - [ ] Pressing the key does nothing; letting go adds 20. Hovering the rule's name says *Not held: …*.
 

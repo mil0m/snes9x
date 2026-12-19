@@ -10,6 +10,7 @@
 
 #include <QApplication>
 #include <algorithm>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QElapsedTimer>
@@ -670,6 +671,23 @@ TEST_SUITE("cockpit")
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
         CHECK(child<QPushButton>(*dialog, "input_1")->text() == "P2: A");
         CHECK(f.control.s.rules[1].strength_map.size() == 2);
+
+        // Not held (UX-20): ticked, the input counts while up; a new input keeps it.
+        auto not_held = child<QCheckBox>(*dialog, "not_held_1");
+        CHECK_FALSE(not_held->isChecked());
+        not_held->setChecked(true);
+        CHECK(f.control.s.rules[1].strength_map[1].input.not_held);
+        CHECK(child<QPushButton>(*dialog, "input_1")->text() == "P2: A"); // the column says it
+        dialog->choosePad = [](corrupt::MapInput &in) {
+            in = {};
+            in.pad = 1;
+            in.buttons = corrupt::kPadB;
+            return true;
+        };
+        dialog->padFor(1);
+        CHECK(f.control.s.rules[1].strength_map[1].input.not_held);
+        CHECK(f.control.s.rules[1].strength_map[1].input.buttons == corrupt::kPadB);
+        CHECK(StrengthMapDialog::inputText(f.control.s.rules[1].strength_map[1].input) == "Not held: P1: B");
         dialog->show();
         CHECK(ui::audit(dialog).isEmpty());
         if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())

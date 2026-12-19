@@ -50,6 +50,12 @@ it does:
 - **Add while held**, **Subtract while held**: every frame it is down (60 a second: 0.5 adds
   30 a second).
 
+Tick **Not held** on an entry and its input counts while it is *up* instead: **Add while
+held** with jump ticked *Not held* adds whenever you aren't holding jump, and a one-press
+change (Set, Add, Subtract) happens when you let go. So *jump, Add while held* plus *jump, Not
+held, Subtract while held* grows the corruption while you hold jump and shrinks it the rest of
+the time. A key counts as up while the game window doesn't have the keys.
+
 The value is 0 to 100, with a decimal for the per-frame changes; the rule's strength is
 always a whole percent, and its slider in the panel moves as it changes. A rule with a map has
 a small game pad icon in the Rules list; hover its name to see which inputs. Maps are saved

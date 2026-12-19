@@ -200,7 +200,11 @@ class Engine
     void set_rule_intensity(size_t index, double intensity); // by hand: a strength map goes on from it
     // Strength maps (UX-19). What's held is used from the next frame on; a map edit doesn't
     // restart its rule.
-    void set_held_inputs(HeldInputs held) { held_inputs = std::move(held); }
+    void set_held_inputs(HeldInputs held)
+    {
+        last_inputs = std::move(held_inputs);
+        held_inputs = std::move(held);
+    }
     void set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> map);
 
     // Test before applying (#52). The writes the next frame will make (only those to `only`,
@@ -254,6 +258,7 @@ class Engine
     uint64_t frame = 0;
     uint16_t pending_hotkeys = 0;
     HeldInputs held_inputs;
+    HeldInputs last_inputs; // the frame before's: a map that starts counts presses from them
     void step_strength_maps(); // at the start of a frame
     bool hold = false;
     bool released = false;

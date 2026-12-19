@@ -171,7 +171,7 @@ rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value"
 `input` is `{"key": "Keyboard q"}` (a front end's input, as its settings name it), or
 `{"pad": 1, "button": "A"}` (the game's pad 1 to 8, or `"any"`; buttons `A`, `B`, `X`, `Y`,
 `L`, `R`, `Start`, `Select`, `Up`, `Down`, `Left`, `Right`, several joined by `+`), or `{}`
-(unassigned). `change` is `set_while_held`, `set`, `add`, `subtract` (each press),
+(unassigned); `"not": true` in it makes it count while it is up (UX-20). `change` is `set_while_held`, `set`, `add`, `subtract` (each press),
 `add_while_held` or `subtract_while_held` (each frame it is down); `value` is 0 to 100,
 decimals allowed (the rule uses the result rounded to a whole percent). At most 32 entries.
 ```json

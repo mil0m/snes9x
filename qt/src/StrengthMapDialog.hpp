@@ -33,7 +33,8 @@ class StrengthMapDialog : public QDialog
     void padFor(int row);    // Map to the Game Pad
     void heard(int row, const QString &key); // what listen() called back with
 
-    static QString inputText(const corrupt::MapInput &input);
+    // "Keyboard q", "P2: A", "Unassigned"; with_not: "Not held: …" when it counts while up.
+    static QString inputText(const corrupt::MapInput &input, bool with_not = true);
     static QString changeTip(corrupt::MapChange change);
 
   protected:

@@ -31,6 +31,8 @@ struct MapInput
     // Or the game's pad: 1..8, or kAnyPad, with the buttons that must all be down.
     int pad = -1;
     uint16_t buttons = 0;
+    // Counts while it is up instead (UX-20): "a press" is letting go. Inert while unassigned.
+    bool not_held = false;
 
     bool is_pad() const { return pad >= 0 && buttons != 0; }
     bool assigned() const { return !key.empty() || is_pad(); }
@@ -68,7 +70,7 @@ struct MapState
 {
     double base = -1;
     double now = -1;
-    uint32_t held = 0; // bit j: entry j was down last frame
+    uint32_t held = 0; // bit j: entry j counted as down last frame (a not-held input: up)
     bool started() const { return base >= 0; }
 };
 

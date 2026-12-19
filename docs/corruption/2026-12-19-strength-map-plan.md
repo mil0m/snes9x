@@ -121,3 +121,17 @@ let go. The engine's step already works on held bits, so it's one flag in `MapIn
 either way. A key's *not held* is true while the game window doesn't have the keys, so a
 not-held key entry keeps working when you click away: worth a line in the tooltip.
 
+### How it went: not held (UX-20, 2026-12-19)
+
+- Built as leant: a `not_held` flag on the input (`"not": true` in the file), a negation in
+  `input_down`, and a **Not held** checkbox column in the window (the input's text stays as
+  it was; the panel's hover says *Not held: …*). A new input picked for the row keeps the
+  tick.
+- **Found on the way:** a not-held input is "down" from the first frame, so a one-press
+  change on it fired the moment the run started. A map now starts from the frame before's
+  inputs (`Engine::last_inputs`), so nothing counts as a press until something changes; an
+  edited map starts from what is held now.
+- Checked: 3 engine tests (counting while up, the press at letting go, grow and shrink on one
+  button, no press at the start or after an edit, the file), the window's test; the tour's
+  audit empty; the suites as before.
+

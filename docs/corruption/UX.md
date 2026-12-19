@@ -88,8 +88,8 @@ Not ready to take yet: each needs the task before it, or a plan first.
 - **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
 - **Strength maps, next** (Erik, 2026-12-19, after UX-19): a **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
-  normal; for the ROM and picture memory at least), and inputs that count while **not held**
-  (grow while jump is held, shrink while it isn't). Questions and leanings in the
+  normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
+  built, UX-20.) Questions and leanings in the
   [strength map plan](./2026-12-19-strength-map-plan.md#next-eriks-notes-after-trying-it-2026-12-19).
 
 ## Ideas (2026-12-11)
@@ -127,15 +127,19 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing.*
+
+## Done
+
 ### UX-20: Strength map inputs that count while not held
-- **Who:** Erik, with Claude (started 2026-12-19)
+- **Who:** Erik, with Claude (2026-12-19)
 - **What:** a **Not held** switch on a strength map entry: the input counts while it is up
   (grow while jump is held, shrink while it isn't). Plan: the
   [strength map plan's notes](./2026-12-19-strength-map-plan.md#2-an-inputs-absence-while-not-held).
 - **Files:** `corrupt/strength_map.*`, `recipe_json.cpp`, `engine.cpp`, `qt/src/StrengthMapDialog.*`,
   `tests/corrupt/strength_map_test.cpp`, `tests/qt/cockpit_test.cpp`.
-
-## Done
+- **How it went:** a *Not held* checkbox column; a map now starts from the frame before's
+  inputs, so a not-held input isn't a press the moment the run starts. QA 71, steps 11-12.
 
 ### UX-19: Strength maps: buttons that move a rule's strength
 - **Who:** Erik, with Claude (2026-12-19)

@@ -6,18 +6,26 @@
 namespace corrupt
 {
 
-bool input_down(const MapInput &input, const HeldInputs &held)
+namespace
+{
+bool really_down(const MapInput &input, const HeldInputs &held)
 {
     if (!input.key.empty())
         return held.keys.count(input.key) > 0;
-    if (!input.is_pad())
-        return false;
     if (input.pad == kAnyPad)
         return std::any_of(held.pads.begin(), held.pads.end(),
                            [&](uint16_t p) { return (p & input.buttons) == input.buttons; });
     if (input.pad < 1 || input.pad > int(held.pads.size()))
         return false;
     return (held.pads[input.pad - 1] & input.buttons) == input.buttons;
+}
+} // namespace
+
+bool input_down(const MapInput &input, const HeldInputs &held)
+{
+    if (!input.assigned())
+        return false;
+    return really_down(input, held) != input.not_held;
 }
 
 uint32_t held_bits(const std::vector<StrengthMapEntry> &map, const HeldInputs &held)
@@ -174,12 +182,12 @@ uint16_t pad_button_from_name(const std::string &name)
 
 std::string describe_input(const MapInput &input)
 {
-    if (!input.key.empty())
-        return input.key;
-    if (!input.is_pad())
+    if (!input.assigned())
         return "Unassigned";
-    std::string pad = input.pad == kAnyPad ? "Any pad" : "P" + std::to_string(input.pad);
-    return pad + ": " + pad_button_name(input.buttons);
+    std::string what = input.key;
+    if (what.empty())
+        what = (input.pad == kAnyPad ? "Any pad" : "P" + std::to_string(input.pad)) + ": " + pad_button_name(input.buttons);
+    return input.not_held ? "Not held: " + what : what;
 }
 
 } // namespace corrupt

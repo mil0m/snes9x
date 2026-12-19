@@ -279,4 +279,74 @@ TEST_SUITE("strength maps (UX-19)")
         r.strength_map.assign(kMaxMapEntries + 1, key_entry("k", MapChange::Set, 1));
         CHECK(validate_strength_map(r.strength_map).has_value());
     }
+
+    TEST_CASE("not held (UX-20): the input counts while it is up; a press of it is letting go")
+    {
+        HeldInputs none, jump;
+        jump.pads[0] = kPadB;
+        auto up = pad_entry(1, kPadB, MapChange::AddWhileHeld, 10);
+        up.input.not_held = true;
+        CHECK(input_down(up.input, none));
+        CHECK_FALSE(input_down(up.input, jump));
+        StrengthMapEntry unassigned;
+        unassigned.input.not_held = true;
+        CHECK_FALSE(input_down(unassigned.input, none)); // no input: never counts
+
+        // Grow while jump is held, shrink while it isn't.
+        auto grow = pad_entry(1, kPadB, MapChange::AddWhileHeld, 10);
+        auto shrink = pad_entry(1, kPadB, MapChange::SubtractWhileHeld, 5);
+        shrink.input.not_held = true;
+        Stepper s{ { grow, shrink }, { .base = 50, .now = 50 } };
+        CHECK(s.now(held_bits(s.map, jump)) == 60);
+        CHECK(s.now(held_bits(s.map, jump)) == 70);
+        CHECK(s.now(held_bits(s.map, none)) == 65);
+        CHECK(s.now(held_bits(s.map, none)) == 60);
+
+        // A one-press change on a not-held input fires when it is let go.
+        auto on_release = key_entry("k", MapChange::Add, 20);
+        on_release.input.not_held = true;
+        Stepper r{ { on_release }, { .base = 10, .now = 10, .held = 0 } };
+        CHECK(r.now(held_bits(r.map, keys({ "k" }))) == 10); // pressed: nothing yet
+        CHECK(r.now(held_bits(r.map, {})) == 30);           // let go
+        CHECK(r.now(held_bits(r.map, {})) == 30);
+
+        CHECK(describe_input(up.input) == "Not held: P1: B");
+    }
+
+    TEST_CASE("not held: no press is counted when the run starts, or when the map is edited")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        auto entry = key_entry("k", MapChange::Add, 20);
+        entry.input.not_held = true; // "up" from the start: that isn't a let-go
+        recipe.rules = { mapped_rule({ entry }) };
+        e.set_recipe(recipe);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.5));
+        e.set_rule_strength_map(0, { entry, entry });
+        e.on_frame(mem);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.5));
+        e.set_held_inputs(keys({ "k" }));
+        e.on_frame(mem);
+        e.set_held_inputs({});
+        e.on_frame(mem); // let go: both entries add
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.9));
+    }
+
+    TEST_CASE("not held is saved with the entry and read back")
+    {
+        Recipe recipe;
+        auto entry = pad_entry(kAnyPad, kPadB, MapChange::SubtractWhileHeld, 1);
+        entry.input.not_held = true;
+        recipe.rules = { mapped_rule({ entry, key_entry("Keyboard q", MapChange::Set, 3) }) };
+        std::string json = write_recipe(recipe);
+        CHECK(json.find("\"not\"") != std::string::npos);
+        auto back = parse_recipe(json, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].strength_map[0].input.not_held);
+        CHECK_FALSE(back.recipe->rules[0].strength_map[1].input.not_held);
+    }
 }
+
