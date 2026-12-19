@@ -122,7 +122,18 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-18: Pause and Play in the panel, with the hotkey
+- **Who:** Erik, with Claude (started 2026-12-19)
+- **Files:** `qt/src/Cockpit.*`, `tests/qt/cockpit_test.cpp`, an icon
+  (`player-pause`); shared: `CorruptionDock.cpp` (the key and the hook),
+  `EmuMainWindow.*` (a `setPaused` the hook calls).
+- **Problem:** pausing the game takes the Emulation menu or knowing the key (P by
+  default). The panel says *Paused · Emulation > Run starts it* but has no button.
+- **Done when:** a **Pause** button at the top of the panel pauses and plays the game the
+  way Emulation > Pause and Run do (the same pause, so the menu, the key and the button
+  agree), says **Play** while paused, and shows the Pause/Continue hotkey when one is set
+  (*Pause (P)*). Disabled with no game. Plan: the
+  [Cockpit plan](./2026-11-02-cockpit-workshop-plan.md#pause-and-play-in-the-panel-ux-18-2026-12-19).
 
 ## Done
 

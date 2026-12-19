@@ -615,3 +615,20 @@ instead of floating. It answers "I don't want a second window" without squeezing
 - No extra height. At the panel's narrowest (352 px in the test) the recipe list keeps
   room for a starter's name. The tour on Super Mario World: `audit.txt` empty.
 - Duplicating a rule is still only on the Recipe page (question 2 is open).
+
+## Pause and Play in the panel (UX-18, 2026-12-19)
+
+Erik's ask: pause and play as buttons at the top of the panel, showing the hotkey, using
+Snes9x's own pause.
+
+- **One button, Pause / Play**, at the top beside Workshop and the guide: an icon and the
+  word, with the key in brackets as Corrupt does (*Pause (P)*, *Play (P)*). One button,
+  not two, so the top row stays narrow at 352 px and it always says what a click does.
+- **Snes9x's own pause.** The button does what Emulation > Pause and Run do (the main
+  window's manual pause, `EmuMainWindow::setPaused`), so the menu, the Pause/Continue key and
+  the button are one state. The panel already reads that state (`PanelStatus::paused`); the
+  dock hands the Cockpit a hook to change it, so `CorruptionControl` (shared) doesn't change.
+- **The key** is the first binding of Pause/Continue in Settings > Shortcuts, read as the
+  Corrupt key is. None set: the button says just *Pause*, and its tooltip says where to set
+  one.
+- No game: disabled. The state bar's *Paused* line names the button instead of the menu.
