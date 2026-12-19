@@ -680,7 +680,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 9. Safety page: untick **Catch crashes…**; Apply a crashing stroke on the ROM.
    - [ ] *Applied N bytes (the crash guard is off: no watch)*; the game stays crashed until you undo or go back to normal.
 10. **Corruption > Start Games Paused**, then open the game again.
-   - [ ] The game doesn't start; the panel says *Paused · Emulation > Run starts it*. The Memory page shows the ROM at once. Paint and Apply, then **Emulation > Run**: the game boots with the paint (or is taken back if it crashes within ten seconds).
+   - [ ] The game doesn't start; the panel says *Paused · Play (P) starts it*. The Memory page shows the ROM at once. Paint and Apply, then **Emulation > Run**: the game boots with the paint (or is taken back if it crashes within ten seconds).
 11. On the remote page, paint the ROM.
    - [ ] It goes in at once and is taken back if it crashes within ten seconds.
 
@@ -1119,3 +1119,17 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] It plays back with the same bent picture.
 8. Run a ROM starter and a picture starter's rules in one recipe until the guard steps back.
    - [ ] The Safety page never blames a picture rule; the picture is as it was at the checkpoint.
+
+## 70. Pause and Play in the panel (UX-18)
+1. Open a game with the panel showing.
+   - [ ] Under the game's name: **Pause (P)** (or your Pause/Continue key), then Workshop and ?.
+2. Press **Pause (P)**.
+   - [ ] The game stops; the button says **Play (P)**; the state bar says *Paused · Play (P) starts it*; Emulation > Run is the way out too.
+3. Press **P** on the keyboard, then use **Emulation > Pause** and **Run**.
+   - [ ] The button follows each time (Pause while running, Play while paused).
+4. In Settings > Shortcuts, set Pause/Continue to another key; close Settings.
+   - [ ] The button shows the new key at once (and Corrupt and Keep This Moment show theirs). Clear the binding: the button says just **Pause**, and its tooltip says where to set one.
+5. Close the game (or start without one).
+   - [ ] The button is greyed.
+6. A long game name, narrow panel.
+   - [ ] The name is on one line, shortened in the middle; hovering shows all of it.

@@ -89,7 +89,7 @@ TEST_SUITE("cockpit")
     {
         Fixture f;
         auto &c = *f.cockpit;
-        CHECK(child<QLabel>(c, "game")->text().contains("POCKY"));
+        CHECK(dynamic_cast<ui::ElidedLabel *>(child<QLabel>(c, "game"))->fullText().contains("POCKY"));
         CHECK_FALSE(child<QLabel>(c, "start_here")->isHidden());
         CHECK(child<QLabel>(c, "start_here")->text().contains("F7"));
         CHECK_FALSE(child<QPushButton>(c, "corrupt")->isEnabled());
@@ -495,13 +495,15 @@ TEST_SUITE("cockpit")
     TEST_CASE("the title is the game's name from its file; the library folder is on hover")
     {
         Fixture f;
-        auto game = child<QLabel>(*f.cockpit, "game");
-        CHECK(game->text() == "POCKY & ROCKY"); // no file name: the title in the ROM's header
+        auto game = dynamic_cast<ui::ElidedLabel *>(child<QLabel>(*f.cockpit, "game"));
+        REQUIRE(game);
+        CHECK(game->fullText() == "POCKY & ROCKY"); // no file name: the title in the ROM's header
         CHECK(game->toolTip().contains("[01234567]"));
         f.control.s.rom_name = "Pocky & Rocky (USA)";
         f.control.s.game.sha256 = "fedcba9876543210"; // another game: the label is set again
         f.cockpit->refresh();
-        CHECK(game->text() == "Pocky & Rocky (USA)");
+        CHECK(game->fullText() == "Pocky & Rocky (USA)");
+        CHECK(game->toolTip().startsWith("Pocky & Rocky (USA)\n")); // the whole name, when it's shortened
         CHECK(game->toolTip().contains("[fedcba98]"));
     }
 
@@ -520,7 +522,46 @@ TEST_SUITE("cockpit")
         Fixture f;
         f.control.s.paused = true;
         f.cockpit->refresh();
-        CHECK(child<QLabel>(*f.cockpit, "state")->text() == "Paused · Emulation > Run starts it");
+        CHECK(child<QLabel>(*f.cockpit, "state")->text() == "Paused · Play starts it");
+        f.cockpit->setPauseKey("P");
+        f.cockpit->refresh();
+        CHECK(child<QLabel>(*f.cockpit, "state")->text() == "Paused · Play (P) starts it");
+    }
+
+    TEST_CASE("Pause and Play at the top: the game's own pause, with its hotkey (UX-18)")
+    {
+        Fixture f;
+        std::vector<bool> asked;
+        f.cockpit->setPaused = [&](bool paused) { asked.push_back(paused); };
+        f.cockpit->refresh();
+        auto pause = child<QPushButton>(*f.cockpit, "pause");
+        // At the top, beside the Workshop button, above the state bar.
+        CHECK(pause->mapTo(f.cockpit.get(), QPoint(0, 0)).y() ==
+              child<QPushButton>(*f.cockpit, "workshop")->mapTo(f.cockpit.get(), QPoint(0, 0)).y());
+        CHECK(pause->isEnabled());
+        CHECK(pause->text() == "Pause"); // no key set
+        CHECK(pause->toolTip().contains("Settings > Shortcuts"));
+        pause->click();
+        CHECK(asked == std::vector<bool>{ true });
+
+        f.cockpit->setPauseKey("P");
+        f.cockpit->refresh();
+        CHECK(pause->text() == "Pause (P)");
+        CHECK(pause->toolTip().contains("P"));
+        CHECK_FALSE(pause->toolTip().contains("Settings > Shortcuts"));
+
+        f.control.s.paused = true; // the menu, the key or the button paused it
+        f.cockpit->refresh();
+        CHECK(pause->text() == "Play (P)");
+        pause->click();
+        CHECK(asked == std::vector<bool>{ true, false });
+        f.shot("cockpit-paused");
+
+        f.control.s.game_loaded = false;
+        f.control.s.paused = false;
+        f.cockpit->refresh();
+        CHECK_FALSE(pause->isEnabled());
+        CHECK(ui::audit(f.cockpit.get()).isEmpty());
     }
 
     TEST_CASE("Back to Normal, or Normal Here: corruption off and the ROM clean, but the game stays where it is")

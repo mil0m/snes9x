@@ -32,11 +32,14 @@ class CorruptionDock : public QDockWidget
     void openWorkshopAgain(); // on the page it was on when last closed
     RecipeActions &recipeActions() { return *actions; }
     void refreshRecipes();
+    void refreshKeys(); // the shortcuts changed: the panel's buttons show the new keys
 
   private:
     void say(const QString &text, bool error);
     QString toggleKey() const; // the Corrupt/Stop shortcut, or empty
     QString keepKey() const;   // Keep This Moment's (#47), or empty
+    QString pauseKey() const;  // Pause/Continue's (UX-18), or empty
+
     // SNES9X_UI_TOUR=<dir>: screenshots of the cockpit and every Workshop page, for UX work
     // (see docs/corruption/README.md, "Developing").
     void tour(const QString &dir);

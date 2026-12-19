@@ -81,27 +81,40 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
             openWorkshop(*page);
     };
 
-    // The game, the Workshop and the guide.
-    auto top = new QHBoxLayout;
-    game_label = new QLabel(tr("No game loaded"), this);
+    // The game's name on a line of its own (shortened in the middle if it must be; the whole
+    // name is on hover), then Pause, the Workshop and the guide (UX-18: three buttons beside
+    // the name left it a few letters at the panel's narrowest).
+    game_label = new ui::ElidedLabel(this);
+    game_label->setFullText(tr("No game loaded"));
     game_label->setObjectName("game");
-    game_label->setWordWrap(true);
     QFont title_font = game_label->font();
     title_font.setBold(true);
     title_font.setPointSizeF(title_font.pointSizeF() * 1.15);
     game_label->setFont(title_font);
-    top->addWidget(game_label, 1);
+    layout->addWidget(game_label);
+    auto top = new QHBoxLayout;
+    // The game's own pause (UX-18): the same as Emulation > Pause and Run, and the
+    // Pause/Continue key; refresh() says Pause or Play and the key.
+    pause_button = button(tr("Pause"), this, "player-pause");
+    pause_button->setObjectName("pause");
+    top->addWidget(pause_button);
+    top->addStretch(1);
+    connect(pause_button, &QPushButton::clicked, this, [this] {
+        if (setPaused)
+            setPaused(!shown_paused);
+        refresh();
+    });
     auto workshop = button(tr("Workshop"), this, "tool");
     workshop->setObjectName("workshop");
     workshop->setToolTip(tr("Everything else: rules, the game's functions, memory, the ROM, safety and sharing"));
-    top->addWidget(workshop, 0, Qt::AlignTop);
+    top->addWidget(workshop);
     auto guide = new QPushButton(this);
     guide->setObjectName("guide");
     guide->setAutoDefault(false);
     guide->setIcon(ui::icon("help-circle"));
     guide->setToolTip(tr("The guide: how everything here works, in plain words"));
     guide->setAccessibleName(tr("Guide"));
-    top->addWidget(guide, 0, Qt::AlignTop);
+    top->addWidget(guide);
     layout->addLayout(top);
 
     // What's going on, in one bar: the accent colour while corrupting.
@@ -417,6 +430,12 @@ void Cockpit::setToggleKey(const QString &key)
                             .arg(key.isEmpty() ? QString() : QString(" (%1)").arg(key)));
 }
 
+void Cockpit::setPauseKey(const QString &key)
+{
+    pause_key = key;
+    shown_pause.clear(); // the button's words again
+}
+
 void Cockpit::setKeepKey(const QString &key)
 {
     keep_key = key;
@@ -493,10 +512,10 @@ void Cockpit::refresh()
     {
         shown_game = game_key;
         QString title = status.rom_name.empty() ? qs(status.game.title) : qs(status.rom_name);
-        game_label->setText(status.game_loaded ? title : tr("No game loaded"));
+        game_label->setFullText(status.game_loaded ? title : tr("No game loaded"));
         game_label->setToolTip(status.game_loaded
-                                   ? tr("Its folder in the library: %1")
-                                         .arg(qs(game_folder_name(status.game.title, status.game.sha256)))
+                                   ? title + "\n" + tr("Its folder in the library: %1")
+                                                        .arg(qs(game_folder_name(status.game.title, status.game.sha256)))
                                    : QString());
         refreshRecipes();
     }
@@ -590,11 +609,28 @@ void Cockpit::refresh()
     if (!seed_edit->hasFocus())
         showSeed(status.has_recipe ? QString::number(status.engine.seed) : QString());
 
+    // Pause or Play, and the key (UX-18).
+    shown_paused = status.game_loaded && status.paused;
+    pause_button->setEnabled(status.game_loaded);
+    QString key = pause_key.isEmpty() ? QString() : QString(" (%1)").arg(pause_key);
+    QString pause_text = (shown_paused ? tr("Play") : tr("Pause")) + key;
+    if (pause_text != shown_pause)
+    {
+        shown_pause = pause_text;
+        pause_button->setText(pause_text);
+        pause_button->setIcon(ui::icon(shown_paused ? "player-play" : "player-pause"));
+        QString does = shown_paused ? tr("Plays the game on from where it is, as Emulation > Run does.")
+                                    : tr("Pauses the game where it is, as Emulation > Pause does.");
+        pause_button->setToolTip(pause_key.isEmpty()
+                                     ? does + " " + tr("No key is set for it: set Pause/Continue in Settings > Shortcuts.")
+                                     : does + " " + tr("The key %1 does the same.").arg(pause_key));
+    }
+
     // What's happening, in one bar.
     if (!status.game_loaded)
         showState("idle", tr("Load a game to start"));
     else if (status.paused)
-        showState("idle", tr("Paused · Emulation > Run starts it"));
+        showState("idle", pause_key.isEmpty() ? tr("Paused · Play starts it") : tr("Paused · Play (%1) starts it").arg(pause_key));
     else if (status.moment_playing)
         showState("normal", tr("Playing a kept moment · %1 of %2 s · any button takes over")
                                 .arg(QLocale().toString(status.moment_at, 'f', 1))

@@ -24,7 +24,9 @@ That's all you need. The rest of this guide is for when you want more.
 ## The panel and the Workshop
 
 The **panel** (**Corruption > Show Panel**) holds what you use while you play. Under the
-game's name, a **state bar** says what is going on (*Pick a recipe to start*, *Corrupting · 0:13
+game's name, **Pause** stops the game where it is and **Play** goes on: the same pause as
+**Emulation > Pause** and **Run**, with its key in brackets (*Pause (P)*; set it under
+Settings > Shortcuts, Pause/Continue). Then a **state bar** says what is going on (*Pick a recipe to start*, *Corrupting · 0:13
 · 6 changes*, *Stopped · its changes stay until Back to Normal*). Then the recipe list,
 **Save** (enabled when there is something to save) and the **⌄** menu beside it (**New Recipe**,
 **Save As…**, **Share…**, **Import…**), a message line with short news that
@@ -712,8 +714,8 @@ strokes go back to the draft. The history is cleared when you load another game 
 ### Painting before the game starts
 
 **Corruption > Start Games Paused**: a game you open waits before its first frame (the
-panel says *Paused · Emulation > Run starts it*). Paint the ROM and Apply, then **Emulation
-> Run**: the game boots with your paint, and the ten-second watch starts with its first
+panel says *Paused · Play starts it*). Paint the ROM and Apply, then **Play** at the top of
+the panel (or **Emulation > Run**): the game boots with your paint, and the ten-second watch starts with its first
 frame.
 
 ## Bending the picture

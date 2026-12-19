@@ -4,6 +4,7 @@
 #include "Cockpit.hpp"
 #include "CorruptionSession.hpp"
 #include "EmuApplication.hpp"
+#include "EmuMainWindow.hpp"
 #include "EmuConfig.hpp"
 #include "FunctionsPage.hpp"
 #include "GuideWindow.hpp"
@@ -171,6 +172,12 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     cockpit = new Cockpit(*control, *actions, scroll);
     cockpit->setToggleKey(toggleKey());
     cockpit->setKeepKey(keepKey());
+    cockpit->setPauseKey(pauseKey());
+    // The main window's pause, the one Emulation > Pause and Run use (UX-18).
+    cockpit->setPaused = [&app](bool paused) {
+        if (app.window)
+            app.window->setPaused(paused);
+    };
     cockpit->openWorkshop = [this](WorkshopPage page) { openWorkshop(page); };
     cockpit->openWorkshopAgain = [this] { openWorkshopAgain(); };
     cockpit->openGuide = [this] { openGuide({}); };
@@ -213,6 +220,25 @@ QString CorruptionDock::keepKey() const
             return qs(b.to_string());
     }
     return {};
+}
+
+QString CorruptionDock::pauseKey() const
+{
+    for (int i = 0; i < EmuConfig::allowed_bindings; i++)
+    {
+        auto b = app.config->binding.shortcuts[EmuConfig::ePauseContinue * EmuConfig::allowed_bindings + i];
+        if (b.type != EmuBinding::None)
+            return qs(b.to_string());
+    }
+    return {};
+}
+
+void CorruptionDock::refreshKeys()
+{
+    cockpit->setToggleKey(toggleKey());
+    cockpit->setKeepKey(keepKey());
+    cockpit->setPauseKey(pauseKey());
+    cockpit->refresh();
 }
 
 void CorruptionDock::say(const QString &text, bool error)

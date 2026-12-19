@@ -394,6 +394,8 @@ void EmuApplication::updateBindings()
     suspendThread();
     core->updateBindings(config.get());
     unsuspendThread();
+    if (window)
+        window->keysChanged(); // the corruption panel names the keys on its buttons
 }
 
 void EmuApplication::handleBinding(const std::string &name, bool pressed)

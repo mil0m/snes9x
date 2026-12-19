@@ -32,6 +32,8 @@ class EmuMainWindow : public QMainWindow
     void populateRecentlyUsed();
     void chooseState(bool save);
     void pauseContinue();
+    void setPaused(bool paused); // the manual pause, as Emulation > Pause and Run (the panel's button, UX-18)
+    void keysChanged();          // the shortcuts changed: the corruption panel shows the new keys
     bool isActivelyDrawing();
     void openFile();
     bool openFile(const std::string &filename);

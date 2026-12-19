@@ -632,3 +632,18 @@ Snes9x's own pause.
   Corrupt key is. None set: the button says just *Pause*, and its tooltip says where to set
   one.
 - No game: disabled. The state bar's *Paused* line names the button instead of the menu.
+
+### How it went (UX-18, 2026-12-19)
+
+- Built as planned: one **Pause / Play** button with the key, the main window's manual pause
+  (`EmuMainWindow::setPaused`), the panel reading the state it already had.
+- **Changed on the way:** beside the name, the button left a long name (*Super Mario World
+  (USA)*) three lines tall at the panel's width, and shortening it left *Sup…SA)*. The name
+  now has the top line to itself (an `ElidedLabel`, whole on hover) and Pause, Workshop and
+  the guide share the row under it: about 20 px taller than before.
+- **Found on the way:** the panel read its keys (Corrupt, Keep This Moment) only when it was
+  made, so a key changed in Settings showed only after a restart. `updateBindings` now tells
+  the panel.
+- Checked: one new Cockpit test (the button's place, Pause/Play, the key and the tooltip
+  without one, greyed with no game), the paused state bar's line; the UI tour on Super Mario
+  World, `audit.txt` empty. The suites as before (the 4 decimal-comma failures only).

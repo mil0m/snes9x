@@ -122,8 +122,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing.*
+
+## Done
+
 ### UX-18: Pause and Play in the panel, with the hotkey
-- **Who:** Erik, with Claude (started 2026-12-19)
+- **Who:** Erik, with Claude (2026-12-19)
 - **Files:** `qt/src/Cockpit.*`, `tests/qt/cockpit_test.cpp`, an icon
   (`player-pause`); shared: `CorruptionDock.cpp` (the key and the hook),
   `EmuMainWindow.*` (a `setPaused` the hook calls).
@@ -134,8 +138,9 @@ Came up with the UX list; not UX work. Each also goes in
   agree), says **Play** while paused, and shows the Pause/Continue hotkey when one is set
   (*Pause (P)*). Disabled with no game. Plan: the
   [Cockpit plan](./2026-11-02-cockpit-workshop-plan.md#pause-and-play-in-the-panel-ux-18-2026-12-19).
-
-## Done
+- **How it went:** one button under the game's name, Pause or Play with the key; the
+  name got its own line (beside three buttons it was a few letters), and the panel's keys
+  now follow Settings > Shortcuts without a restart. QA 70.
 
 ### UX-17: Areas that aren't rectangles, step 1: the shape in the engine
 - **Who:** Erik, with Claude (2026-12-10)

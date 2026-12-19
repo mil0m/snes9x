@@ -18,6 +18,7 @@ class QTimer;
 class RecipeActions;
 namespace ui
 {
+class ElidedLabel;
 class StatusLine;
 enum class Tone;
 }
@@ -35,6 +36,9 @@ class Cockpit : public QWidget
     std::function<void()> openGuide;
     void setToggleKey(const QString &key); // the Corrupt/Stop shortcut's name ("F7"), or empty
     void setKeepKey(const QString &key);   // Keep This Moment's (#47), or empty
+    void setPauseKey(const QString &key);  // Pause/Continue's (UX-18), or empty
+    // Pauses (true) or plays the game: the emulator's own pause, as Emulation > Pause and Run.
+    std::function<void(bool paused)> setPaused;
     void refresh();                        // runs four times a second while shown
     void refreshRecipes();                 // the recipe list, read again
     void showMessage(const QString &text, bool error = false);
@@ -57,15 +61,18 @@ class Cockpit : public QWidget
     CorruptionControl &control;
     RecipeActions &actions;
     QTimer *timer;
-    QString toggle_key, keep_key;
+    QString toggle_key, keep_key, pause_key;
+    QString shown_pause; // what the Pause button shows, to set it only when it changes
+    bool shown_paused = false;
 
-    QLabel *game_label;
+    ui::ElidedLabel *game_label; // the game's name, on one line
     QLabel *state_label;
     QString shown_state;
     QLabel *moment_note;
     QLabel *start_card;
     QComboBox *recipe_combo;
     QPushButton *save_button;
+    QPushButton *pause_button; // Pause / Play, at the top (UX-18)
     ui::StatusLine *message_line;
     QTimer *fade_timer;
     int fade_ms = 12000;

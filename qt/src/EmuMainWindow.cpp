@@ -752,6 +752,18 @@ std::vector<std::string> EmuMainWindow::getDisplayDeviceList()
     return canvas->getDeviceList();
 }
 
+void EmuMainWindow::setPaused(bool paused)
+{
+    if (paused != manual_pause)
+        pauseContinue();
+}
+
+void EmuMainWindow::keysChanged()
+{
+    if (corruption_dock)
+        corruption_dock->refreshKeys();
+}
+
 void EmuMainWindow::pauseContinue()
 {
     if (manual_pause)
