@@ -1,5 +1,6 @@
 #include "StrengthMapDialog.hpp"
 #include "UiKit.hpp"
+#include "corrupt/revert_log.h"
 
 #include <QButtonGroup>
 #include <QCheckBox>
@@ -14,6 +15,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSlider>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -32,8 +34,9 @@ enum
     kColumns
 };
 
-constexpr MapChange kChanges[] = { MapChange::SetWhileHeld, MapChange::Set, MapChange::Add,
-                                   MapChange::Subtract, MapChange::AddWhileHeld, MapChange::SubtractWhileHeld };
+constexpr MapChange kChanges[] = { MapChange::SetWhileHeld,      MapChange::Set,          MapChange::Add,
+                                   MapChange::Subtract,          MapChange::AddWhileHeld, MapChange::SubtractWhileHeld,
+                                   MapChange::RevertWhileHeld,   MapChange::Revert };
 
 QString changeLabel(MapChange change)
 {
@@ -45,6 +48,8 @@ QString changeLabel(MapChange change)
     case MapChange::Subtract: return QObject::tr("Subtract");
     case MapChange::AddWhileHeld: return QObject::tr("Add while held");
     case MapChange::SubtractWhileHeld: return QObject::tr("Subtract while held");
+    case MapChange::RevertWhileHeld: return QObject::tr("Revert while held");
+    case MapChange::Revert: return QObject::tr("Revert");
     }
     return {};
 }
@@ -75,19 +80,30 @@ QString StrengthMapDialog::changeTip(MapChange change)
         return QObject::tr("Every frame it's down adds the value (60 frames a second: 0.5 adds 30 a second)");
     case MapChange::SubtractWhileHeld:
         return QObject::tr("Every frame it's down takes the value off (60 frames a second: 0.5 takes 30 a second)");
+    case MapChange::RevertWhileHeld:
+    case MapChange::Revert:
+        return (change == MapChange::RevertWhileHeld
+                    ? QObject::tr("Puts the rule's own changes back while it's down, newest first: the value is how many "
+                                  "firings (or bytes) a frame. The rule doesn't corrupt while it reverts")
+                    : QObject::tr("Each press puts the rule's own changes back, newest first: the value is how many "
+                                  "firings (or bytes)")) +
+               "\n" +
+               QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop "
+                           "short of normal. The strength stays: map Subtract too for both");
     }
     return {};
 }
 
-StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, QWidget *parent)
-    : QDialog(parent), entries(std::move(map))
+StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, Target target,
+                                     QWidget *parent)
+    : QDialog(parent), entries(std::move(map)), target(target)
 {
     setObjectName("strength_map");
     setWindowTitle(tr("Strength Map: %1").arg(rule_name));
     auto layout = new QVBoxLayout(this);
 
-    auto intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength while you corrupt. A game pad input "
-                               "replays with a kept moment; a key doesn't.")
+    auto intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength, or put its changes back, while you corrupt. "
+                               "A game pad input replays with a kept moment; a key doesn't.")
                                 .arg(rule_name.toHtmlEscaped()),
                             this);
     intro->setWordWrap(true);
@@ -110,13 +126,13 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     table->horizontalHeaderItem(kInput)->setToolTip(tr("What moves the strength: a key or button, or the game pad's"));
     table->horizontalHeaderItem(kNot)->setToolTip(tr("Ticked: the input counts while it is up, and letting go is its press"));
     table->horizontalHeaderItem(kChange)->setToolTip(tr("What a press does to the rule's strength"));
-    table->horizontalHeaderItem(kValue)->setToolTip(tr("The value it sets, adds or takes off: 0 to 100"));
+    table->horizontalHeaderItem(kValue)->setToolTip(tr("The value it sets, adds or takes off: 0 to 100. For Revert: how many firings or bytes go back"));
     table->verticalHeader()->setVisible(false);
     auto header = table->horizontalHeader();
     header->setSectionResizeMode(kInput, QHeaderView::Stretch);
-    header->setSectionResizeMode(kNot, QHeaderView::ResizeToContents);
-    header->setSectionResizeMode(kChange, QHeaderView::ResizeToContents);
-    header->setSectionResizeMode(kValue, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(kNot, QHeaderView::Fixed); // fitColumns() sizes them
+    header->setSectionResizeMode(kChange, QHeaderView::Fixed);
+    header->setSectionResizeMode(kValue, QHeaderView::Fixed);
     header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
     header->setHighlightSections(false);
     table->setColumnWidth(kRemove, ui::rowBinWidth(table));
@@ -144,7 +160,7 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
         return true;
     };
 
-    resize(620, 320);
+    resize(720, 320);
     rebuild();
 }
 
@@ -215,6 +231,20 @@ void StrengthMapDialog::done(int result)
     QDialog::done(result);
 }
 
+void StrengthMapDialog::fitColumns()
+{
+    // The cell widgets' sizes changed (Revert's by-choice came or went): fit the columns again.
+    for (int c : { int(kNot), int(kChange), int(kValue) })
+    {
+        auto header_text = table->horizontalHeaderItem(c) ? table->horizontalHeaderItem(c)->text() : QString();
+        int width = table->horizontalHeader()->fontMetrics().horizontalAdvance(header_text) + 16;
+        for (int r = 0; r < table->rowCount(); r++)
+            if (auto w = table->cellWidget(r, c))
+                width = std::max(width, w->sizeHint().width() + 4);
+        table->setColumnWidth(c, width);
+    }
+}
+
 void StrengthMapDialog::changed()
 {
     if (onChanged)
@@ -282,16 +312,52 @@ void StrengthMapDialog::rebuild()
             tips << changeTip(c);
         }
         ui::itemTips(change, tips);
-        change->setToolTip(tr("What a press does to the rule's strength"));
+        // Revert where it suits (UX-21): greyed, saying why, on the RAMs.
+        if (!revert_suits(target))
+            if (auto model = qobject_cast<QStandardItemModel *>(change->model()))
+                for (int c = 0; c < int(std::size(kChanges)); c++)
+                    if (is_revert(kChanges[c]) && kChanges[c] != e.change)
+                    {
+                        auto item = model->item(c);
+                        item->setEnabled(false);
+                        item->setToolTip(item->toolTip() + "\n\n" +
+                                         tr("Greyed: not on %1. Putting an old value back into the game's live memory "
+                                            "can crash it; Revert is for the rom, picture, vram, cgram and oam")
+                                             .arg(qs(target_name(target))));
+                    }
+        change->setToolTip(tr("What a press does to the rule's strength, or Revert: its changes put back"));
         change->setCurrentIndex(int(std::find(std::begin(kChanges), std::end(kChanges), e.change) - std::begin(kChanges)));
-        connect(change, &QComboBox::currentIndexChanged, this, [this, i](int index) {
+
+        // Revert's step (UX-21): beside it, only for Revert.
+        auto by = new QComboBox(table);
+        by->setObjectName(QString("by_%1").arg(i));
+        by->addItem(tr("by firing"));
+        by->addItem(tr("by byte"));
+        ui::itemTips(by, { tr("One step is all the bytes one firing changed: an area comes back whole"),
+                           tr("One step is one byte, the newest first: an area comes back bit by bit") });
+        by->setToolTip(tr("What one step of the revert puts back"));
+        by->setCurrentIndex(e.by == RevertBy::Byte ? 1 : 0);
+        by->setVisible(is_revert(e.change));
+        connect(by, &QComboBox::currentIndexChanged, this, [this, i](int index) {
+            entries[size_t(i)].by = index == 1 ? RevertBy::Byte : RevertBy::Firing;
+            changed();
+        });
+        connect(change, &QComboBox::currentIndexChanged, this, [this, i, by](int index) {
             if (index >= 0 && index < int(std::size(kChanges)))
             {
                 entries[size_t(i)].change = kChanges[index];
+                by->setVisible(is_revert(kChanges[index]));
+                fitColumns();
                 changed();
             }
         });
-        table->setCellWidget(i, kChange, change);
+        auto change_box = new QWidget(table);
+        auto change_row = new QHBoxLayout(change_box);
+        change_row->setContentsMargins(0, 0, 0, 0);
+        change_row->setSpacing(2);
+        change_row->addWidget(change);
+        change_row->addWidget(by);
+        table->setCellWidget(i, kChange, change_box);
 
         auto value_box = new QWidget(table);
         auto value_row = new QHBoxLayout(value_box);
@@ -345,6 +411,7 @@ void StrengthMapDialog::rebuild()
         table->setCellWidget(i, kRemove, bin);
     }
     table->resizeRowsToContents();
+    fitColumns();
     table->setVisible(!entries.empty());
     empty->setVisible(entries.empty());
 }

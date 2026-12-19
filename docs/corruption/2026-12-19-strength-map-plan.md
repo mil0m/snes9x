@@ -164,3 +164,26 @@ Erik's answers to the questions above, and the leanings he took for the rest:
 one (changes made before can't be reverted, and other rules cost nothing). It lives in the
 rule's runtime, so the crash guard's rollbacks and runs ahead carry it.
 
+### How it went: Revert (UX-21, 2026-12-19)
+
+- Built as decided. `RevertLog` keeps the extent: a map from each changed byte to its value
+  before the rule, its last written value and the firing that changed it last, plus the
+  firings in order. A byte written again moves to the newer firing; the old entry goes stale
+  and a sweep drops stale entries once they outnumber the live ones, so the record stays
+  about the size of the bytes touched (10,000 firings on 16 bytes: 16 kept).
+- Reverting a byte gives it its value from before the rule's first change, and only if it
+  still holds what the rule last wrote; either way it is forgotten. A firing that put nothing
+  back doesn't count as a step.
+- **Cost, Super Mario World**, 3,600 frames after 600 of warm-up (`corrupt-smoke`), two rules
+  (rom random, 8 bytes a frame; vram add, 256 a frame) with and without a Revert entry never
+  pressed: the same results byte for byte, 9.21 s against 8.96 s (3 %, the clean run
+  included), with about 28,000 rom and 62,000 vram bytes recorded. Goof Troop, Pocky & Rocky,
+  FE4 and FF6 weren't on this machine.
+- **Changed on the way:** the window's Change column now fits its widgets itself, as *by
+  firing / by byte* comes and goes beside Revert.
+- Checked: 6 record tests (by firing, by byte, a byte changed since, the record's size, writes
+  that change nothing, which memories), 4 engine tests (credits, the rule not firing while
+  reverting, a whole area firing back, the file and dropping the record), the window's test
+  (greyed on wram with the reason, the warning, the by-choice); tour audit empty; the suites as
+  before.
+

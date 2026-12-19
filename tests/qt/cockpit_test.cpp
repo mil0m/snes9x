@@ -20,6 +20,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSlider>
+#include <QStandardItemModel>
 #include <QTableWidget>
 #include <QToolButton>
 
@@ -619,7 +620,7 @@ TEST_SUITE("cockpit")
         auto input = child<QPushButton>(*dialog, "input_0");
         CHECK(input->text() == "Unassigned");
         auto change = child<QComboBox>(*dialog, "change_0");
-        CHECK(change->count() == 6);
+        CHECK(change->count() == 8); // six for the strength, two Reverts (UX-21)
         CHECK(change->currentText() == "Set while held");
         for (int i = 0; i < change->count(); i++)
             CHECK_FALSE(change->itemData(i, Qt::ToolTipRole).toString().isEmpty());
@@ -734,6 +735,56 @@ TEST_SUITE("cockpit")
 
         PadDialog fresh({});
         CHECK(fresh.input().buttons == 0); // and OK is greyed until a button is picked
+    }
+
+    TEST_CASE("Revert in the Strength Map (UX-21): by firing or byte beside it, greyed on the RAMs")
+    {
+        Fixture f;
+        f.control.running(2);
+        f.control.s.rules[0].range.target = corrupt::Target::VRAM;
+        f.control.s.rules[1].range.target = corrupt::Target::WRAM;
+        f.control.s.rules_generation++;
+        f.cockpit->refresh();
+
+        child<QToolButton>(*f.cockpit, "map_rule_0")->click();
+        QApplication::processEvents();
+        auto dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        child<QPushButton>(*dialog, "add_input")->click();
+        auto change = child<QComboBox>(*dialog, "change_0");
+        auto by = child<QComboBox>(*dialog, "by_0");
+        auto model = qobject_cast<QStandardItemModel *>(change->model());
+        REQUIRE(model);
+        CHECK(model->item(6)->isEnabled());
+        CHECK(model->item(6)->toolTip().contains("left as it is")); // the warning
+        CHECK(by->isHidden());
+        change->setCurrentIndex(6); // Revert while held
+        CHECK_FALSE(by->isHidden());
+        CHECK(f.control.s.rules[0].strength_map[0].change == corrupt::MapChange::RevertWhileHeld);
+        by->setCurrentIndex(1);
+        CHECK(f.control.s.rules[0].strength_map[0].by == corrupt::RevertBy::Byte);
+        CHECK_FALSE(by->itemData(0, Qt::ToolTipRole).toString().isEmpty());
+        dialog->show();
+        CHECK(ui::audit(dialog).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            dialog->grab().save(QString("%1/strength-map-revert.png").arg(QString::fromLocal8Bit(dir)));
+        dialog->close();
+        QApplication::processEvents();
+
+        // On work RAM: greyed, saying why.
+        f.cockpit->refresh();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        child<QToolButton>(*f.cockpit, "map_rule_1")->click();
+        QApplication::processEvents();
+        dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        child<QPushButton>(*dialog, "add_input")->click();
+        model = qobject_cast<QStandardItemModel *>(child<QComboBox>(*dialog, "change_0")->model());
+        CHECK_FALSE(model->item(6)->isEnabled());
+        CHECK_FALSE(model->item(7)->isEnabled());
+        CHECK(model->item(6)->toolTip().contains("Greyed: not on wram"));
+        CHECK(model->item(4)->isEnabled());
+        dialog->close();
     }
 }
 

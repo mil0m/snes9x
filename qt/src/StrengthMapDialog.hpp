@@ -1,4 +1,5 @@
 #pragma once
+#include "corrupt/memory.h"
 #include "corrupt/strength_map.h"
 
 #include <QDialog>
@@ -15,7 +16,9 @@ class QTableWidget;
 class StrengthMapDialog : public QDialog
 {
   public:
-    StrengthMapDialog(const QString &rule_name, std::vector<corrupt::StrengthMapEntry> map, QWidget *parent = nullptr);
+    // `target`: the rule's memory; Revert is greyed where it doesn't suit (UX-21).
+    StrengthMapDialog(const QString &rule_name, std::vector<corrupt::StrengthMapEntry> map, corrupt::Target target,
+                      QWidget *parent = nullptr);
 
     const std::vector<corrupt::StrengthMapEntry> &map() const { return entries; }
 
@@ -42,12 +45,14 @@ class StrengthMapDialog : public QDialog
 
   private:
     void rebuild();
-    void showInput(int row); // its button's words and menu, after the input changed
+    void showInput(int row);
+    void fitColumns(); // its button's words and menu, after the input changed
     void changed();
     std::vector<corrupt::StrengthMapEntry> entries;
     QTableWidget *table;
     QLabel *empty;
     int listening = -1;
+    corrupt::Target target;
 };
 
 // Which pad and which button (UX-19): P1 to P5 or any, and one of the SNES pad's twelve.

@@ -56,6 +56,18 @@ change (Set, Add, Subtract) happens when you let go. So *jump, Add while held* p
 held, Subtract while held* grows the corruption while you hold jump and shrinks it the rest of
 the time. A key counts as up while the game window doesn't have the keys.
 
+**Revert** and **Revert while held** go the other way: they put the rule's own changes back,
+newest first, so holding one walks the game back towards normal (hold Right to corrupt, Left
+to undo). The value is how many go back a frame while held, or a press; beside the choice,
+**by firing** puts back everything one firing changed at once (a shifted area comes back
+whole), **by byte** one byte at a time. The rule doesn't corrupt while it reverts, and its
+strength stays (map Subtract to the same input for both). Held long enough, a revert gets all
+the way back: the rule remembers every byte it changed and what was there before, however
+long it ran. Two limits: a byte the game or another rule has changed since is left as it is,
+so a revert can stop short of normal; and only changes made since the map got its Revert
+entry are remembered. Revert is for the rom, picture, vram, cgram and oam; on the RAMs it's
+greyed, because an old value put back into the game's live memory can crash it.
+
 The value is 0 to 100, with a decimal for the per-frame changes; the rule's strength is
 always a whole percent, and its slider in the panel moves as it changes. A rule with a map has
 a small game pad icon in the Rules list; hover its name to see which inputs. Maps are saved

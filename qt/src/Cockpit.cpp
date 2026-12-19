@@ -839,7 +839,7 @@ void Cockpit::openStrengthMap(int row)
     if (strength_map)
         strength_map->close();
     auto &rule = status.rules[size_t(row)];
-    strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, this);
+    strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, rule.range.target, this);
     strength_map->setAttribute(Qt::WA_DeleteOnClose);
     strength_map->listen = listenForInput;
     strength_map->stopListening = stopListening;

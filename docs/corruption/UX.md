@@ -127,16 +127,21 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
+*Nothing.*
+
+## Done
+
 ### UX-21: Revert: strength map inputs that put a rule's changes back
-- **Who:** Erik, with Claude (started 2026-12-19)
+- **Who:** Erik, with Claude (2026-12-19)
 - **What:** **Revert** and **Revert while held** in a strength map's Change, by firing or by
   byte: the rule's own changes go back, newest first, all the way to normal if held long
   enough (hold Right to corrupt, Left to go back). Decisions:
   [the plan](./2026-12-19-strength-map-plan.md#revert-decided-ux-21-2026-12-19).
 - **Files:** new `corrupt/revert_log.*`; `corrupt/strength_map.*`, `rule.h`, `engine.cpp`,
   `recipe_json.cpp`, `qt/src/StrengthMapDialog.*`, `Cockpit.cpp`, the tests.
-
-## Done
+- **How it went:** built as decided; the record is the extent of what the rule changed (it
+  grows with the bytes touched, never the writes), 3 % slower on Super Mario World with
+  90,000 bytes recorded. QA 71, steps 13-15.
 
 ### UX-20: Strength map inputs that count while not held
 - **Who:** Erik, with Claude (2026-12-19)

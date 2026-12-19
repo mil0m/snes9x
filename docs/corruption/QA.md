@@ -1159,4 +1159,10 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
     - [ ] While B is held the strength climbs; let go and it falls, every frame, between 0 and 100. Starting the run with B up doesn't count as a press.
 12. One entry, **Not held**, **Add** 20, on a key.
     - [ ] Pressing the key does nothing; letting go adds 20. Hovering the rule's name says *Not held: …*.
+13. Revert (UX-21): a rule on **vram** or **rom** (for example a vram *Add* every frame). Map **Right** to **Add while held** 1 and **Left** to **Revert while held**, 1, **by firing**. Corrupt a while with Right.
+    - [ ] Holding Left the picture goes back towards normal, newest changes first, and the rule stops corrupting while held; let go and it corrupts again. Held long enough, it's back to normal (the ROM line says clean for a rom rule).
+14. The same with **by byte**, and with a one-press **Revert** of 10.
+    - [ ] By byte goes back a byte a step; each press of a one-press Revert puts back 10.
+15. On a **wram** rule, open the map.
+    - [ ] Revert and Revert while held are greyed; their tooltips say why. Every Revert tooltip warns that bytes changed since are left alone.
 
