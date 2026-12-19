@@ -136,7 +136,7 @@ class CorruptionControl
     virtual void setRuleEnabled(size_t index, bool on) = 0;
     virtual void setRuleIntensity(size_t index, double intensity) = 0;
     // A rule's strength map (UX-19): live, no restart. Empty when it worked, else why not.
-    virtual std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map) = 0;
+    virtual std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset) = 0; // reset: UX-23, -1 none
     virtual void setIntensity(double intensity) = 0;
     virtual void markCrash() = 0;
     virtual void markSoftLock() = 0; // it still draws but answers to nothing: back the way markCrash goes (UX-9)

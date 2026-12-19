@@ -1294,14 +1294,17 @@ void CorruptionSession::setIntensity(double intensity)
     engine.set_intensity(intensity);
 }
 
-std::string CorruptionSession::setStrengthMap(size_t index, const std::vector<StrengthMapEntry> &map)
+std::string CorruptionSession::setStrengthMap(size_t index, const std::vector<StrengthMapEntry> &map, int reset)
 {
     std::lock_guard lock(mutex);
     if (!has_recipe || index >= engine.recipe().rules.size())
         return "no such rule";
     if (auto err = validate_strength_map(map))
         return *err;
+    if (reset < -1 || reset > 100)
+        return "the base strength on reset must be 0 to 100";
     engine.set_rule_strength_map(index, map);
+    engine.set_rule_strength_reset(index, reset);
     rules_generation++;
     return {};
 }

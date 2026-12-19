@@ -54,7 +54,13 @@ Tick **Not held** on an entry and its input counts while it is *up* instead: **A
 held** with jump ticked *Not held* adds whenever you aren't holding jump, and a one-press
 change (Set, Add, Subtract) happens when you let go. So *jump, Add while held* plus *jump, Not
 held, Subtract while held* grows the corruption while you hold jump and shrinks it the rest of
-the time. A key counts as up while the game window doesn't have the keys.
+the time. A key counts as up while the game window doesn't have the keys. Ticked, the
+Change choices say it in those words: *Add every frame not held*, *Set on release*.
+
+**Base strength on reset**, at the top of the window, is where the rule's strength starts each
+time you start corrupting (or re-roll), so what the map did last run doesn't carry over.
+Stopping leaves the strength where it got to. A new map has it ticked, at the rule's strength
+then; untick it and each run starts where the last one left off.
 
 **Revert** and **Revert while held** go the other way: they put the rule's own changes back,
 newest first, so holding one walks the game back towards normal (hold Right to corrupt, Left

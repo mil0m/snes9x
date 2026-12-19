@@ -79,11 +79,14 @@ struct FakeControl : CorruptionControl
     {
         call("strength " + std::to_string(i) + " " + std::to_string(int(v * 100)));
     }
-    std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map) override
+    std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map, int reset) override
     {
         call("strength map " + std::to_string(i) + " " + std::to_string(map.size()));
         if (i < s.rules.size())
+        {
             s.rules[i].strength_map = map;
+            s.rules[i].strength_reset = reset;
+        }
         s.rules_generation++;
         return {};
     }

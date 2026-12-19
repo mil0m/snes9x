@@ -76,7 +76,10 @@ uint64_t Engine::rule_id(size_t index) const
 void Engine::set_active(bool on)
 {
     if (on && !is_active)
+    {
+        reset_strengths();
         restart();
+    }
     is_active = on;
     pending_hotkeys = 0;
     flips.clear();
@@ -85,7 +88,15 @@ void Engine::set_active(bool on)
 void Engine::reroll(uint64_t seed)
 {
     current.seed = seed;
+    reset_strengths();
     restart();
+}
+
+void Engine::reset_strengths()
+{
+    for (auto &rule : current.rules)
+        if (rule.strength_reset >= 0 && !rule.strength_map.empty())
+            rule.intensity = std::clamp(rule.strength_reset, 0, 100) / 100.0;
 }
 
 void Engine::press_hotkey(int n)
@@ -938,6 +949,12 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
         if (!has_revert(current.rules[index].strength_map))
             runtimes[index].revert = {}; // nothing will put it back: no record (UX-21)
     }
+}
+
+void Engine::set_rule_strength_reset(size_t index, int reset)
+{
+    if (index < current.rules.size())
+        current.rules[index].strength_reset = std::clamp(reset, -1, 100);
 }
 
 void Engine::step_strength_maps()

@@ -470,7 +470,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
 
     size_t errors_before = ctx.errors.size();
     check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "area", "op", "when", "count", "pick", "enabled", "intensity",
-                               "strength_map", "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
+                               "strength_map", "strength_reset", "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
     rule.name = r.contains("name") && r["name"].is_string() ? r["name"].get<std::string>() : "rule " + std::to_string(index + 1);
@@ -691,6 +691,13 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                 }
                 rule.strength_map.push_back(entry);
             }
+    }
+    if (r.contains("strength_reset"))
+    {
+        if (r["strength_reset"].is_number_integer())
+            rule.strength_reset = r["strength_reset"].get<int>();
+        else
+            ctx.fail(path + ".strength_reset", "expected a whole number, 0 to 100");
     }
 
     if (ctx.errors.size() != errors_before || !range)
@@ -1638,6 +1645,8 @@ std::string write_recipe(const Recipe &recipe)
             }
             j["strength_map"] = map;
         }
+        if (r.strength_reset >= 0)
+            j["strength_reset"] = r.strength_reset;
         if (r.avoid_hot)
             j["avoid_hot"] = true;
         if (r.aim.role != Role::Any)

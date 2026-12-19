@@ -1165,6 +1165,10 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
     - [ ] By byte goes back a byte a step; each press of a one-press Revert puts back 10.
 15. On a **wram** rule, open the map.
     - [ ] Revert and Revert while held are greyed; their tooltips say why. Every Revert tooltip warns that bytes changed since are left alone.
+16. Tick and untick **Not held** on an entry, opening Change each time (UX-22).
+    - [ ] Ticked, the choices read *Set while not held*, *Set on release*, *Add on release*, *Subtract on release*, *Add every frame not held*, *Subtract every frame not held*, *Revert every frame not held*, *Revert on release*, and their tooltips say *isn't held* or *release*; unticked, as before. The chosen one stays chosen.
+17. Base strength on reset (UX-23): open the map of a rule with none, add an input (**Add while held**, 5, on a key).
+    - [ ] *Base strength on reset* is ticked at the rule's strength. Set it to 10, corrupt and hold the key until the panel's slider is near 100, stop: it stays there. Start again: it's back at 10. Untick it, and a start keeps where it got to.
 
 ## 72. Find a value (#89)
 1. Load a game with lives on screen (Pocky & Rocky, Goof Troop), play into a level. Workshop, **Find** page.

@@ -839,12 +839,13 @@ void Cockpit::openStrengthMap(int row)
     if (strength_map)
         strength_map->close();
     auto &rule = status.rules[size_t(row)];
-    strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, rule.range.target, this);
+    strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, rule.strength_reset,
+                                         int(std::lround(rule.intensity * 100)), rule.range.target, this);
     strength_map->setAttribute(Qt::WA_DeleteOnClose);
     strength_map->listen = listenForInput;
     strength_map->stopListening = stopListening;
-    strength_map->onChanged = [this, row](const std::vector<corrupt::StrengthMapEntry> &map) {
-        auto err = control.setStrengthMap(size_t(row), map);
+    strength_map->onChanged = [this, row](const std::vector<corrupt::StrengthMapEntry> &map, int reset) {
+        auto err = control.setStrengthMap(size_t(row), map, reset);
         if (!err.empty())
             showMessage(qs(err), true);
     };

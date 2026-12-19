@@ -15,6 +15,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QSlider>
+#include <QSpinBox>
 #include <QStandardItemModel>
 #include <QTableWidget>
 #include <QVBoxLayout>
@@ -38,8 +39,21 @@ constexpr MapChange kChanges[] = { MapChange::SetWhileHeld,      MapChange::Set,
                                    MapChange::Subtract,          MapChange::AddWhileHeld, MapChange::SubtractWhileHeld,
                                    MapChange::RevertWhileHeld,   MapChange::Revert };
 
-QString changeLabel(MapChange change)
+// The choice in words; not_held (UX-22): for an input that counts while it's up.
+QString changeLabel(MapChange change, bool not_held)
 {
+    if (not_held)
+        switch (change)
+        {
+        case MapChange::SetWhileHeld: return QObject::tr("Set while not held");
+        case MapChange::Set: return QObject::tr("Set on release");
+        case MapChange::Add: return QObject::tr("Add on release");
+        case MapChange::Subtract: return QObject::tr("Subtract on release");
+        case MapChange::AddWhileHeld: return QObject::tr("Add every frame not held");
+        case MapChange::SubtractWhileHeld: return QObject::tr("Subtract every frame not held");
+        case MapChange::RevertWhileHeld: return QObject::tr("Revert every frame not held");
+        case MapChange::Revert: return QObject::tr("Revert on release");
+        }
     switch (change)
     {
     case MapChange::SetWhileHeld: return QObject::tr("Set while held");
@@ -67,8 +81,32 @@ QString StrengthMapDialog::inputText(const MapInput &input, bool with_not)
     return qs(describe_input(shown));
 }
 
-QString StrengthMapDialog::changeTip(MapChange change)
+QString StrengthMapDialog::changeTip(MapChange change, bool not_held)
 {
+    const QString revert_warning =
+        QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop short of "
+                    "normal. The strength stays: map Subtract too for both");
+    if (not_held)
+        switch (change)
+        {
+        case MapChange::SetWhileHeld:
+            return QObject::tr("While it isn't held, the rule's strength is the value; press it and it's back to what it was");
+        case MapChange::Set: return QObject::tr("Each release sets the rule's strength to the value, and it stays");
+        case MapChange::Add: return QObject::tr("Each release adds the value to the rule's strength (up to 100)");
+        case MapChange::Subtract: return QObject::tr("Each release takes the value off the rule's strength (down to 0)");
+        case MapChange::AddWhileHeld:
+            return QObject::tr("Every frame it isn't held adds the value (60 frames a second: 0.5 adds 30 a second)");
+        case MapChange::SubtractWhileHeld:
+            return QObject::tr("Every frame it isn't held takes the value off (60 frames a second: 0.5 takes 30 a second)");
+        case MapChange::RevertWhileHeld:
+            return QObject::tr("Puts the rule's own changes back every frame it isn't held, newest first: the value is "
+                               "how many firings (or bytes) a frame. The rule doesn't corrupt while it reverts") +
+                   "\n" + revert_warning;
+        case MapChange::Revert:
+            return QObject::tr("Each release puts the rule's own changes back, newest first: the value is how many "
+                               "firings (or bytes)") +
+                   "\n" + revert_warning;
+        }
     switch (change)
     {
     case MapChange::SetWhileHeld:
@@ -87,16 +125,14 @@ QString StrengthMapDialog::changeTip(MapChange change)
                                   "firings (or bytes) a frame. The rule doesn't corrupt while it reverts")
                     : QObject::tr("Each press puts the rule's own changes back, newest first: the value is how many "
                                   "firings (or bytes)")) +
-               "\n" +
-               QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop "
-                           "short of normal. The strength stays: map Subtract too for both");
+               "\n" + revert_warning;
     }
     return {};
 }
 
-StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, Target target,
-                                     QWidget *parent)
-    : QDialog(parent), entries(std::move(map)), target(target)
+StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<StrengthMapEntry> map, int reset,
+                                     int strength, Target target, QWidget *parent)
+    : QDialog(parent), entries(std::move(map)), base(std::clamp(reset, -1, 100)), target(target)
 {
     setObjectName("strength_map");
     setWindowTitle(tr("Strength Map: %1").arg(rule_name));
@@ -108,6 +144,44 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
                             this);
     intro->setWordWrap(true);
     layout->addWidget(intro);
+
+    // Base strength on reset (UX-23): where each run starts, so a map's changes don't carry over.
+    auto reset_row = new QHBoxLayout;
+    reset_on = new QCheckBox(tr("Base strength on reset"), this);
+    reset_on->setObjectName("reset_on");
+    reset_on->setToolTip(tr("Ticked: each time you start corrupting, the rule's strength starts here, wherever the "
+                            "map took it last time. Unticked: it starts where it was left"));
+    reset_slider = new QSlider(Qt::Horizontal, this);
+    reset_slider->setObjectName("reset_slider");
+    reset_slider->setRange(0, 100);
+    reset_slider->setToolTip(tr("The strength each run starts at, 0 to 100"));
+    reset_slider->setAccessibleName(tr("Base strength on reset"));
+    reset_value = new QSpinBox(this);
+    reset_value->setObjectName("reset_value");
+    reset_value->setRange(0, 100);
+    reset_value->setToolTip(tr("The strength each run starts at, 0 to 100"));
+    reset_value->setAccessibleName(tr("Base strength on reset"));
+    int shown = base >= 0 ? base : std::clamp(strength, 0, 100);
+    reset_slider->setValue(shown);
+    reset_value->setValue(shown);
+    reset_on->setChecked(base >= 0);
+    reset_slider->setEnabled(base >= 0);
+    reset_value->setEnabled(base >= 0);
+    reset_row->addWidget(reset_on);
+    reset_row->addWidget(reset_slider, 1);
+    reset_row->addWidget(reset_value);
+    layout->addLayout(reset_row);
+    connect(reset_slider, &QSlider::valueChanged, this, [this](int v) {
+        reset_value->setValue(v);
+        if (reset_on->isChecked())
+            setBase(v);
+    });
+    connect(reset_value, &QSpinBox::valueChanged, this, [this](int v) { reset_slider->setValue(v); });
+    connect(reset_on, &QCheckBox::toggled, this, [this](bool on) {
+        reset_slider->setEnabled(on);
+        reset_value->setEnabled(on);
+        setBase(on ? reset_slider->value() : -1);
+    });
 
     auto head = new QHBoxLayout;
     head->addWidget(ui::heading(tr("Inputs"), this));
@@ -169,8 +243,24 @@ void StrengthMapDialog::addEntry()
     if (entries.size() >= kMaxMapEntries)
         return;
     entries.push_back({});
+    if (entries.size() == 1 && base < 0)
+    {
+        QSignalBlocker block(reset_on); // one change, not two
+        reset_on->setChecked(true);
+        reset_slider->setEnabled(true);
+        reset_value->setEnabled(true);
+        base = reset_slider->value(); // a new map starts its runs at the rule's strength
+    }
     changed();
     rebuild();
+}
+
+void StrengthMapDialog::setBase(int value)
+{
+    if (value == base)
+        return;
+    base = value;
+    changed();
 }
 
 void StrengthMapDialog::listenFor(int row)
@@ -231,6 +321,22 @@ void StrengthMapDialog::done(int result)
     QDialog::done(result);
 }
 
+void StrengthMapDialog::labelChanges(QComboBox *change, bool not_held)
+{
+    QStringList tips;
+    for (size_t c = 0; c < std::size(kChanges) && int(c) < change->count(); c++)
+    {
+        change->setItemText(int(c), changeLabel(kChanges[c], not_held));
+        QString tip = changeTip(kChanges[c], not_held);
+        if (is_revert(kChanges[c]) && !revert_suits(target))
+            tip += "\n\n" + tr("Greyed: not on %1. Putting an old value back into the game's live memory can crash it; "
+                               "Revert is for the rom, picture, vram, cgram and oam")
+                                .arg(qs(target_name(target)));
+        tips << tip;
+    }
+    ui::itemTips(change, tips);
+}
+
 void StrengthMapDialog::fitColumns()
 {
     // The cell widgets' sizes changed (Revert's by-choice came or went): fit the columns again.
@@ -248,7 +354,7 @@ void StrengthMapDialog::fitColumns()
 void StrengthMapDialog::changed()
 {
     if (onChanged)
-        onChanged(entries);
+        onChanged(entries, base);
 }
 
 void StrengthMapDialog::rebuild()
@@ -306,25 +412,20 @@ void StrengthMapDialog::rebuild()
         auto change = new QComboBox(table);
         change->setObjectName(QString("change_%1").arg(i));
         QStringList tips;
-        for (auto c : kChanges)
-        {
-            change->addItem(changeLabel(c));
-            tips << changeTip(c);
-        }
-        ui::itemTips(change, tips);
-        // Revert where it suits (UX-21): greyed, saying why, on the RAMs.
+        for (size_t c = 0; c < std::size(kChanges); c++)
+            change->addItem(QString());
+        labelChanges(change, e.input.not_held);
+        // Revert where it suits (UX-21): greyed on the RAMs (labelChanges says why).
         if (!revert_suits(target))
             if (auto model = qobject_cast<QStandardItemModel *>(change->model()))
                 for (int c = 0; c < int(std::size(kChanges)); c++)
                     if (is_revert(kChanges[c]) && kChanges[c] != e.change)
-                    {
-                        auto item = model->item(c);
-                        item->setEnabled(false);
-                        item->setToolTip(item->toolTip() + "\n\n" +
-                                         tr("Greyed: not on %1. Putting an old value back into the game's live memory "
-                                            "can crash it; Revert is for the rom, picture, vram, cgram and oam")
-                                             .arg(qs(target_name(target))));
-                    }
+                        model->item(c)->setEnabled(false);
+        // Not held reworded (UX-22): the same choices, said for an input that's up.
+        connect(not_held, &QCheckBox::toggled, this, [this, change](bool on) {
+            labelChanges(change, on);
+            fitColumns();
+        });
         change->setToolTip(tr("What a press does to the rule's strength, or Revert: its changes put back"));
         change->setCurrentIndex(int(std::find(std::begin(kChanges), std::end(kChanges), e.change) - std::begin(kChanges)));
 
