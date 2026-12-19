@@ -1,4 +1,5 @@
 #include "CorruptionSession.hpp"
+#include <span>
 #include "corrupt/change_risk.h"
 #include "EmuConfig.hpp"
 #include "corrupt/hook.h"
@@ -434,6 +435,7 @@ void CorruptionSession::gameLoaded()
     game_loaded = true;
     game = current_game();
     clear_picture(memory); // the lens of the game before (#88)
+    finder.clear();        // and the search in it (#89)
     recorder.reset();
     player.stop();
     play_pending.reset();
@@ -681,6 +683,7 @@ void CorruptionSession::gameClosing()
     SnesCoreAccess::unwatch_resets();
     forgetPaint();
     clear_picture(memory);
+    finder.clear();
     recorder.reset();
     player.stop();
     game_loaded = false;
@@ -1609,6 +1612,8 @@ CorruptionSession::Status CorruptionSession::status()
     s.keeps = keeps_made;
     s.keep_news = keep_news;
     s.keep_exact = keep_exact;
+    s.finding = finder.started();
+    s.find_left = finder.left();
     s.moment_playing = player.playing() || play_pending.has_value();
     s.moment_at = player.frame() / 60.0;
     s.moment_seconds = (play_pending ? play_pending->frames.size() : player.frames()) / 60.0;
@@ -1645,6 +1650,100 @@ std::vector<uint8_t> CorruptionSession::readMemory(Target t, uint32_t offset, ui
         return {};
     size_t n = std::min<size_t>(length, size - offset);
     return { data + offset, data + offset + n };
+}
+
+// Find a value (#89). Work RAM is read as it is now, like the Memory page's view of it.
+namespace
+{
+std::span<const uint8_t> work_ram(const CoreMemory &memory)
+{
+    const uint8_t *data = memory.data(Target::WRAM);
+    return data ? std::span<const uint8_t>(data, memory.size(Target::WRAM)) : std::span<const uint8_t>();
+}
+} // namespace
+
+FindState CorruptionSession::findState(size_t max_hits)
+{
+    std::lock_guard lock(mutex);
+    FindState f;
+    f.started = finder.started();
+    f.width = finder.width();
+    f.left = finder.left();
+    f.answers = finder.answers();
+    f.last = finder.last_answer();
+    if (game_loaded)
+        f.hits = finder.hits(work_ram(memory), max_hits);
+    return f;
+}
+
+std::string CorruptionSession::findStart(int width)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    finder.start(work_ram(memory), width);
+    return {};
+}
+
+std::string CorruptionSession::findAnswer(ValueTest test, uint32_t number, int width)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (!finder.started())
+    {
+        if (test != ValueTest::Is)
+            return "Press Start first: there is nothing to compare with yet";
+        finder.start(work_ram(memory), width);
+    }
+    if (number > finder.max_value())
+        return "One byte holds 0 to 255. Start over with two bytes for a bigger number.";
+    finder.answer(test, work_ram(memory), number);
+    return {};
+}
+
+bool CorruptionSession::findUndo()
+{
+    std::lock_guard lock(mutex);
+    return finder.undo();
+}
+
+void CorruptionSession::findStop()
+{
+    std::lock_guard lock(mutex);
+    finder.clear();
+}
+
+std::string CorruptionSession::findSet(uint32_t offset, uint32_t value)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    int width = finder.started() ? finder.width() : 1;
+    if (size_t(offset) + size_t(width) > memory.size(Target::WRAM))
+        return "That place isn't in work RAM";
+    if (value > (width == 2 ? ValueSearch::kMaxValue2 : ValueSearch::kMaxValue1))
+        return "One byte holds 0 to 255";
+    for (int i = 0; i < width; i++) // through the recorder, so a kept moment still plays back exactly
+        recorded.write(Target::WRAM, offset + uint32_t(i), uint8_t(value >> (8 * i)));
+    lookNow();
+    return {};
+}
+
+std::string CorruptionSession::findName(const std::string &name, uint32_t offset)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || library_root.empty())
+        return "load a game and choose a library folder first";
+    int width = finder.started() ? finder.width() : 1;
+    Library library(library_root);
+    std::vector<std::string> ignored;
+    if (library.load_regions(game, ignored).count(name))
+        return "There is already an area named " + name + ". Pick another name.";
+    auto err = library.set_region(game, name, Region(Target::WRAM, offset, offset + uint32_t(width) - 1));
+    if (err.empty())
+        note("Named " + name + ". Every recipe's rules can aim at it.");
+    return err;
 }
 
 void CorruptionSession::remoteNote(const std::string &text)

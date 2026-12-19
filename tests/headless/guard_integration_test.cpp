@@ -30,6 +30,7 @@
 #include "corrupt/core_picture.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rng.h"
+#include "corrupt/value_search.h"
 
 #include "snes9x.h"
 #include "memmap.h"
@@ -2473,5 +2474,45 @@ TEST_SUITE("picture chip (#88)")
         CHECK(h.control.between_frames(h.engine, h.access, &h.rom) == RunControl::Started::Fresh);
         CHECK(h.memory.read(Target::PICTURE, pc::ShiftX) == 0);
         clear_picture_lens();
+    }
+}
+
+TEST_SUITE("find a value (#89)")
+{
+    TEST_CASE("the frame counter is found among all of work RAM by what it did, and Set Now moves what the game counts from")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build(testrom::Crash::None)));
+        headless::run_frames(10);
+        CoreMemory memory;
+        auto ram = [&] { return std::span<const uint8_t>(memory.data(Target::WRAM), memory.size(Target::WRAM)); };
+        REQUIRE(ram().size() == 0x20000);
+        if (Memory.RAM[testrom::kFrameCounterAddr] > 200)
+            Memory.RAM[testrom::kFrameCounterAddr] = 0; // no wrap in the middle of the search
+
+        ValueSearch search;
+        search.start(ram(), 1);
+        CHECK(search.left() == 0x20000);
+        headless::run_frames(3);
+        size_t left = search.answer(ValueTest::Up, ram());
+        CHECK(left >= 1);
+        CHECK(left < 100); // a test ROM keeps little
+        CHECK(search.holds(testrom::kFrameCounterAddr));
+        CHECK(search.answer(ValueTest::Same, ram()) >= 1); // no frame ran
+        headless::run_frames(2);
+        search.answer(ValueTest::Up, ram());
+        uint8_t now = Memory.RAM[testrom::kFrameCounterAddr];
+        left = search.answer(ValueTest::Is, ram(), now);
+        CHECK(left == 1);
+        auto hits = search.hits(ram(), 10);
+        REQUIRE(hits.size() == 1);
+        CHECK(hits[0].offset == testrom::kFrameCounterAddr);
+
+        // Set Now: the game counts on from what was written.
+        memory.write(Target::WRAM, hits[0].offset, 100);
+        headless::run_frames(5);
+        CHECK(Memory.RAM[testrom::kFrameCounterAddr] == 105);
+        CHECK(search.hits(ram(), 1)[0].now == 105);
+        CHECK(search.hits(ram(), 1)[0].was == now);
     }
 }

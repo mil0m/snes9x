@@ -116,6 +116,17 @@ std::vector<std::string> SessionControl::conflicts()
 }
 std::string SessionControl::me() { return CorruptionSession::playerName(); }
 
+FindState SessionControl::findState(size_t max_hits) { return session().findState(max_hits); }
+std::string SessionControl::findStart(int width) { return session().findStart(width); }
+std::string SessionControl::findAnswer(ValueTest test, uint32_t number, int width)
+{
+    return session().findAnswer(test, number, width);
+}
+bool SessionControl::findUndo() { return session().findUndo(); }
+void SessionControl::findStop() { session().findStop(); }
+std::string SessionControl::findSet(uint32_t offset, uint32_t value) { return session().findSet(offset, value); }
+std::string SessionControl::findName(const std::string &name, uint32_t offset) { return session().findName(name, offset); }
+
 void SessionControl::keepMoment() { session().keepMoment(); }
 std::vector<MomentInfo> SessionControl::moments() { return session().moments(); }
 std::string SessionControl::playMoment(const std::filesystem::path &path) { return session().playMoment(path); }

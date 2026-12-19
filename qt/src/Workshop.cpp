@@ -2,6 +2,7 @@
 
 #include <QHideEvent>
 #include "ExploreRunner.hpp"
+#include "FindPage.hpp"
 #include "FunctionsPage.hpp"
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
@@ -130,6 +131,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "users", tr("Sharing"), tr("The library and who's in it, and remote control") },
         { "star", tr("Moments"), tr("Kept moments: play them back, rename, share, explore") },
         { "compass", tr("Explored"), tr("What the explorer found from a kept moment: play it, keep it as a recipe") },
+        { "search", tr("Find"), tr("Find where the game keeps a number (lives, money), and name the place") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -193,13 +195,19 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     stack->addWidget(scrolling(safety, stack));
     stack->addWidget(scrolling(sharing, stack));
     stack->addWidget(scrolling(moments, stack));
+    find = new FindPage(control);
     stack->addWidget(scrolling(explored, stack));
-    text_pages = { recipe, rom, safety, sharing, moments, explored };
+    stack->addWidget(scrolling(find, stack));
+    text_pages = { recipe, rom, safety, sharing, moments, explored, find };
     layout->addWidget(stack, 1);
 
     functions->onShowInRom = [this](uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::ROM, first, last, "functions");
+    };
+    find->onShowInMemory = [this](uint32_t first, uint32_t last) {
+        showPage(WorkshopPage::Memory);
+        memory->showRange(corrupt::Target::WRAM, first, last);
     };
     connect(sidebar, &QListWidget::currentRowChanged, this, [this](int row) {
         stack->setCurrentIndex(row);
@@ -241,6 +249,7 @@ void Workshop::refresh()
     case WorkshopPage::Sharing: sharing->refresh(status); break;
     case WorkshopPage::Moments: moments->refresh(status); break;
     case WorkshopPage::Explored: explored->refresh(status); break;
+    case WorkshopPage::Find: find->refresh(status); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }

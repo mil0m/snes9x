@@ -52,7 +52,7 @@ QString ahead_note(const PanelStatus &status);
 QString instant_note(const PanelStatus &status);
 QString policy_note(corrupt::PolicyKind policy);
 
-std::array<SidebarNote, 8> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on);
+std::array<SidebarNote, 9> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on);
 
 // The recipe: its rules in full, everything else it keeps, and saving and sharing it.
 class RecipePage : public QWidget

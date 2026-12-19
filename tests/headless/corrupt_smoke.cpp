@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --find [every] [targets]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -87,6 +87,7 @@
 #include "corrupt/engine.h"
 #include "corrupt/hook.h"
 #include "corrupt/picture_chip.h"
+#include "corrupt/value_search.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rom_keeper.h"
 #include "corrupt/run_control.h"
@@ -3475,6 +3476,138 @@ int run_scripts(int frames)
     return 0;
 }
 
+// --find [every=120] [targets=200]: find a value (#89) on a real game: how many answers does
+// a search take? The pseudo-player plays CORRUPT_CLIP_LEAD frames (default 1800, menus in the
+// first half), then `frames` frames while work RAM is looked at every `every` frames. Bytes are
+// sorted by how often they differed from one look to the next (once; 2 or 3 times; 4 times
+// up to half the looks; busy: more; never), since what a search needs is the number changing.
+// For up to `targets` bytes
+// of each kind the search is played out with truthful answers for that byte, three ways:
+// every look answered with Went Up, Went Down or Stayed the Same; the same without the
+// direction (Changed or Stayed); and only the looks where it changed (never Stayed). Prints
+// the median answers until 10 or fewer places are left, how many searches got there, and the
+// median places left at the end.
+int run_find(int frames, int every, int targets)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
+    {
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < lead / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+    }
+    size_t size = memory.size(Target::WRAM);
+    std::vector<std::vector<uint8_t>> looks;
+    auto look = [&] { looks.emplace_back(memory.data(Target::WRAM), memory.data(Target::WRAM) + size); };
+    look();
+    {
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 1; i <= frames; i++)
+        {
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            if (i % every == 0)
+                look();
+        }
+    }
+    size_t steps = looks.size() - 1;
+    if (steps < 2)
+    {
+        printf("find     too few looks: play more frames\n");
+        return 1;
+    }
+    std::vector<uint32_t> changes(size, 0);
+    for (size_t k = 1; k < looks.size(); k++)
+        for (size_t o = 0; o < size; o++)
+            changes[o] += looks[k][o] != looks[k - 1][o];
+    enum { kNever, kOnce, kFew, kSometimes, kBusy, kKinds };
+    const char *kind_names[kKinds] = { "never", "once", "2-3 times", "4+ times", "busy" };
+    std::vector<uint32_t> of_kind[kKinds];
+    for (uint32_t o = 0; o < size; o++)
+    {
+        double share = double(changes[o]) / double(steps);
+        of_kind[changes[o] == 0 ? kNever : share > 0.5 ? kBusy : changes[o] == 1 ? kOnce : changes[o] <= 3 ? kFew : kSometimes]
+            .push_back(o);
+    }
+    printf("find     %zu looks at work RAM, one every %d frames, after %d of pseudo-play\n", looks.size(), every, lead);
+    printf("find     bytes that changed between looks: never %zu, once %zu, 2 or 3 times %zu, 4 times up to half the "
+           "looks %zu, busy %zu\n",
+           of_kind[kNever].size(), of_kind[kOnce].size(), of_kind[kFew].size(), of_kind[kSometimes].size(),
+           of_kind[kBusy].size());
+
+    enum { kFull, kNoDirection, kOnlyChanges, kWays };
+    const char *way_names[kWays] = { "up/down/same at every look", "changed/same at every look", "up/down only when it changed" };
+    auto median = [](std::vector<size_t> v) -> size_t {
+        if (v.empty())
+            return 0;
+        std::sort(v.begin(), v.end());
+        return v[v.size() / 2];
+    };
+    int lost = 0;
+    for (int kind = kOnce; kind < kKinds; kind++)
+    {
+        auto pool = of_kind[kind];
+        std::mt19937 pick(89);
+        std::shuffle(pool.begin(), pool.end(), pick);
+        if (pool.size() > size_t(targets))
+            pool.resize(size_t(targets));
+        if (pool.empty())
+        {
+            printf("%-9s no such bytes\n", kind_names[kind]);
+            continue;
+        }
+        for (int way = 0; way < kWays; way++)
+        {
+            std::vector<size_t> to_ten, to_one, left;
+            for (uint32_t target : pool)
+            {
+                ValueSearch search;
+                search.start(looks[0], 1);
+                size_t answers = 0, ten = 0, one = 0;
+                for (size_t k = 1; k < looks.size(); k++)
+                {
+                    uint8_t was = looks[k - 1][target], now = looks[k][target];
+                    if (way == kOnlyChanges && now == was)
+                    {
+                        // Not answered: the next answer compares with the last one given, which
+                        // for this byte is the same value, so Up and Down stay truthful.
+                        continue;
+                    }
+                    ValueTest test = now == was  ? ValueTest::Same
+                                     : way == kNoDirection ? ValueTest::Changed
+                                     : now > was ? ValueTest::Up
+                                                 : ValueTest::Down;
+                    size_t n = search.answer(test, looks[k]);
+                    answers++;
+                    if (!ten && n <= 10)
+                        ten = answers;
+                    if (!one && n <= 1)
+                        one = answers;
+                }
+                lost += !search.holds(target);
+                if (ten)
+                    to_ten.push_back(ten);
+                if (one)
+                    to_one.push_back(one);
+                left.push_back(search.left());
+            }
+            printf("%-9s %-28s %3zu of %zu down to 10 places (median %zu answers), %3zu down to 1 (median %zu); median "
+                   "%zu left at the end\n",
+                   kind_names[kind], way_names[way], to_ten.size(), pool.size(), median(to_ten), to_one.size(),
+                   median(to_one), median(left));
+        }
+    }
+    // A number that never changes can't be told from the rest of what never changes.
+    printf("never     Stayed the Same at every look leaves all %zu bytes that never changed\n", of_kind[kNever].size());
+    printf("result   %s\n", lost ? "a search LOST its own target" : "every search kept its target");
+    return lost ? 1 : 0;
+}
+
 // --picture [seeds=3] [dir]: the picture lens (#88) on a real game. The pseudo-player plays
 // CORRUPT_CLIP_LEAD frames (default 1800, menus in the first half), then the same buttons for
 // `frames` frames clean and once per seed with every lens setting re-rolled each frame (two
@@ -3874,6 +4007,8 @@ int main(int argc, char **argv)
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
+    if (argc > 5 && std::string(argv[5]) == "--find")
+        return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--picture")
         return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--scripts")

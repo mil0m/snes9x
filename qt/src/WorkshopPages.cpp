@@ -882,9 +882,9 @@ QString recipe_state(const PanelStatus &status)
     return status.edited ? QObject::tr("Changed since saved") : QObject::tr("Saved");
 }
 
-std::array<SidebarNote, 8> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on)
+std::array<SidebarNote, 9> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on)
 {
-    std::array<SidebarNote, 8> notes;
+    std::array<SidebarNote, 9> notes;
     auto note = [&](WorkshopPage page) -> SidebarNote & { return notes[size_t(page)]; };
     auto count = [](size_t n, const char *one, const char *many) {
         return n == 1 ? QObject::tr(one) : QObject::tr(many).arg(QLocale().toString(qulonglong(n)));
@@ -909,6 +909,8 @@ std::array<SidebarNote, 8> sidebar_notes(const PanelStatus &status, size_t other
         else if (status.crashes)
             note(WorkshopPage::Safety) = { count(status.crashes, "1 crash", "%1 crashes"), true };
     }
+    if (status.finding)
+        note(WorkshopPage::Find).text = count(status.find_left, "1 left", "%1 left");
     if (status.moment_playing)
         note(WorkshopPage::Moments).text = QObject::tr("playing");
     if (remote_on)

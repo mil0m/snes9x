@@ -10,5 +10,6 @@ enum class WorkshopPage
     Safety,
     Sharing,
     Moments,  // #47
-    Explored, // #46; last, so saved page numbers keep their meaning
+    Explored, // #46
+    Find,     // #89; new pages go last, so saved page numbers keep their meaning
 };

@@ -6,6 +6,7 @@
 #include "EmuApplication.hpp"
 #include "EmuMainWindow.hpp"
 #include "EmuConfig.hpp"
+#include "FindPage.hpp"
 #include "FunctionsPage.hpp"
 #include "GuideWindow.hpp"
 #include "MemoryViewer.hpp"
@@ -653,8 +654,25 @@ void CorruptionDock::tour(const QString &dir)
         shot(workshop, "16-workshop-safety");
         openWorkshop(WorkshopPage::Sharing);
     });
+    // Find a value (#89): Start, then two answers while the game runs.
+    auto find_click = [=, this](const char *name) {
+        if (auto b = workshop->findPage()->findChild<QPushButton *>(name); b && b->isEnabled())
+            b->click();
+    };
     steps->push_back([=, this] {
         shot(workshop, "17-workshop-sharing");
+        openWorkshop(WorkshopPage::Find);
+        find_click("find_start");
+    });
+    steps->push_back([=, this] {
+        find_click("find_changed");
+        workshop->refresh();
+    });
+    steps->push_back([=, this] {
+        find_click("find_same");
+        workshop->refresh();
+        shot(workshop, "17e-workshop-find");
+        CorruptionSession::get().findStop();
         // Keep a golden moment (#47): from the cockpit, as a player would.
         if (auto keep = cockpit->findChild<QPushButton *>("keep_moment"); keep && keep->isEnabled())
             keep->click();

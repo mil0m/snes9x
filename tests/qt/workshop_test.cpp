@@ -76,15 +76,16 @@ struct Fixture
 
 TEST_SUITE("workshop")
 {
-    TEST_CASE("eight pages in the sidebar; showPage switches to one")
+    TEST_CASE("nine pages in the sidebar; showPage switches to one")
     {
         Fixture f;
         auto sidebar = child<QListWidget>(f.workshop, "workshop_pages");
-        REQUIRE(sidebar->count() == 8);
+        REQUIRE(sidebar->count() == 9);
         QStringList names;
         for (int i = 0; i < sidebar->count(); i++)
             names << sidebar->item(i)->text();
-        CHECK(names == QStringList{ "Recipe", "Functions", "Memory", "ROM", "Safety", "Sharing", "Moments", "Explored" });
+        CHECK(names == QStringList{ "Recipe", "Functions", "Memory", "ROM", "Safety", "Sharing", "Moments", "Explored",
+                                    "Find" });
         CHECK(f.workshop.page() == WorkshopPage::Recipe);
         f.workshop.showPage(WorkshopPage::Safety);
         CHECK(f.workshop.page() == WorkshopPage::Safety);
@@ -373,7 +374,7 @@ TEST_SUITE("workshop")
                                     "mikael", "2026-11-04 21:13:05", "", 14.2, {} } };
         for (auto page : { WorkshopPage::Recipe, WorkshopPage::Functions, WorkshopPage::Memory, WorkshopPage::Rom,
                            WorkshopPage::Safety, WorkshopPage::Sharing, WorkshopPage::Moments,
-                           WorkshopPage::Explored })
+                           WorkshopPage::Explored, WorkshopPage::Find })
         {
             f.workshop.showPage(page);
             f.workshop.refresh();
@@ -629,7 +630,7 @@ TEST_CASE("the Workshop can be made narrow: no page needs more than about 900 px
     f.workshop.show();
     for (auto page : { WorkshopPage::Recipe, WorkshopPage::Functions, WorkshopPage::Memory, WorkshopPage::Rom,
                        WorkshopPage::Safety, WorkshopPage::Sharing, WorkshopPage::Moments,
-                           WorkshopPage::Explored })
+                           WorkshopPage::Explored, WorkshopPage::Find })
     {
         f.workshop.showPage(page);
         QApplication::processEvents();

@@ -1166,3 +1166,22 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 15. On a **wram** rule, open the map.
     - [ ] Revert and Revert while held are greyed; their tooltips say why. Every Revert tooltip warns that bytes changed since are left alone.
 
+## 72. Find a value (#89)
+1. Load a game with lives on screen (Pocky & Rocky, Goof Troop), play into a level. Workshop, **Find** page.
+   - [ ] Only **Start** and **Is This Number** can be pressed; the line says *No search yet*.
+2. **Start**.
+   - [ ] *Remembered all 131,072 places*; the button now reads **Start Over**; the sidebar says *131,072 left*.
+3. Play a few seconds without losing a life, **Stayed the Same**. Lose a life, **Went Down**. Repeat both until a handful are left.
+   - [ ] The count drops with every answer; the list shows the places, and **Now** changes as the game does.
+4. Pick the place that reads like the lives, set **Set it to** 9, **Set Now**.
+   - [ ] The lives on screen become 9 (at once, or when the game next draws them). The Recipe page has no new rule or paint.
+5. **Name It…**, type *Lives*.
+   - [ ] *Kept as “Lives”*. In **+ Rule**, **Memory: wram**, **Area** lists *Lives*. Naming another place *Lives* is refused.
+6. **Show in Memory**.
+   - [ ] The Memory page opens on wram with that byte selected; **+ Rule** there, *Freeze*, and the lives never run out.
+7. Back on **Find**: press **Went Up** when the number didn't.
+   - [ ] *Nothing fits every answer*, in the warning colour; **Undo Last Answer** brings the places back.
+8. **Start Over** with **Big**, type the money or score, **Is This Number**; earn some, type the new number, **Is This Number**.
+   - [ ] A two-byte place is found; **Show in Memory** selects two bytes.
+9. Load another game.
+   - [ ] The search is gone: *No search yet*.

@@ -15,6 +15,7 @@
 #include "corrupt/rom_keeper.h"
 #include "corrupt/instant_revert.h"
 #include "corrupt/test_ahead.h"
+#include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"
 #include "corrupt/rom_heat.h"
 #include "corrupt/survivors.h"
@@ -192,6 +193,16 @@ class CorruptionSession
     std::function<bool()> is_paused; // set by the app: the emulation thread is idle
     // A window of a memory as it is now (for the remote page, #53); empty if there's none.
     std::vector<uint8_t> readMemory(corrupt::Target t, uint32_t offset, uint32_t length);
+
+    // Find a value (#89): a search of work RAM, narrowed by what the value did. See
+    // CorruptionControl. The search is forgotten when the game closes.
+    FindState findState(size_t max_hits);
+    std::string findStart(int width);
+    std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width);
+    bool findUndo();
+    void findStop();
+    std::string findSet(uint32_t offset, uint32_t value);
+    std::string findName(const std::string &name, uint32_t offset);
     void remoteNote(const std::string &text); // the status line says what a remote did
     std::string setBytes(corrupt::Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes); // a stroke, a value each
     // The remote page's paint: a whole stroke, and for the ROM applied at once (with the watch).
@@ -287,6 +298,7 @@ class CorruptionSession
     corrupt::CrashGuard guard;
     corrupt::RunControl control;
     corrupt::MemoryWatch watch;
+    corrupt::ValueSearch finder; // #89
     corrupt::RecipePaintStore paint_store{ rom, engine };
     corrupt::PaintHistory paint_history{ paint_store };
     corrupt::PaintWatch paint_watch;

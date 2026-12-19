@@ -1,0 +1,122 @@
+#include "value_search.h"
+
+#include <algorithm>
+
+namespace corrupt
+{
+
+const char *value_test_words(ValueTest test)
+{
+    switch (test)
+    {
+    case ValueTest::Same: return "stayed the same";
+    case ValueTest::Changed: return "changed";
+    case ValueTest::Up: return "went up";
+    case ValueTest::Down: return "went down";
+    case ValueTest::Is: return "is";
+    }
+    return "";
+}
+
+uint32_t ValueSearch::value(std::span<const uint8_t> bytes, uint32_t offset) const
+{
+    uint32_t v = bytes[offset];
+    if (bytes_wide == 2)
+        v |= uint32_t(bytes[offset + 1]) << 8;
+    return v;
+}
+
+void ValueSearch::start(std::span<const uint8_t> bytes, int width)
+{
+    steps.clear();
+    bytes_wide = width == 2 ? 2 : 1;
+    Step first;
+    size_t places = bytes.size() >= size_t(bytes_wide) ? bytes.size() - size_t(bytes_wide) + 1 : 0;
+    first.at.reserve(places);
+    first.was.reserve(places);
+    for (uint32_t o = 0; o < places; o++)
+    {
+        first.at.push_back(o);
+        first.was.push_back(uint16_t(value(bytes, o)));
+    }
+    steps.push_back(std::move(first));
+}
+
+void ValueSearch::clear()
+{
+    steps.clear();
+}
+
+const std::string &ValueSearch::last_answer() const
+{
+    static const std::string none;
+    return steps.empty() ? none : steps.back().said;
+}
+
+size_t ValueSearch::answer(ValueTest test, std::span<const uint8_t> bytes, uint32_t number)
+{
+    if (steps.empty())
+    {
+        if (test != ValueTest::Is)
+            return 0;
+        start(bytes, number > kMaxValue1 ? 2 : bytes_wide);
+    }
+    const Step &from = steps.back();
+    Step next;
+    for (size_t i = 0; i < from.at.size(); i++)
+    {
+        uint32_t o = from.at[i];
+        if (size_t(o) + size_t(bytes_wide) > bytes.size())
+            break; // the memory shrank: nothing past its end
+        uint32_t now = value(bytes, o), was = from.was[i];
+        bool keep = false;
+        switch (test)
+        {
+        case ValueTest::Same: keep = now == was; break;
+        case ValueTest::Changed: keep = now != was; break;
+        case ValueTest::Up: keep = now > was; break;
+        case ValueTest::Down: keep = now < was; break;
+        case ValueTest::Is: keep = now == number; break;
+        }
+        if (keep)
+        {
+            next.at.push_back(o);
+            next.was.push_back(uint16_t(now));
+        }
+    }
+    next.said = value_test_words(test);
+    if (test == ValueTest::Is)
+        next.said += " " + std::to_string(number);
+    steps.push_back(std::move(next));
+    return left();
+}
+
+bool ValueSearch::undo()
+{
+    if (steps.size() < 2)
+        return false;
+    steps.pop_back();
+    return true;
+}
+
+std::vector<ValueHit> ValueSearch::hits(std::span<const uint8_t> bytes, size_t max) const
+{
+    std::vector<ValueHit> out;
+    if (steps.empty())
+        return out;
+    const Step &s = steps.back();
+    for (size_t i = 0; i < s.at.size() && out.size() < max; i++)
+    {
+        uint32_t o = s.at[i];
+        uint32_t now = size_t(o) + size_t(bytes_wide) <= bytes.size() ? value(bytes, o) : s.was[i];
+        out.push_back({ o, s.was[i], now });
+    }
+    return out;
+}
+
+bool ValueSearch::holds(uint32_t offset) const
+{
+    return !steps.empty() && std::binary_search(steps.back().at.begin(), steps.back().at.end(), offset);
+}
+
+} // namespace corrupt

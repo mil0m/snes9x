@@ -59,6 +59,14 @@ class SessionControl : public CorruptionControl
     std::vector<std::string> conflicts() override;
     std::string me() override;
 
+    FindState findState(size_t max_hits) override;
+    std::string findStart(int width) override;
+    std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width) override;
+    bool findUndo() override;
+    void findStop() override;
+    std::string findSet(uint32_t offset, uint32_t value) override;
+    std::string findName(const std::string &name, uint32_t offset) override;
+
     void keepMoment() override;
     std::vector<corrupt::MomentInfo> moments() override;
     std::string playMoment(const std::filesystem::path &path) override;

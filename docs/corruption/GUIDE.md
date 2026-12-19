@@ -5,7 +5,7 @@ itself, while it runs, for glitches you'd never see otherwise. This guide is als
 app: the **?** button at the top of the Corruption panel, or **Corruption > Guide…**.
 
 **Contents:** Start here · The panel and the Workshop · Getting back to normal · Keeping a good
-one · The words · The F7 key and the buttons · Recipes and rules · When the game crashes · Sharing with a friend · The memory viewer ·
+one · The words · The F7 key and the buttons · Recipes and rules · When the game crashes · Sharing with a friend · The memory viewer · Finding where a number is kept ·
 Corrupting the ROM · Survivors and pins · Editing memory like a picture · Tips · When nothing
 seems to happen
 
@@ -459,6 +459,43 @@ Triggers have nothing to do with this: an area only says *where*. Each rule keep
 colours, 4 bpp = 16, 8 bpp = 256), palette and tiles per row, or just click a tile area in
 *What's where*.
 - The paint value and brush only show while **Paint Mode** is on.
+
+## Finding where a number is kept
+
+Lives, energy, money, a position: the game keeps each somewhere in its work RAM (wram),
+and a rule aimed at exactly that place does exactly one thing. The Workshop's **Find** page
+finds the place by asking what the number did.
+
+1. Pick how big the number can get: **Small** (0 to 255, one byte: lives, energy) or
+   **Big** (up to 65,535, two bytes: money, a score). Try Small first.
+2. Press **Start**. The app remembers every byte of work RAM as it is now.
+3. Play. After something happens (or doesn't), say what the number did **since your last
+   answer**: **Stayed the Same**, **Changed**, **Went Up**, **Went Down**. If you can read
+   the number, type it and press **Is This Number** instead (this works without Start too).
+4. Each answer throws out the places that don't fit. The line under the buttons says how
+   many are left, and the list shows them with what they hold *now*, live as you play.
+5. Repeat until a few are left. Lose a life: **Went Down**. Walk around without losing
+   one: **Stayed the Same**. Both kinds of answer help, and Stayed the Same is the one to
+   press often: most of memory changes all the time, the lives don't.
+
+When one place is left, or one in the list plainly follows the number on screen:
+
+- **Set Now** writes a value to it once (lives to 9). If the number on screen follows, it is
+  the place. Nothing is kept in the recipe; it is only a check.
+- **Name It…** keeps it as a named area of the game (*Lives*), for every recipe and everyone
+  in the library. A rule's **Area** list has it from then on.
+- **Show in Memory** opens the Memory page with the place selected, to put a rule on it
+  (**+ Rule**, *Freeze* holds it: lives that never run out) or to paint it.
+
+A wrong answer throws the right place out, and you only notice when nothing is left:
+**Undo Last Answer** takes it back. Things worth knowing:
+
+- A game often keeps a number another way than it shows it: 3 lives stored as 2, an energy
+  bar of 8 hearts stored as 64, a score in two places. If **Is This Number** leaves
+  nothing, undo it and use Went Up and Went Down, which don't care how it is stored.
+- Several places can be left that all follow the number (the real one and copies made for
+  drawing it). **Set Now** tells them apart: writing to a copy changes nothing for long.
+- A number that never changes while you search can't be found: make it change.
 
 ## Corrupting the ROM
 

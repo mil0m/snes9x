@@ -6,6 +6,7 @@
 #include "corrupt/policy.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
+#include "corrupt/value_search.h"
 
 #include <array>
 #include <filesystem>
@@ -93,6 +94,22 @@ struct PanelStatus
     bool moment_playing = false;
     double moment_at = 0, moment_seconds = 0; // played so far, of
     std::string moment_name;
+
+    // Find a value (#89): a search is on, and how many places are left in it.
+    bool finding = false;
+    size_t find_left = 0;
+};
+
+// Find a value (#89), as the Find page shows it: where the search stands and the first
+// places left, each with what it held at the last answer and what it holds now.
+struct FindState
+{
+    bool started = false;
+    int width = 1;      // bytes per value: 1 or 2
+    size_t left = 0;    // places still in
+    size_t answers = 0; // answers given
+    std::string last;   // the last answer in words ("went up"), or empty
+    std::vector<corrupt::ValueHit> hits;
 };
 
 // Remote control from a browser (#53), as the Sharing page shows it.
@@ -183,6 +200,19 @@ class CorruptionControl
     virtual std::string rateExplored(const std::filesystem::path &dir, const corrupt::Candidate &c,
                                      std::optional<bool> good) = 0;
     virtual std::string rater() = 0;
+
+    // Find a value (#89): a search of work RAM for where the game keeps a number. Start
+    // remembers every byte; an answer keeps the places whose value did that since the last
+    // one (Is with no search on starts one, `width` bytes a value). Errors or empty.
+    virtual FindState findState(size_t /*max_hits*/ = 200) { return {}; }
+    virtual std::string findStart(int /*width*/) { return "No game loaded"; }
+    virtual std::string findAnswer(corrupt::ValueTest, uint32_t /*number*/, int /*width*/) { return "No game loaded"; }
+    virtual bool findUndo() { return false; } // the last answer taken back
+    virtual void findStop() {}
+    // Writes a value to a place once, to check it is the right one. Nothing is kept.
+    virtual std::string findSet(uint32_t /*offset*/, uint32_t /*value*/) { return "No game loaded"; }
+    // Keeps a place as a named area of the game (its regions), as long as the search's values.
+    virtual std::string findName(const std::string & /*name*/, uint32_t /*offset*/) { return "No game loaded"; }
 
     // Remote control.
     virtual RemoteState remote() = 0;
