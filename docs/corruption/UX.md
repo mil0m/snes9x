@@ -86,6 +86,11 @@ Not ready to take yet: each needs the task before it, or a plan first.
 - ~~An eraser for paint~~: built 2026-12-10, see the
   [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
 - **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
+- **Strength maps, next** (Erik, 2026-12-19, after UX-19): a **Revert** change that puts the
+  rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
+  normal; for the ROM and picture memory at least), and inputs that count while **not held**
+  (grow while jump is held, shrink while it isn't). Questions and leanings in the
+  [strength map plan](./2026-12-19-strength-map-plan.md#next-eriks-notes-after-trying-it-2026-12-19).
 
 ## Ideas (2026-12-11)
 

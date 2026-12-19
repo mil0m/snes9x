@@ -70,3 +70,54 @@ buttons): that stays as it is. A map changes **how strong** a rule is, not when 
 - Not measured with `corrupt-smoke`: a map changes nothing unless an input is held, and a
   recipe without one runs exactly as before (all engine and real-core tests unchanged).
 
+## Next: Erik's notes after trying it (2026-12-19)
+
+Not planned or built yet; each needs its design choices made (below are the questions, with
+a leaning) before it gets a UX number.
+
+### 1. Moving back to normal: a change that reverts the rule's own changes
+
+**The example:** hold **Right** and the corruption grows (Add while held); hold **Left** and it
+goes back towards normal, gradually, not only weaker from now on. *Subtract* lowers the
+strength, so fewer new changes come, but what is already changed stays changed. Erik wants
+both, as separate choices in Change: keep *Subtract (while held)*, add a **Revert** one.
+
+**What it needs:** the rule has to remember what it changed, in order, so it can put it back
+newest first. What exists to build on:
+- The engine's event log (`LoggedEvent`: the frame, the rule, each write's old and new
+  value), but it holds the last 10,000 writes of all rules together and is cut on restores:
+  not enough for a long run. A per-rule undo list in `RuleRuntime` (like a kill's
+  `put_backs`) would ride in snapshots and restores as the map's state does.
+- A kill's put-back (#61) already puts a byte back only if it still holds what was written,
+  so a byte the game has since changed is left alone. Revert should do the same.
+- *Back to Normal* and the crash guard's *skip its last changes* undo too, but all at once
+  or by frames, not one rule's bytes gradually.
+
+**Which memories it suits:** where a change stays until something undoes it: the **ROM**, the
+**picture** settings (#88: held, used only while drawing), and paint. VRAM, CGRAM and OAM half
+(the game redraws them, so a revert may put back a byte that no longer matters or was already
+fixed). **Work RAM** least: putting an old value back into a live variable can itself break
+the game; probably offer it there with a warning, or not at all.
+
+**Questions:**
+- The rate: what does the value mean for Revert? Leaning: *changes put back per frame* while
+  held (or per press for a one-press Revert), so 0.5 puts one back every other frame.
+- Does Revert also lower the strength, or only undo? Leaning: only undo; map Subtract to the
+  same input as well when both are wanted (entries already work together).
+- How long a memory? Leaning: the rule's last few thousand changes (a cap like
+  `kEventLogLimit`), oldest forgotten first; *Back to Normal* still undoes everything.
+- A crash-guard rollback restores the undo list with the rest of the run (it's runtime).
+
+### 2. An input's absence: "while not held"
+
+**The example:** hold **jump** and the corruption grows; whenever jump is *not* held it shrinks.
+Today that needs two inputs. Erik wants the absence of a press as an input condition.
+
+**Leaning:** a **Not** switch on the entry (a checkbox, or *Map to… not held* in the Input
+menu), which flips the input before the change is applied: *Add while held* on *jump, not
+held* adds every frame jump is up; a one-press change on a not-held input fires when it is
+let go. The engine's step already works on held bits, so it's one flag in `MapInput`
+(saved as `"not": true`) and a negation in `held_bits`. An unassigned input stays inert
+either way. A key's *not held* is true while the game window doesn't have the keys, so a
+not-held key entry keeps working when you click away: worth a line in the tooltip.
+
