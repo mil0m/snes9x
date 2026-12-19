@@ -122,7 +122,15 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-19: Strength maps: buttons that move a rule's strength
+- **Who:** Erik, with Claude (started 2026-12-19)
+- **What:** a **Map** button beside each rule's strength in the panel opens a *Strength Map*:
+  entries of an input (a key or button, or the game pad's button on P1-P5 or any pad), a
+  change (set while held, set, add, subtract, add or subtract while held) and a value (0-100,
+  decimals). An icon on mapped rules. Plan: [strength maps](./2026-12-19-strength-map-plan.md).
+- **Files:** new `corrupt/strength_map.*`, `qt/src/StrengthMapDialog.*`; shared: `corrupt/rule.*`,
+  `engine.*`, `recipe_json.cpp`, `Cockpit.*`, `CorruptionSession.*`, `CorruptionControl.hpp`,
+  `CorruptionDock.cpp`, `EmuApplication.*`.
 
 ## Done
 

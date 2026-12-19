@@ -1,0 +1,53 @@
+# Strength maps: buttons that move a rule's strength (UX-19, 2026-12-19)
+
+Erik's ask: next to each rule's strength slider in the panel, a **Map** button opens a
+**Strength Map**: a list of entries, each *an input*, *what it does to the strength* and *a
+value*. A press of that input then sets, raises or lowers the rule's strength while you play.
+Rules with a map show an icon in the panel's Rules list.
+
+This is not the *When I press a button* trigger (which fires a rule on the panel's 1-9
+buttons): that stays as it is. A map changes **how strong** a rule is, not when it fires.
+
+## What a map entry is
+
+| Column | Choices |
+|---|---|
+| **Input** | *Unassigned*; **a key or button** (any input Snes9x reads: keyboard, a joystick's button or axis, captured like Settings > Shortcuts); or **a game pad button** (the SNES pad's A, B, X, Y, L, R, Start, Select, Up, Down, Left, Right) on **P1 to P5 or any pad** |
+| **Change** | **Set while held** (the strength is the value only while the input is down; let go and it is back); **Set** (each press sets it); **Add** and **Subtract** (each press); **Add while held** and **Subtract while held** (every frame it is down) |
+| **Value** | 0 to 100, with one decimal (for the per-frame changes: 0.5 a frame is 30 a second) |
+
+## Choices
+
+1. **In the engine, not the front end.** The map is part of the rule (`Rule::strength_map`,
+   saved in the recipe as `"strength_map"`), and the engine applies it at the start of each
+   frame from what is held. Why: the engine already runs ahead (*Test before applying*) and
+   rolls back (the crash guard); if the front end moved the strength, a run ahead of 60 frames
+   with *Add while held* down would add 60 times for real. In the engine, the map's state rides
+   in the rule's `RuleRuntime`, so snapshots and restores carry it like the rest of the run.
+2. **The game pad is read from the core, the keys from the front end.** A game pad entry
+   reads the SNES pads the game sees (`CoreAccess::pads()`), so a kept moment, which replays
+   the pads, replays the strength changes too. A key entry is told by the front end
+   (`EmuApplication::reportBinding`, the one path every key and joystick input takes) and is
+   not part of a replay: the docs say so.
+3. **Whole numbers, decimals underneath.** The engine keeps the strength as a decimal (so 0.4
+   a frame adds up) and the rule uses it rounded to a whole percent. *Set while held* sets
+   the rule's strength itself while held (so the panel's slider shows it) and puts back the
+   whole number from before when let go; a Save while held saves what shows.
+4. **Moving the slider by hand** while a map runs: the hand wins, and the map goes on from
+   there.
+5. **No restart.** Editing a map doesn't restart the rule (it isn't a new rule), as Strength
+   doesn't.
+6. **Only while corrupting.** As the rules themselves: nothing moves while stopped.
+7. **The window** is a dialog over the panel, its list like the panel's Rules list: **+**
+   adds an entry, a bin removes one; the Input cell is a button with a menu (*Map to a Key or
+   Button…*, *Map to the Game Pad…*); *Map to a key* listens for the next input as Settings
+   > Shortcuts does (Esc cancels); *Map to the game pad* opens a small dialog with the pad
+   (P1 to P5, Any) and the button. Each entry and choice has its tooltip.
+
+## Steps
+
+1. Engine: `corrupt/strength_map.{h,cpp}` (the entry, its JSON, one frame's step), the rule's
+   field, the engine's frame step, tests with fakes. The format in README.
+2. Panel: **Map** beside each rule's strength; the icon on mapped rules.
+3. The Strength Map window, the key capture and the game pad dialog.
+4. The front end's held keys and the pads into the engine each frame.
