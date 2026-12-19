@@ -131,6 +131,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## Done
 
+### UX-22: Change in words for a Not held input
+- **Who:** Erik, with Claude (2026-12-19)
+- **What:** with **Not held** ticked, the Strength Map's Change choices and their tooltips say
+  it: *Set while not held*, *Set on release*, *Add every frame not held*, and so on; unticked,
+  as before. The chosen one stays chosen. QA 71, step 16.
+
 ### UX-21: Revert: strength map inputs that put a rule's changes back
 - **Who:** Erik, with Claude (2026-12-19)
 - **What:** **Revert** and **Revert while held** in a strength map's Change, by firing or by

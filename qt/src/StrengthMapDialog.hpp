@@ -38,7 +38,7 @@ class StrengthMapDialog : public QDialog
 
     // "Keyboard q", "P2: A", "Unassigned"; with_not: "Not held: …" when it counts while up.
     static QString inputText(const corrupt::MapInput &input, bool with_not = true);
-    static QString changeTip(corrupt::MapChange change);
+    static QString changeTip(corrupt::MapChange change, bool not_held = false);
 
   protected:
     void done(int result) override;
@@ -46,7 +46,8 @@ class StrengthMapDialog : public QDialog
   private:
     void rebuild();
     void showInput(int row);
-    void fitColumns(); // its button's words and menu, after the input changed
+    void fitColumns();
+    void labelChanges(QComboBox *change, bool not_held); // the choices' words and tips // its button's words and menu, after the input changed
     void changed();
     std::vector<corrupt::StrengthMapEntry> entries;
     QTableWidget *table;

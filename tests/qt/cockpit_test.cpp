@@ -679,6 +679,18 @@ TEST_SUITE("cockpit")
         not_held->setChecked(true);
         CHECK(f.control.s.rules[1].strength_map[1].input.not_held);
         CHECK(child<QPushButton>(*dialog, "input_1")->text() == "P2: A"); // the column says it
+        // Change says it too (UX-22): each choice in words for an input that's up.
+        auto change1 = child<QComboBox>(*dialog, "change_1");
+        CHECK(change1->itemText(0) == "Set while not held");
+        CHECK(change1->itemText(1) == "Set on release");
+        CHECK(change1->itemText(4) == "Add every frame not held");
+        CHECK(change1->itemText(5) == "Subtract every frame not held");
+        CHECK(change1->itemData(4, Qt::ToolTipRole).toString().contains("isn't held"));
+        CHECK(change1->currentText() == "Set while not held"); // the same choice, reworded
+        not_held->setChecked(false);
+        CHECK(change1->itemText(4) == "Add while held");
+        CHECK(change1->itemText(1) == "Set");
+        not_held->setChecked(true);
         dialog->choosePad = [](corrupt::MapInput &in) {
             in = {};
             in.pad = 1;

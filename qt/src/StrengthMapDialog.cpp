@@ -38,8 +38,21 @@ constexpr MapChange kChanges[] = { MapChange::SetWhileHeld,      MapChange::Set,
                                    MapChange::Subtract,          MapChange::AddWhileHeld, MapChange::SubtractWhileHeld,
                                    MapChange::RevertWhileHeld,   MapChange::Revert };
 
-QString changeLabel(MapChange change)
+// The choice in words; not_held (UX-22): for an input that counts while it's up.
+QString changeLabel(MapChange change, bool not_held)
 {
+    if (not_held)
+        switch (change)
+        {
+        case MapChange::SetWhileHeld: return QObject::tr("Set while not held");
+        case MapChange::Set: return QObject::tr("Set on release");
+        case MapChange::Add: return QObject::tr("Add on release");
+        case MapChange::Subtract: return QObject::tr("Subtract on release");
+        case MapChange::AddWhileHeld: return QObject::tr("Add every frame not held");
+        case MapChange::SubtractWhileHeld: return QObject::tr("Subtract every frame not held");
+        case MapChange::RevertWhileHeld: return QObject::tr("Revert every frame not held");
+        case MapChange::Revert: return QObject::tr("Revert on release");
+        }
     switch (change)
     {
     case MapChange::SetWhileHeld: return QObject::tr("Set while held");
@@ -67,8 +80,32 @@ QString StrengthMapDialog::inputText(const MapInput &input, bool with_not)
     return qs(describe_input(shown));
 }
 
-QString StrengthMapDialog::changeTip(MapChange change)
+QString StrengthMapDialog::changeTip(MapChange change, bool not_held)
 {
+    const QString revert_warning =
+        QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop short of "
+                    "normal. The strength stays: map Subtract too for both");
+    if (not_held)
+        switch (change)
+        {
+        case MapChange::SetWhileHeld:
+            return QObject::tr("While it isn't held, the rule's strength is the value; press it and it's back to what it was");
+        case MapChange::Set: return QObject::tr("Each release sets the rule's strength to the value, and it stays");
+        case MapChange::Add: return QObject::tr("Each release adds the value to the rule's strength (up to 100)");
+        case MapChange::Subtract: return QObject::tr("Each release takes the value off the rule's strength (down to 0)");
+        case MapChange::AddWhileHeld:
+            return QObject::tr("Every frame it isn't held adds the value (60 frames a second: 0.5 adds 30 a second)");
+        case MapChange::SubtractWhileHeld:
+            return QObject::tr("Every frame it isn't held takes the value off (60 frames a second: 0.5 takes 30 a second)");
+        case MapChange::RevertWhileHeld:
+            return QObject::tr("Puts the rule's own changes back every frame it isn't held, newest first: the value is "
+                               "how many firings (or bytes) a frame. The rule doesn't corrupt while it reverts") +
+                   "\n" + revert_warning;
+        case MapChange::Revert:
+            return QObject::tr("Each release puts the rule's own changes back, newest first: the value is how many "
+                               "firings (or bytes)") +
+                   "\n" + revert_warning;
+        }
     switch (change)
     {
     case MapChange::SetWhileHeld:
@@ -87,9 +124,7 @@ QString StrengthMapDialog::changeTip(MapChange change)
                                   "firings (or bytes) a frame. The rule doesn't corrupt while it reverts")
                     : QObject::tr("Each press puts the rule's own changes back, newest first: the value is how many "
                                   "firings (or bytes)")) +
-               "\n" +
-               QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop "
-                           "short of normal. The strength stays: map Subtract too for both");
+               "\n" + revert_warning;
     }
     return {};
 }
@@ -231,6 +266,22 @@ void StrengthMapDialog::done(int result)
     QDialog::done(result);
 }
 
+void StrengthMapDialog::labelChanges(QComboBox *change, bool not_held)
+{
+    QStringList tips;
+    for (size_t c = 0; c < std::size(kChanges) && int(c) < change->count(); c++)
+    {
+        change->setItemText(int(c), changeLabel(kChanges[c], not_held));
+        QString tip = changeTip(kChanges[c], not_held);
+        if (is_revert(kChanges[c]) && !revert_suits(target))
+            tip += "\n\n" + tr("Greyed: not on %1. Putting an old value back into the game's live memory can crash it; "
+                               "Revert is for the rom, picture, vram, cgram and oam")
+                                .arg(qs(target_name(target)));
+        tips << tip;
+    }
+    ui::itemTips(change, tips);
+}
+
 void StrengthMapDialog::fitColumns()
 {
     // The cell widgets' sizes changed (Revert's by-choice came or went): fit the columns again.
@@ -306,25 +357,20 @@ void StrengthMapDialog::rebuild()
         auto change = new QComboBox(table);
         change->setObjectName(QString("change_%1").arg(i));
         QStringList tips;
-        for (auto c : kChanges)
-        {
-            change->addItem(changeLabel(c));
-            tips << changeTip(c);
-        }
-        ui::itemTips(change, tips);
-        // Revert where it suits (UX-21): greyed, saying why, on the RAMs.
+        for (size_t c = 0; c < std::size(kChanges); c++)
+            change->addItem(QString());
+        labelChanges(change, e.input.not_held);
+        // Revert where it suits (UX-21): greyed on the RAMs (labelChanges says why).
         if (!revert_suits(target))
             if (auto model = qobject_cast<QStandardItemModel *>(change->model()))
                 for (int c = 0; c < int(std::size(kChanges)); c++)
                     if (is_revert(kChanges[c]) && kChanges[c] != e.change)
-                    {
-                        auto item = model->item(c);
-                        item->setEnabled(false);
-                        item->setToolTip(item->toolTip() + "\n\n" +
-                                         tr("Greyed: not on %1. Putting an old value back into the game's live memory "
-                                            "can crash it; Revert is for the rom, picture, vram, cgram and oam")
-                                             .arg(qs(target_name(target))));
-                    }
+                        model->item(c)->setEnabled(false);
+        // Not held reworded (UX-22): the same choices, said for an input that's up.
+        connect(not_held, &QCheckBox::toggled, this, [this, change](bool on) {
+            labelChanges(change, on);
+            fitColumns();
+        });
         change->setToolTip(tr("What a press does to the rule's strength, or Revert: its changes put back"));
         change->setCurrentIndex(int(std::find(std::begin(kChanges), std::end(kChanges), e.change) - std::begin(kChanges)));
 
