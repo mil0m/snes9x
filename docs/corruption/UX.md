@@ -86,7 +86,7 @@ Not ready to take yet: each needs the task before it, or a plan first.
 - ~~An eraser for paint~~: built 2026-12-10, see the
   [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
 - **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
-- **Strength maps, next** (Erik, 2026-12-19, after UX-19): a **Revert** change that puts the
+- ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
   built, UX-20.) Questions and leanings in the
@@ -127,7 +127,14 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-21: Revert: strength map inputs that put a rule's changes back
+- **Who:** Erik, with Claude (started 2026-12-19)
+- **What:** **Revert** and **Revert while held** in a strength map's Change, by firing or by
+  byte: the rule's own changes go back, newest first, all the way to normal if held long
+  enough (hold Right to corrupt, Left to go back). Decisions:
+  [the plan](./2026-12-19-strength-map-plan.md#revert-decided-ux-21-2026-12-19).
+- **Files:** new `corrupt/revert_log.*`; `corrupt/strength_map.*`, `rule.h`, `engine.cpp`,
+  `recipe_json.cpp`, `qt/src/StrengthMapDialog.*`, `Cockpit.cpp`, the tests.
 
 ## Done
 

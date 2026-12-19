@@ -135,3 +135,32 @@ not-held key entry keeps working when you click away: worth a line in the toolti
   button, no press at the start or after an edit, the file), the window's test; the tour's
   audit empty; the suites as before.
 
+### Revert: decided (UX-21, 2026-12-19)
+
+Erik's answers to the questions above, and the leanings he took for the rest:
+
+1. **Whose changes:** the rule the input is mapped to.
+2. **One step back:** an option on the entry, **by firing** (all the bytes one firing changed,
+   so a shifted area comes back whole) or **by byte**. Erik wants to try both.
+3. **The value:** firings (or bytes) put back per frame while held (0.5: one every other
+   frame), or per press for the one-press **Revert**. No *Revert all*: Back to Normal is that.
+4. **Order:** newest first.
+5. **A byte changed since** (by the game or another rule) is left alone; only bytes that still
+   hold what this rule wrote go back. The Revert choices' tooltips warn that this can stop a
+   revert short of normal.
+6. **The rule doesn't fire** in a frame it reverts, so holding Revert reaches normal.
+7. **Strength** is left alone; map Subtract to the same input for both.
+8. **Memories:** offered for ROM, picture, VRAM, CGRAM and OAM; greyed for WRAM, SRAM and
+   ARAM, the tooltip saying why (an old value in a live variable can crash the game).
+9. **How far back: all the way.** Not a capped list of writes but the **extent** of what the
+   rule changed: each byte it has changed, once, with its value from before the rule first
+   changed it, filed under the firing that changed it last. The record grows with how many
+   different bytes the rule has touched, not how many writes, and a revert can always reach
+   the start. Putting back a byte's firing restores its value from before the rule's first
+   change (not the one in between): a revert is towards normal, not a step-by-step undo.
+10. **Freeze** rules stop holding while they revert (6) and get their old values back.
+
+**Also:** the record is kept only for rules whose map has a Revert entry, from when it has
+one (changes made before can't be reverted, and other rules cost nothing). It lives in the
+rule's runtime, so the crash guard's rollbacks and runs ahead carry it.
+
