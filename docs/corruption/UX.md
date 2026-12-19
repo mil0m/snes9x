@@ -127,7 +127,13 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-20: Strength map inputs that count while not held
+- **Who:** Erik, with Claude (started 2026-12-19)
+- **What:** a **Not held** switch on a strength map entry: the input counts while it is up
+  (grow while jump is held, shrink while it isn't). Plan: the
+  [strength map plan's notes](./2026-12-19-strength-map-plan.md#2-an-inputs-absence-while-not-held).
+- **Files:** `corrupt/strength_map.*`, `recipe_json.cpp`, `engine.cpp`, `qt/src/StrengthMapDialog.*`,
+  `tests/corrupt/strength_map_test.cpp`, `tests/qt/cockpit_test.cpp`.
 
 ## Done
 
