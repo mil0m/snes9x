@@ -470,7 +470,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
 
     size_t errors_before = ctx.errors.size();
     check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "area", "op", "when", "count", "pick", "enabled", "intensity",
-                               "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
+                               "strength_map", "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
     rule.name = r.contains("name") && r["name"].is_string() ? r["name"].get<std::string>() : "rule " + std::to_string(index + 1);
@@ -613,6 +613,68 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
             rule.intensity = r["intensity"].get<double>();
         else
             ctx.fail(path + ".intensity", "expected a number");
+    }
+
+    if (r.contains("strength_map"))
+    {
+        auto &m = r["strength_map"];
+        if (!m.is_array())
+            ctx.fail(path + ".strength_map", "expected a list");
+        else
+            for (size_t j = 0; j < m.size(); j++)
+            {
+                std::string at = path + ".strength_map[" + std::to_string(j) + "]";
+                auto &e = m[j];
+                if (!e.is_object())
+                {
+                    ctx.fail(at, "expected an object");
+                    continue;
+                }
+                check_keys(ctx, e, at, { "input", "change", "value" });
+                StrengthMapEntry entry;
+                if (e.contains("input"))
+                {
+                    auto &in = e["input"];
+                    if (!in.is_object())
+                        ctx.fail(at + ".input", "expected an object");
+                    else
+                    {
+                        check_keys(ctx, in, at + ".input", { "key", "pad", "button" });
+                        if (in.contains("key") && in["key"].is_string())
+                            entry.input.key = in["key"].get<std::string>();
+                        if (in.contains("pad"))
+                        {
+                            if (in["pad"].is_string() && in["pad"].get<std::string>() == "any")
+                                entry.input.pad = kAnyPad;
+                            else if (in["pad"].is_number_integer() && in["pad"].get<int>() >= 1 && in["pad"].get<int>() <= 8)
+                                entry.input.pad = in["pad"].get<int>();
+                            else
+                                ctx.fail(at + ".input.pad", "expected 1 to 8, or \"any\"");
+                            entry.input.buttons = in.contains("button") && in["button"].is_string()
+                                                      ? pad_button_from_name(in["button"].get<std::string>())
+                                                      : 0;
+                            if (!entry.input.buttons)
+                                ctx.fail(at + ".input.button", "expected a pad button (A, B, X, Y, L, R, Start, Select, Up, Down, Left, Right)");
+                        }
+                    }
+                }
+                if (e.contains("change"))
+                {
+                    auto change = e["change"].is_string() ? map_change_from_name(e["change"].get<std::string>()) : std::nullopt;
+                    if (change)
+                        entry.change = *change;
+                    else
+                        ctx.fail(at + ".change", "expected set_while_held, set, add, subtract, add_while_held or subtract_while_held");
+                }
+                if (e.contains("value"))
+                {
+                    if (e["value"].is_number())
+                        entry.value = e["value"].get<double>();
+                    else
+                        ctx.fail(at + ".value", "expected a number");
+                }
+                rule.strength_map.push_back(entry);
+            }
     }
 
     if (ctx.errors.size() != errors_before || !range)
@@ -1535,6 +1597,26 @@ std::string write_recipe(const Recipe &recipe)
             j["enabled"] = false;
         if (r.intensity != 1.0)
             j["intensity"] = r.intensity;
+        if (!r.strength_map.empty())
+        {
+            auto map = ojson::array();
+            for (auto &e : r.strength_map)
+            {
+                ojson in = ojson::object();
+                if (!e.input.key.empty())
+                    in["key"] = e.input.key;
+                else if (e.input.is_pad())
+                {
+                    if (e.input.pad == kAnyPad)
+                        in["pad"] = "any";
+                    else
+                        in["pad"] = e.input.pad;
+                    in["button"] = pad_button_name(e.input.buttons);
+                }
+                map.push_back({ { "input", in }, { "change", map_change_name(e.change) }, { "value", e.value } });
+            }
+            j["strength_map"] = map;
+        }
         if (r.avoid_hot)
             j["avoid_hot"] = true;
         if (r.aim.role != Role::Any)

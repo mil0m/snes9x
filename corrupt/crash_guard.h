@@ -17,8 +17,7 @@ namespace corrupt
 
 // What the guard needs from the emulator. Only ever called between frames,
 // where loading a state is safe.
-// The pads' buttons, one 16-bit word per joypad (the core has eight).
-using Pads = std::array<uint16_t, 8>;
+// Pads (the eight joypads' buttons) is in strength_map.h.
 
 struct CoreAccess
 {

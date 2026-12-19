@@ -2,6 +2,7 @@
 #include "recipe_areas.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace corrupt
 {
@@ -599,6 +600,7 @@ void Engine::on_frame(MemoryAccess &real)
         return;
 
     frame++;
+    step_strength_maps();
     uint16_t hotkeys = pending_hotkeys;
     pending_hotkeys = 0;
     std::vector<Flip> flipping;
@@ -867,6 +869,9 @@ void Engine::restore(const EngineSnapshot &snap)
         for (size_t j = 0; j < snap.rule_ids.size() && j < snap.runtimes.size(); j++)
             if (snap.rule_ids[j] == ids[i])
                 runtimes[i] = snap.runtimes[j];
+        // A strength map's strength is the one it had then (UX-19).
+        if (i < current.rules.size() && runtimes[i].map.started())
+            current.rules[i].intensity = runtimes[i].map.now / 100.0;
     }
     pending_hotkeys = 0;
     while (!log.empty() && log.back().frame > frame)
@@ -893,7 +898,35 @@ uint64_t Engine::muted_until(size_t index) const
 void Engine::set_rule_intensity(size_t index, double intensity)
 {
     if (index < current.rules.size())
+    {
         current.rules[index].intensity = intensity;
+        if (index < runtimes.size() && runtimes[index].map.started())
+            runtimes[index].map.base = runtimes[index].map.now = std::round(intensity * 100.0);
+    }
+}
+
+void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> map)
+{
+    if (index >= current.rules.size())
+        return;
+    current.rules[index].strength_map = std::move(map);
+    if (index < runtimes.size())
+        runtimes[index].map.held = 0;
+}
+
+void Engine::step_strength_maps()
+{
+    for (size_t i = 0; i < current.rules.size() && i < runtimes.size(); i++)
+    {
+        auto &rule = current.rules[i];
+        if (rule.strength_map.empty())
+            continue;
+        auto &state = runtimes[i].map;
+        if (!state.started())
+            state.base = state.now = std::round(rule.intensity * 100.0);
+        state = step_strength_map(rule.strength_map, held_bits(rule.strength_map, held_inputs), state);
+        rule.intensity = state.now / 100.0;
+    }
 }
 
 EngineStatus Engine::status() const

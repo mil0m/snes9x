@@ -1,0 +1,91 @@
+#pragma once
+#include <array>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace corrupt
+{
+
+// Strength maps (UX-19): an input that sets, raises or lowers a rule's strength while you
+// play. The map is part of the rule; the engine steps it at the start of each frame from what
+// is held (HeldInputs), and its state rides in the rule's runtime, so runs ahead and restores
+// carry it. See docs/corruption/2026-12-19-strength-map-plan.md.
+
+// The pads' buttons, one 16-bit word per joypad (the core has eight).
+using Pads = std::array<uint16_t, 8>;
+
+// The SNES pad's buttons, as the core's joypad words hold them.
+constexpr uint16_t kPadB = 1 << 15, kPadY = 1 << 14, kPadSelect = 1 << 13, kPadStart = 1 << 12, kPadUp = 1 << 11,
+                   kPadDown = 1 << 10, kPadLeft = 1 << 9, kPadRight = 1 << 8, kPadA = 1 << 7, kPadX = 1 << 6,
+                   kPadL = 1 << 5, kPadR = 1 << 4;
+constexpr int kAnyPad = 0; // MapInput::pad: any of the eight
+constexpr size_t kMaxMapEntries = 32;
+
+struct MapInput
+{
+    // A front end's input, as its settings write it ("Keyboard q"); the engine only compares.
+    std::string key;
+    // Or the game's pad: 1..8, or kAnyPad, with the buttons that must all be down.
+    int pad = -1;
+    uint16_t buttons = 0;
+
+    bool is_pad() const { return pad >= 0 && buttons != 0; }
+    bool assigned() const { return !key.empty() || is_pad(); }
+    bool operator==(const MapInput &) const = default;
+};
+
+enum class MapChange
+{
+    SetWhileHeld,      // the value while down; let go and it's what it was
+    Set,               // each press
+    Add,               // each press
+    Subtract,          // each press
+    AddWhileHeld,      // every frame it's down
+    SubtractWhileHeld, // every frame it's down
+};
+
+struct StrengthMapEntry
+{
+    MapInput input;
+    MapChange change = MapChange::SetWhileHeld;
+    double value = 100; // 0..100, decimals allowed
+    bool operator==(const StrengthMapEntry &) const = default;
+};
+
+// What is held this frame.
+struct HeldInputs
+{
+    std::set<std::string> keys;
+    Pads pads{};
+};
+
+// A map's state between frames. `base` keeps decimals (0..100); `now` is what the rule uses,
+// a whole number. Negative: not started (the engine starts it from the rule's strength).
+struct MapState
+{
+    double base = -1;
+    double now = -1;
+    uint32_t held = 0; // bit j: entry j was down last frame
+    bool started() const { return base >= 0; }
+};
+
+bool input_down(const MapInput &input, const HeldInputs &held);
+// Bit j set: entry j's input is down.
+uint32_t held_bits(const std::vector<StrengthMapEntry> &map, const HeldInputs &held);
+// One frame: the entries top to bottom; a Set While Held that's down decides `now`.
+MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t held, MapState state);
+
+std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEntry> &map);
+
+// Names, for the recipe file and the app.
+const char *map_change_name(MapChange change); // "set_while_held", ...
+std::optional<MapChange> map_change_from_name(const std::string &name);
+const std::vector<uint16_t> &pad_buttons(); // the twelve, in the order a pad dialog lists them
+std::string pad_button_name(uint16_t button); // "A"; several: "A+B"
+uint16_t pad_button_from_name(const std::string &name); // 0 if unknown
+std::string describe_input(const MapInput &input); // "Unassigned", "P2: L", "Any pad: Start", the key
+
+} // namespace corrupt

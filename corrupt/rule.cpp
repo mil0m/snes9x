@@ -274,6 +274,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return "count must be at least 1";
     if (rule.intensity < 0.0 || rule.intensity > 1.0)
         return "intensity must be within 0..1";
+    if (auto err = validate_strength_map(rule.strength_map))
+        return *err;
     return std::nullopt;
 }
 

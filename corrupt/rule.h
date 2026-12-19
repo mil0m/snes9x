@@ -7,6 +7,7 @@
 #include "ops.h"
 #include "pointer_swap.h"
 #include "script_swap.h"
+#include "strength_map.h"
 #include "trigger.h"
 
 #include <string>
@@ -43,6 +44,8 @@ struct Rule
     bool avoid_hot = false; // skip addresses the crash map has learned are dangerous
     Aim aim;                // ROM only: pick bytes by their role in the code map
     uint64_t salt = 0;      // mixed into this rule's seed; re-rolling one rule changes it
+    // Inputs that move `intensity` while corrupting (UX-19); empty: none.
+    std::vector<StrengthMapEntry> strength_map;
 };
 
 // What a rule remembers between frames. Reset when the recipe is (re)started.
@@ -58,6 +61,7 @@ struct RuleRuntime
         WriteEvent write;
     };
     std::vector<PutBack> put_backs;
+    MapState map; // the strength map's (UX-19)
 };
 
 // Whether the rule picks from what the game was seen doing: the code map (an aim, or a code

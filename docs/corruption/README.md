@@ -166,6 +166,18 @@ the crash map marks dangerous), and for `rom` rules, aiming by the code map: `ro
 `arith`, `logic`, `shift`, `compare`, `load`, `store`, `transfer`, `branch`, `jump`,
 `return`, `stack`, `flags`, `width`, `block`, `misc`).
 
+**Strength map, per rule, optional** (UX-19): `strength_map`, a list of inputs that move the
+rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value": ...}`.
+`input` is `{"key": "Keyboard q"}` (a front end's input, as its settings name it), or
+`{"pad": 1, "button": "A"}` (the game's pad 1 to 8, or `"any"`; buttons `A`, `B`, `X`, `Y`,
+`L`, `R`, `Start`, `Select`, `Up`, `Down`, `Left`, `Right`, several joined by `+`), or `{}`
+(unassigned). `change` is `set_while_held`, `set`, `add`, `subtract` (each press),
+`add_while_held` or `subtract_while_held` (each frame it is down); `value` is 0 to 100,
+decimals allowed (the rule uses the result rounded to a whole percent). At most 32 entries.
+```json
+"strength_map": [ { "input": { "pad": "any", "button": "R" }, "change": "add_while_held", "value": 0.5 } ]
+```
+
 **Per recipe, optional**: `intensity` (0–1, default 1; the *Strength, all rules* slider, once called Chaos), which multiplies
 every rule's intensity, `anchor_state`, the file name of the recipe's saved moment, and
 `patches`, the painted bytes: `[{ "target": "rom", "at": "0x21A3F", "bytes": "EAEA" }]`, and
