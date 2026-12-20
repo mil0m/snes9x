@@ -4,10 +4,14 @@
 #include "corrupt/memory.h"
 
 #include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QInputDialog>
 #include <QLabel>
+#include <QLineEdit>
 #include <QLocale>
 #include <QPushButton>
 #include <QSpinBox>
@@ -50,7 +54,99 @@ QLabel *quiet(const QString &text, QWidget *parent)
 // A value as the list shows it, and in hex on hover.
 QString hex_value(uint32_t v, int width)
 {
+    if (width == ValueSearch::kBit)
+        return v ? QObject::tr("The bit is 1") : QObject::tr("The bit is 0");
     return QStringLiteral("0x%1").arg(v, width * 2, 16, QLatin1Char('0')).toUpper().replace("0X", "0x");
+}
+
+// "0x00072" or "0x00072 bit 3": a place as the list and the messages name it.
+QString place_text(const ValueHit &h)
+{
+    QString at = qs(hex_address(h.offset, Target::WRAM));
+    return h.bit >= 0 ? QObject::tr("%1 bit %2").arg(at).arg(h.bit) : at;
+}
+
+// Make a Trigger…: the name and the condition, starting from what the place holds now.
+std::optional<FindPage::TriggerAsked> trigger_dialog(QWidget *parent, const ValueHit &place, int width)
+{
+    QDialog dialog(parent);
+    dialog.setObjectName("find_trigger_dialog");
+    dialog.setWindowTitle(QObject::tr("Make a Trigger"));
+    auto layout = new QVBoxLayout(&dialog);
+    bool bit = width == ValueSearch::kBit;
+    auto intro = quiet(bit ? QObject::tr("A trigger is a name for something the game's memory says: this flag is on. A "
+                                         "rule's When can then wait for it (Only while), so the rule only fires while "
+                                         "it is true.")
+                           : QObject::tr("A trigger is a name for something the game's memory says: this number is 0, "
+                                         "is above 5. A rule's When can then wait for it (Only while), so the rule "
+                                         "only fires while it is true."),
+                       &dialog);
+    layout->addWidget(intro);
+    auto form = ui::form();
+    auto name = new QLineEdit(&dialog);
+    name->setObjectName("trigger_name");
+    name->setPlaceholderText(bit ? QObject::tr("Airborne") : QObject::tr("Nearly dead"));
+    name->setToolTip(QObject::tr("What the trigger is called where it is picked: letters, digits, spaces, _ and -, "
+                                 "starting with a letter"));
+    form->addRow(QObject::tr("Name"), name);
+    auto place_label = new QLabel(place_text(place), &dialog);
+    place_label->setToolTip(QObject::tr("The place in work RAM the trigger reads"));
+    form->addRow(QObject::tr("It reads"), place_label);
+    auto test = new QComboBox(&dialog);
+    test->setObjectName("trigger_test");
+    auto value = new QSpinBox(&dialog);
+    value->setObjectName("trigger_value");
+    if (bit)
+    {
+        test->addItem(QObject::tr("the bit is on (1)"), 1);
+        test->addItem(QObject::tr("the bit is off (0)"), 0);
+        ui::itemTips(test, { QObject::tr("True in every frame the bit is 1"), QObject::tr("True in every frame the bit is 0") });
+        test->setCurrentIndex(place.now ? 0 : 1);
+        test->setToolTip(QObject::tr("Which way round the flag counts as true. It starts as the bit is now."));
+        value->hide();
+        form->addRow(QObject::tr("True while"), test);
+    }
+    else
+    {
+        test->addItem(QObject::tr("the number is"), int(TriggerTest::Is));
+        test->addItem(QObject::tr("the number is above"), int(TriggerTest::Above));
+        test->addItem(QObject::tr("the number is below"), int(TriggerTest::Below));
+        ui::itemTips(test, { QObject::tr("True in every frame it holds exactly this"),
+                             QObject::tr("True in every frame it holds more than this"),
+                             QObject::tr("True in every frame it holds less than this") });
+        test->setToolTip(QObject::tr("How the number is compared with the value beside it"));
+        value->setRange(0, width == 2 ? 65535 : 255);
+        value->setValue(int(place.now));
+        value->setToolTip(QObject::tr("The value it is compared with. It starts as what the place holds now."));
+        value->setAccessibleName(QObject::tr("The value it is compared with"));
+        auto row = new QHBoxLayout;
+        row->addWidget(test, 1);
+        row->addWidget(value);
+        form->addRow(QObject::tr("True while"), row);
+    }
+    layout->addLayout(form);
+    auto buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    buttons->button(QDialogButtonBox::Ok)->setText(QObject::tr("Make Trigger"));
+    buttons->button(QDialogButtonBox::Ok)->setToolTip(QObject::tr("Keep it for this game, for every recipe and everyone in the library"));
+    buttons->button(QDialogButtonBox::Cancel)->setToolTip(QObject::tr("Close without making a trigger"));
+    buttons->button(QDialogButtonBox::Ok)->setEnabled(false);
+    QObject::connect(name, &QLineEdit::textChanged, &dialog,
+                     [=](const QString &t) { buttons->button(QDialogButtonBox::Ok)->setEnabled(!t.trimmed().isEmpty()); });
+    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    layout->addWidget(buttons);
+    if (dialog.exec() != QDialog::Accepted)
+        return std::nullopt;
+    FindPage::TriggerAsked asked;
+    asked.name = name->text().trimmed();
+    if (bit)
+        asked.value = uint32_t(test->currentData().toInt());
+    else
+    {
+        asked.test = TriggerTest(test->currentData().toInt());
+        asked.value = uint32_t(value->value());
+    }
+    return asked;
 }
 } // namespace
 
@@ -62,22 +158,27 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     layout->addWidget(ui::heading(tr("Find a value"), this));
     auto intro = quiet(tr("Find where the game keeps a number: lives, energy, money, a position. Press <b>Start</b>, "
                           "play until the number has changed (or make sure it hasn't), then say what it did. Every "
-                          "answer throws out the places in work RAM that don't fit, until a few are left."),
+                          "answer throws out the places in work RAM that don't fit, until a few are left. A yes or "
+                          "no the game keeps (in the air, has the key) is found the same way, as a flag."),
                        this);
     intro->setObjectName("find_intro");
     layout->addWidget(intro);
 
     auto start_row = new QHBoxLayout;
-    auto size_label = new QLabel(tr("The number is"), this);
+    auto size_label = new QLabel(tr("Look for"), this);
     size_combo = new QComboBox(this);
     size_combo->setObjectName("find_size");
-    size_combo->addItem(tr("Small: 0 to 255 (one byte)"), 1);
-    size_combo->addItem(tr("Big: 0 to 65,535 (two bytes)"), 2);
-    size_combo->setToolTip(tr("How big the number can get. Used at the next Start."));
-    size_combo->setAccessibleName(tr("How big the number is"));
+    size_combo->addItem(tr("A small number: 0 to 255 (one byte)"), 1);
+    size_combo->addItem(tr("A big number: 0 to 65,535 (two bytes)"), 2);
+    size_combo->addItem(tr("A flag: on or off (one bit)"), ValueSearch::kBit);
+    size_combo->setToolTip(tr("How big the number can get, or a flag that is only on or off. Used at the next Start."));
+    size_combo->setAccessibleName(tr("What to look for"));
     ui::itemTips(size_combo, { tr("One byte: lives, energy, a count of keys. Try this first."),
                                tr("Two bytes, low byte first, at any address: money, a score, a position on a big "
-                                  "map. Also finds a small number kept in two bytes.") });
+                                  "map. Also finds a small number kept in two bytes."),
+                               tr("One of a byte's eight bits: a yes or no the game keeps, like in the air, has the "
+                                  "key, facing left. Every bit of work RAM is a place (over a million), so answer "
+                                  "Stayed the Same often.") });
     size_label->setBuddy(size_combo);
     start_button = button("player-play", tr("Start"),
                           tr("Remember every byte of work RAM as it is now. Every place is in the search again."),
@@ -89,9 +190,9 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     layout->addLayout(start_row);
 
     layout->addSpacing(ui::sectionGap(this) / 2);
-    auto ask = new QLabel(tr("Since the last answer, the number:"), this);
-    ask->setObjectName("find_question");
-    layout->addWidget(ask);
+    ask_label = new QLabel(tr("Since the last answer, the number:"), this);
+    ask_label->setObjectName("find_question");
+    layout->addWidget(ask_label);
     auto answer_row = new QHBoxLayout;
     same_button = button(nullptr, tr("Stayed the Same"),
                          tr("Keep the places that hold what they held at the last answer. Worth pressing often: "
@@ -111,7 +212,7 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     layout->addLayout(answer_row);
 
     auto is_row = new QHBoxLayout;
-    auto is_label = new QLabel(tr("Or the game shows it as"), this);
+    is_label = new QLabel(tr("Or the game shows it as"), this);
     number_spin = new QSpinBox(this);
     number_spin->setObjectName("find_number");
     number_spin->setRange(0, 255);
@@ -123,12 +224,17 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                           "Start. A game may count from 0 where it shows 1, or keep 3 lives as 2: if nothing is "
                           "left, undo and use Went Up and Went Down."),
                        "find_is", this);
+    is_off_button = button(nullptr, tr("Is Off"),
+                           tr("Keep the bits that are 0 now: for when you know the flag is off (standing on the "
+                              "ground). Works as the first answer too, without Start."),
+                           "find_is_off", this);
     undo_button = button("arrow-back-up", tr("Undo Last Answer"),
                          tr("Take the last answer back: the places it threw out are in the search again."),
                          "find_undo", this);
     is_row->addWidget(is_label);
     is_row->addWidget(number_spin);
     is_row->addWidget(is_button);
+    is_row->addWidget(is_off_button);
     is_row->addStretch(1);
     is_row->addWidget(undo_button);
     layout->addLayout(is_row);
@@ -173,6 +279,11 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                          tr("Keep the selected place as a named area of this game, for every recipe and everyone "
                             "in the library: rules can then aim at it by name."),
                          "find_name", this);
+    trigger_button = button("bolt", tr("Make a Trigger…"),
+                            tr("Keep a condition on the selected place as a memory trigger of this game (Airborne: "
+                               "this bit is on). A rule's When can then wait for it with Only while, so the rule "
+                               "only fires while it is true."),
+                            "find_trigger", this);
     memory_button = button("grid-dots", tr("Show in Memory"),
                            tr("Open the Memory page with the selected place selected: put a rule on it there, or "
                               "paint it."),
@@ -182,6 +293,7 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     place_row->addWidget(set_button);
     place_row->addStretch(1);
     place_row->addWidget(name_button);
+    place_row->addWidget(trigger_button);
     place_row->addWidget(memory_button);
     layout->addLayout(place_row);
 
@@ -196,6 +308,8 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         return ok ? std::optional<QString>(name) : std::nullopt;
     };
 
+    askTrigger = [this](const ValueHit &place, int width) { return trigger_dialog(this, place, width); };
+
     connect(start_button, &QPushButton::clicked, this, [this] {
         say(this->control.findStart(width()));
         refresh(this->control.status());
@@ -205,6 +319,10 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     connect(up_button, &QPushButton::clicked, this, [this] { answer(ValueTest::Up); });
     connect(down_button, &QPushButton::clicked, this, [this] { answer(ValueTest::Down); });
     connect(is_button, &QPushButton::clicked, this, [this] { answer(ValueTest::Is); });
+    connect(is_off_button, &QPushButton::clicked, this, [this] {
+        say(this->control.findAnswer(ValueTest::Is, 0, width()));
+        refresh(this->control.status());
+    });
     connect(undo_button, &QPushButton::clicked, this, [this] {
         this->control.findUndo();
         say({});
@@ -217,8 +335,8 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     });
     auto show_in_memory = [this] {
         auto hit = selected();
-        if (hit && onShowInMemory)
-            onShowInMemory(hit->offset, hit->offset + uint32_t(this->control.findState(0).width) - 1);
+        if (hit && onShowInMemory) // a bit: its byte
+            onShowInMemory(hit->offset, hit->offset + (this->control.findState(0).width == 2 ? 1 : 0));
     };
     connect(memory_button, &QPushButton::clicked, this, show_in_memory);
     connect(table, &QTableWidget::cellDoubleClicked, this, show_in_memory);
@@ -226,9 +344,10 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         auto hit = selected();
         if (!hit)
             return;
-        say(this->control.findSet(hit->offset, uint32_t(set_spin->value())),
-            tr("Set %1 to %2. If the number on screen followed, this is the place.")
-                .arg(qs(hex_address(hit->offset, Target::WRAM)))
+        say(this->control.findSet(hit->offset, hit->bit, uint32_t(set_spin->value())),
+            (hit->bit >= 0 ? tr("Set %1 to %2. If the game did what the flag says, this is the place.")
+                           : tr("Set %1 to %2. If the number on screen followed, this is the place."))
+                .arg(place_text(*hit))
                 .arg(set_spin->value()));
         refresh(this->control.status());
     });
@@ -237,18 +356,76 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         if (!hit)
             return;
         auto name = askName(tr("Name This Place"),
-                            tr("What the game keeps at %1 (like Lives):").arg(qs(hex_address(hit->offset, Target::WRAM))));
+                            (hit->bit >= 0 ? tr("What the game keeps at %1 (like Airborne flag):")
+                                           : tr("What the game keeps at %1 (like Lives):"))
+                                .arg(place_text(*hit)));
         if (!name || name->trimmed().isEmpty())
             return;
-        say(this->control.findName(name->trimmed().toStdString(), hit->offset),
-            tr("Kept as “%1” for this game. A rule's Area list has it now.").arg(name->trimmed()));
+        say(this->control.findName(name->trimmed().toStdString(), hit->offset, hit->bit),
+            hit->bit >= 0 ? tr("Kept as “%1” for this game. A rule's Area list has it now; a rule there changes "
+                               "only that bit.")
+                                .arg(name->trimmed())
+                          : tr("Kept as “%1” for this game. A rule's Area list has it now.").arg(name->trimmed()));
+    });
+    connect(trigger_button, &QPushButton::clicked, this, [this] {
+        auto hit = selected();
+        if (!hit)
+            return;
+        auto asked = askTrigger(*hit, this->control.findState(0).width);
+        if (!asked || asked->name.isEmpty())
+            return;
+        say(this->control.findMakeTrigger(asked->name.toStdString(), hit->offset, hit->bit, asked->test, asked->value),
+            tr("Made the trigger “%1” for this game. In a rule's When, pick it under Only while.").arg(asked->name));
     });
     refresh(control.status());
 }
 
 int FindPage::width() const
 {
-    return size_combo->currentData().toInt() == 2 ? 2 : 1;
+    int w = size_combo->currentData().toInt();
+    return w == 2 || w == ValueSearch::kBit ? w : 1;
+}
+
+// A flag turns on and off where a number goes up and down, and is on or off where a number
+// is typed.
+void FindPage::word(bool bits)
+{
+    if (worded == int(bits))
+        return;
+    worded = int(bits);
+    ask_label->setText(bits ? tr("Since the last answer, the flag:") : tr("Since the last answer, the number:"));
+    up_button->setText(bits ? tr("Turned On") : tr("Went Up"));
+    up_button->setToolTip(bits ? tr("Keep the bits that were 0 at the last answer and are 1 now")
+                               : tr("Keep the places that hold more than at the last answer."));
+    down_button->setText(bits ? tr("Turned Off") : tr("Went Down"));
+    down_button->setToolTip(bits ? tr("Keep the bits that were 1 at the last answer and are 0 now")
+                                 : tr("Keep the places that hold less than at the last answer."));
+    same_button->setToolTip(bits ? tr("Keep the bits that are what they were at the last answer. Worth pressing "
+                                      "often: with over a million bits, most answers leave thousands that only "
+                                      "happened to fit.")
+                                 : tr("Keep the places that hold what they held at the last answer. Worth pressing "
+                                      "often: most of memory changes all the time."));
+    changed_button->setToolTip(bits ? tr("Keep the bits that are the other way round than at the last answer")
+                                    : tr("Keep the places that hold something else than at the last answer. For a "
+                                         "number you can't see going up or down."));
+    is_label->setText(bits ? tr("Or right now the flag") : tr("Or the game shows it as"));
+    number_spin->setVisible(!bits);
+    is_off_button->setVisible(bits);
+    is_button->setText(bits ? tr("Is On") : tr("Is This Number"));
+    is_button->setToolTip(bits ? tr("Keep the bits that are 1 now: for when you know the flag is on (in the air). "
+                                    "Works as the first answer too, without Start.")
+                               : tr("Keep the places that hold exactly this number now. Works as the first answer "
+                                    "too, without Start. A game may count from 0 where it shows 1, or keep 3 lives "
+                                    "as 2: if nothing is left, undo and use Went Up and Went Down."));
+    table->horizontalHeaderItem(kWas)->setToolTip(bits ? tr("What the bit was when you last answered: 1 is on")
+                                                       : tr("What the place held when you last answered"));
+    table->horizontalHeaderItem(kNow)->setToolTip(bits ? tr("What the bit is now, as the game runs: 1 is on")
+                                                       : tr("What it holds now, as the game runs"));
+    set_button->setToolTip(bits ? tr("Write 1 or 0 to the selected bit, once, to check it is the right one: the game "
+                                     "should act as if the flag flipped. The byte's other bits stay. Nothing is "
+                                     "kept in the recipe.")
+                                : tr("Write this value to the selected place, once, to check it is the right one: "
+                                     "the lives on screen should jump. Nothing is kept in the recipe."));
 }
 
 void FindPage::say(const std::string &error, const QString &done)
@@ -261,7 +438,9 @@ void FindPage::say(const std::string &error, const QString &done)
 
 void FindPage::answer(ValueTest test)
 {
-    say(control.findAnswer(test, test == ValueTest::Is ? uint32_t(number_spin->value()) : 0, width()));
+    bool bits = (control.findState(0).started ? control.findState(0).width : width()) == ValueSearch::kBit;
+    uint32_t number = test != ValueTest::Is ? 0 : bits ? 1 : uint32_t(number_spin->value()); // Is On
+    say(control.findAnswer(test, number, width()));
     refresh(control.status());
 }
 
@@ -284,7 +463,7 @@ void FindPage::fill(const FindState &state)
     // The same places as before: only what they hold now changes, and the selection stays.
     bool same = shown.size() == state.hits.size();
     for (size_t i = 0; same && i < shown.size(); i++)
-        same = shown[i].offset == state.hits[i].offset;
+        same = shown[i].offset == state.hits[i].offset && shown[i].bit == state.hits[i].bit;
     auto text = [&](uint32_t v) { return number(v); };
     filling = true;
     if (!same)
@@ -294,19 +473,23 @@ void FindPage::fill(const FindState &state)
         for (size_t i = 0; i < state.hits.size(); i++)
         {
             auto &h = state.hits[i];
-            auto address = new QTableWidgetItem(qs(hex_address(h.offset, Target::WRAM)));
-            address->setToolTip(tr("$%1 as the game addresses it")
-                                    .arg(QStringLiteral("%1:%2")
-                                             .arg(0x7E + (h.offset >> 16), 2, 16, QLatin1Char('0'))
-                                             .arg(h.offset & 0xFFFF, 4, 16, QLatin1Char('0'))
-                                             .toUpper()));
+            auto address = new QTableWidgetItem(place_text(h));
+            QString snes = QStringLiteral("%1:%2")
+                               .arg(0x7E + (h.offset >> 16), 2, 16, QLatin1Char('0'))
+                               .arg(h.offset & 0xFFFF, 4, 16, QLatin1Char('0'))
+                               .toUpper();
+            address->setToolTip(h.bit >= 0 ? tr("$%1 as the game addresses it, bit %2: the one worth %3 in the byte")
+                                                 .arg(snes)
+                                                 .arg(h.bit)
+                                                 .arg(1 << h.bit)
+                                           : tr("$%1 as the game addresses it").arg(snes));
             table->setItem(int(i), kAddress, address);
             table->setItem(int(i), kWas, new QTableWidgetItem);
             table->setItem(int(i), kNow, new QTableWidgetItem);
         }
         table->clearSelection();
         for (size_t i = 0; was && i < state.hits.size(); i++)
-            if (state.hits[i].offset == was->offset)
+            if (state.hits[i].offset == was->offset && state.hits[i].bit == was->bit)
                 table->selectRow(int(i));
         if (state.hits.size() == 1) // found: the one left is the one the buttons act on
             table->selectRow(0);
@@ -328,7 +511,11 @@ void FindPage::fill(const FindState &state)
 void FindPage::show(const FindState &state, bool loaded)
 {
     fill(state);
-    int max = state.started ? (state.width == 2 ? 65535 : 255) : (width() == 2 ? 65535 : 255);
+    int wide = state.started ? state.width : width();
+    word(wide == ValueSearch::kBit);
+    int max = wide == 2 ? 65535 : wide == ValueSearch::kBit ? 1 : 255;
+    if (wide == ValueSearch::kBit && set_spin->maximum() != 1)
+        set_spin->setValue(1); // from a number's 9
     number_spin->setMaximum(max);
     set_spin->setMaximum(max);
     start_button->setText(state.started ? tr("Start Over") : tr("Start"));
@@ -338,16 +525,20 @@ void FindPage::show(const FindState &state, bool loaded)
     for (auto b : { same_button, changed_button, up_button, down_button })
         b->setEnabled(can_answer);
     is_button->setEnabled(loaded && (!state.started || state.left > 0));
+    is_off_button->setEnabled(is_button->isEnabled());
     number_spin->setEnabled(is_button->isEnabled());
     undo_button->setEnabled(loaded && state.answers > 0);
     bool picked = selected().has_value();
-    for (QWidget *w : std::initializer_list<QWidget *>{ set_spin, set_button, name_button, memory_button })
+    for (QWidget *w : std::initializer_list<QWidget *>{ set_spin, set_button, name_button, trigger_button, memory_button })
         w->setEnabled(loaded && picked);
     table->setEnabled(loaded && state.started);
 
     QString answers = state.answers == 1 ? tr("1 answer") : tr("%1 answers").arg(number(state.answers));
     if (!loaded)
         count_line->setMessage(tr("Load a game first."));
+    else if (!state.started && wide == ValueSearch::kBit)
+        count_line->setMessage(tr("No search yet. Press Start (or, if you know the flag is on or off right now, "
+                                  "press Is On or Is Off)."));
     else if (!state.started)
         count_line->setMessage(tr("No search yet. Press Start (or, if you can read the number, type it and press Is "
                                   "This Number)."));
@@ -357,9 +548,11 @@ void FindPage::show(const FindState &state, bool loaded)
                                    .arg(qs(state.last)),
                                ui::Tone::Warning);
     else if (state.answers == 0)
-        count_line->setMessage(tr("Remembered all %1 places. Now play, then say what the number did.").arg(number(state.left)));
+        count_line->setMessage((wide == ValueSearch::kBit ? tr("Remembered all %1 bits. Now play, then say what the flag did.")
+                                                          : tr("Remembered all %1 places. Now play, then say what the number did."))
+                                   .arg(number(state.left)));
     else if (state.left == 1)
-        count_line->setMessage(tr("1 place left after %1. Check it with Set Now, then name it.").arg(answers));
+        count_line->setMessage(tr("1 place left after %1. Check it with Set Now, then name it or make a trigger.").arg(answers));
     else if (state.left > state.hits.size())
         count_line->setMessage(
             tr("%1 places left after %2 (the last: %3). The first %4 are listed.")

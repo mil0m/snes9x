@@ -42,6 +42,17 @@ std::optional<int64_t> parse_number(std::string_view text);
 RegionsResult parse_regions(std::string_view json_text);
 std::string write_regions(const Regions &regions, const std::map<std::string, std::string> &notes = {});
 
+// A game's memory triggers (#90, its triggers.json). A trigger may read a named area
+// ("range": "Lives"), so the game's regions come along.
+struct TriggersResult
+{
+    MemoryTriggers triggers; // the valid entries, even when some failed
+    std::map<std::string, std::string> notes;
+    std::vector<std::string> errors;
+};
+TriggersResult parse_triggers(std::string_view json_text, const Regions &regions);
+std::string write_triggers(const MemoryTriggers &triggers, const std::map<std::string, std::string> &notes = {});
+
 // A region name: 1-40 characters, starting with a letter; letters, digits, spaces, _ and -.
 std::optional<std::string> validate_region_name(std::string_view name);
 

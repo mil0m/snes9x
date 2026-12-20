@@ -64,8 +64,11 @@ class SessionControl : public CorruptionControl
     std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width) override;
     bool findUndo() override;
     void findStop() override;
-    std::string findSet(uint32_t offset, uint32_t value) override;
-    std::string findName(const std::string &name, uint32_t offset) override;
+    std::string findSet(uint32_t offset, int bit, uint32_t value) override;
+    std::string findName(const std::string &name, uint32_t offset, int bit) override;
+    std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, corrupt::TriggerTest test,
+                                uint32_t value) override;
+    corrupt::MemoryTriggers triggers() override;
 
     void keepMoment() override;
     std::vector<corrupt::MomentInfo> moments() override;

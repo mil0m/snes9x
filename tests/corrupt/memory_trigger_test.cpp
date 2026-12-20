@@ -1,0 +1,579 @@
+#include "doctest/doctest.h"
+#include "fake_memory.h"
+#include "corrupt/engine.h"
+#include "corrupt/library.h"
+#include "corrupt/recipe_json.h"
+#include "corrupt/rule_text.h"
+
+#include <chrono>
+#include <fstream>
+
+using namespace corrupt;
+namespace fs = std::filesystem;
+
+namespace
+{
+MemoryTrigger airborne()
+{
+    MemoryTrigger t;
+    t.where = { Target::WRAM, 0x72, 0x72 };
+    t.bit = 3;
+    t.test = TriggerTest::Is;
+    t.value = 1;
+    return t;
+}
+
+// Adds 1 to wram 0x10 every frame it fires.
+Rule counter(const std::string &gate, bool not_gate = false)
+{
+    Rule r;
+    r.name = "count";
+    r.range = { Target::WRAM, 0x10, 0x10 };
+    r.op = { .type = OpType::Add, .min = 1, .max = 1 };
+    r.when = { .type = TriggerType::EveryFrames, .every = 1 };
+    r.when.only_while = gate;
+    r.when.only_while_not = not_gate;
+    return r;
+}
+
+Recipe recipe_of(std::vector<Rule> rules)
+{
+    Recipe r;
+    r.name = "gated";
+    r.seed = 9;
+    r.rules = std::move(rules);
+    return r;
+}
+
+struct TempDir
+{
+    fs::path path;
+    TempDir()
+    {
+        auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        path = fs::temp_directory_path() / ("corrupt-trigger-test-" + std::to_string(stamp));
+        fs::create_directories(path);
+    }
+    ~TempDir() { fs::remove_all(path); }
+};
+const GameId kGame{ "SUPER MARIOWORLD", "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90", "b19ed489" };
+} // namespace
+
+TEST_SUITE("memory triggers (#90)")
+{
+    TEST_CASE("a bit: true while that bit is as asked, whatever the other bits hold")
+    {
+        FakeMemory mem;
+        auto t = airborne();
+        CHECK(!trigger_true(t, mem));
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        CHECK(trigger_true(t, mem));
+        CHECK(trigger_reads(t, mem) == 1u);
+        mem.of(Target::WRAM)[0x72] = 0xF7; // every bit but it
+        CHECK(!trigger_true(t, mem));
+        t.value = 0; // "is off"
+        CHECK(trigger_true(t, mem));
+    }
+
+    TEST_CASE("a byte and two bytes: is, above, below")
+    {
+        FakeMemory mem;
+        MemoryTrigger lives;
+        lives.where = { Target::WRAM, 0x100, 0x100 };
+        lives.test = TriggerTest::Below;
+        lives.value = 2;
+        mem.of(Target::WRAM)[0x100] = 3;
+        CHECK(!trigger_true(lives, mem));
+        mem.of(Target::WRAM)[0x100] = 1;
+        CHECK(trigger_true(lives, mem));
+
+        MemoryTrigger money;
+        money.where = { Target::WRAM, 0x200, 0x201 };
+        money.test = TriggerTest::Above;
+        money.value = 999;
+        mem.of(Target::WRAM)[0x200] = 0xE8; // 1000, low byte first
+        mem.of(Target::WRAM)[0x201] = 0x03;
+        CHECK(trigger_reads(money, mem) == 1000u);
+        CHECK(trigger_true(money, mem));
+        money.test = TriggerTest::Is;
+        CHECK(!trigger_true(money, mem));
+        money.value = 1000;
+        CHECK(trigger_true(money, mem));
+    }
+
+    TEST_CASE("a place outside the memory is never true, and validation says what is wrong")
+    {
+        FakeMemory mem;
+        MemoryTrigger t;
+        t.where = { Target::OAM, 0x400, 0x400 };
+        t.test = TriggerTest::Is;
+        t.value = 0;
+        CHECK(!trigger_true(t, mem));
+        CHECK(!trigger_reads(t, mem));
+        CHECK(validate_memory_trigger(t, mem));
+
+        auto ok = airborne();
+        CHECK(!validate_memory_trigger(ok, mem));
+        ok.value = 2; // a bit holds 0 or 1
+        CHECK(validate_memory_trigger(ok, mem));
+        ok = airborne();
+        ok.bit = 8;
+        CHECK(validate_memory_trigger(ok, mem));
+        ok = airborne();
+        ok.where.last = 0x74; // three bytes
+        CHECK(validate_memory_trigger(ok, mem));
+        MemoryTrigger byte;
+        byte.where = { Target::WRAM, 5, 5 };
+        byte.value = 256;
+        CHECK(validate_memory_trigger(byte, mem));
+    }
+
+    TEST_CASE("in words")
+    {
+        CHECK(describe_memory_trigger(airborne()) == "wram 0x00072 bit 3 is 1");
+        MemoryTrigger lives;
+        lives.where = { Target::WRAM, 0x100, 0x100 };
+        lives.region = "Lives";
+        lives.test = TriggerTest::Below;
+        lives.value = 2;
+        CHECK(describe_memory_trigger(lives) == "wram Lives is below 2");
+        CHECK(single_bit(0x08) == 3);
+        CHECK(single_bit(0x0C) == -1);
+        CHECK(single_bit(0xFF) == -1);
+    }
+
+    TEST_CASE("triggers.json: written and read back the same, a named area as the place")
+    {
+        Regions regions;
+        regions["Lives"] = Region(Target::WRAM, 0x100, 0x100);
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 0x08;
+        regions["Air flag"] = flag;
+
+        MemoryTriggers all;
+        all["Airborne"] = airborne();
+        MemoryTrigger low;
+        low.where = regions["Lives"];
+        low.region = "Lives";
+        low.test = TriggerTest::Below;
+        low.value = 2;
+        all["Nearly dead"] = low;
+        std::string text = write_triggers(all, { { "Airborne", "from SMW Central's map" } });
+        CHECK(text.find("\"bit\": 3") != std::string::npos);
+        CHECK(text.find("\"range\": \"Lives\"") != std::string::npos);
+
+        auto back = parse_triggers(text, regions);
+        CHECK(back.errors.empty());
+        REQUIRE(back.triggers.size() == 2);
+        CHECK(back.triggers["Airborne"].bit == 3);
+        CHECK(back.triggers["Airborne"].where.first == 0x72u);
+        CHECK(back.triggers["Nearly dead"].region == "Lives");
+        CHECK(back.triggers["Nearly dead"].test == TriggerTest::Below);
+        CHECK(back.notes["Airborne"] == "from SMW Central's map");
+        CHECK(write_triggers(back.triggers, back.notes) == text);
+
+        // A trigger on a named bit reads that bit.
+        auto named = parse_triggers(R"({"format":1,"triggers":{"Up":{"range":"Air flag","is":1}}})", regions);
+        CHECK(named.errors.empty());
+        REQUIRE(named.triggers.count("Up"));
+        CHECK(named.triggers["Up"].bit == 3);
+    }
+
+    TEST_CASE("triggers.json: what is wrong is said, and the good entries still load")
+    {
+        auto r = parse_triggers(R"({"format":1,"triggers":{
+            "Good":{"target":"wram","range":["0x10","0x10"],"is":5},
+            "Two tests":{"target":"wram","range":["0x10","0x10"],"is":5,"above":1},
+            "No test":{"target":"wram","range":["0x10","0x10"]},
+            "Wide":{"target":"wram","range":["0x10","0x13"],"is":5},
+            "Bad bit":{"target":"wram","range":["0x10","0x10"],"bit":9,"is":1},
+            "Big":{"target":"wram","range":["0x10","0x10"],"is":300},
+            "Gone":{"range":"Nowhere","is":1}}})",
+                                {});
+        CHECK(r.triggers.size() == 1);
+        CHECK(r.triggers.count("Good"));
+        CHECK(r.errors.size() == 6);
+        CHECK(!parse_triggers("nonsense", {}).errors.empty());
+        CHECK(!parse_triggers("{}", {}).errors.empty());
+    }
+
+    TEST_CASE("the library keeps a game's triggers beside its areas")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        std::vector<std::string> errors;
+        CHECK(lib.load_triggers(kGame, errors).empty());
+        CHECK(lib.set_trigger(kGame, "Airborne", airborne()).empty());
+        CHECK(fs::exists(lib.game_dir(kGame) / "triggers.json"));
+        REQUIRE(lib.set_region(kGame, "Lives", Region(Target::WRAM, 0x100, 0x100)).empty());
+        MemoryTrigger low;
+        low.where = { Target::WRAM, 0x100, 0x100 };
+        low.region = "Lives";
+        low.test = TriggerTest::Below;
+        low.value = 2;
+        CHECK(lib.set_trigger(kGame, "Nearly dead", low).empty());
+        auto all = lib.load_triggers(kGame, errors);
+        CHECK(errors.empty());
+        CHECK(all.size() == 2);
+        // The area moves: the trigger reads where it is now.
+        REQUIRE(lib.set_region(kGame, "Lives", Region(Target::WRAM, 0x180, 0x180)).empty());
+        CHECK(lib.load_triggers(kGame, errors)["Nearly dead"].where.first == 0x180u);
+
+        CHECK_FALSE(lib.set_trigger(kGame, "bad!", airborne()).empty());
+        auto wide = airborne();
+        wide.where.last = 0x80;
+        CHECK_FALSE(lib.set_trigger(kGame, "Wide", wide).empty());
+        CHECK(lib.delete_trigger(kGame, "Airborne").empty());
+        CHECK_FALSE(lib.delete_trigger(kGame, "Airborne").empty());
+        CHECK(lib.load_triggers(kGame, errors).size() == 1);
+    }
+
+    TEST_CASE("a rule gated on a trigger fires only in frames where it is true")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ counter("Airborne") }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        for (int i = 0; i < 10; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 0); // on the ground
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        for (int i = 0; i < 7; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 7);
+        mem.of(Target::WRAM)[0x72] = 0x00;
+        for (int i = 0; i < 10; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 7);
+        CHECK(e.missing_triggers().empty());
+    }
+
+    TEST_CASE("while not: the other frames")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ counter("Airborne", true) }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        for (int i = 0; i < 4; i++)
+            e.on_frame(mem);
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        for (int i = 0; i < 4; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 4);
+    }
+
+    TEST_CASE("a trigger the game doesn't have: the rule never fires, either way, and the engine says which")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ counter("Swimming"), counter("Swimming", true), counter("") }));
+        e.set_active(true);
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 5); // only the rule without a gate
+        CHECK(e.missing_triggers() == std::vector<std::string>{ "Swimming" });
+    }
+
+    TEST_CASE("the gate keeps the rule's own timing: a button only answers while the trigger is true")
+    {
+        FakeMemory mem;
+        Engine e;
+        Rule key = counter("Airborne");
+        key.when.type = TriggerType::Hotkey;
+        key.when.hotkey = 2;
+        e.set_recipe(recipe_of({ key }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        e.press_hotkey(2);
+        e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 0);
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        e.on_frame(mem); // true, but no press
+        CHECK(mem.of(Target::WRAM)[0x10] == 0);
+        e.press_hotkey(2);
+        e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 1);
+    }
+
+    TEST_CASE("every rule sees the trigger as the frame started, whatever an earlier rule writes")
+    {
+        FakeMemory mem;
+        Engine e;
+        // The first rule clears the flag's byte every frame; the second is gated on the flag.
+        Rule clear;
+        clear.name = "clear";
+        clear.range = { Target::WRAM, 0x72, 0x72 };
+        clear.op = { .type = OpType::Fill, .value = 0 };
+        clear.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        e.set_recipe(recipe_of({ clear, counter("Airborne") }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        mem.of(Target::WRAM)[0x72] = 0x08; // the game set it during the frame before
+        e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x72] == 0);
+        CHECK(mem.of(Target::WRAM)[0x10] == 1);
+        e.on_frame(mem); // now it reads as cleared
+        CHECK(mem.of(Target::WRAM)[0x10] == 1);
+    }
+
+    TEST_CASE("a gated random rule replays the same when the trigger is true at the same frames")
+    {
+        auto run = [](bool gated_frames_differ) {
+            FakeMemory mem;
+            Engine e;
+            Rule noise;
+            noise.name = "noise";
+            noise.range = { Target::WRAM, 0x1000, 0x1FFF };
+            noise.op = { .type = OpType::Random, .min = 0, .max = 255 };
+            noise.when = { .type = TriggerType::ChancePerFrame, .chance = 0.5 };
+            noise.when.only_while = "Airborne";
+            noise.count = 4;
+            e.set_recipe(recipe_of({ noise }));
+            e.set_memory_triggers({ { "Airborne", airborne() } });
+            e.set_active(true);
+            for (int i = 0; i < 300; i++)
+            {
+                mem.of(Target::WRAM)[0x72] = (i / 20) % 2 ? 0x08 : 0x00;
+                if (gated_frames_differ && i == 150)
+                    mem.of(Target::WRAM)[0x72] ^= 0x08;
+                e.on_frame(mem);
+            }
+            mem.of(Target::WRAM)[0x72] = 0;
+            return mem.bytes;
+        };
+        CHECK(run(false) == run(false));
+        CHECK(run(false) != run(true));
+    }
+
+    TEST_CASE("a rollback restores a gated rule like any other: the same frames again give the same bytes")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ counter("Airborne") }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        auto snap = e.snapshot();
+        auto bytes = mem.bytes;
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        auto after = mem.bytes;
+        e.restore(snap);
+        mem.bytes = bytes;
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        CHECK(mem.bytes == after);
+    }
+
+    TEST_CASE("the recipe file: while and while_not in a rule's when")
+    {
+        Recipe r = recipe_of({ counter("Airborne"), counter("Airborne", true), counter("") });
+        std::string text = write_recipe(r);
+        CHECK(text.find("\"while\": \"Airborne\"") != std::string::npos);
+        CHECK(text.find("\"while_not\": \"Airborne\"") != std::string::npos);
+        auto back = parse_recipe(text, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].when.only_while == "Airborne");
+        CHECK(!back.recipe->rules[0].when.only_while_not);
+        CHECK(back.recipe->rules[1].when.only_while_not);
+        CHECK(back.recipe->rules[2].when.only_while.empty());
+        CHECK(write_recipe(*back.recipe) == text);
+
+        auto both = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":["0x10","0x10"],
+            "op":{"type":"random"},"when":{"every_frames":1,"while":"A","while_not":"B"}}]})",
+                                 {});
+        CHECK(!both.recipe);
+        auto at_load = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":["0x10","0x10"],
+            "op":{"type":"random"},"when":{"at_load":true,"while":"A"}}]})",
+                                    {});
+        CHECK(!at_load.recipe);
+    }
+
+    TEST_CASE("a rule in words says its gate")
+    {
+        CHECK(describe_trigger(counter("Airborne").when) == "every frame, while Airborne");
+        CHECK(describe_trigger(counter("Airborne", true).when) == "every frame, while not Airborne");
+    }
+}
+
+TEST_SUITE("places of some bits (#90)")
+{
+    Rule on_bit(Op op)
+    {
+        Rule r;
+        r.name = "flag";
+        r.range = { Target::WRAM, 0x72, 0x72 };
+        r.bits = 0x08;
+        r.op = op;
+        r.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        return r;
+    }
+
+    TEST_CASE("a fill on one bit sets that bit and leaves the other seven")
+    {
+        FakeMemory mem;
+        mem.of(Target::WRAM)[0x72] = 0xA1;
+        Engine e;
+        e.set_recipe(recipe_of({ on_bit({ .type = OpType::Fill, .value = 0xFF }) }));
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x72] == 0xA9);
+        REQUIRE(e.event_log().size() == 1);
+        CHECK(e.event_log()[0].write.old_value == 0xA1);
+        CHECK(e.event_log()[0].write.new_value == 0xA9); // what landed, not what the op drew
+        e.on_frame(mem); // already set: nothing changes, nothing is logged
+        CHECK(e.event_log().size() == 1);
+    }
+
+    TEST_CASE("a freeze on one bit holds the bit while the game changes the rest")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ on_bit({ .type = OpType::Freeze, .value = 0x00 }) }));
+        e.set_active(true);
+        for (int i = 0; i < 20; i++)
+        {
+            mem.of(Target::WRAM)[0x72] = uint8_t(i * 37 + 8); // the game writes the whole byte
+            e.on_frame(mem);
+            CHECK((mem.of(Target::WRAM)[0x72] & 0x08) == 0);
+            CHECK((mem.of(Target::WRAM)[0x72] & 0xF7) == (uint8_t(i * 37 + 8) & 0xF7));
+        }
+    }
+
+    TEST_CASE("random values on a few bits never reach the others")
+    {
+        FakeMemory mem;
+        std::fill(mem.of(Target::WRAM).begin(), mem.of(Target::WRAM).begin() + 0x100, uint8_t(0x55));
+        Engine e;
+        Rule r = on_bit({ .type = OpType::Random, .min = 0, .max = 255 });
+        r.range = { Target::WRAM, 0, 0xFF };
+        r.bits = 0x0C;
+        r.count = 64;
+        e.set_recipe(recipe_of({ r }));
+        e.set_active(true);
+        for (int i = 0; i < 50; i++)
+            e.on_frame(mem);
+        bool changed = false;
+        for (int i = 0; i < 0x100; i++)
+        {
+            uint8_t v = mem.of(Target::WRAM)[size_t(i)];
+            CHECK((v & 0xF3) == (0x55 & 0xF3));
+            changed |= v != 0x55;
+        }
+        CHECK(changed);
+        for (auto &ev : e.event_log())
+            CHECK(((ev.write.old_value ^ ev.write.new_value) & 0xF3) == 0);
+    }
+
+    TEST_CASE("an area op on a place of some bits works on those bits only")
+    {
+        FakeMemory mem;
+        for (int i = 0; i < 4; i++)
+            mem.of(Target::WRAM)[0x200 + size_t(i)] = uint8_t(0xF0 | i); // 0,1,2,3 in the low bits
+        Engine e;
+        Rule r = on_bit({ .type = OpType::Flip, .axis = Axis::Horizontal });
+        r.range = { Target::WRAM, 0x200, 0x203 };
+        r.bits = 0x0F;
+        r.when = { .type = TriggerType::OnceAtFrame, .frame = 1 };
+        e.set_recipe(recipe_of({ r }));
+        e.set_active(true);
+        e.on_frame(mem);
+        for (int i = 0; i < 4; i++)
+            CHECK(mem.of(Target::WRAM)[0x200 + size_t(i)] == uint8_t(0xF0 | (3 - i)));
+    }
+
+    TEST_CASE("a rule with every bit is exactly the rule it was")
+    {
+        auto run = [](uint8_t bits) {
+            FakeMemory mem;
+            Engine e;
+            Rule r = on_bit({ .type = OpType::Random, .min = 0, .max = 255 });
+            r.range = { Target::WRAM, 0, 0xFFF };
+            r.bits = bits;
+            r.count = 8;
+            e.set_recipe(recipe_of({ r }));
+            e.set_active(true);
+            for (int i = 0; i < 100; i++)
+                e.on_frame(mem);
+            return mem.bytes;
+        };
+        Rule plain;
+        CHECK(plain.bits == 0xFF);
+        CHECK(run(0xFF) != run(0x0F));
+    }
+
+    TEST_CASE("no bits is no place")
+    {
+        FakeMemory mem;
+        Rule r = on_bit({ .type = OpType::Fill, .value = 1 });
+        CHECK(!validate_rule(r, mem));
+        r.bits = 0;
+        CHECK(validate_rule(r, mem));
+        Region none(Target::WRAM, 1, 1);
+        none.bits = 0;
+        CHECK(validate_region(none, mem));
+    }
+
+    TEST_CASE("the files: only_bits on a rule, a recipe's area and a named area of the game")
+    {
+        Recipe r = recipe_of({ on_bit({ .type = OpType::Fill, .value = 0xFF }) });
+        RecipeArea area;
+        area.name = "flags";
+        area.where = Region(Target::WRAM, 0x80, 0x8F);
+        area.where.bits = 0xC0;
+        r.areas.push_back(area);
+        Rule on_area = on_bit({ .type = OpType::Fill, .value = 0 });
+        set_place(on_area, area.where);
+        on_area.area = "flags";
+        r.rules.push_back(on_area);
+        std::string text = write_recipe(r);
+        CHECK(text.find("\"only_bits\": \"0x08\"") != std::string::npos);
+        CHECK(text.find("\"only_bits\": \"0xC0\"") != std::string::npos);
+        auto back = parse_recipe(text, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].bits == 0x08);
+        CHECK(back.recipe->areas[0].where.bits == 0xC0);
+        CHECK(back.recipe->rules[1].bits == 0xC0);
+        CHECK(write_recipe(*back.recipe) == text);
+
+        Regions regions;
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 0x08;
+        regions["Airborne flag"] = flag;
+        std::string file = write_regions(regions);
+        CHECK(file.find("\"only_bits\": \"0x08\"") != std::string::npos);
+        auto read = parse_regions(file);
+        CHECK(read.errors.empty());
+        CHECK(read.regions["Airborne flag"].bits == 0x08);
+        CHECK(read.regions["Airborne flag"].same_place(flag));
+        CHECK(!read.regions["Airborne flag"].same_place(Region(Target::WRAM, 0x72, 0x72)));
+
+        // A rule on the named bit gets its bits from the area, and says only the name.
+        auto named = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":"Airborne flag",
+            "op":{"type":"fill","value":255},"when":{"every_frames":1}}]})",
+                                  regions);
+        REQUIRE(named.recipe);
+        CHECK(named.recipe->rules[0].bits == 0x08);
+        CHECK(write_recipe(*named.recipe).find("only_bits") == std::string::npos);
+        auto own = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":"Airborne flag",
+            "only_bits":"0x01","op":{"type":"fill","value":255},"when":{"every_frames":1}}]})",
+                                regions);
+        CHECK(!own.recipe);
+        auto zero = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":["0x10","0x10"],
+            "only_bits":0,"op":{"type":"fill","value":255},"when":{"every_frames":1}}]})",
+                                 {});
+        CHECK(!zero.recipe);
+    }
+
+    TEST_CASE("a rule in words says its bits")
+    {
+        CHECK(describe_range(on_bit({ .type = OpType::Fill, .value = 1 })) == "wram 0x00072..0x00072 (bit 3)");
+        Rule r = on_bit({ .type = OpType::Fill, .value = 1 });
+        r.bits = 0x0C;
+        CHECK(describe_range(r) == "wram 0x00072..0x00072 (bits 0x0C)");
+    }
+}

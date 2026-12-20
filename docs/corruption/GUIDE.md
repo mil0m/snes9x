@@ -5,7 +5,7 @@ itself, while it runs, for glitches you'd never see otherwise. This guide is als
 app: the **?** button at the top of the Corruption panel, or **Corruption > Guide…**.
 
 **Contents:** Start here · The panel and the Workshop · Getting back to normal · Keeping a good
-one · The words · The F7 key and the buttons · Recipes and rules · When the game crashes · Sharing with a friend · The memory viewer · Finding where a number is kept ·
+one · The words · The F7 key and the buttons · Recipes and rules · When the game crashes · Sharing with a friend · The memory viewer · Finding where a number is kept · Rules that wait for the game: triggers ·
 Corrupting the ROM · Survivors and pins · Editing memory like a picture · Tips · When nothing
 seems to happen
 
@@ -472,8 +472,9 @@ Lives, energy, money, a position: the game keeps each somewhere in its work RAM 
 and a rule aimed at exactly that place does exactly one thing. The Workshop's **Find** page
 finds the place by asking what the number did.
 
-1. Pick how big the number can get: **Small** (0 to 255, one byte: lives, energy) or
-   **Big** (up to 65,535, two bytes: money, a score). Try Small first.
+1. Pick what to look for: **A small number** (0 to 255, one byte: lives, energy), **A big
+   number** (up to 65,535, two bytes: money, a score) or **A flag** (one bit, see below).
+   Try a small number first.
 2. Press **Start**. The app remembers every byte of work RAM as it is now.
 3. Play. After something happens (or doesn't), say what the number did **since your last
    answer**: **Stayed the Same**, **Changed**, **Went Up**, **Went Down**. If you can read
@@ -502,6 +503,60 @@ A wrong answer throws the right place out, and you only notice when nothing is l
 - Several places can be left that all follow the number (the real one and copies made for
   drawing it). **Set Now** tells them apart: writing to a copy changes nothing for long.
 - A number that never changes while you search can't be found: make it change.
+
+### A flag: one bit
+
+A game keeps its yes-or-no facts as single bits, eight to a byte: in the air, facing left,
+has the key, the door is open. Pick **A flag: on or off (one bit)** and the search is for
+one bit. Every bit of work RAM is a place (over a million), and the answers read **Stayed
+the Same**, **Changed**, **Turned On**, **Turned Off**, with **Is On** and **Is Off** for
+when you know which it is right now.
+
+- Jump, and while in the air press **Is On** (or **Turned On**). Land, **Turned Off**.
+  Stand still a while, **Stayed the Same**. A million bits take more answers than a number
+  does, and Stayed the Same throws out the most.
+- If you don't know which way round the game keeps it (on for "in the air", or on for "on
+  the ground"), use **Changed** and **Stayed the Same**: they work either way.
+- A place reads like `0x00072 bit 3`: byte `0x00072`, and in it the bit worth 8.
+- **Set Now** writes 1 or 0 to that bit only. **Name It…** keeps the byte *with only that
+  bit*: a rule on that area changes the one flag and leaves the byte's other seven alone.
+
+## Rules that wait for the game: triggers
+
+A **trigger** is a name for something the game's memory says: *Airborne* (this bit is on),
+*Nearly dead* (this number is below 2). A rule can wait for one, and then it only fires
+while the trigger is true: corruption that follows the play.
+
+1. Find the place on the **Find** page (a flag or a number).
+2. With it selected, **Make a Trigger…**: give it a name and say when it is true. A flag:
+   *the bit is on* or *the bit is off*. A number: *is*, *is above* or *is below* a value.
+   It starts from what the place holds right now.
+3. In a rule (**+ Rule**, or edit one), under **When**, pick the trigger in **Only while**:
+   *Airborne*, or *Not Airborne* for the other frames.
+
+The trigger is kept for the game, like a named area: every recipe can use it, and so can
+everyone in the library.
+
+- **The rule keeps its own timing.** *Only while* is a gate on top of When. *Every 1
+  frames* with *Only while: Airborne* fires every frame Mario is in the air; *Every 30
+  frames* about twice a second while he is; *When I press a button* only answers while he is.
+- *Once, when the run starts* can't wait for a trigger: it fires before the game has run.
+- The trigger is read as each frame starts, so a rule answers one frame after the game
+  changed the flag.
+- A rule can change the very byte its trigger reads (and that can be the fun of it). If a
+  rule then never stops, or never starts, that is why.
+- A recipe from someone else that names a trigger your game doesn't have: the rule never
+  fires, and the rule editor says *this game has no such trigger*. Make one of that name.
+- There is no list of the game's triggers to rename or delete yet. They are in
+  `triggers.json` in the game's folder of the library, which can be edited by hand.
+
+### Only some bits of a byte
+
+Under **Where**, **Bits** says which bits of each byte a rule may change: *All eight* (as
+rules always did) or *Only bit N*. Whatever the rule writes (a fill, a freeze, random
+values), the other bits stay as the game has them. A named flag from the Find page brings
+its bit along when you pick it under **Area**. So *Fill with 0* on *Airborne flag*, every
+frame, means "never in the air", and nothing else kept in that byte is touched.
 
 ## Corrupting the ROM
 

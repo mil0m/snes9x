@@ -97,6 +97,11 @@ class Tree : public QTreeWidget
 // "64 × 32", "4,096 bytes": how big a place is, for the list's second column.
 QString sizeText(const Region &where)
 {
+    if (where.bits != 0xFF && where.length() == 1) // a flag (#90)
+    {
+        int b = single_bit(where.bits);
+        return b >= 0 ? QObject::tr("bit %1").arg(b) : QObject::tr("some bits");
+    }
     if (where.shape)
         return where.shape->bytes() == 1 ? QObject::tr("1 byte")
                                          : QObject::tr("%1 bytes").arg(QLocale().toString(qulonglong(where.shape->bytes())));
@@ -210,6 +215,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         sizes.sizes = this->source.sizes();
         RuleEditor editor(rule, this->source.regions(), sizes, this);
         editor.setAreas(this->source.areas());
+        editor.setTriggers(this->source.triggers());
         if (op)
             editor.setOp(*op);
         editor.setCompact(compact);

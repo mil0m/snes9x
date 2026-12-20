@@ -41,6 +41,7 @@ struct MemorySource
     virtual std::vector<uint8_t> palette() = 0;                                  // CGRAM now, for the tile view
     virtual std::array<size_t, corrupt::kTargetCount> sizes() = 0;
     virtual corrupt::Regions regions() = 0;
+    virtual corrupt::MemoryTriggers triggers() { return {}; } // the game's memory triggers (#90)
     virtual std::string addRule(const corrupt::Rule &rule) = 0; // error or empty
     // Sets those bytes to `value` now and keeps them in the recipe as patches. Error or empty.
     virtual std::string paint(corrupt::Target target, const std::vector<uint32_t> &offsets, uint8_t value) = 0;

@@ -311,6 +311,8 @@ std::optional<std::string> validate_region(const Region &region, const MemoryAcc
 {
     if (region.shape && region.rect)
         return "a place is a rectangle or a shape, not both";
+    if (region.bits == 0)
+        return "a place needs at least one bit";
     if (auto err = validate_range(region, mem))
         return err;
     if (region.shape)

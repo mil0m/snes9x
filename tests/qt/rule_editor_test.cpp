@@ -976,3 +976,124 @@ TEST_CASE("script ops pick an engine of the game's, or any; without one the page
     QApplication::processEvents();
     CHECK_FALSE(ok_enabled(e)); // a nudge by nothing
 }
+
+TEST_SUITE("the rule editor: bits and triggers (#90)")
+{
+    MemoryTriggers game_triggers()
+    {
+        MemoryTrigger air;
+        air.where = { Target::WRAM, 0x72, 0x72 };
+        air.bit = 3;
+        MemoryTrigger low;
+        low.where = { Target::WRAM, 0x100, 0x100 };
+        low.test = TriggerTest::Below;
+        low.value = 2;
+        return { { "Airborne", air }, { "Nearly dead", low } };
+    }
+
+    TEST_CASE("Only while: always by default; a trigger, or not it, is kept in the rule's when")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        RuleEditor e(rule, {}, sizes);
+        auto gate = child<QComboBox>(e, "while");
+        CHECK(gate->count() == 1); // no triggers yet: Always
+        CHECK(e.rule().when.only_while.empty());
+        CHECK(!gate->toolTip().isEmpty());
+        e.setTriggers(game_triggers());
+        CHECK(gate->count() == 5);
+        CHECK(gate->currentIndex() == 0);
+        for (int i = 0; i < gate->count(); i++)
+            CHECK_MESSAGE(!gate->itemData(i, Qt::ToolTipRole).toString().isEmpty(), i);
+        CHECK(gate->itemData(1, Qt::ToolTipRole).toString().contains("wram 0x00072 bit 3 is 1"));
+        choose(e, "while", "Airborne");
+        CHECK(e.rule().when.only_while == "Airborne");
+        CHECK(!e.rule().when.only_while_not);
+        CHECK(child<QLabel>(e, "summary")->text().contains("while Airborne"));
+        choose(e, "while", "!Nearly dead");
+        CHECK(e.rule().when.only_while == "Nearly dead");
+        CHECK(e.rule().when.only_while_not);
+        CHECK(ok_enabled(e));
+        CHECK(ui::audit(&e).isEmpty());
+    }
+
+    TEST_CASE("a rule's gate loads, also when the game doesn't have the trigger, and that is said")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        rule.when.only_while = "Airborne";
+        rule.when.only_while_not = true;
+        RuleEditor e(rule, {}, sizes);
+        e.setTriggers(game_triggers());
+        CHECK(child<QComboBox>(e, "while")->currentData().toString() == "!Airborne");
+        CHECK(e.rule().when.only_while == "Airborne");
+        CHECK(e.rule().when.only_while_not);
+
+        rule.when.only_while = "Swimming";
+        rule.when.only_while_not = false;
+        RuleEditor gone(rule, {}, sizes);
+        gone.setTriggers(game_triggers());
+        auto gate = child<QComboBox>(gone, "while");
+        CHECK(gate->currentText().contains("no such trigger"));
+        CHECK(gone.rule().when.only_while == "Swimming"); // kept: the library may get it later
+        CHECK(gate->count() == 6);
+    }
+
+    TEST_CASE("once, when the run starts, can't wait for a trigger")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        rule.when.only_while = "Airborne";
+        RuleEditor e(rule, {}, sizes);
+        e.setTriggers(game_triggers());
+        choose(e, "when", "at_load");
+        CHECK(!child<QComboBox>(e, "while")->isEnabled());
+        CHECK(e.rule().when.only_while.empty());
+    }
+
+    TEST_CASE("Bits: whole bytes by default; one bit is kept in the rule and said in its line")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        rule.range = { Target::WRAM, 0x72, 0x72 };
+        RuleEditor e(rule, {}, sizes);
+        auto bits = child<QComboBox>(e, "bits");
+        CHECK(bits->count() == 9);
+        CHECK(bits->currentData().toInt() == 0xFF);
+        CHECK(e.rule().bits == 0xFF);
+        bits->setCurrentIndex(bits->findData(0x08));
+        CHECK(e.rule().bits == 0x08);
+        CHECK(child<QLabel>(e, "summary")->text().contains("(bit 3)"));
+        for (int i = 0; i < bits->count(); i++)
+            CHECK_MESSAGE(!bits->itemData(i, Qt::ToolTipRole).toString().isEmpty(), i);
+
+        // A mask written by hand gets an entry of its own and survives the editor.
+        rule.bits = 0x0C;
+        RuleEditor odd(rule, {}, sizes);
+        CHECK(child<QComboBox>(odd, "bits")->count() == 10);
+        CHECK(odd.rule().bits == 0x0C);
+        CHECK(ui::audit(&odd).isEmpty());
+    }
+
+    TEST_CASE("a named bit of the game: picking it under Area brings its bit, and the field is locked to it")
+    {
+        SizedMemory sizes;
+        Regions regions;
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 0x08;
+        regions["Airborne flag"] = flag;
+        RuleEditor e(default_rule(), regions, sizes);
+        auto area = child<QComboBox>(e, "region");
+        int i = area->findData("Airborne flag");
+        REQUIRE(i >= 0);
+        CHECK(area->itemData(i, Qt::ToolTipRole).toString().contains("only bit 3"));
+        area->setCurrentIndex(i);
+        auto bits = child<QComboBox>(e, "bits");
+        CHECK(bits->currentData().toInt() == 0x08);
+        CHECK(!bits->isEnabled());
+        CHECK(e.rule().bits == 0x08);
+        CHECK(e.rule().region == "Airborne flag");
+        area->setCurrentIndex(0); // back to a typed range
+        CHECK(bits->isEnabled());
+    }
+}

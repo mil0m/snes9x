@@ -2,6 +2,7 @@
 #include "recipe.h"
 
 #include <deque>
+#include <map>
 #include <span>
 #include <unordered_map>
 #include <functional>
@@ -73,6 +74,12 @@ class Engine
     // nearest area below it that has rules, else after the last of the nearest above.
     void move_rule(size_t from, size_t to);
     void move_area(const std::string &name, size_t to);
+    // The game's memory triggers (#90), for rules gated on one (Trigger::only_while). Checked
+    // once at the start of each frame, before anything is written; no restart.
+    void set_memory_triggers(MemoryTriggers triggers) { memory_triggers = std::move(triggers); }
+    const MemoryTriggers &game_triggers() const { return memory_triggers; }
+    // The triggers the rules name that the game doesn't have: those rules never fire.
+    std::vector<std::string> missing_triggers() const;
     void set_hot_mask(HotMask mask); // for rules with avoid_hot; no restart
     void set_locked(HotMask mask);   // bytes no rule may write (the ROM header and vectors); no restart
     // Guards (#58): the bodies of the functions in play. Rules and patches skip them; switches,
@@ -260,6 +267,9 @@ class Engine
     bool is_active = false;
     uint64_t frame = 0;
     uint16_t pending_hotkeys = 0;
+    MemoryTriggers memory_triggers;
+    // Whether the rule's gate lets it fire this frame: no gate, or its trigger as `now` has it.
+    bool gate_open(const Trigger &when, const std::map<std::string, bool> &now) const;
     HeldInputs held_inputs;
     HeldInputs last_inputs; // the frame before's: a map that starts counts presses from them
     void step_strength_maps(); // at the start of a frame

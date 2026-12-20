@@ -159,3 +159,77 @@ TEST_SUITE("find a value (#89)")
         CHECK(std::string(value_test_words(ValueTest::Down)) == "went down");
     }
 }
+
+TEST_SUITE("find one bit (#90)")
+{
+    TEST_CASE("every bit of every byte is a place")
+    {
+        std::vector<uint8_t> ram(100, 0);
+        ValueSearch s;
+        s.start(ram, ValueSearch::kBit);
+        CHECK(s.bits());
+        CHECK(s.width() == ValueSearch::kBit);
+        CHECK(s.bytes_each() == 1);
+        CHECK(s.left() == 800);
+        CHECK(s.max_value() == 1);
+    }
+
+    TEST_CASE("turned on, turned off, stayed, changed: one flag among others in its byte")
+    {
+        std::vector<uint8_t> ram(64, 0);
+        ram[20] = 0x41; // other flags in the same byte
+        ValueSearch s;
+        s.start(ram, ValueSearch::kBit);
+        ram[20] |= 0x08; // the jump: bit 3 turns on
+        ram[30] = 0x08;  // and a bit elsewhere with it
+        ram[40] = 0xFF;  // noise
+        CHECK(s.answer(ValueTest::Up, ram) == 10);
+        CHECK(s.last_answer() == "turned on");
+        CHECK(s.holds(20, 3));
+        CHECK(!s.holds(20, 0)); // it was on before and still is: it didn't turn on
+        ram[30] = 0x00;
+        ram[40] = 0x0F;
+        CHECK(s.answer(ValueTest::Same, ram) == 5); // 20.3 and the low four of 40
+        ram[20] &= ~0x08; // landed
+        ram[40] = 0x0E;
+        CHECK(s.answer(ValueTest::Down, ram) == 2);
+        CHECK(s.last_answer() == "turned off");
+        ram[20] |= 0x08;
+        CHECK(s.answer(ValueTest::Changed, ram) == 1);
+        auto hits = s.hits(ram, 10);
+        REQUIRE(hits.size() == 1);
+        CHECK(hits[0].offset == 20);
+        CHECK(hits[0].bit == 3);
+        CHECK(hits[0].was == 1);
+        ram[20] &= ~0x08;
+        CHECK(s.hits(ram, 10)[0].now == 0); // live
+        CHECK(s.hits(ram, 10)[0].was == 1);
+    }
+
+    TEST_CASE("is on and is off, also as the first answer, and undo")
+    {
+        std::vector<uint8_t> ram(10, 0);
+        ram[4] = 0x80;
+        ValueSearch s;
+        s.start(ram, ValueSearch::kBit);
+        s.clear();
+        CHECK(s.answer(ValueTest::Is, ram, 1) == 1); // starts a search for a bit again
+        CHECK(s.bits());
+        CHECK(s.last_answer() == "is on");
+        CHECK(s.holds(4, 7));
+        CHECK(!s.holds(4)); // a bit search has no whole bytes
+        CHECK(s.answer(ValueTest::Is, ram, 0) == 0);
+        CHECK(s.last_answer() == "is off");
+        CHECK(s.undo());
+        CHECK(s.left() == 1);
+    }
+
+    TEST_CASE("a byte search's places have no bit")
+    {
+        std::vector<uint8_t> ram(10, 0);
+        ValueSearch s;
+        s.start(ram, 1);
+        CHECK(!s.bits());
+        CHECK(s.hits(ram, 1)[0].bit == -1);
+    }
+}

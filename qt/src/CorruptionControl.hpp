@@ -105,7 +105,7 @@ struct PanelStatus
 struct FindState
 {
     bool started = false;
-    int width = 1;      // bytes per value: 1 or 2
+    int width = 1;      // bytes per value: 1 or 2; 0 (ValueSearch::kBit): a search for one bit (#90)
     size_t left = 0;    // places still in
     size_t answers = 0; // answers given
     std::string last;   // the last answer in words ("went up"), or empty
@@ -209,10 +209,21 @@ class CorruptionControl
     virtual std::string findAnswer(corrupt::ValueTest, uint32_t /*number*/, int /*width*/) { return "No game loaded"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}
-    // Writes a value to a place once, to check it is the right one. Nothing is kept.
-    virtual std::string findSet(uint32_t /*offset*/, uint32_t /*value*/) { return "No game loaded"; }
-    // Keeps a place as a named area of the game (its regions), as long as the search's values.
-    virtual std::string findName(const std::string & /*name*/, uint32_t /*offset*/) { return "No game loaded"; }
+    // Writes a value to a place once, to check it is the right one. Nothing is kept. `bit`: of
+    // a search for one bit (0..7, the value 0 or 1; the byte's other bits stay), else -1.
+    virtual std::string findSet(uint32_t /*offset*/, int /*bit*/, uint32_t /*value*/) { return "No game loaded"; }
+    // Keeps a place as a named area of the game (its regions), as long as the search's values;
+    // a bit as its byte with only that bit.
+    virtual std::string findName(const std::string & /*name*/, uint32_t /*offset*/, int /*bit*/) { return "No game loaded"; }
+    // Keeps a condition on a place as a memory trigger of the game (#90, its triggers.json):
+    // the place as the search has it, true while its value is `test` `value`.
+    virtual std::string findMakeTrigger(const std::string & /*name*/, uint32_t /*offset*/, int /*bit*/,
+                                        corrupt::TriggerTest /*test*/, uint32_t /*value*/)
+    {
+        return "No game loaded";
+    }
+    // The game's memory triggers (#90), for a rule's When.
+    virtual corrupt::MemoryTriggers triggers() { return {}; }
 
     // Remote control.
     virtual RemoteState remote() = 0;

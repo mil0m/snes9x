@@ -124,8 +124,16 @@ std::string SessionControl::findAnswer(ValueTest test, uint32_t number, int widt
 }
 bool SessionControl::findUndo() { return session().findUndo(); }
 void SessionControl::findStop() { session().findStop(); }
-std::string SessionControl::findSet(uint32_t offset, uint32_t value) { return session().findSet(offset, value); }
-std::string SessionControl::findName(const std::string &name, uint32_t offset) { return session().findName(name, offset); }
+std::string SessionControl::findSet(uint32_t offset, int bit, uint32_t value) { return session().findSet(offset, bit, value); }
+std::string SessionControl::findName(const std::string &name, uint32_t offset, int bit)
+{
+    return session().findName(name, offset, bit);
+}
+std::string SessionControl::findMakeTrigger(const std::string &name, uint32_t offset, int bit, TriggerTest test, uint32_t value)
+{
+    return session().findMakeTrigger(name, offset, bit, test, value);
+}
+MemoryTriggers SessionControl::triggers() { return session().triggers(); }
 
 void SessionControl::keepMoment() { session().keepMoment(); }
 std::vector<MomentInfo> SessionControl::moments() { return session().moments(); }

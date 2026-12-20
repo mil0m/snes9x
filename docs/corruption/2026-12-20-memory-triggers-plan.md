@@ -1,6 +1,6 @@
 # Memory triggers: the game's own state as an input
 
-**Status (2026-12-20):** M1, M7 and Find's part taken by Mikael as #90 (see
+**Status (2026-12-20):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 to M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
@@ -171,3 +171,58 @@ one wrapper around the memory a rule writes through, so no op had to learn about
 **Not in #90:** a list of the game's triggers with rename and delete (M3; until then
 `triggers.json` is edited by hand), triggers in strength maps (M2, M4), events, a recipe
 carrying its triggers when shared (M6).
+
+### How #90 went
+
+Built as planned above, in one commit. What the measurements say (`corrupt-smoke`, the
+pseudo-player, five games):
+
+**A gated rule follows its trigger exactly (`--gate`, 3,600 frames a game).** A bit of work
+RAM that was on about half the time stood in for a flag. A rule on the picture lens (which
+can't change the game) gated on it, every frame:
+
+| Game | Flag on in | Rule fired | *While not* fired | Recipe gated, twice |
+|---|---|---|---|---|
+| Goof Troop | 1,800 frames | 1,800 | 1,800 | same state, 15 firings (30 ungated) |
+| Pocky & Rocky | 1,702 | 1,702 | 1,898 | same state, 14 (30) |
+| FE4 | 1,906 | 1,906 | 1,694 | same state, 14 (30) |
+| Zelda | 1,842 | 1,842 | 1,758 | same state, 14 (30) |
+| FF6 | 1,774 | 1,774 | 1,826 | same state, 16 (30) |
+
+Every frame went to the rule or to its *while not* twin, never both or neither, and the
+gentle WRAM noise recipe gated on the flag ended in the same state both times it was played.
+No cost that could be measured: 1.098 ms a frame gated and 1.095 ungated on Zelda, 1.325 and
+1.320 on FF6 (the other three ran beside other jobs and their timings are noise).
+
+**Finding a bit is harder than finding a number (`--find-bits`, a look every two seconds for
+two minutes, truthful answers, 100 bits of each kind).** No search lost its target. Searches
+that got down to 10 places, answering at every look:
+
+| Game | Busy bits | Changed 4+ times | Changed 2 or 3 times | Changed once |
+|---|---|---|---|---|
+| Goof Troop | 82 of 82 (7 answers) | 94 of 100 (9) | 87 of 100 (24) | 23 of 36 (39) |
+| Pocky & Rocky | 79 of 100 (7) | 49 of 100 (10) | 10 of 100 | 0 of 100 |
+| FE4 | 25 of 25 (4) | 32 of 100 (17) | 2 of 100 | 0 of 100 |
+| Zelda | 18 of 18 (4) | 14 of 100 (8) | 10 of 100 | 0 of 100 |
+| FF6 | 7 of 7 (23) | 20 of 100 (26) | 2 of 100 | 0 of 100 |
+
+- A bit that flips often is found, in a median of 4 to 7 answers on four games (23 on FF6).
+- A bit that flips a few times in two minutes is found on Goof Troop and mostly not on the
+  others: it flips together with hundreds or thousands of others (FF6: 121,816 bits changed
+  2 or 3 times), and one answer about a bit tells less than one about a number.
+- Answering only when it flipped (never *Stayed the Same*) is clearly worse, as with numbers.
+- Whether the direction is said (*Turned On*) or not (*Changed*) matters little.
+
+What this does not say: these are random bits with answers every two seconds, not a flag a
+person picked. A flag like "in the air" flips on the player's own action, many times a
+minute, which is the kind that is found. **Nobody has searched for a real flag by hand yet,
+and the Super Mario World example (`$7E0072`) is unchecked** (that is M5, and QA 73).
+
+Tests: 31 new engine cases, 3 on the real core (a rule gated on a bit of the test ROM's
+frame counter fires in the frames that bit is set; a rule on one bit of the counter holds it
+while the game counts on in the other seven; bit 0 found among 1,048,576), 8 for the Find
+page and the rule editor. All pass, also under AddressSanitizer; the tour's audit is empty.
+
+Left for later, beside M2 to M6: events (*changed*, *went up*, *went down*), a list of the
+game's triggers in the app, the panel saying a trigger is missing, triggers on the remote
+page, and Make a Trigger from the Memory page's selection.

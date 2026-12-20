@@ -611,6 +611,13 @@ void Engine::on_frame(MemoryAccess &real)
         return;
 
     frame++;
+    // The triggers the rules are gated on (#90), as the frame before left the memory: read
+    // once, so every rule sees the same answer whatever an earlier rule writes this frame.
+    std::map<std::string, bool> triggers_now;
+    for (auto &rule : current.rules)
+        if (auto &name = rule.when.only_while; !name.empty() && !triggers_now.count(name))
+            if (auto it = memory_triggers.find(name); it != memory_triggers.end())
+                triggers_now[name] = trigger_true(it->second, real);
     step_strength_maps();
     uint16_t hotkeys = pending_hotkeys;
     pending_hotkeys = 0;
@@ -701,6 +708,8 @@ void Engine::on_frame(MemoryAccess &real)
         if (map_state.reverting)
             continue;
         if (frame <= mutes[i])
+            continue;
+        if (!gate_open(rule.when, triggers_now))
             continue;
         auto events = tick_rule(rule, runtimes[i], mem, Rng::rule_seed(current.seed, rule.salt), i, frame, hotkeys,
                                 current.intensity, &hot_and_locked, &rules_locked, aim_for(i, mem));
@@ -955,6 +964,26 @@ void Engine::set_rule_strength_reset(size_t index, int reset)
 {
     if (index < current.rules.size())
         current.rules[index].strength_reset = std::clamp(reset, -1, 100);
+}
+
+bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &now) const
+{
+    if (when.only_while.empty())
+        return true;
+    auto it = now.find(when.only_while);
+    if (it == now.end())
+        return false; // a trigger the game doesn't have: never, whichever way it is asked
+    return it->second != when.only_while_not;
+}
+
+std::vector<std::string> Engine::missing_triggers() const
+{
+    std::vector<std::string> out;
+    for (auto &rule : current.rules)
+        if (auto &name = rule.when.only_while; !name.empty() && !memory_triggers.count(name) &&
+                                               std::find(out.begin(), out.end(), name) == out.end())
+            out.push_back(name);
+    return out;
 }
 
 void Engine::step_strength_maps()

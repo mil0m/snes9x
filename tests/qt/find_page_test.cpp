@@ -73,21 +73,41 @@ struct FindControl : FakeControl
         return search.undo();
     }
     void findStop() override { search.clear(); }
-    std::string findSet(uint32_t offset, uint32_t value) override
+    std::string findSet(uint32_t offset, int bit, uint32_t value) override
     {
-        for (int i = 0; i < search.width(); i++)
-            ram[offset + uint32_t(i)] = uint8_t(value >> (8 * i));
-        call("find set " + std::to_string(offset) + " " + std::to_string(value));
+        if (bit >= 0)
+            ram[offset] = uint8_t(value ? ram[offset] | (1u << bit) : ram[offset] & ~(1u << bit));
+        else
+            for (int i = 0; i < search.bytes_each(); i++)
+                ram[offset + uint32_t(i)] = uint8_t(value >> (8 * i));
+        call("find set " + std::to_string(offset) + (bit >= 0 ? " bit " + std::to_string(bit) : "") + " " + std::to_string(value));
         return {};
     }
-    std::string findName(const std::string &name, uint32_t offset) override
+    std::string findName(const std::string &name, uint32_t offset, int bit) override
     {
         if (named.count(name))
             return "There is already an area named " + name + ". Pick another name.";
-        named[name] = Region(Target::WRAM, offset, offset + uint32_t(search.width()) - 1);
+        named[name] = Region(Target::WRAM, offset, offset + uint32_t(search.bytes_each()) - 1);
+        if (bit >= 0)
+            named[name].bits = uint8_t(1u << bit);
         call("find name " + name);
         return {};
     }
+    MemoryTriggers made;
+    std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, TriggerTest test, uint32_t value) override
+    {
+        if (made.count(name))
+            return "There is already a trigger named " + name + ". Pick another name.";
+        MemoryTrigger t;
+        t.where = { Target::WRAM, offset, offset + uint32_t(bit >= 0 ? 1 : search.bytes_each()) - 1 };
+        t.bit = bit;
+        t.test = test;
+        t.value = value;
+        made[name] = t;
+        call("find trigger " + name);
+        return {};
+    }
+    MemoryTriggers triggers() override { return made; }
 };
 
 struct Page
@@ -104,6 +124,8 @@ struct Page
     QPushButton *set = child<QPushButton>(page, "find_set");
     QPushButton *name = child<QPushButton>(page, "find_name");
     QPushButton *show = child<QPushButton>(page, "find_show");
+    QPushButton *is_off = child<QPushButton>(page, "find_is_off");
+    QPushButton *trigger = child<QPushButton>(page, "find_trigger");
     QSpinBox *number = child<QSpinBox>(page, "find_number");
     QSpinBox *set_value = child<QSpinBox>(page, "find_set_value");
     QComboBox *size = child<QComboBox>(page, "find_size");
@@ -129,7 +151,7 @@ TEST_SUITE("find page (#89)")
         CHECK(p.start->isEnabled());
         CHECK(p.start->text() == "Start");
         CHECK(p.is->isEnabled());
-        for (auto b : { p.same, p.changed, p.up, p.down, p.undo, p.set, p.name, p.show })
+        for (auto b : { p.same, p.changed, p.up, p.down, p.undo, p.set, p.name, p.trigger, p.show })
             CHECK_MESSAGE(!b->isEnabled(), b->objectName().toStdString());
         CHECK(p.count->text().contains("No search yet"));
         CHECK(p.table->rowCount() == 0);
@@ -298,6 +320,128 @@ TEST_SUITE("find page (#89)")
         CHECK(ui::audit(&p.page).isEmpty());
         for (auto b : p.page.findChildren<QPushButton *>())
             CHECK_MESSAGE(!b->toolTip().isEmpty(), b->objectName().toStdString());
+    }
+
+    TEST_CASE("One bit (#90): the answers read as for a flag, and the places are bits")
+    {
+        Page p;
+        CHECK(p.up->text() == "Went Up");
+        CHECK(!p.is_off->isVisibleTo(&p.page));
+        p.control.ram[0x72] = 0x41; // other flags in the byte
+        p.size->setCurrentIndex(2);
+        CHECK(p.up->text() == "Turned On");
+        CHECK(p.down->text() == "Turned Off");
+        CHECK(p.is->text() == "Is On");
+        CHECK(p.is_off->isVisibleTo(&p.page));
+        CHECK(!p.number->isVisibleTo(&p.page));
+        CHECK(p.count->text().contains("Is On or Is Off"));
+        CHECK(ui::audit(&p.page).isEmpty());
+
+        p.start->click();
+        CHECK(p.control.calls.back() == "find start 0");
+        CHECK(p.count->text().contains("32,768 bits")); // 4,096 bytes
+        p.control.ram[0x72] |= 0x08; // the jump
+        p.up->click();
+        CHECK(p.control.calls.back() == "find turned on");
+        REQUIRE(p.table->rowCount() == 1);
+        CHECK(p.table->item(0, 0)->text() == "0x00072 bit 3");
+        CHECK(p.table->item(0, 0)->toolTip().contains("7E:0072"));
+        CHECK(p.table->item(0, 0)->toolTip().contains("worth 8"));
+        CHECK(p.table->item(0, 1)->text() == "1");
+        CHECK(p.table->item(0, 2)->text() == "1");
+        p.control.ram[0x72] &= ~0x08;
+        p.tick();
+        CHECK(p.table->item(0, 2)->text() == "0");
+        CHECK(p.table->item(0, 2)->toolTip() == "The bit is 0");
+        p.is_off->click();
+        CHECK(p.control.calls.back() == "find is off");
+        CHECK(p.table->rowCount() == 1);
+        p.is->click();
+        CHECK(p.control.calls.back() == "find is on");
+        CHECK(p.table->rowCount() == 0);
+        p.undo->click();
+        REQUIRE(p.table->rowCount() == 1);
+
+        // Set Now flips only that bit.
+        CHECK(p.set_value->maximum() == 1);
+        p.set_value->setValue(1);
+        p.set->click();
+        CHECK(p.control.calls.back() == "find set 114 bit 3 1");
+        CHECK(p.control.ram[0x72] == 0x49);
+        CHECK(p.message->text().contains("0x00072 bit 3"));
+
+        // Name It keeps the byte with only that bit; Show in Memory asks for the byte.
+        p.page.askName = [](const QString &, const QString &) { return std::optional<QString>("Airborne flag"); };
+        p.name->click();
+        REQUIRE(p.control.named.count("Airborne flag"));
+        CHECK(p.control.named["Airborne flag"].first == 0x72);
+        CHECK(p.control.named["Airborne flag"].last == 0x72);
+        CHECK(p.control.named["Airborne flag"].bits == 0x08);
+        CHECK(p.message->text().contains("only that bit"));
+        std::vector<std::pair<uint32_t, uint32_t>> asked;
+        p.page.onShowInMemory = [&](uint32_t first, uint32_t last) { asked.push_back({ first, last }); };
+        p.show->click();
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0] == std::pair<uint32_t, uint32_t>{ 0x72, 0x72 });
+        CHECK(ui::audit(&p.page).isEmpty());
+
+        // Back to a number: the words follow the size at the next Start.
+        p.size->setCurrentIndex(0);
+        CHECK(p.up->text() == "Turned On"); // the search on is still for a bit
+        p.start->click();
+        CHECK(p.up->text() == "Went Up");
+        CHECK(p.number->isVisibleTo(&p.page));
+    }
+
+    TEST_CASE("Make a Trigger (#90) keeps a condition on the picked place; a name already used is refused")
+    {
+        Page p;
+        std::fill(p.control.ram.begin(), p.control.ram.end(), uint8_t(0));
+        p.control.ram[0x72] = 0x08;
+        p.size->setCurrentIndex(2);
+        p.is->click(); // is on
+        REQUIRE(p.table->rowCount() == 1);
+        CHECK(p.trigger->isEnabled());
+        int width_asked = -1;
+        ValueHit place_asked;
+        p.page.askTrigger = [&](const ValueHit &place, int width) -> std::optional<FindPage::TriggerAsked> {
+            place_asked = place;
+            width_asked = width;
+            return FindPage::TriggerAsked{ "Airborne", TriggerTest::Is, 1 };
+        };
+        p.trigger->click();
+        CHECK(width_asked == ValueSearch::kBit);
+        CHECK(place_asked.offset == 0x72);
+        CHECK(place_asked.bit == 3);
+        REQUIRE(p.control.made.count("Airborne"));
+        CHECK(p.control.made["Airborne"].bit == 3);
+        CHECK(p.control.made["Airborne"].where.first == 0x72);
+        CHECK(p.control.made["Airborne"].value == 1);
+        CHECK(p.message->text().contains("Only while"));
+        p.trigger->click();
+        CHECK(p.message->tone() == ui::Tone::Error);
+        CHECK(p.message->text().contains("already a trigger named Airborne"));
+        size_t calls = p.control.calls.size();
+        p.page.askTrigger = [](const ValueHit &, int) { return std::optional<FindPage::TriggerAsked>(); };
+        p.trigger->click();
+        CHECK(p.control.calls.size() == calls);
+
+        // A number: is, above or below a value.
+        Page n;
+        n.number->setValue(3);
+        n.is->click();
+        n.table->selectRow(0);
+        n.page.askTrigger = [&](const ValueHit &place, int width) -> std::optional<FindPage::TriggerAsked> {
+            CHECK(width == 1);
+            CHECK(place.now == 3);
+            return FindPage::TriggerAsked{ "Nearly dead", TriggerTest::Below, 2 };
+        };
+        n.trigger->click();
+        REQUIRE(n.control.made.count("Nearly dead"));
+        CHECK(n.control.made["Nearly dead"].bit == -1);
+        CHECK(n.control.made["Nearly dead"].test == TriggerTest::Below);
+        CHECK(n.control.made["Nearly dead"].value == 2);
+        CHECK(n.control.made["Nearly dead"].where.first == 0x123);
     }
 
     TEST_CASE("in the Workshop: the sidebar says how many are left, and Show in Memory opens the Memory page")

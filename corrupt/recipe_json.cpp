@@ -104,6 +104,14 @@ std::optional<Target> get_target(Ctx &ctx, const json &v, const std::string &pat
     return std::nullopt;
 }
 
+// "only_bits" (#90): the bits of each byte a place is, 1..255 ("0x08" is bit 3). Absent: all.
+void get_only_bits(Ctx &ctx, const json &obj, const std::string &path, uint8_t &bits)
+{
+    if (obj.contains("only_bits"))
+        if (auto n = get_int_in(ctx, obj["only_bits"], path + ".only_bits", 1, 255))
+            bits = uint8_t(*n);
+}
+
 // A range is ["first", "last"], a region name, or absent (= the whole target).
 // Returns the range and, when it came from a region, the region's name.
 const RecipeArea *find_area_named(const std::vector<RecipeArea> &areas, const std::string &name)
@@ -403,7 +411,8 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
 {
     if (!require_object(ctx, w, path))
         return;
-    check_keys(ctx, w, path, { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "window" });
+    check_keys(ctx, w, path,
+               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "window", "while", "while_not" });
 
     int kinds = 0;
     for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load" })
@@ -447,6 +456,25 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
             t.hotkey = int(*n);
     }
 
+    // A gate on one of the game's memory triggers (#90), by name; the game's triggers.json
+    // says what it reads, so a name it doesn't have is no error here (the rule never fires).
+    if (w.contains("while") && w.contains("while_not"))
+        ctx.fail(path, "has both while and while_not; use one");
+    else
+        for (auto key : { "while", "while_not" })
+            if (w.contains(key))
+            {
+                if (!w[key].is_string() || w[key].get<std::string>().empty())
+                    ctx.fail(path + "." + key, "expected a memory trigger's name");
+                else if (t.type == TriggerType::AtLoad)
+                    ctx.fail(path + "." + key, "at_load fires before the game runs: it can't wait for a trigger");
+                else
+                {
+                    t.only_while = w[key].get<std::string>();
+                    t.only_while_not = std::string(key) == "while_not";
+                }
+            }
+
     if (w.contains("window"))
     {
         const json &win = w["window"];
@@ -469,7 +497,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         return std::nullopt;
 
     size_t errors_before = ctx.errors.size();
-    check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "area", "op", "when", "count", "pick", "enabled", "intensity",
+    check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "only_bits", "area", "op", "when", "count", "pick", "enabled", "intensity",
                                "strength_map", "strength_reset", "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
@@ -515,6 +543,14 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
             set_place(rule, range->first); // a named area of the game can be a rectangle too
             rule.region = range->second;
         }
+    }
+    // Its own bits (#90); a named area's or a recipe area's come with the place.
+    if (r.contains("only_bits"))
+    {
+        if (!rule.region.empty())
+            ctx.fail(path + ".only_bits", "the named area '" + rule.region + "' says its own bits");
+        else
+            get_only_bits(ctx, r, path, rule.bits);
     }
     // The recipe's area it's on: parse_recipe puts it where the area is.
     if (r.contains("area"))
@@ -750,6 +786,12 @@ void place_json(ojson &j, const Region &where)
                       { "height", where.rect->height } };
     else
         j["range"] = range_json(where);
+    if (where.bits != 0xFF)
+    {
+        char bits[8];
+        snprintf(bits, sizeof bits, "0x%02X", where.bits);
+        j["only_bits"] = bits;
+    }
 }
 
 ojson op_json(const Op &op)
@@ -865,6 +907,8 @@ ojson when_json(const Trigger &t)
     }
     if (t.window)
         w["window"] = ojson::array({ t.window->start, t.window->end });
+    if (!t.only_while.empty() && t.type != TriggerType::AtLoad)
+        w[t.only_while_not ? "while_not" : "while"] = t.only_while;
     return w;
 }
 
@@ -1399,7 +1443,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 std::string path = "areas[" + std::to_string(i) + "]";
                 if (!require_object(ctx, a, path))
                     continue;
-                check_keys(ctx, a, path, { "name", "target", "range", "rect", "shape" });
+                check_keys(ctx, a, path, { "name", "target", "range", "rect", "shape", "only_bits" });
                 if (!a.contains("name") || !a["name"].is_string())
                 {
                     ctx.fail(path, "needs a name");
@@ -1432,6 +1476,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     where = r->first;
                 if (!where)
                     continue;
+                get_only_bits(ctx, a, path, where->bits);
                 area.where = *where;
                 recipe.areas.push_back(area);
             }
@@ -1700,7 +1745,7 @@ RegionsResult parse_regions(std::string_view json_text)
         size_t before = ctx.errors.size();
         if (!require_object(ctx, entry, path))
             continue;
-        check_keys(ctx, entry, path, { "target", "range", "rect", "shape", "notes" });
+        check_keys(ctx, entry, path, { "target", "range", "rect", "shape", "only_bits", "notes" });
         if (!entry.contains("target") ||
             int(entry.contains("range")) + int(entry.contains("rect")) + int(entry.contains("shape")) != 1)
         {
@@ -1717,6 +1762,8 @@ RegionsResult parse_regions(std::string_view json_text)
             where = get_rect(ctx, entry["rect"], path + ".rect", *target);
         else if (auto range = get_range(ctx, entry, path, target, {}))
             where = range->first;
+        if (where)
+            get_only_bits(ctx, entry, path, where->bits);
         if (!where || ctx.errors.size() != before)
             continue;
         if (auto err = validate_region(*where, nominal))
@@ -1745,6 +1792,104 @@ std::string write_regions(const Regions &regions, const std::map<std::string, st
             all[name]["notes"] = it->second;
     }
     doc["regions"] = all;
+    return dump_compact(doc);
+}
+
+TriggersResult parse_triggers(std::string_view json_text, const Regions &regions)
+{
+    TriggersResult result;
+    Ctx ctx;
+    json doc;
+    try
+    {
+        doc = json::parse(json_text);
+    }
+    catch (const json::parse_error &e)
+    {
+        result.errors.push_back(std::string("not valid JSON: ") + e.what());
+        return result;
+    }
+    if (!doc.is_object() || !doc.contains("triggers") || !doc["triggers"].is_object())
+    {
+        result.errors.push_back("triggers: expected {\"format\": 1, \"triggers\": {...}}");
+        return result;
+    }
+
+    NominalMemory nominal;
+    for (auto &[name, entry] : doc["triggers"].items())
+    {
+        std::string path = "triggers." + name;
+        size_t before = ctx.errors.size();
+        if (!require_object(ctx, entry, path))
+            continue;
+        check_keys(ctx, entry, path, { "target", "range", "bit", "is", "above", "below", "notes" });
+        if (auto err = validate_region_name(name))
+            ctx.fail(path, "its name: " + *err);
+        MemoryTrigger t;
+        std::optional<Target> target;
+        if (entry.contains("target"))
+            target = get_target(ctx, entry["target"], path + ".target");
+        if (!entry.contains("range"))
+            ctx.fail(path, "needs a range: [first, last] or a named area");
+        else if (auto range = get_range(ctx, entry, path, target, regions))
+        {
+            t.where = range->first;
+            t.region = range->second;
+            if (range->first.rect || range->first.shape)
+                ctx.fail(path + ".range", "a trigger reads one or two bytes, not a rectangle or a shape");
+            // A named bit ("Airborne flag") is read as that bit.
+            if (int b = single_bit(range->first.bits); b >= 0 && t.where.length() == 1)
+                t.bit = b;
+        }
+        if (entry.contains("bit"))
+            if (auto b = get_int_in(ctx, entry["bit"], path + ".bit", 0, 7))
+                t.bit = int(*b);
+        int tests = 0;
+        for (auto test : { TriggerTest::Is, TriggerTest::Above, TriggerTest::Below })
+            if (entry.contains(trigger_test_name(test)))
+            {
+                tests++;
+                t.test = test;
+                if (auto v = get_int_in(ctx, entry[trigger_test_name(test)], path + "." + trigger_test_name(test), 0, 0xFFFF))
+                    t.value = uint32_t(*v);
+            }
+        if (tests != 1)
+            ctx.fail(path, "needs exactly one of is, above, below");
+        if (ctx.errors.size() != before)
+            continue;
+        if (auto err = validate_memory_trigger(t, nominal))
+        {
+            ctx.fail(path, *err);
+            continue;
+        }
+        result.triggers[name] = t;
+        if (entry.contains("notes") && entry["notes"].is_string())
+            result.notes[name] = entry["notes"].get<std::string>();
+    }
+    result.errors = ctx.errors;
+    return result;
+}
+
+std::string write_triggers(const MemoryTriggers &triggers, const std::map<std::string, std::string> &notes)
+{
+    ojson doc;
+    doc["format"] = 1;
+    ojson all = ojson::object();
+    for (auto &[name, t] : triggers) // sorted by name
+    {
+        ojson j = { { "target", target_name(t.where.target) } };
+        if (!t.region.empty())
+            j["range"] = t.region;
+        else
+            j["range"] = range_json(t.where);
+        if (t.bit >= 0)
+            j["bit"] = t.bit;
+        j[trigger_test_name(t.test)] = t.value;
+        if (auto it = notes.find(name); it != notes.end() && !it->second.empty())
+            j["notes"] = it->second;
+        all[name] = j;
+    }
+    doc["triggers"] = all;
     return dump_compact(doc);
 }
 

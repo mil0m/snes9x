@@ -294,7 +294,7 @@ bool opRomOnly(OpType op)
     return rom_only(op);
 }
 
-QString placeText(const Region &where)
+static QString wholePlaceText(const Region &where)
 {
     if (where.shape)
         return QObject::tr("%1 bytes in a shape, from %2 to %3")
@@ -310,6 +310,16 @@ QString placeText(const Region &where)
         .arg(hexa(where.first, where.target), hexa(where.last, where.target))
         .arg(where.length() == 1 ? QObject::tr("1 byte")
                                  : QObject::tr("%1 bytes").arg(QLocale().toString(qulonglong(where.length()))));
+}
+
+QString placeText(const Region &where)
+{
+    QString place = wholePlaceText(where);
+    if (where.bits == 0xFF)
+        return place;
+    if (int b = single_bit(where.bits); b >= 0)
+        return QObject::tr("%1, only bit %2").arg(place).arg(b);
+    return QObject::tr("%1, only bits %2").arg(place, hex2(where.bits));
 }
 
 namespace
@@ -549,6 +559,19 @@ void RuleEditor::buildForm()
     rect_height->setToolTip(tr("How many rows tall the rectangle is"));
     rect_row->setToolTip(tr("The row width it was drawn in: the pixel view's bytes per row"));
     where->addRow(tr("Rectangle"), rect_fields);
+    bits_combo = combo(where_box, "bits");
+    bits_combo->addItem(tr("All eight (whole bytes)"), 0xFF);
+    QStringList bit_tips{ tr("The rule changes whole bytes, as rules always did") };
+    for (int b = 0; b < 8; b++)
+    {
+        bits_combo->addItem(tr("Only bit %1 (worth %2)").arg(b).arg(1 << b), 1 << b);
+        bit_tips << tr("Only bit %1 of each byte changes; the other seven stay as the game has them").arg(b);
+    }
+    ui::itemTips(bits_combo, bit_tips);
+    bits_combo->setToolTip(tr("Which bits of each byte the rule may change, whatever it writes. Games pack eight "
+                              "on/off flags into one byte: one bit is one flag (found with A flag on the Find "
+                              "page), and the rule leaves the other seven alone."));
+    where->addRow(tr("Bits"), bits_combo);
     layout->addWidget(where_box);
     where_line = hint_label({}, this);
     where_line->setObjectName("where_line");
@@ -990,6 +1013,19 @@ void RuleEditor::buildForm()
     window_row->addWidget(new QLabel(tr("to"), when_box));
     window_row->addWidget(window_end, 1);
     when->addLayout(window_row);
+    auto while_row = new QHBoxLayout;
+    auto while_label = new QLabel(tr("Only while"), when_box);
+    while_combo = combo(when_box, "while");
+    while_combo->setToolTip(tr("Makes the rule wait for the game: it only fires in frames where this memory trigger "
+                               "is true (Airborne: every frame Mario is in the air). It keeps its own timing above, "
+                               "so pick Every 1 frames for \"the whole time\". Triggers are made on the Workshop's "
+                               "Find page, with Make a Trigger…"));
+    while_combo->setAccessibleName(tr("Only while this trigger is true"));
+    while_label->setBuddy(while_combo);
+    while_row->addWidget(while_label);
+    while_row->addWidget(while_combo, 1);
+    when->addLayout(while_row);
+    fillTriggers({});
     auto frames_hint = hint_label(tr("Frames count from turning the recipe on; 60 is about a second."), when_box);
     window_enabled->setToolTip(tr("Only fire between these two frames of the run"));
     window_start->setToolTip(tr("The first frame it may fire at"));
@@ -1066,6 +1102,7 @@ void RuleEditor::buildForm()
              { rect_row, tr("Row width it was drawn in") }, { op_combo, tr("What to do") },
              { copy_first, tr("Copy from, first byte") }, { copy_last, tr("Copy from, last byte") },
              { when_combo, tr("When it fires") }, { window_start, tr("First frame") },
+             { bits_combo, tr("Which bits of each byte") },
              { window_end, tr("Last frame") } })
         w->setAccessibleName(name);
 
@@ -1130,6 +1167,7 @@ void RuleEditor::load(const Rule &r)
     first_edit->setText(hexa(r.range.first, r.range.target));
     last_edit->setText(hexa(r.range.last, r.range.target));
     select(shape_combo, r.rect ? "rect" : "range");
+    selectBits(r.bits);
     rect_row->setValue(r.rect ? int(r.rect->row) : 64);
     rect_width->setValue(r.rect ? int(r.rect->width) : 16);
     rect_height->setValue(r.rect ? int(r.rect->height) : 16);
@@ -1263,6 +1301,7 @@ void RuleEditor::load(const Rule &r)
     window_enabled->setChecked(t.window.has_value());
     window_start->setValue(t.window ? int(std::min<uint64_t>(t.window->start, INT_MAX)) : 0);
     window_end->setValue(t.window ? int(std::min<uint64_t>(t.window->end, INT_MAX)) : 3600);
+    fillTriggers(t);
 
     select(role_combo, role_name(r.aim.role));
     in_functions->setChecked(r.aim.in_busy_functions);
@@ -1286,6 +1325,64 @@ void RuleEditor::load(const Rule &r)
     // The region last: choosing it locks the range fields to it.
     if (!r.region.empty() && regions.count(r.region))
         select(region_combo, qs(r.region));
+}
+
+// A mask that isn't all or one bit (from a recipe written by hand) gets an entry of its own.
+void RuleEditor::selectBits(uint8_t bits)
+{
+    QSignalBlocker quiet(bits_combo);
+    int i = bits_combo->findData(int(bits));
+    if (i < 0)
+    {
+        bits_combo->addItem(tr("Only bits %1").arg(hex2(bits)), int(bits));
+        i = bits_combo->count() - 1;
+        bits_combo->setItemData(i, tr("Only the bits set in %1 change; the others stay as the game has them").arg(hex2(bits)),
+                                Qt::ToolTipRole);
+    }
+    bits_combo->setCurrentIndex(i);
+}
+
+// "Only while": always, then each of the game's triggers, true and not. A trigger the rule
+// names that the game doesn't have stays listed, saying so. Data: the name, "!" before it for not.
+void RuleEditor::fillTriggers(const Trigger &chosen)
+{
+    QSignalBlocker quiet(while_combo);
+    while_combo->clear();
+    while_combo->addItem(tr("Always (no trigger)"), QString());
+    while_combo->setItemData(0, tr("The rule fires on its own timing, whatever the game is doing"), Qt::ToolTipRole);
+    auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
+        QString text = negated ? tr("Not %1").arg(qs(name)) : qs(name);
+        if (missing)
+            text = tr("%1 (this game has no such trigger)").arg(text);
+        while_combo->addItem(text, (negated ? "!" : "") + qs(name));
+        while_combo->setItemData(while_combo->count() - 1, tip, Qt::ToolTipRole);
+    };
+    for (auto &[name, t] : triggers)
+    {
+        QString what = qs(describe_memory_trigger(t));
+        add(name, false, tr("Only in frames where %1").arg(what), false);
+        add(name, true, tr("Only in frames where it is not so that %1").arg(what), false);
+    }
+    if (!chosen.only_while.empty() && !triggers.count(chosen.only_while))
+        add(chosen.only_while, chosen.only_while_not,
+            tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Find page, or "
+               "pick another."),
+            true);
+    if (!chosen.only_while.empty())
+        select(while_combo, (chosen.only_while_not ? "!" : "") + qs(chosen.only_while));
+}
+
+void RuleEditor::setTriggers(const MemoryTriggers &list)
+{
+    triggers = list;
+    Trigger chosen;
+    QString key = while_combo->currentData().toString();
+    chosen.only_while_not = key.startsWith('!');
+    chosen.only_while = key.mid(chosen.only_while_not ? 1 : 0).toStdString();
+    if (chosen.only_while.empty())
+        chosen = original.when;
+    fillTriggers(chosen);
+    refresh();
 }
 
 // The combo keeps a recipe area as "area:<name>", so it can't be taken for one of the game's.
@@ -1352,6 +1449,7 @@ void RuleEditor::regionChosen()
     target_combo->setEnabled(custom);
     first_edit->setEnabled(custom);
     last_edit->setEnabled(custom);
+    bits_combo->setEnabled(custom);
     if (custom)
         return;
     // The area says where, and what shape: the fields show it and can't be typed in.
@@ -1359,6 +1457,7 @@ void RuleEditor::regionChosen()
     first_edit->setText(hexa(where->first, where->target));
     last_edit->setText(hexa(where->last, where->target));
     select(shape_combo, where->rect ? "rect" : "range");
+    selectBits(where->bits);
     if (where->rect)
     {
         rect_row->setValue(int(where->rect->row));
@@ -1396,6 +1495,7 @@ RuleEditor::Built RuleEditor::build() const
         auto first = number(first_edit, "from", 0, UINT32_MAX, err);
         set_rect(r, r.range.target, uint32_t(first.value_or(0)),
                  Rect{ uint32_t(rect_row->value()), uint32_t(rect_width->value()), uint32_t(rect_height->value()) });
+        r.bits = uint8_t(bits_combo->currentData().toInt());
     }
     else
     {
@@ -1408,6 +1508,7 @@ RuleEditor::Built RuleEditor::build() const
         if (r.shape && (r.range.target != original.range.target || r.range.first != original.range.first ||
                         r.range.last != original.range.last))
             r.shape.reset();
+        r.bits = uint8_t(bits_combo->currentData().toInt());
     }
 
     Op op;
@@ -1520,6 +1621,11 @@ RuleEditor::Built RuleEditor::build() const
     }
     if (window_enabled->isChecked() && t.type != TriggerType::AtLoad)
         t.window = FrameWindow{ uint64_t(window_start->value()), uint64_t(window_end->value()) };
+    if (QString gate = while_combo->currentData().toString(); !gate.isEmpty() && t.type != TriggerType::AtLoad)
+    {
+        t.only_while_not = gate.startsWith('!');
+        t.only_while = gate.mid(t.only_while_not ? 1 : 0).toStdString();
+    }
     r.when = t;
 
     r.count = uint32_t(count_spin->value());
@@ -1734,6 +1840,7 @@ void RuleEditor::refresh()
         check->setEnabled(class_mode->currentData() != "all");
     bool at_load = when_combo->currentData() == QString(trigger_name(TriggerType::AtLoad));
     window_enabled->setEnabled(!at_load); // the run's start isn't a frame
+    while_combo->setEnabled(!at_load);    // nor has the game run yet
     window_start->setEnabled(window_enabled->isChecked());
     window_end->setEnabled(window_enabled->isChecked());
 

@@ -2516,3 +2516,96 @@ TEST_SUITE("find a value (#89)")
         CHECK(search.hits(ram(), 1)[0].was == now);
     }
 }
+
+TEST_SUITE("memory triggers and bits (#90)")
+{
+    TEST_CASE("a rule gated on a bit of the game's frame counter fires in exactly the frames where the bit is set")
+    {
+        // Bit 3 of the counter is set for 8 frames in every 16. The rule adds 1 to a byte the
+        // test ROM never touches, every frame its gate is open.
+        constexpr uint32_t kTally = 0x1F00;
+        Recipe recipe;
+        recipe.name = "gated";
+        recipe.seed = 1;
+        Rule rule;
+        rule.name = "tally";
+        rule.range = { Target::WRAM, kTally, kTally };
+        rule.op = { .type = OpType::Add, .min = 1, .max = 1 };
+        rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        rule.when.only_while = "Bit 3";
+        recipe.rules.push_back(rule);
+        Harness h(testrom::build(testrom::Crash::None), recipe, PolicyKind::Skip);
+        MemoryTrigger t;
+        t.where = { Target::WRAM, testrom::kFrameCounterAddr, testrom::kFrameCounterAddr };
+        t.bit = 3;
+        h.engine.set_memory_triggers({ { "Bit 3", t } });
+        Memory.RAM[kTally] = 0;
+        // Count the frames where the engine will see the bit set: sampled where it reads, at
+        // the frame hook.
+        static int expected;
+        static Harness *harness;
+        expected = 0;
+        harness = &h;
+        S9xCorruptFrameHook = [] {
+            expected += (Memory.RAM[testrom::kFrameCounterAddr] >> 3) & 1;
+            harness->engine.on_frame(harness->rom);
+        };
+        headless::run_frames(64);
+        CHECK(expected >= 31);
+        CHECK(expected <= 33);
+        CHECK(Memory.RAM[kTally] == expected);
+    }
+
+    TEST_CASE("a rule on one bit of the frame counter holds that bit; the game keeps counting in the others")
+    {
+        Recipe recipe;
+        recipe.name = "bit";
+        recipe.seed = 1;
+        Rule rule;
+        rule.name = "hold bit 7";
+        rule.range = { Target::WRAM, testrom::kFrameCounterAddr, testrom::kFrameCounterAddr };
+        rule.bits = 0x80;
+        rule.op = { .type = OpType::Fill, .value = 0xFF };
+        rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        recipe.rules.push_back(rule);
+        Harness h(testrom::build(testrom::Crash::None), recipe, PolicyKind::Skip);
+        Memory.RAM[testrom::kFrameCounterAddr] = 0;
+        headless::run_frames(1);
+        uint8_t low = Memory.RAM[testrom::kFrameCounterAddr] & 0x7F;
+        for (int i = 0; i < 40; i++)
+        {
+            headless::run_frames(1);
+            low = uint8_t((low + 1) & 0x7F);
+            CHECK((Memory.RAM[testrom::kFrameCounterAddr] & 0x7F) == low); // the game's count goes on
+        }
+        // The rule set bit 7 at each frame's start, and the game's increment carried on from there.
+        CHECK((Memory.RAM[testrom::kFrameCounterAddr] & 0x80) != 0);
+    }
+
+    TEST_CASE("a search for one bit finds bit 0 of the frame counter among a million")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build(testrom::Crash::None)));
+        headless::run_frames(10);
+        CoreMemory memory;
+        auto ram = [&] { return std::span<const uint8_t>(memory.data(Target::WRAM), memory.size(Target::WRAM)); };
+        ValueSearch search;
+        search.start(ram(), ValueSearch::kBit);
+        CHECK(search.left() == 0x100000);
+        // Bit 0 flips every frame: answer what it did after one frame, then after two.
+        for (int round = 0; round < 6 && search.left() > 1; round++)
+        {
+            bool before = Memory.RAM[testrom::kFrameCounterAddr] & 1;
+            headless::run_frames(1);
+            search.answer(before ? ValueTest::Down : ValueTest::Up, ram());
+            headless::run_frames(2);
+            search.answer(ValueTest::Same, ram());
+        }
+        CHECK(search.left() == 1);
+        CHECK(search.holds(testrom::kFrameCounterAddr, 0));
+        auto hits = search.hits(ram(), 4);
+        REQUIRE(hits.size() == 1);
+        CHECK(hits[0].offset == testrom::kFrameCounterAddr);
+        CHECK(hits[0].bit == 0);
+    }
+}

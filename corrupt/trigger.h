@@ -34,6 +34,11 @@ struct Trigger
     double chance = 0.0;
     int hotkey = 1;
     std::optional<FrameWindow> window;
+    // A gate from the game's memory (#90): the name of one of the game's memory triggers. The
+    // rule only fires in frames where it is true (with only_while_not: where it isn't). Empty:
+    // no gate. The engine checks it, before should_fire; at_load rules have none.
+    std::string only_while;
+    bool only_while_not = false;
 };
 
 constexpr uint16_t hotkey_bit(int hotkey) { return uint16_t(1u << hotkey); }

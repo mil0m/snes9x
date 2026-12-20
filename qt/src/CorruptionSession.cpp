@@ -543,6 +543,7 @@ void CorruptionSession::loadCodeMap()
     findBodies(all);
     findScriptEngines();
     loadNames();
+    loadTriggers();
     if (!library_root.empty())
         others_seen = Library(library_root).others_stamp(game, user_name());
     if (!tracer.start(code_map.mine(), &jump_log.mine(), &call_log.mine()))
@@ -1717,14 +1718,23 @@ void CorruptionSession::findStop()
     finder.clear();
 }
 
-std::string CorruptionSession::findSet(uint32_t offset, uint32_t value)
+std::string CorruptionSession::findSet(uint32_t offset, int bit, uint32_t value)
 {
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
-    int width = finder.started() ? finder.width() : 1;
+    int width = finder.started() ? finder.bytes_each() : 1;
     if (size_t(offset) + size_t(width) > memory.size(Target::WRAM))
         return "That place isn't in work RAM";
+    if (bit >= 0)
+    {
+        if (bit > 7 || value > 1)
+            return "A bit is on (1) or off (0)";
+        uint8_t now = memory.read(Target::WRAM, offset);
+        recorded.write(Target::WRAM, offset, uint8_t(value ? now | (1u << bit) : now & ~(1u << bit)));
+        lookNow();
+        return {};
+    }
     if (value > (width == 2 ? ValueSearch::kMaxValue2 : ValueSearch::kMaxValue1))
         return "One byte holds 0 to 255";
     for (int i = 0; i < width; i++) // through the recorder, so a kept moment still plays back exactly
@@ -1733,19 +1743,49 @@ std::string CorruptionSession::findSet(uint32_t offset, uint32_t value)
     return {};
 }
 
-std::string CorruptionSession::findName(const std::string &name, uint32_t offset)
+std::string CorruptionSession::findName(const std::string &name, uint32_t offset, int bit)
 {
     std::lock_guard lock(mutex);
     if (!game_loaded || library_root.empty())
         return "load a game and choose a library folder first";
-    int width = finder.started() ? finder.width() : 1;
+    int width = finder.started() ? finder.bytes_each() : 1;
     Library library(library_root);
     std::vector<std::string> ignored;
     if (library.load_regions(game, ignored).count(name))
         return "There is already an area named " + name + ". Pick another name.";
-    auto err = library.set_region(game, name, Region(Target::WRAM, offset, offset + uint32_t(width) - 1));
+    Region where(Target::WRAM, offset, offset + uint32_t(width) - 1);
+    if (bit >= 0 && bit <= 7)
+        where = Region(Target::WRAM, offset, offset), where.bits = uint8_t(1u << bit);
+    auto err = library.set_region(game, name, where);
     if (err.empty())
         note("Named " + name + ". Every recipe's rules can aim at it.");
+    return err;
+}
+
+std::string CorruptionSession::findMakeTrigger(const std::string &name, uint32_t offset, int bit, TriggerTest test,
+                                               uint32_t value)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || library_root.empty())
+        return "load a game and choose a library folder first";
+    MemoryTrigger t;
+    int width = bit >= 0 ? 1 : finder.started() ? finder.bytes_each() : 1;
+    t.where = { Target::WRAM, offset, offset + uint32_t(width) - 1 };
+    t.bit = bit;
+    t.test = test;
+    t.value = value;
+    if (auto err = validate_memory_trigger(t, memory))
+        return *err;
+    Library library(library_root);
+    std::vector<std::string> ignored;
+    if (library.load_triggers(game, ignored).count(name))
+        return "There is already a trigger named " + name + ". Pick another name.";
+    auto err = library.set_trigger(game, name, t);
+    if (err.empty())
+    {
+        loadTriggers();
+        note("Made the trigger " + name + " (" + describe_memory_trigger(t) + "). A rule's When can wait for it.");
+    }
     return err;
 }
 
@@ -2577,6 +2617,7 @@ void CorruptionSession::checkLibrary()
     if (library_root.empty() || code_map_reload)
         return;
     Library lib(library_root);
+    loadTriggers(); // two small files: someone may have added one, or moved a named area
     auto others = lib.others_stamp(game, user_name());
     if (others != others_seen)
     {
@@ -2605,6 +2646,20 @@ void CorruptionSession::checkLibrary()
                  (conflicts.size() > 1 ? " (and " + std::to_string(conflicts.size() - 1) + " more)" : std::string()) +
                  " in the game's folder: look and delete the one you don't want");
     }
+}
+
+void CorruptionSession::loadTriggers()
+{
+    std::vector<std::string> ignored; // a broken entry is left out; the rest work
+    engine.set_memory_triggers(library_root.empty() || !game_loaded ? MemoryTriggers{}
+                                                                    : Library(library_root).load_triggers(game, ignored));
+}
+
+MemoryTriggers CorruptionSession::triggers()
+{
+    std::lock_guard lock(mutex);
+    loadTriggers();
+    return engine.game_triggers();
 }
 
 void CorruptionSession::loadNames()

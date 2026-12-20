@@ -84,6 +84,9 @@ struct Region : AddressRange
 {
     std::optional<Rect> rect;
     std::optional<Shape> shape;
+    // The bits of each byte that belong to the place (#90): a rule there changes only those.
+    // 0xFF: whole bytes. One bit of one byte is a flag ("Airborne").
+    uint8_t bits = 0xFF;
 
     Region() = default;
     Region(const AddressRange &range, std::optional<Rect> rect = std::nullopt, std::optional<Shape> shape = std::nullopt)
@@ -108,7 +111,7 @@ struct Region : AddressRange
     {
         return target == o.target && first == o.first && last == o.last && bool(rect) == bool(o.rect) &&
                (!rect || (rect->row == o.rect->row && rect->width == o.rect->width && rect->height == o.rect->height)) &&
-               shape == o.shape;
+               shape == o.shape && bits == o.bits;
     }
 };
 // A rectangle with its top-left byte at `start` (`last` follows).

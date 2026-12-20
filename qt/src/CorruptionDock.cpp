@@ -61,6 +61,7 @@ struct SessionMemorySource : MemorySource
     std::vector<uint8_t> palette() override { return s.palette(); }
     std::array<size_t, kTargetCount> sizes() override { return s.status().sizes; }
     Regions regions() override { return s.regions(); }
+    MemoryTriggers triggers() override { return s.triggers(); }
     std::string addRule(const Rule &rule) override { return s.addRule(rule); }
     std::string paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value) override
     {
@@ -672,6 +673,57 @@ void CorruptionDock::tour(const QString &dir)
         find_click("find_same");
         workshop->refresh();
         shot(workshop, "17e-workshop-find");
+        CorruptionSession::get().findStop();
+        // One bit (#90): the same search for a flag.
+        if (auto size = workshop->findPage()->findChild<QComboBox *>("find_size"))
+            size->setCurrentIndex(2);
+        find_click("find_start");
+    });
+    steps->push_back([=, this] {
+        find_click("find_changed");
+        workshop->refresh();
+    });
+    steps->push_back([=, this] {
+        find_click("find_same");
+        workshop->refresh();
+        if (auto table = workshop->findPage()->findChild<QTableWidget *>("find_places"); table && table->rowCount())
+            table->selectRow(0);
+        shot(workshop, "17f-workshop-find-bit");
+        // Make a Trigger…: its dialog, then a trigger of the first bit left, and a rule that
+        // waits for it on that bit's own byte.
+        auto state = CorruptionSession::get().findState(1);
+        QTimer::singleShot(0, this, [=, this] {
+            if (auto dialog = workshop->findPage()->findChild<QDialog *>("find_trigger_dialog"))
+            {
+                if (auto name = dialog->findChild<QLineEdit *>("trigger_name"))
+                    name->setText("Airborne");
+                shot(dialog, "17g-find-make-trigger");
+                dialog->reject();
+            }
+        });
+        find_click("find_trigger");
+        if (!state.hits.empty())
+        {
+            auto &hit = state.hits[0];
+            log(QString("make trigger: %1")
+                    .arg(qs(CorruptionSession::get().findMakeTrigger("Airborne", hit.offset, hit.bit, TriggerTest::Is, 1))));
+            Rule rule = default_rule();
+            rule.name = "only in the air";
+            rule.range = { Target::WRAM, hit.offset, hit.offset };
+            rule.bits = hit.bit >= 0 ? uint8_t(1u << hit.bit) : uint8_t(0xFF);
+            rule.op = { .type = OpType::Fill, .value = 0 };
+            rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+            rule.when.only_while = "Airborne";
+            SizedMemory sizes;
+            sizes.sizes = CorruptionSession::get().status().sizes;
+            RuleEditor editor(rule, CorruptionSession::get().regions(), sizes, this);
+            editor.setTriggers(CorruptionSession::get().triggers());
+            editor.show();
+            editor.adjustSize();
+            shot(&editor, "17h-rule-editor-trigger");
+        }
+        if (auto size = workshop->findPage()->findChild<QComboBox *>("find_size"))
+            size->setCurrentIndex(0);
         CorruptionSession::get().findStop();
         // Keep a golden moment (#47): from the cockpit, as a player would.
         if (auto keep = cockpit->findChild<QPushButton *>("keep_moment"); keep && keep->isEnabled())

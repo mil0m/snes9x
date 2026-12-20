@@ -747,6 +747,43 @@ std::string Library::set_region(const GameId &game, const std::string &name, con
     return write_regions_file(game, regions);
 }
 
+MemoryTriggers Library::load_triggers(const GameId &game, std::vector<std::string> &errors) const
+{
+    auto text = read_file(game_dir(game) / "triggers.json");
+    if (!text)
+        return {};
+    auto parsed = parse_triggers(*text, load_regions(game, errors));
+    errors.insert(errors.end(), parsed.errors.begin(), parsed.errors.end());
+    return parsed.triggers;
+}
+
+std::string Library::set_trigger(const GameId &game, const std::string &name, const MemoryTrigger &trigger) const
+{
+    if (auto err = validate_region_name(name))
+        return "A trigger's name follows the rules of an area's: " + *err;
+    SizedMemory nominal;
+    if (auto err = validate_memory_trigger(trigger, nominal))
+        return *err;
+    if (auto err = ensure_game_dir(game); !err.empty())
+        return err;
+    std::vector<std::string> ignored;
+    auto text = read_file(game_dir(game) / "triggers.json");
+    auto all = text ? parse_triggers(*text, load_regions(game, ignored)) : TriggersResult{};
+    all.triggers[name] = trigger;
+    return write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
+}
+
+std::string Library::delete_trigger(const GameId &game, const std::string &name) const
+{
+    std::vector<std::string> ignored;
+    auto text = read_file(game_dir(game) / "triggers.json");
+    auto all = text ? parse_triggers(*text, load_regions(game, ignored)) : TriggersResult{};
+    if (!all.triggers.erase(name))
+        return "there's no trigger called '" + name + "'";
+    all.notes.erase(name);
+    return write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
+}
+
 std::vector<std::string> Library::recipes_using_region(const GameId &game, const std::string &name) const
 {
     std::vector<std::string> out;

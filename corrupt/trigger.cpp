@@ -43,6 +43,8 @@ std::optional<std::string> validate_trigger(const Trigger &t)
         break;
     case TriggerType::AtLoad: break;
     }
+    if (t.only_while.empty() && t.only_while_not)
+        return "while_not needs a trigger's name";
     if (t.window && t.window->start > t.window->end)
         return "window start is after its end";
     return std::nullopt;

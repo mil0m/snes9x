@@ -79,9 +79,54 @@ Op scaled_op(const Op &op, double intensity)
     return out;
 }
 
+namespace
+{
+// A place of some bits (#90): whatever is written, only those bits of the byte change. Reads
+// show the memory as it is, so no op has to know.
+struct BitsMemory : MemoryAccess
+{
+    MemoryAccess &inner;
+    uint8_t bits;
+    BitsMemory(MemoryAccess &inner, uint8_t bits) : inner(inner), bits(bits) {}
+    uint8_t merged(Target t, uint32_t offset, uint8_t value) const
+    {
+        return uint8_t((inner.read(t, offset) & ~bits) | (value & bits));
+    }
+    size_t size(Target t) const override { return inner.size(t); }
+    uint8_t read(Target t, uint32_t offset) const override { return inner.read(t, offset); }
+    void write(Target t, uint32_t offset, uint8_t value) override { inner.write(t, offset, merged(t, offset, value)); }
+    void write_at_start(Target t, uint32_t offset, uint8_t value) override
+    {
+        inner.write_at_start(t, offset, merged(t, offset, value));
+    }
+    const uint8_t *data(Target t) const override { return inner.data(t); }
+};
+
+std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAccess &mem, uint64_t seed, uint32_t rule_index,
+                                  uint64_t frame, uint16_t pressed_hotkeys, double scale, const HotMask *hot,
+                                  const HotMask *locked, const AimedBytes *aimed);
+} // namespace
+
 std::vector<WriteEvent> tick_rule(const Rule &rule, RuleRuntime &rt, MemoryAccess &mem,
                                   uint64_t seed, uint32_t rule_index, uint64_t frame,
                                   uint16_t pressed_hotkeys, double scale, const HotMask *hot,
+                                  const HotMask *locked, const AimedBytes *aimed)
+{
+    if (rule.bits == 0xFF)
+        return fire_rule(rule, rt, mem, seed, rule_index, frame, pressed_hotkeys, scale, hot, locked, aimed);
+    BitsMemory some_bits(mem, rule.bits);
+    auto events = fire_rule(rule, rt, some_bits, seed, rule_index, frame, pressed_hotkeys, scale, hot, locked, aimed);
+    // What landed: the op's value in the place's bits, the rest as it was.
+    for (auto &e : events)
+        e.new_value = uint8_t((e.old_value & ~rule.bits) | (e.new_value & rule.bits));
+    std::erase_if(events, [](const WriteEvent &e) { return e.new_value == e.old_value; });
+    return events;
+}
+
+namespace
+{
+std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAccess &mem, uint64_t seed, uint32_t rule_index,
+                                  uint64_t frame, uint16_t pressed_hotkeys, double scale, const HotMask *hot,
                                   const HotMask *locked, const AimedBytes *aimed)
 {
     double intensity = std::clamp(rule.intensity * scale, 0.0, 1.0);
@@ -198,6 +243,7 @@ std::vector<WriteEvent> tick_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     }
     return apply_op(scaled_op(rule.op, intensity), rt.op_state, mem, rule.range, addresses, rng, skip);
 }
+} // namespace
 
 size_t fit_aimed_ranges(std::vector<Rule> &rules, size_t rom_size)
 {
@@ -238,6 +284,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return "range: " + *err;
     if (rule.rect && rule.shape)
         return "a rule's place is a rect or a shape, not both";
+    if (rule.bits == 0)
+        return "only_bits: a place needs at least one bit";
     Area area = rule.shape ? rule.shape->bounds(rule.range.target) : area_of(rule.range, rule.rect);
     if (rule.shape)
     {
@@ -286,6 +334,7 @@ void set_shape(Rule &rule, Target target, Shape shape)
     rule.range = { target, shape.first(), shape.last() };
     rule.rect.reset();
     rule.shape = std::move(shape);
+    rule.bits = 0xFF;
     rule.region.clear();
     rule.area.clear();
 }
@@ -296,6 +345,7 @@ void set_rect(Rule &rule, Target target, uint32_t start, Rect rect)
     rule.rect = rect;
     rule.range = { target, start, start };
     rule.range.last = area_of(rule.range, rule.rect).last();
+    rule.bits = 0xFF;
     rule.region.clear();
     rule.area.clear();
 }

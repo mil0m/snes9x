@@ -3487,7 +3487,9 @@ int run_scripts(int frames)
 // direction (Changed or Stayed); and only the looks where it changed (never Stayed). Prints
 // the median answers until 10 or fewer places are left, how many searches got there, and the
 // median places left at the end.
-int run_find(int frames, int every, int targets)
+// --find-bits (#90): the same for single bits (a flag): every bit of work RAM is a place, and
+// the answers are Turned On, Turned Off and Stayed the Same.
+int run_find(int frames, int every, int targets, bool bits = false)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
     int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
@@ -3521,23 +3523,35 @@ int run_find(int frames, int every, int targets)
         printf("find     too few looks: play more frames\n");
         return 1;
     }
-    std::vector<uint32_t> changes(size, 0);
+    // A place is a byte, or with `bits` a bit (its byte * 8 + the bit).
+    size_t places = bits ? size * 8 : size;
+    auto held = [&](size_t look, uint32_t place) -> uint8_t {
+        return bits ? (looks[look][place >> 3] >> (place & 7)) & 1 : looks[look][place];
+    };
+    std::vector<uint32_t> changes(places, 0);
     for (size_t k = 1; k < looks.size(); k++)
         for (size_t o = 0; o < size; o++)
-            changes[o] += looks[k][o] != looks[k - 1][o];
+        {
+            uint8_t differ = looks[k][o] ^ looks[k - 1][o];
+            if (!bits)
+                changes[o] += differ != 0;
+            else
+                for (int b = 0; differ; b++, differ >>= 1)
+                    changes[o * 8 + size_t(b)] += differ & 1;
+        }
     enum { kNever, kOnce, kFew, kSometimes, kBusy, kKinds };
     const char *kind_names[kKinds] = { "never", "once", "2-3 times", "4+ times", "busy" };
     std::vector<uint32_t> of_kind[kKinds];
-    for (uint32_t o = 0; o < size; o++)
+    for (uint32_t o = 0; o < places; o++)
     {
         double share = double(changes[o]) / double(steps);
         of_kind[changes[o] == 0 ? kNever : share > 0.5 ? kBusy : changes[o] == 1 ? kOnce : changes[o] <= 3 ? kFew : kSometimes]
             .push_back(o);
     }
     printf("find     %zu looks at work RAM, one every %d frames, after %d of pseudo-play\n", looks.size(), every, lead);
-    printf("find     bytes that changed between looks: never %zu, once %zu, 2 or 3 times %zu, 4 times up to half the "
+    printf("find     %s that changed between looks: never %zu, once %zu, 2 or 3 times %zu, 4 times up to half the "
            "looks %zu, busy %zu\n",
-           of_kind[kNever].size(), of_kind[kOnce].size(), of_kind[kFew].size(), of_kind[kSometimes].size(),
+           bits ? "bits" : "bytes", of_kind[kNever].size(), of_kind[kOnce].size(), of_kind[kFew].size(), of_kind[kSometimes].size(),
            of_kind[kBusy].size());
 
     enum { kFull, kNoDirection, kOnlyChanges, kWays };
@@ -3567,11 +3581,11 @@ int run_find(int frames, int every, int targets)
             for (uint32_t target : pool)
             {
                 ValueSearch search;
-                search.start(looks[0], 1);
+                search.start(looks[0], bits ? ValueSearch::kBit : 1);
                 size_t answers = 0, ten = 0, one = 0;
                 for (size_t k = 1; k < looks.size(); k++)
                 {
-                    uint8_t was = looks[k - 1][target], now = looks[k][target];
+                    uint8_t was = held(k - 1, target), now = held(k, target);
                     if (way == kOnlyChanges && now == was)
                     {
                         // Not answered: the next answer compares with the last one given, which
@@ -3589,7 +3603,7 @@ int run_find(int frames, int every, int targets)
                     if (!one && n <= 1)
                         one = answers;
                 }
-                lost += !search.holds(target);
+                lost += bits ? !search.holds(target >> 3, int(target & 7)) : !search.holds(target);
                 if (ten)
                     to_ten.push_back(ten);
                 if (one)
@@ -3603,9 +3617,175 @@ int run_find(int frames, int every, int targets)
         }
     }
     // A number that never changes can't be told from the rest of what never changes.
-    printf("never     Stayed the Same at every look leaves all %zu bytes that never changed\n", of_kind[kNever].size());
+    printf("never     Stayed the Same at every look leaves all %zu %s that never changed\n", of_kind[kNever].size(),
+           bits ? "bits" : "bytes");
     printf("result   %s\n", lost ? "a search LOST its own target" : "every search kept its target");
     return lost ? 1 : 0;
+}
+
+// --gate: a rule gated on a memory trigger (#90) on a real game. The pseudo-player plays
+// CORRUPT_CLIP_LEAD frames (default 1800), then `frames` frames are looked at every 30 to pick
+// a bit of work RAM that is on about half the time and flips now and then: a stand-in for a
+// flag like "in the air". Three checks from the same start, with the same buttons:
+//  1. A rule on the picture lens (which can't change the game) gated on the bit, every frame:
+//     it must fire in exactly the frames where the bit was set as the frame started.
+//  2. The recipe given, every rule gated on the bit, twice: both runs must end in the same state
+//     (a gate adds nothing a replay can't repeat), and fire less than ungated.
+//  3. The same recipe ungated, for the firings a gate takes away and the time a frame takes.
+int run_gate(const Recipe &base, int frames)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
+    {
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < lead / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+    }
+    clear_picture(memory);
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    {
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+            pads.push_back(p.next());
+    }
+    // Pick the bit: on in 35-65% of the looks, flipping in 5-30% of them; the closest to half.
+    size_t size = memory.size(Target::WRAM);
+    std::vector<uint32_t> on(size * 8, 0), flips(size * 8, 0);
+    std::vector<uint8_t> before(memory.data(Target::WRAM), memory.data(Target::WRAM) + size);
+    int looks = 0;
+    for (int i = 0; i < frames; i++)
+    {
+        access.set_pads(pads[size_t(i)]);
+        headless::run_frames(1);
+        if (i % 30 != 29)
+            continue;
+        looks++;
+        const uint8_t *now = memory.data(Target::WRAM);
+        for (size_t o = 0; o < size; o++)
+            for (int b = 0; b < 8; b++)
+            {
+                on[o * 8 + size_t(b)] += (now[o] >> b) & 1;
+                flips[o * 8 + size_t(b)] += ((now[o] ^ before[o]) >> b) & 1;
+            }
+        before.assign(now, now + size);
+    }
+    int best = -1;
+    double best_off = 1;
+    size_t candidates = 0;
+    for (size_t p = 0; p < on.size() && looks; p++)
+    {
+        double share = double(on[p]) / looks, flip = double(flips[p]) / looks;
+        if (share < 0.35 || share > 0.65 || flip < 0.05 || flip > 0.30)
+            continue;
+        candidates++;
+        if (std::abs(share - 0.5) < best_off)
+            best_off = std::abs(share - 0.5), best = int(p);
+    }
+    if (best < 0)
+    {
+        printf("gate     no bit of work RAM was on about half the time in %d looks: play more frames\n", looks);
+        return 1;
+    }
+    MemoryTrigger flag;
+    flag.where = { Target::WRAM, uint32_t(best >> 3), uint32_t(best >> 3) };
+    flag.bit = best & 7;
+    printf("gate     the flag: %s (on in %u of %d looks, flipped %u times; %zu such bits)\n",
+           describe_memory_trigger(flag).c_str(), on[size_t(best)], looks, flips[size_t(best)], candidates);
+
+    static MemoryTrigger watched;
+    static int true_frames;
+    watched = flag;
+    auto hook = [] {
+        true_frames += trigger_true(watched, memory);
+        engine.on_frame(rom);
+        access.note_frame_start();
+    };
+    auto run = [&](const Recipe &recipe, bool gated, double *ms = nullptr) {
+        headless::load_state(start);
+        clear_picture(memory);
+        rom.game_loaded(SnesCoreAccess::locked_rom());
+        engine.set_memory_triggers(gated ? MemoryTriggers{ { "Flag", flag } } : MemoryTriggers{});
+        engine.set_recipe(recipe);
+        engine.set_active(true);
+        true_frames = 0;
+        S9xCorruptFrameHook = hook;
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+        }
+        if (ms)
+            *ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / frames;
+        S9xCorruptFrameHook = nullptr;
+        engine.set_active(false);
+    };
+    auto state_hash = [] {
+        uint64_t h = 0xcbf29ce484222325ULL;
+        for (uint8_t b : headless::save_state())
+            h = (h ^ b) * 0x100000001b3ULL;
+        return h;
+    };
+    int bad = 0;
+
+    // 1. The lens rule: the game plays as clean, so the flag is what it was in the looks.
+    Recipe lens;
+    lens.name = "gated lens";
+    lens.seed = 90;
+    Rule tally;
+    tally.name = "tally";
+    tally.range = { Target::PICTURE, 0, 0 };
+    tally.op = { .type = OpType::Add, .min = 1, .max = 1 };
+    tally.when = { .type = TriggerType::EveryFrames, .every = 1 };
+    tally.when.only_while = "Flag";
+    lens.rules.push_back(tally);
+    run(lens, true);
+    uint64_t fired = engine.status().firings;
+    printf("gate     a rule on the picture lens, every frame while the flag is on: fired %llu times; the flag was on in "
+           "%d of %d frames: %s\n",
+           (unsigned long long)fired, true_frames, frames, fired == uint64_t(true_frames) ? "exact" : "MISMATCH");
+    bad += fired != uint64_t(true_frames);
+    Rule not_tally = tally;
+    not_tally.when.only_while_not = true;
+    lens.rules = { not_tally };
+    run(lens, true);
+    uint64_t fired_not = engine.status().firings;
+    printf("gate     the same while the flag is not on: fired %llu times, with the first %llu of %d: %s\n",
+           (unsigned long long)fired_not, (unsigned long long)(fired + fired_not), frames,
+           fired + fired_not == uint64_t(frames) ? "every frame went to one of them" : "MISMATCH");
+    bad += fired + fired_not != uint64_t(frames);
+    clear_picture(memory);
+
+    // 2 and 3. The recipe, gated twice and ungated.
+    Recipe gated = base;
+    size_t gates = 0;
+    for (auto &r : gated.rules)
+        if (r.when.type != TriggerType::AtLoad)
+            r.when.only_while = "Flag", gates++;
+    double ms_gated = 0, ms_plain = 0;
+    run(gated, true, &ms_gated);
+    uint64_t firings_a = engine.status().firings, hash_a = state_hash();
+    int on_a = true_frames;
+    run(gated, true);
+    uint64_t firings_b = engine.status().firings, hash_b = state_hash();
+    run(base, false, &ms_plain);
+    uint64_t firings_plain = engine.status().firings;
+    printf("gate     the recipe with %zu of its %zu rules gated: %llu firings (the flag was on in %d of %d frames); "
+           "ungated %llu\n",
+           gates, gated.rules.size(), (unsigned long long)firings_a, on_a, frames, (unsigned long long)firings_plain);
+    printf("gate     played twice: %s (%llu and %llu firings)\n",
+           hash_a == hash_b && firings_a == firings_b ? "the same state at the end" : "DIFFERENT states",
+           (unsigned long long)firings_a, (unsigned long long)firings_b);
+    bad += hash_a != hash_b || firings_a != firings_b;
+    printf("gate     a frame took %.3f ms gated, %.3f ms ungated\n", ms_gated, ms_plain);
+    printf("result   %s\n", bad ? "a gated rule did NOT follow its trigger" : "gated rules followed their trigger");
+    return bad ? 1 : 0;
 }
 
 // --picture [seeds=3] [dir]: the picture lens (#88) on a real game. The pseudo-player plays
@@ -4009,6 +4189,10 @@ int main(int argc, char **argv)
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
     if (argc > 5 && std::string(argv[5]) == "--find")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
+    if (argc > 5 && std::string(argv[5]) == "--find-bits")
+        return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200, true);
+    if (argc > 5 && std::string(argv[5]) == "--gate")
+        return run_gate(*parsed.recipe, frames);
     if (argc > 5 && std::string(argv[5]) == "--picture")
         return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--scripts")

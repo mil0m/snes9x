@@ -3,6 +3,7 @@
 #include "calls.h"
 #include "code_aim.h"
 #include "crash_map.h"
+#include "memory_trigger.h"
 #include "memory.h"
 #include "ops.h"
 #include "pointer_swap.h"
@@ -36,6 +37,9 @@ struct Rule
     std::optional<Rect> rect;
     // Or a shape (UX-17): range.first and range.last are its first and last byte (set_shape).
     std::optional<Shape> shape;
+    // The bits of each byte it may change (#90, Region::bits): whatever the op writes, the
+    // other bits stay as the game has them.
+    uint8_t bits = 0xFF;
     Op op;
     Trigger when;
     uint32_t count = 1;
@@ -125,13 +129,16 @@ void set_shape(Rule &rule, Target target, Shape shape);
 // Where the rule works, and putting it somewhere else (its names are left as they are).
 inline Region place_of(const Rule &rule)
 {
-    return Region(rule.range, rule.rect, rule.shape);
+    Region where(rule.range, rule.rect, rule.shape);
+    where.bits = rule.bits;
+    return where;
 }
 inline void set_place(Rule &rule, const Region &where)
 {
     rule.range = where;
     rule.rect = where.rect;
     rule.shape = where.shape;
+    rule.bits = where.bits;
 }
 
 } // namespace corrupt

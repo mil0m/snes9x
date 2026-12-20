@@ -201,8 +201,11 @@ class CorruptionSession
     std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width);
     bool findUndo();
     void findStop();
-    std::string findSet(uint32_t offset, uint32_t value);
-    std::string findName(const std::string &name, uint32_t offset);
+    std::string findSet(uint32_t offset, int bit, uint32_t value);
+    std::string findName(const std::string &name, uint32_t offset, int bit);
+    std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, corrupt::TriggerTest test, uint32_t value);
+    // The game's memory triggers (#90), read from the library again (someone may have added one).
+    corrupt::MemoryTriggers triggers();
     void remoteNote(const std::string &text); // the status line says what a remote did
     std::string setBytes(corrupt::Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes); // a stroke, a value each
     // The remote page's paint: a whole stroke, and for the ROM applied at once (with the watch).
@@ -348,6 +351,7 @@ class CorruptionSession
     std::vector<std::string> conflicts_seen;
     uint64_t library_generation = 0;
     void checkLibrary(); // every 30 s between frames: reload when someone else's files changed
+    void loadTriggers(); // the game's memory triggers (#90) from the library, to the engine
     std::vector<corrupt::InPlay> in_play;
     std::vector<uint8_t> function_shown;    // the overlay's marks, while the viewer shows the ROM
     std::vector<corrupt::ShownFunction> function_list;

@@ -37,6 +37,7 @@ ROM title and the first 8 hex digits of its SHA-256, like `FF6 T-Edition 2016 [6
 |---|---|
 | `recipes/*.json` | Recipes, and `*.anchor.frz` next to them: their start moments |
 | `regions.json` | Named areas |
+| `triggers.json` | Memory triggers (#90): names for conditions on the game's memory |
 | `crashmap.<you>.json`, `codemap.<you>.bin` | What the crash guard and the code map learned; one file per person, everyone's added up when the game loads |
 | `jumps.<you>.json`, `calls.<you>.json` | The jump tables and the functions (call graph) the tracer learned; one file per person, everyone's merged when the game loads |
 | `names.<you>.json` | Your names for the game's functions (*gravity*); everyone's shown, with who named it |
@@ -155,7 +156,14 @@ play).
 **`when`**: exactly one of `every_frames`, `chance_per_frame` (0–1), `once_at_frame`,
 `hotkey` (1–9), or `at_load: true` (once as the run starts, before frame 1; on the ROM that's
 classic corruption), plus an optional `window: [start, end]`. Frames count from activation,
-starting at 1.
+starting at 1. Also optional (#90, not with `at_load`): `"while": "Airborne"` or
+`"while_not": "Airborne"`, the name of one of the game's memory triggers (below): the rule
+keeps its timing and only fires in frames where the trigger is true (or isn't). A name the
+game's `triggers.json` doesn't have is no error; the rule never fires.
+
+**`only_bits`** on a rule (#90): `"0x08"` (1 to 255), the bits of each byte the rule may
+change; whatever the op writes, the other bits stay as the game has them. A rule whose
+`range` names a named area takes that area's bits instead.
 
 **Also per rule**: `count` (bytes per firing), `pick` (`fresh`, or `sticky` to keep hitting
 the same bytes), `enabled`, `intensity` (0–1, scales count and add/bitflip strength; below one byte per
@@ -224,7 +232,22 @@ A region can be a rectangle: `"rect": { "start", "row", "width", "height" }` in 
 names one in its `range` gets the rectangle.
 
 Region names have 1–40 characters, start with a letter, and use letters, digits, spaces,
-`_` and `-`.
+`_` and `-`. A region can be some bits of its bytes: `"only_bits": "0x08"` (the Find
+page's **Name It** on a flag writes one byte with one bit).
+
+**`triggers.json`**, per game (#90; the Find page's **Make a Trigger…** writes it, hand
+edits work too, `notes` are kept):
+
+```json
+{ "format": 1, "triggers": {
+  "Airborne": { "target": "wram", "range": [ "0x00072", "0x00072" ], "bit": 3, "is": 1 },
+  "Nearly dead": { "range": "Lives", "below": 2 } } }
+```
+
+A trigger reads one or two bytes (two: low byte first) of any memory: a `[first, last]`
+range, or the name of a named area. `bit` (0–7) makes it one bit of the first byte, read
+as 0 or 1; a named area that is one bit brings its bit. Exactly one of `is`, `above`,
+`below` says when it is true. Names follow the rules of region names.
 
 ## Design and plans
 

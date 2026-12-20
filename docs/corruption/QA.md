@@ -1185,7 +1185,35 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The Memory page opens on wram with that byte selected; **+ Rule** there, *Freeze*, and the lives never run out.
 7. Back on **Find**: press **Went Up** when the number didn't.
    - [ ] *Nothing fits every answer*, in the warning colour; **Undo Last Answer** brings the places back.
-8. **Start Over** with **Big**, type the money or score, **Is This Number**; earn some, type the new number, **Is This Number**.
+8. **Start Over** with **A big number**, type the money or score, **Is This Number**; earn some, type the new number, **Is This Number**.
    - [ ] A two-byte place is found; **Show in Memory** selects two bytes.
 9. Load another game.
    - [ ] The search is gone: *No search yet*.
+
+## 73. Triggers, one bit, and Only while (#90)
+1. Load a platform game (Super Mario World is the plan's example). Workshop, **Find**, **Look for**: *A flag: on or off (one bit)*.
+   - [ ] The answers read **Turned On** and **Turned Off**; the number field is gone and **Is On** and **Is Off** are there.
+2. **Start**. Stand still, **Stayed the Same**. Jump, and in the air **Is On** (pause the game if it is too quick). Land, **Turned Off**. Repeat with **Stayed the Same** often.
+   - [ ] *Remembered all 1,048,576 bits*; the count drops; places read like *0x00072 bit 3*, and **Now** flips between 0 and 1 as you jump.
+   - [ ] If nothing is left, the game keeps it the other way round: **Undo Last Answer**, and use **Changed** in place of On and Off.
+3. With one place selected, **Set it to** 1, **Set Now** while standing.
+   - [ ] The game acts as if in the air for a moment (or whatever the flag means). Nothing else in that byte changed.
+4. **Make a Trigger…**
+   - [ ] The dialog says what the place is, *True while* starts as the bit is now, and **Make Trigger** is off until there is a name.
+   - [ ] Named *Airborne*: *Made the trigger “Airborne”*. The same name again is refused.
+5. Recipe page, **+ Rule**: Memory *cgram (palette)*, *Random value*, **Every** 1 frames, **Only while**: *Airborne*.
+   - [ ] **Only while** lists *Always*, *Airborne* and *Not Airborne*, each with a tooltip saying what it reads.
+   - [ ] The rule's line ends *, while Airborne*. With **Corrupt** on, the colours go wild only while in the air.
+6. Edit the rule: **Only while**: *Not Airborne*.
+   - [ ] Now the colours change only on the ground.
+7. Edit it: When *Once, when the run starts*.
+   - [ ] **Only while** is greyed.
+8. Back on Find, the same place selected: **Name It…**, *Airborne flag*. **+ Rule**: Memory wram, **Area**: *Airborne flag*.
+   - [ ] **Bits** reads *Only bit N* and is greyed; the rule's line says *(bit N)*.
+   - [ ] *Fill with a value* 0, every frame: the flag never turns on, and the game otherwise plays as before.
+9. A rule on a typed range with **Bits**: *Only bit 0*, *Random value*, on a place you can see (a counter on screen).
+   - [ ] The number only ever changes by one: its other bits are left alone.
+10. Close the app, open the game's folder in the library.
+    - [ ] `triggers.json` has *Airborne*; `regions.json` has *Airborne flag* with `"only_bits"`.
+    - [ ] Deleting the trigger from the file by hand, then editing the rule: **Only while** says *(this game has no such trigger)*, and the rule doesn't fire.
+

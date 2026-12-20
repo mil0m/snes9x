@@ -200,10 +200,33 @@ std::string describe_trigger(const Trigger &t)
     }
     if (t.window)
         text += ", frames " + std::to_string(t.window->start) + "-" + std::to_string(t.window->end);
+    if (!t.only_while.empty() && t.type != TriggerType::AtLoad)
+        text += (t.only_while_not ? ", while not " : ", while ") + t.only_while;
     return text;
 }
 
+namespace
+{
+// " (bit 3)", " (bits 0x0C)": a place of some bits (#90).
+std::string bits_text(uint8_t bits)
+{
+    if (bits == 0xFF)
+        return {};
+    if (int b = single_bit(bits); b >= 0)
+        return " (bit " + std::to_string(b) + ")";
+    return " (bits " + hex2(bits) + ")";
+}
+std::string range_text(const Rule &rule);
+} // namespace
+
 std::string describe_range(const Rule &rule)
+{
+    return range_text(rule) + bits_text(rule.bits);
+}
+
+namespace
+{
+std::string range_text(const Rule &rule)
 {
     std::string where = target_name(rule.range.target);
     if (!rule.area.empty())
@@ -221,6 +244,7 @@ std::string describe_range(const Rule &rule)
     return where + " " + hex_address(rule.range.first, rule.range.target) + ".." +
            hex_address(rule.range.last, rule.range.target);
 }
+} // namespace
 
 std::string describe_aim(const Aim &aim)
 {

@@ -18,20 +18,38 @@ const char *value_test_words(ValueTest test)
     return "";
 }
 
-uint32_t ValueSearch::value(std::span<const uint8_t> bytes, uint32_t offset) const
+std::string bit_test_words(ValueTest test, uint32_t number)
 {
-    uint32_t v = bytes[offset];
+    switch (test)
+    {
+    case ValueTest::Up: return "turned on";
+    case ValueTest::Down: return "turned off";
+    case ValueTest::Is: return number ? "is on" : "is off";
+    default: return value_test_words(test);
+    }
+}
+
+uint32_t ValueSearch::value(std::span<const uint8_t> bytes, uint32_t place) const
+{
+    if (bits())
+        return (bytes[place >> 3] >> (place & 7)) & 1;
+    uint32_t v = bytes[place];
     if (bytes_wide == 2)
-        v |= uint32_t(bytes[offset + 1]) << 8;
+        v |= uint32_t(bytes[place + 1]) << 8;
     return v;
+}
+
+bool ValueSearch::inside(std::span<const uint8_t> bytes, uint32_t place) const
+{
+    return bits() ? size_t(place >> 3) < bytes.size() : size_t(place) + size_t(bytes_wide) <= bytes.size();
 }
 
 void ValueSearch::start(std::span<const uint8_t> bytes, int width)
 {
     steps.clear();
-    bytes_wide = width == 2 ? 2 : 1;
+    bytes_wide = width == 2 ? 2 : width == kBit ? kBit : 1;
     Step first;
-    size_t places = bytes.size() >= size_t(bytes_wide) ? bytes.size() - size_t(bytes_wide) + 1 : 0;
+    size_t places = bits() ? bytes.size() * 8 : bytes.size() >= size_t(bytes_wide) ? bytes.size() - size_t(bytes_wide) + 1 : 0;
     first.at.reserve(places);
     first.was.reserve(places);
     for (uint32_t o = 0; o < places; o++)
@@ -59,14 +77,14 @@ size_t ValueSearch::answer(ValueTest test, std::span<const uint8_t> bytes, uint3
     {
         if (test != ValueTest::Is)
             return 0;
-        start(bytes, number > kMaxValue1 ? 2 : bytes_wide);
+        start(bytes, number > kMaxValue1 && !bits() ? 2 : bytes_wide);
     }
     const Step &from = steps.back();
     Step next;
     for (size_t i = 0; i < from.at.size(); i++)
     {
         uint32_t o = from.at[i];
-        if (size_t(o) + size_t(bytes_wide) > bytes.size())
+        if (!inside(bytes, o))
             break; // the memory shrank: nothing past its end
         uint32_t now = value(bytes, o), was = from.was[i];
         bool keep = false;
@@ -84,9 +102,14 @@ size_t ValueSearch::answer(ValueTest test, std::span<const uint8_t> bytes, uint3
             next.was.push_back(uint16_t(now));
         }
     }
-    next.said = value_test_words(test);
-    if (test == ValueTest::Is)
-        next.said += " " + std::to_string(number);
+    if (bits())
+        next.said = bit_test_words(test, number);
+    else
+    {
+        next.said = value_test_words(test);
+        if (test == ValueTest::Is)
+            next.said += " " + std::to_string(number);
+    }
     steps.push_back(std::move(next));
     return left();
 }
@@ -108,14 +131,23 @@ std::vector<ValueHit> ValueSearch::hits(std::span<const uint8_t> bytes, size_t m
     for (size_t i = 0; i < s.at.size() && out.size() < max; i++)
     {
         uint32_t o = s.at[i];
-        uint32_t now = size_t(o) + size_t(bytes_wide) <= bytes.size() ? value(bytes, o) : s.was[i];
-        out.push_back({ o, s.was[i], now });
+        uint32_t now = inside(bytes, o) ? value(bytes, o) : s.was[i];
+        if (bits())
+            out.push_back({ o >> 3, s.was[i], now, int(o & 7) });
+        else
+            out.push_back({ o, s.was[i], now });
     }
     return out;
 }
 
-bool ValueSearch::holds(uint32_t offset) const
+bool ValueSearch::holds(uint32_t offset, int bit) const
 {
+    if (bits())
+    {
+        if (bit < 0 || bit > 7)
+            return false;
+        offset = offset * 8 + uint32_t(bit);
+    }
     return !steps.empty() && std::binary_search(steps.back().at.begin(), steps.back().at.end(), offset);
 }
 
