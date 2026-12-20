@@ -86,6 +86,12 @@ Not ready to take yet: each needs the task before it, or a plan first.
 - ~~An eraser for paint~~: built 2026-12-10, see the
   [paint plan](./2026-11-02-paint-draft-plan.md#an-eraser-2026-12-10-from-uxmds-later).
 - **Areas that aren't rectangles**: drawing them (a brush, a lasso) after UX-17.
+- **Memory triggers** (Erik, 2026-12-20): a place in memory, down to a bit, with a value and
+  a name, as a strength map input (Mario in the air corrupts the picture; on the ground it
+  comes back). Merged with horizons idea 2 (a rule's When from the game's memory) in the
+  [memory triggers plan](./2026-12-20-memory-triggers-plan.md), milestones M1-M7. The
+  windows (M3 Triggers page, M4 the map's Input menu) are UX work; the engine and Find's
+  *Make a Trigger* touch Mikael's #89, so who takes what is agreed first.
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:

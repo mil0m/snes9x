@@ -117,3 +117,11 @@ What the numbers say:
 
 Left out, as planned: three and four bytes, decimal-coded scores, "went up by exactly N",
 other memories than work RAM.
+
+## Next: memory triggers (2026-12-20)
+
+A found place can become a **trigger**, a named condition on it ("Airborne: bit 0 is 1"),
+which strength maps take as an input and, later, rules as a When. Planned in
+[memory triggers](./2026-12-20-memory-triggers-plan.md); this page would get *Make a
+Trigger* beside Name It (M3).
+
