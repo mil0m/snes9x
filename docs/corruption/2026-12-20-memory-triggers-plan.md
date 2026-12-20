@@ -1,6 +1,7 @@
 # Memory triggers: the game's own state as an input
 
-**Status (2026-12-20):** planned, nothing built. Two visions merged into one plan:
+**Status (2026-12-20):** M1, M7 and Find's part taken by Mikael as #90 (see
+[Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 to M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -107,3 +108,66 @@ when one is taken.
    engine; the page offers work RAM first.
 5. **Who owns it.** The window work (M3, M4) is the UX epic's; the engine (M1, M2, M7) and
    Find's *Make a Trigger* touch Mikael's #89. To agree before M3.
+
+## Taken as #90 (Mikael, 2026-12-20)
+
+Mikael asked for two things the day this plan was written: Find down to a single bit, and
+"when the airborne bit is set, activate this rule". That is M1, M7 and Find's *Make a
+Trigger*, so those are taken together as roadmap **#90**. **M2 to M6 stay open** (triggers as
+strength map inputs, the Triggers page, the map's Input menu, the Super Mario World
+measurement, sharing): M2 can build straight on M1's engine part.
+
+**Files:** `corrupt/memory_trigger.*` (new), `corrupt/trigger.*`, `engine.*`, `rule.*`,
+`area_ops.h`, `recipe_json.*`, `rule_text.cpp`, `library.*`, `value_search.*`; app
+`FindPage.*`, `CorruptionSession.*`, `CorruptionControl.hpp`, `SessionControl.*` (shared),
+and from the UX lane `RuleEditor.*` (one row in When, one in Where) and `GUIDE.md`.
+
+### What is built, and the choices made
+
+**1. The trigger (M1), as planned above**, with these answers to the open questions:
+
+- *Question 1, events:* states only. **Is N**, **Above N**, **Below N** (for a bit: is 1,
+  is 0). They need nothing remembered between frames, so a rollback or a run ahead can't get
+  them wrong. *Changed*, *went up* and *went down* need the value of the frame before in the
+  engine's snapshot: left for later, and nothing here is in their way.
+- *Question 2, names:* two lists. A trigger may read a named area (`"range": "Lives"`), and
+  it takes the area's bit when the area is one bit.
+- *Question 4, memories:* any memory in the engine; Find makes them in work RAM.
+- The file is `triggers.json` in the game's folder:
+  `{"format": 1, "triggers": {"Airborne": {"target": "wram", "range": ["0x00072", "0x00072"], "bit": 3, "is": 1}}}`.
+  One or two bytes (low byte first); `bit` 0 to 7 is a bit of the first byte.
+- The engine is handed the game's triggers (`Engine::set_memory_triggers`) and checks them
+  once at the start of each frame, before the strength maps step (where M2 will want them)
+  and before any rule writes.
+
+**2. A rule's When (M7): a gate, not a new kind of When.** `"when": {"every_frames": 10,
+"while": "Airborne"}` (or `"while_not"`). The rule keeps its own timing (every N frames, a
+chance, a button, once) and only fires in frames where the trigger is true. "Every frame
+while airborne" is *every 1 frame* with the gate; a button rule with a gate only answers
+while the trigger is true. It sits beside the frame window, which is the same kind of thing.
+Why a gate: a When of its own ("while true") could only mean every frame, and would lose
+chance, the beat and the button.
+
+- A gated frame is skipped before the rule draws anything, and a rule's values come from its
+  count of firings, so a rule replays the same whenever the trigger is true at the same
+  frames.
+- *Once, when the run starts* has no gate (it fires before frame 1, like the window).
+- A rule naming a trigger the game doesn't have never fires; the rule editor says so. (The
+  panel saying it is M6.)
+- Feedback is possible, as this plan says: a rule gated on a byte it also writes.
+
+**3. Find, down to one bit.** A third size, **One bit**: Start remembers every bit of work
+RAM (1,048,576 places), and the answers read *Stayed the Same*, *Changed*, *Turned On*,
+*Turned Off*, *Is On*, *Is Off*. A place is listed as its byte and bit. **Make a Trigger…**
+is a new button beside Name It, for any size: it asks the name and the condition (a bit: on
+or off; a number: is, above or below a value, starting from what it holds now).
+
+**4. A place can be some bits of its bytes** (so a named bit is also something to write to,
+not only to read). A rule and a named area get `"only_bits": "0x08"`: the rule's writes
+change only those bits of each byte, whatever the What is (Set, Freeze, Random, Flip bits,
+the area ops). Find's **Name It** on a bit keeps the byte with that bit. In the engine it is
+one wrapper around the memory a rule writes through, so no op had to learn about it.
+
+**Not in #90:** a list of the game's triggers with rename and delete (M3; until then
+`triggers.json` is edited by hand), triggers in strength maps (M2, M4), events, a recipe
+carrying its triggers when shared (M6).

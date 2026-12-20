@@ -91,7 +91,9 @@ Not ready to take yet: each needs the task before it, or a plan first.
   comes back). Merged with horizons idea 2 (a rule's When from the game's memory) in the
   [memory triggers plan](./2026-12-20-memory-triggers-plan.md), milestones M1-M7. The
   windows (M3 Triggers page, M4 the map's Input menu) are UX work; the engine and Find's
-  *Make a Trigger* touch Mikael's #89, so who takes what is agreed first.
+  *Make a Trigger* touch Mikael's #89, so who takes what is agreed first. **Taken by Mikael
+  as #90 (2026-12-20):** M1 (the engine), M7 (a rule's When) and Find's part, which adds one
+  row to `RuleEditor`'s When and one to its Where. M2 to M6 are open.
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
