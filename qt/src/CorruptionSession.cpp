@@ -72,7 +72,7 @@ uint64_t random_seed()
 
 CorruptionSession &CorruptionSession::get()
 {
-    static CorruptionSession session;
+    static CorruptionSession session(std::make_unique<InFrameTester>());
     return session;
 }
 
@@ -111,7 +111,7 @@ void CorruptionSession::configureGuard()
     instant.set_enabled(recipe.instant_revert.value_or(true) && instant_enabled);
     AheadConfig ahead_config;
     ahead_config.frames = test_first_enabled ? uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) : 0u;
-    ahead.set_config(ahead_config);
+    ahead->set_config(ahead_config);
 }
 
 void CorruptionSession::writeJournal(const JournalEntry &entry)
@@ -215,7 +215,7 @@ void CorruptionSession::betweenFrames()
                                                                         engine.recipe().rules.end(), [](const Rule &r) {
                                                                             return r.enabled && r.range.target == Target::ROM;
                                                                         }));
-    bool watch_now = (instant.is_enabled() || ahead.config().frames) && rom_run && tracer.tracing();
+    bool watch_now = (instant.is_enabled() || ahead->config().frames) && rom_run && tracer.tracing();
     if (watch_now != watching_derails)
     {
         watching_derails = watch_now;
@@ -342,7 +342,7 @@ void CorruptionSession::testAhead()
     hooks.end = [this] { tracer.note_jumps(true); };
     running_ahead = true;
     recorder.hold(true);
-    auto tested = ahead.before_frame(engine, rom, access, { code_map.mine().data(), code_map.mine().size() }, hooks);
+    auto tested = ahead->before_frame(engine, rom, access, { code_map.mine().data(), code_map.mine().size() }, hooks);
     running_ahead = false;
     recorder.hold(false);
     recorder.accept(access.timeline()); // the runs ahead put everything back
@@ -460,7 +460,7 @@ void CorruptionSession::gameLoaded()
     guard.reset();
     instant.drop();
     instant.reset_counts();
-    ahead.reset_counts();
+    ahead->reset_counts();
     last_crash.clear();
     configureGuard();
     last_backup_time.reset();
@@ -745,7 +745,7 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     instant.drop();
     forgetPaint(); // another recipe: its paint history isn't this one's
     instant.reset_counts();
-    ahead.reset_counts();
+    ahead->reset_counts();
     last_crash.clear();
     configureGuard();
     window_off.clear();
@@ -1190,7 +1190,7 @@ void CorruptionSession::newRecipeLocked(const std::string &name)
     guard.reset();
     instant.drop();
     instant.reset_counts();
-    ahead.reset_counts();
+    ahead->reset_counts();
     last_crash.clear();
     configureGuard();
     if (!untitled)
@@ -1558,9 +1558,9 @@ CorruptionSession::Status CorruptionSession::status()
         s.library_generation = library_generation;
         s.guarded_bytes = engine.guarded_mask().count(Target::ROM);
         s.instant_reverts = instant.total();
-        s.tested_first = ahead.tested();
-        s.tested_rerolled = ahead.rerolled();
-        s.tested_skipped = ahead.skipped();
+        s.tested_first = ahead->tested();
+        s.tested_rerolled = ahead->rerolled();
+        s.tested_skipped = ahead->skipped();
         s.instant_revert = instant.is_enabled();
         s.pins = engine.recipe().pins.size();
         s.patched = patched_bytes(engine.recipe().patches);

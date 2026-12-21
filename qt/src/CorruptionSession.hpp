@@ -27,6 +27,7 @@
 #include <filesystem>
 #include <functional>
 #include <array>
+#include <memory>
 #include <mutex>
 #include <set>
 #include <optional>
@@ -252,7 +253,8 @@ class CorruptionSession
     Status status();
 
   private:
-    CorruptionSession() = default;
+    // `tester`: how live ROM changes are tested before they land (get() picks it).
+    explicit CorruptionSession(std::unique_ptr<corrupt::ChangeTester> tester) : ahead(std::move(tester)) {}
     void newRecipeLocked(const std::string &name); // empty: Untitled, not edited until something is in it
     bool blankLocked() const;                       // Untitled with nothing in it
     static void frameHook();
@@ -314,7 +316,7 @@ class CorruptionSession
     corrupt::DerailWatch derails;  // the tracer notes landings on non-code in it (#51)
     corrupt::InstantRevert instant; // and this replays such a frame without the culprits
     bool watching_derails = false;  // the watch costs 5-10% while on: only during ROM runs
-    corrupt::TestAhead ahead;       // live ROM changes played ahead, unseen, before they land (#52)
+    std::unique_ptr<corrupt::ChangeTester> ahead; // live ROM changes played ahead, unseen, before they land (#52)
     bool running_ahead = false;     // the frame hook runs inside betweenFrames, which holds the lock
     void testAhead();
     std::optional<corrupt::Change> pending_try; // a change to try ahead (#78), at the end of betweenFrames

@@ -1951,7 +1951,7 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
     guard.set_detector_config(recipe.crash_detection.value_or(DetectorConfig{}));
     InstantRevert instant;
     instant.set_enabled(on);
-    TestAhead ahead;
+    InFrameTester ahead;
     ahead.set_config({ .frames = test_first ? uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) : 0u });
 
     engine.set_recipe(recipe);
@@ -2249,7 +2249,7 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
     guard.set_detector_config(recipe.crash_detection.value_or(DetectorConfig{}));
     InstantRevert instant;
     instant.set_enabled(true);
-    TestAhead ahead;
+    InFrameTester ahead;
     ahead.set_config({ .frames = uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) });
     std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
 

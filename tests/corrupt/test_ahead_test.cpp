@@ -92,7 +92,7 @@ struct Fixture
     Engine engine;
     std::vector<uint8_t> flags;
     Game game{ engine, rom, flags };
-    TestAhead ahead;
+    InFrameTester ahead;
 
     explicit Fixture(Rule rule, uint64_t seed = 1)
     {

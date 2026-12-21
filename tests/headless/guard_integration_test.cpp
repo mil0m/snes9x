@@ -68,7 +68,7 @@ struct Harness
     InstantRevert *instant = nullptr;
     std::vector<InstantRevertResult> reverts;
     // Test before applying, wired like the app when set (needs the tracer and its map).
-    TestAhead *ahead = nullptr;
+    ChangeTester *ahead = nullptr;
     CodeMap *map = nullptr;
     std::vector<AheadResult> tests;
 
@@ -1420,7 +1420,7 @@ TEST_SUITE("instant revert in the real core")
     TEST_CASE("test before applying: a live change that would branch onto the STP never reaches the game")
     {
         Derailing d(testrom::build_derail(), true, live_branch_and_innocent());
-        TestAhead ahead;
+        InFrameTester ahead;
         ahead.set_config({ .frames = 60, .tries = 3 });
         d.h.ahead = &ahead;
         d.h.map = &d.map;
