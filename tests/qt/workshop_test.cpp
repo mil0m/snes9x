@@ -245,7 +245,7 @@ TEST_SUITE("workshop")
         page.refresh(f.control.status());
         auto look = child<QDoubleSpinBox>(page, "look_ahead");
         CHECK(look->isEnabled());
-        CHECK(look->value() == 3.0);
+        CHECK(look->value() == kTestFirstSeconds);
         CHECK(look->toolTip().contains("lands sooner"));
         auto calls = f.control.calls.size();
         page.refresh(f.control.status());
@@ -297,13 +297,14 @@ TEST_SUITE("workshop")
         CHECK(guard.contains("Back to Normal"));
 
         // Test ahead: nothing to do without ROM rules; the recipe's seconds; the counts.
-        CHECK(ahead_note(s).contains("plays 3 seconds ahead"));
+        CHECK(ahead_note(s).contains("plays 1 s ahead"));
+        CHECK(ahead_note(s).contains("lands about 0.33 s after"));
         CHECK(ahead_note(s).contains("no ROM rules, so there's nothing to test"));
         Rule rom_rule;
         rom_rule.range.target = Target::ROM;
         s.rules = { rom_rule };
         s.test_first_seconds = 5;
-        CHECK(ahead_note(s).contains("plays 5 seconds ahead"));
+        CHECK(ahead_note(s).contains("plays 5 s ahead"));
         CHECK(ahead_note(s).contains("lands about 1.7 s after"));
         s.test_first_seconds = 1.5;
         CHECK(ahead_note(s).contains("lands about 0.5 s after"));

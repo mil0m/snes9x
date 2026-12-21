@@ -687,10 +687,10 @@ the moment it derails the game** on the Safety page (or set `"instant_revert": f
 in the recipe). Starter: **Code drip** (two bytes of code changed every two seconds).
 
 **Live ROM changes are tried before they land.** When a live ROM rule fires, the app holds
-the change back and plays a few seconds ahead with it, unseen and silent, a little at a time
+the change back and plays a second ahead with it, unseen and silent, a little at a time
 while your game goes on. If the game would have crashed, the rule rolls again and the new
 pick is tried instead; after three tries that firing is skipped. What passes lands about a
-second after the rule fired (up to four when several picks had to be tried). The message line
+third of a second after the rule fired (a second or so when several picks had to be tried). The message line
 says when something was re-rolled or skipped (*Tested ahead: drip would crash, so it picked
 again*), and the ROM page counts them (*30 changes tested first (3 re-rolled, 0 skipped)*).
 
@@ -710,9 +710,9 @@ It's grey for rules on other memory: going back after a crash already undoes cha
 Unticking the switch on the Safety page turns off every test, whatever the rules say.
 
 **Look ahead**, under that switch, says how far ahead each change is tested. A change lands after
-about a third of that time: 3 seconds ahead (the default) lands after a second, 1.5 after half a
-second, 0.5 almost at once. Shorter tests miss crashes that take longer to show, but in our
-measurements half a second caught nearly as many as three. *Off* (0) turns testing off for
+about a third of that time: 1 second ahead (the default) lands after a third of a second, 0.5
+almost at once, 3 after a second. Longer tests can catch crashes that take longer to show, but in
+our measurements three seconds caught hardly more than half a second. *Off* (0) turns testing off for
 this recipe, except for rules that say Always. It's saved in the recipe, so a shared recipe
 plays the same for everyone.
 

@@ -182,7 +182,7 @@ Each ROM rule gets **Test before it lands**: *As the recipe says* (the default),
   on code memory (`is_code_memory`), greyed with a tooltip that says so elsewhere.
 - **Precedence:** the Safety page's switch, when unticked, still turns all testing off
   (the player's word wins, as today). Otherwise a rule's *Always* or *Never* beats the
-  recipe's `test_first`; *Always* in a recipe with `"test_first": 0` uses the default 3 s.
+  recipe's `test_first`; *Always* in a recipe with `"test_first": 0` uses the default (3 s then, 1 s now).
 - **Recipe file:** `"test_first": true` or `false` on the rule; left out means as the recipe
   says.
 - **Where:** a row in the rule editor (the same place as the rule's other safety bits),
@@ -272,14 +272,16 @@ three arms have the instant revert):
 | 0.5 s | 11 frames (0.2 s) | 91 | 19 |
 | 1 s | 21 frames (0.35 s) | 117 | 15 |
 | 1.5 s | 31 frames (0.5 s) | 94 | 19 |
-| 3 s (the default) | 59 frames (1 s) | 89 | 21 |
+| 3 s (the default then) | 59 frames (1 s) | 89 | 21 |
 
 The differences between the lengths are noise: a changed byte crashes the game almost at once,
 or long after any of these windows. So the recipe's `test_first` got a field, **Look ahead** on the
 Safety page (0 to 30 s, 0 is *Off*). It is the recipe's and not the app's, because it decides
-which frame a change lands on, and a shared recipe must play the same everywhere. The default
-is still 3 s; these numbers say a shorter one would do, to be decided with Mikael once the
-three baseline games are measured.
+which frame a change lands on, and a shared recipe must play the same everywhere. **The
+default went from 3 s to 1 s** (Erik's decision, on these numbers): a change lands after a third
+of a second. A recipe that says nothing uses it, so its changes land on earlier frames than
+before; `"test_first": 3` is the old behaviour. The tables above were measured at 3 s. Mikael's
+runs on the three baseline games should compare both lengths.
 
 **What turned out differently from the design above**
 

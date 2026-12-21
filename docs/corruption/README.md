@@ -211,7 +211,7 @@ every rule's intensity, `anchor_state`, the file name of the recipe's saved mome
 "crash_policy": "escalate",
 "rom_policy": "revert",
 "instant_revert": true,
-"test_first": 3,
+"test_first": 1,
 "crash_detection": { "enabled": true, "cpu_stopped": true, "runaway_frames": 30,
                      "nmi_off_seconds": 5, "frozen_seconds": 5, "black_seconds": 8, "min_presses": 3,
                      "reboot": true }
@@ -226,11 +226,11 @@ frame interrupt on since the run started or last rolled back: a game that never 
 clean, the default) or `reroll` (a fresh random value). `instant_revert` (on by default) fixes
 a changed ROM byte the moment it sends the CPU into non-code (the middle of an instruction,
 empty ROM, open bus) and plays that frame again, the same way `rom_policy` says; `false` leaves
-those crashes to the guard. `test_first` (seconds, default 3, `0` off) plays each live ROM
+those crashes to the guard. `test_first` (seconds, default 1, `0` off) plays each live ROM
 rule's change that far ahead, unseen, before it lands: a change that crashes the game is
 re-rolled, and skipped after three tries. The test runs beside the game, three test frames
 per real frame on every machine, so the game doesn't stop: the change is held back instead
-and lands when its test is over, after a third of `test_first` (a second by default)
+and lands when its test is over, after a third of `test_first` (a third of a second by default)
 (`2026-12-21-spread-test-plan.md`). A rule's own `test_first` beats this one; the player's
 switch on the Safety page, unticked, beats both.
 

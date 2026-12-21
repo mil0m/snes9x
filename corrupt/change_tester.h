@@ -25,7 +25,7 @@ namespace corrupt
 
 struct AheadConfig
 {
-    uint32_t frames = 180; // how far ahead each test plays (3 s); 0: nothing is tested
+    uint32_t frames = uint32_t(kTestFirstSeconds * 60); // how far ahead each test plays; 0: nothing is tested
     unsigned tries = 3;    // picks tried per firing (the first, then re-rolls) before skipping it
     uint32_t settle_frames = 60; // a run stops early once every written byte was used this long ago
     bool by_default = true; // rules that don't say for themselves (Rule::test_first) are tested
@@ -35,7 +35,7 @@ struct AheadConfig
 };
 
 // What the recipe asks for: its test_first is how many seconds, and 0 leaves only the rules that
-// say Always, tested for the usual 3 s. `enabled`: the player's switch, which beats them all.
+// say Always, tested for the usual time. `enabled`: the player's switch, which beats them all.
 AheadConfig ahead_config(const Recipe &recipe, bool enabled = true);
 
 struct AheadResult

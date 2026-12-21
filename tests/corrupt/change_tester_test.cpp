@@ -209,7 +209,7 @@ TEST_SUITE("test before applying, either way")
         Recipe r;
         r.rules.push_back(live_rom_rule(0, 0xFF, 0, 1));
         auto &rule = r.rules[0];
-        CHECK(ahead_config(r).frames == 180);
+        CHECK(ahead_config(r).frames == 60);
         CHECK(ahead_config(r).tests(rule));
         CHECK_FALSE(ahead_config(r, false).tests(rule));
         r.test_first = 1.5;
@@ -218,7 +218,7 @@ TEST_SUITE("test before applying, either way")
         CHECK_FALSE(ahead_config(r).tests_any(r));
         rule.test_first = true;
         CHECK(ahead_config(r).tests_any(r));
-        CHECK(ahead_config(r).frames == 180);
+        CHECK(ahead_config(r).frames == 60);
         CHECK_FALSE(ahead_config(r, false).tests_any(r));
         r.test_first.reset();
         rule.test_first = false;
@@ -250,7 +250,7 @@ TEST_SUITE("test before applying, either way")
         while (f.byte(0x10) != 0x42 && waited < 100)
             f.step(), waited++;
         CHECK(waited == 11); // one frame fires it, ten steps of 3 test it, and it lands on the last one's frame
-        f.engine.set_test_first(3);
+        f.engine.set_test_first(kTestFirstSeconds);
         CHECK_FALSE(f.engine.recipe().test_first);
         f.engine.set_test_first(99);
         CHECK(f.engine.recipe().test_first == 30.0);

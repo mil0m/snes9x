@@ -1862,9 +1862,9 @@ void RuleEditor::refresh()
     test_first_combo->setToolTip(
         !code     ? tr("Only ROM changes are tested ahead: going back after a crash undoes changes to other memory")
         : at_load ? tr("Changes made at the start aren't tested: the game hasn't run yet")
-                  : tr("Whether each change first plays a few seconds ahead, unseen, and only lands if the game survives "
-                       "it. It then lands about a second after the rule fires. Test ROM changes on the Safety page, "
-                       "unticked, turns off every test."));
+                  : tr("Whether each change first plays a little ahead, unseen, and only lands if the game survives "
+                       "it. It then lands a moment after the rule fires. The Safety page says how far ahead (Look "
+                       "ahead) and can turn off every test."));
     window_start->setEnabled(window_enabled->isChecked());
     window_end->setEnabled(window_enabled->isChecked());
 

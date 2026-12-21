@@ -452,7 +452,7 @@ Plan: `2026-12-21-spread-test-plan.md`.
 3. Open the Workshop's **Memory** page on **rom**, **Colour by: Live**.
    - [ ] Nothing lights up from the test runs (only what the game really runs).
 4. While **Code drip** runs, press a button-driven recipe's button (say **Starter: Pointer roulette**, **button 1**).
-   - [ ] Each press still does its swap, about a second later: the press isn't lost to the test.
+   - [ ] Each press still does its swap, about a third of a second later: the press isn't lost to the test.
 5. Edit that rule: **Test before it lands**: **Never**. Press the button again.
    - [ ] The swap now happens at once. The Safety page's line says how many of the recipe's ROM rules are tested (or *None of this recipe's ROM rules is tested*, when all say Never).
    - [ ] The line at the bottom of the rule editor ends *never tested first*, and hovering the box and each choice explains it.
@@ -464,7 +464,7 @@ Plan: `2026-12-21-spread-test-plan.md`.
    - [ ] No *Tested ahead* lines, whatever the rule says; its changes land at once.
 9. Tick it again. On the Safety page, set **Look ahead** to 0.5 with **Code drip** running.
    - [ ] Changes land almost at once, the line above it says so (*about 0.17 s*), and the run doesn't restart.
-   - [ ] **Save** and load the recipe: it still says 0.5. Another recipe says 3. Unticking the switch greys the field.
+   - [ ] **Save** and load the recipe: it still says 0.5. Another recipe says 1. Unticking the switch greys the field.
 10. Load a save state, rewind if you use it, keep a moment, and fast-forward while **Code drip** runs.
    - [ ] Nothing odd: no frozen picture, no sound glitches. The kept moment plays back the same.
 11. Press **It Crashed** a second or two after a change landed.

@@ -609,7 +609,7 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     detect_note = under(detect_check, "detect_note");
     test_first_check = new QCheckBox(tr("Test ROM changes before they reach the game"), this);
     test_first_check->setObjectName("test_first");
-    test_first_check->setToolTip(tr("Each ROM change plays a few seconds ahead unseen first, and only lands if the "
+    test_first_check->setToolTip(tr("Each ROM change plays a little ahead unseen first (Look ahead, below, says how far), and only lands if the "
                                     "game survives it. The game doesn't stop for it: the change waits instead"));
     test_first_note = under(test_first_check, "test_first_note");
     {
@@ -824,8 +824,8 @@ QString guard_note(const PanelStatus &)
 
 QString ahead_note(const PanelStatus &status)
 {
-    double seconds = status.test_first_seconds > 0 ? status.test_first_seconds : 3.0;
-    QString text = QObject::tr("For rules that change the ROM: before each change reaches the game, it plays %1 seconds "
+    double seconds = status.test_first_seconds > 0 ? status.test_first_seconds : kTestFirstSeconds;
+    QString text = QObject::tr("For rules that change the ROM: before each change reaches the game, it plays %1 s "
                                "ahead with it, unseen. If the game would crash, it tries another random change (up "
                                "to %2 tries) or skips that one. The game plays on meanwhile, so a change usually "
                                "lands about %3 s after its rule fires.")

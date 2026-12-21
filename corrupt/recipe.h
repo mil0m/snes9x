@@ -26,7 +26,9 @@ struct RecipeArea
     Region where;
 };
 
-constexpr double kTestFirstSeconds = 3; // how far ahead a live ROM change is tested, unless the recipe says (#52)
+// How far ahead a live ROM change is tested, unless the recipe says (#52). It was 3 until
+// 2026-12-21: 1 caught as much and lands three times sooner (the spread test plan's numbers).
+constexpr double kTestFirstSeconds = 1;
 
 struct Recipe
 {
