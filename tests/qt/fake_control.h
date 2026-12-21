@@ -60,6 +60,12 @@ struct FakeControl : CorruptionControl
     void call(const std::string &what) { calls.push_back(what); }
 
     PanelStatus status() override { return s; }
+    corrupt::MemoryTriggers game_triggers; // #90, #92
+    corrupt::MemoryTriggers triggers() override
+    {
+        calls.push_back("triggers");
+        return game_triggers;
+    }
     void setActive(bool on) override
     {
         s.engine.active = on;

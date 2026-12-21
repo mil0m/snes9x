@@ -1,5 +1,6 @@
 #pragma once
 #include "corrupt/memory.h"
+#include "corrupt/memory_trigger.h"
 #include "corrupt/strength_map.h"
 
 #include <QDialog>
@@ -41,10 +42,15 @@ class StrengthMapDialog : public QDialog
     void listenFor(int row); // Map to a Key or Button
     void padFor(int row);    // Map to the Game Pad
     void heard(int row, const QString &key); // what listen() called back with
+    // The game's memory triggers (#92), for Map to a Trigger. Until it is called, a trigger
+    // input isn't said to be missing.
+    void setTriggers(corrupt::MemoryTriggers triggers);
+    void triggerFor(int row, const std::string &name); // Map to a Trigger: that one
 
     // "Keyboard q", "P2: A", "Unassigned"; with_not: "Not held: …" when it counts while up.
     static QString inputText(const corrupt::MapInput &input, bool with_not = true);
-    static QString changeTip(corrupt::MapChange change, bool not_held = false);
+    // trigger (#92): said for a trigger, true and false in place of held and released.
+    static QString changeTip(corrupt::MapChange change, bool not_held = false, bool trigger = false);
 
   protected:
     void done(int result) override;
@@ -53,7 +59,8 @@ class StrengthMapDialog : public QDialog
     void rebuild();
     void showInput(int row);
     void fitColumns();
-    void labelChanges(QComboBox *change, bool not_held); // the choices' words and tips // its button's words and menu, after the input changed
+    void labelChanges(QComboBox *change, const corrupt::MapInput &input); // the choices' words and tips
+    QString rowText(const corrupt::MapInput &input) const; // inputText, and a trigger the game doesn't have
     void changed();
     void setBase(int value); // -1: none
     std::vector<corrupt::StrengthMapEntry> entries;
@@ -65,6 +72,8 @@ class StrengthMapDialog : public QDialog
     QLabel *empty;
     int listening = -1;
     corrupt::Target target;
+    corrupt::MemoryTriggers game_triggers;
+    bool triggers_known = false;
 };
 
 // Which pad and which button (UX-19): P1 to P5 or any, and one of the SNES pad's twelve.

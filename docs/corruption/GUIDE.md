@@ -556,19 +556,21 @@ A trigger can also be an input of a rule's **Strength Map**, like a key: while i
 counts as held. So the picture can get more corrupted for every frame Mario is in the air and
 heal while he is on the ground:
 
-- *Airborne*, **Add while held**, 1: up 1 a frame in the air (60 a second).
-- *Airborne*, **Not held**, **Subtract while held**, 0.5 (or **Revert while held**, on the
-  picture or the ROM, to put the corruption itself back): down on the ground.
+1. Open the rule's **Map**, **+ Input**, click **Unassigned**, **Map to a Trigger ▸**,
+   *Airborne*. Change: **Add every frame true**, 1: up 1 a frame in the air (60 a second).
+2. **+ Input** again, the same trigger, tick **Not held**. Change: **Subtract every frame
+   false**, 0.5 (or **Revert every frame false**, on the picture or the ROM, to put the
+   corruption itself back): down on the ground.
 
-The one-press changes happen when the trigger becomes true (*Add* when he takes off), or
-with **Not held** when it stops being true (when he lands). In the map the input reads
-*Trigger: Airborne*. A run that starts with the trigger already true doesn't count that as a
-press. Unlike a key, a trigger comes from the game's memory, so a kept moment replays it
-exactly.
+For a trigger the Change choices say *true* and *false* instead of held and released: the
+one-press ones happen when it turns true (*Add when it turns true*, at take-off), or with
+**Not held** when it turns false (on landing). The input reads *Trigger: Airborne*. A run
+that starts with the trigger already true doesn't count that as a press. Unlike a key, a
+trigger comes from the game's memory, so a kept moment replays it exactly.
 
-The Strength Map window can't pick a trigger yet: add the entry to the recipe file by hand
-(`"input": {"trigger": "Airborne"}`, see the recipe format), and from then on the window
-shows it and its Change and value can be edited there.
+**Map to a Trigger** lists the game's triggers (hover one to see what it reads); it is greyed
+until the game has one. A map from someone else's recipe that names a trigger your game
+doesn't have says *(this game has no such trigger)* and does nothing.
 
 ### Only some bits of a byte
 

@@ -842,6 +842,7 @@ void Cockpit::openStrengthMap(int row)
     strength_map = new StrengthMapDialog(qs(rule.name), rule.strength_map, rule.strength_reset,
                                          int(std::lround(rule.intensity * 100)), rule.range.target, this);
     strength_map->setAttribute(Qt::WA_DeleteOnClose);
+    strength_map->setTriggers(control.triggers()); // Map to a Trigger (#92)
     strength_map->listen = listenForInput;
     strength_map->stopListening = stopListening;
     strength_map->onChanged = [this, row](const std::vector<corrupt::StrengthMapEntry> &map, int reset) {

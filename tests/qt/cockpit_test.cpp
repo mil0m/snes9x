@@ -877,4 +877,143 @@ TEST_SUITE("cockpit")
             dialog.grab().save(QString("%1/strength-map-trigger.png").arg(QString::fromLocal8Bit(dir)));
         dialog.close();
     }
+
+    TEST_CASE("Map to a Trigger (#92): the game's triggers in the Input menu, and the Change words say true and false")
+    {
+        Fixture f;
+        f.control.running(2);
+        MemoryTrigger airborne;
+        airborne.where = { Target::WRAM, 0x72, 0x72 };
+        airborne.bit = 3;
+        airborne.value = 1;
+        MemoryTrigger lives;
+        lives.where = { Target::WRAM, 0xDBE, 0xDBE };
+        lives.test = TriggerTest::Below;
+        lives.value = 2;
+        f.control.game_triggers = { { "Airborne", airborne }, { "Nearly dead", lives } };
+        f.cockpit->refresh();
+        child<QToolButton>(*f.cockpit, "map_rule_1")->click();
+        QApplication::processEvents();
+        auto dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        CHECK(std::count(f.control.calls.begin(), f.control.calls.end(), "triggers") >= 1);
+        child<QPushButton>(*dialog, "add_input")->click();
+
+        auto find_action = [](QMenu *menu, const QString &name) -> QAction * {
+            for (auto a : menu->actions())
+                if (a->objectName() == name)
+                    return a;
+            return nullptr;
+        };
+        auto menu = child<QPushButton>(*dialog, "input_0")->menu();
+        REQUIRE(menu);
+        auto map_trigger = find_action(menu, "map_trigger");
+        REQUIRE(map_trigger);
+        REQUIRE(map_trigger->menu());
+        CHECK(map_trigger->isEnabled());
+        CHECK(map_trigger->text() == "Map to a Trigger");
+        auto items = map_trigger->menu()->actions();
+        REQUIRE(items.size() == 2);
+        CHECK(items[0]->text() == "Airborne");
+        CHECK(items[0]->toolTip().contains("wram 0x00072 bit 3 is 1"));
+        CHECK(items[1]->text() == "Nearly dead");
+        CHECK_FALSE(items[1]->toolTip().isEmpty());
+
+        // Picking one: the entry's input is the trigger, the Change words say true.
+        child<QCheckBox>(*dialog, "not_held_0")->setChecked(false);
+        items[0]->trigger();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        auto &entry = f.control.s.rules[1].strength_map.at(0);
+        CHECK(entry.input.trigger == "Airborne");
+        CHECK(entry.input.key.empty());
+        CHECK(entry.input.pad < 0);
+        CHECK(child<QPushButton>(*dialog, "input_0")->text() == "Trigger: Airborne");
+        auto change = child<QComboBox>(*dialog, "change_0");
+        CHECK(change->itemText(0) == "Set while true");
+        CHECK(change->itemText(1) == "Set when it turns true");
+        CHECK(change->itemText(2) == "Add when it turns true");
+        CHECK(change->itemText(4) == "Add every frame true");
+        CHECK(change->itemText(6) == "Revert every frame true");
+        CHECK(change->itemData(4, Qt::ToolTipRole).toString().contains("true"));
+        auto not_held = child<QCheckBox>(*dialog, "not_held_0");
+        CHECK(not_held->toolTip().contains("false"));
+
+        // Not held: false.
+        not_held->setChecked(true);
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.not_held);
+        CHECK(change->itemText(0) == "Set while false");
+        CHECK(change->itemText(2) == "Add when it turns false");
+        CHECK(change->itemText(5) == "Subtract every frame false");
+        CHECK(change->itemData(5, Qt::ToolTipRole).toString().contains("false"));
+
+        // A key in its place keeps Not held, and the words are a key's again. A listener set
+        // after the rows were built enables Map to a Key or Button when the menu opens.
+        std::function<void(QString)> heard;
+        f.cockpit->listenForInput = [&](std::function<void(QString)> h) { heard = h; };
+        dialog->listen = f.cockpit->listenForInput;
+        auto key_action = find_action(child<QPushButton>(*dialog, "input_0")->menu(), "map_key");
+        CHECK_FALSE(key_action->isEnabled());
+        emit child<QPushButton>(*dialog, "input_0")->menu()->aboutToShow();
+        CHECK(key_action->isEnabled());
+        dialog->listenFor(0);
+        REQUIRE(heard);
+        heard("Keyboard q");
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.key == "Keyboard q");
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.trigger.empty());
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.not_held);
+        CHECK(change->itemText(0) == "Set while not held");
+
+        // And a trigger in place of a key keeps Not held too.
+        find_action(child<QPushButton>(*dialog, "input_0")->menu(), "map_trigger")->menu()->actions()[1]->trigger();
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.trigger == "Nearly dead");
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.key.empty());
+        CHECK(f.control.s.rules[1].strength_map.at(0).input.not_held);
+        CHECK(change->itemText(0) == "Set while false");
+        dialog->show();
+        CHECK(ui::audit(dialog).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+        {
+            dialog->grab().save(QString("%1/strength-map-pick-trigger.png").arg(QString::fromLocal8Bit(dir)));
+            auto input_menu = child<QPushButton>(*dialog, "input_0")->menu();
+            input_menu->grab().save(QString("%1/strength-map-input-menu.png").arg(QString::fromLocal8Bit(dir)));
+            find_action(input_menu, "map_trigger")->menu()->grab().save(
+                QString("%1/strength-map-trigger-menu.png").arg(QString::fromLocal8Bit(dir)));
+        }
+        dialog->close();
+        QApplication::processEvents();
+    }
+
+    TEST_CASE("Map to a Trigger with none: greyed, and it says how to make one; a missing trigger is said")
+    {
+        StrengthMapEntry e;
+        e.input.trigger = "Swimming";
+        StrengthMapDialog dialog("rule 1", { e, StrengthMapEntry{} }, -1, 20, Target::PICTURE);
+        CHECK(child<QPushButton>(dialog, "input_0")->text() == "Trigger: Swimming"); // not told the game's yet
+        dialog.setTriggers({});
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK(child<QPushButton>(dialog, "input_0")->text() == "Trigger: Swimming (this game has no such trigger)");
+        QAction *map_trigger = nullptr;
+        for (auto a : child<QPushButton>(dialog, "input_1")->menu()->actions())
+            if (a->objectName() == "map_trigger")
+                map_trigger = a;
+        REQUIRE(map_trigger);
+        CHECK_FALSE(map_trigger->isEnabled());
+        CHECK(map_trigger->toolTip().contains("Make a Trigger"));
+
+        MemoryTrigger swimming;
+        swimming.where = { Target::WRAM, 0x75, 0x75 };
+        swimming.value = 1;
+        dialog.setTriggers({ { "Swimming", swimming } });
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row widgets go
+        CHECK(child<QPushButton>(dialog, "input_0")->text() == "Trigger: Swimming");
+        for (auto a : child<QPushButton>(dialog, "input_1")->menu()->actions())
+            if (a->objectName() == "map_trigger")
+                CHECK(a->isEnabled());
+        CHECK(child<QLabel>(dialog, "intro")->text().contains("trigger"));
+        dialog.show();
+        CHECK(ui::audit(&dialog).isEmpty());
+        dialog.close();
+    }
 }
+

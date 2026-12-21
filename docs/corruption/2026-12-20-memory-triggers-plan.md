@@ -2,7 +2,7 @@
 
 **Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
-[Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 taken by Mikael as #92 (see
+[Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 built by Mikael as #92 (see
 [Taken as #92](#taken-as-92-mikael-2026-12-21)); M3, M5 and M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
@@ -331,4 +331,20 @@ Files: `qt/src/StrengthMapDialog.*` and `Cockpit.*` (UX lane, claimed in UX.md),
 - **A trigger the game doesn't have** (a recipe from someone else) shows as *Trigger: Swimming
   (this game has no such trigger)*, the words the rule editor uses for a gate.
 - **The intro line** says a trigger replays with a kept moment, as a pad does.
+
+### How #92 went
+
+Built as chosen above, in one commit; Erik's example can now be set up in the app without
+touching a file. Nothing here needs measuring on a game: the engine is #91's.
+
+- Found on the way: **Map to a Key or Button…** was greyed in the rows the window opened
+  with, since UX-19. The rows are built in the constructor, before the panel hands the window
+  its listener; only rows added later had it. It now asks when the menu opens.
+- The *Not held* column keeps its name for every kind of input; for a trigger its tooltip
+  (and the header's) says it counts while the trigger is false. A column header can't change
+  per row.
+
+Tests: 2 for the window (picking a trigger through the panel, the words, a key in its place,
+the listener fix; none to pick and a missing trigger). All pass, also under
+AddressSanitizer; the tour's audit is empty.
 

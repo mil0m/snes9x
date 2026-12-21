@@ -39,9 +39,25 @@ constexpr MapChange kChanges[] = { MapChange::SetWhileHeld,      MapChange::Set,
                                    MapChange::Subtract,          MapChange::AddWhileHeld, MapChange::SubtractWhileHeld,
                                    MapChange::RevertWhileHeld,   MapChange::Revert };
 
-// The choice in words; not_held (UX-22): for an input that counts while it's up.
-QString changeLabel(MapChange change, bool not_held)
+// The choice in words; not_held (UX-22): for an input that counts while it's up. A trigger
+// (#92) is true or false, not held or released.
+QString changeLabel(MapChange change, bool not_held, bool trigger)
 {
+    if (trigger)
+    {
+        QString word = not_held ? QObject::tr("false") : QObject::tr("true");
+        switch (change)
+        {
+        case MapChange::SetWhileHeld: return QObject::tr("Set while %1").arg(word);
+        case MapChange::Set: return QObject::tr("Set when it turns %1").arg(word);
+        case MapChange::Add: return QObject::tr("Add when it turns %1").arg(word);
+        case MapChange::Subtract: return QObject::tr("Subtract when it turns %1").arg(word);
+        case MapChange::AddWhileHeld: return QObject::tr("Add every frame %1").arg(word);
+        case MapChange::SubtractWhileHeld: return QObject::tr("Subtract every frame %1").arg(word);
+        case MapChange::RevertWhileHeld: return QObject::tr("Revert every frame %1").arg(word);
+        case MapChange::Revert: return QObject::tr("Revert when it turns %1").arg(word);
+        }
+    }
     if (not_held)
         switch (change)
         {
@@ -81,11 +97,45 @@ QString StrengthMapDialog::inputText(const MapInput &input, bool with_not)
     return qs(describe_input(shown));
 }
 
-QString StrengthMapDialog::changeTip(MapChange change, bool not_held)
+QString StrengthMapDialog::changeTip(MapChange change, bool not_held, bool trigger)
 {
     const QString revert_warning =
         QObject::tr("A byte the game or another rule has changed since is left as it is, so a revert may stop short of "
                     "normal. The strength stays: map Subtract too for both");
+    if (trigger)
+    {
+        QString word = not_held ? QObject::tr("false") : QObject::tr("true");
+        QString other = not_held ? QObject::tr("true") : QObject::tr("false");
+        switch (change)
+        {
+        case MapChange::SetWhileHeld:
+            return QObject::tr("While the trigger is %1, the rule's strength is the value; when it turns %2 it's back "
+                               "to what it was")
+                .arg(word, other);
+        case MapChange::Set:
+            return QObject::tr("Each time the trigger turns %1, the rule's strength is set to the value, and it stays").arg(word);
+        case MapChange::Add:
+            return QObject::tr("Each time the trigger turns %1, the value is added to the rule's strength (up to 100)").arg(word);
+        case MapChange::Subtract:
+            return QObject::tr("Each time the trigger turns %1, the value is taken off the rule's strength (down to 0)").arg(word);
+        case MapChange::AddWhileHeld:
+            return QObject::tr("Every frame the trigger is %1 adds the value (60 frames a second: 0.5 adds 30 a second)").arg(word);
+        case MapChange::SubtractWhileHeld:
+            return QObject::tr("Every frame the trigger is %1 takes the value off (60 frames a second: 0.5 takes 30 a "
+                               "second)")
+                .arg(word);
+        case MapChange::RevertWhileHeld:
+            return QObject::tr("Puts the rule's own changes back every frame the trigger is %1, newest first: the value "
+                               "is how many firings (or bytes) a frame. The rule doesn't corrupt while it reverts")
+                       .arg(word) +
+                   "\n" + revert_warning;
+        case MapChange::Revert:
+            return QObject::tr("Each time the trigger turns %1, the rule's own changes go back, newest first: the value "
+                               "is how many firings (or bytes)")
+                       .arg(word) +
+                   "\n" + revert_warning;
+        }
+    }
     if (not_held)
         switch (change)
         {
@@ -139,9 +189,10 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     auto layout = new QVBoxLayout(this);
 
     auto intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength, or put its changes back, while you corrupt. "
-                               "A game pad input replays with a kept moment; a key doesn't.")
+                               "A game pad input or a trigger replays with a kept moment; a key doesn't.")
                                 .arg(rule_name.toHtmlEscaped()),
                             this);
+    intro->setObjectName("intro");
     intro->setWordWrap(true);
     layout->addWidget(intro);
 
@@ -197,8 +248,8 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     table = new QTableWidget(0, kColumns, this);
     table->setObjectName("inputs");
     table->setHorizontalHeaderLabels({ tr("Input"), tr("Not held"), tr("Change"), tr("Strength"), QString() });
-    table->horizontalHeaderItem(kInput)->setToolTip(tr("What moves the strength: a key or button, or the game pad's"));
-    table->horizontalHeaderItem(kNot)->setToolTip(tr("Ticked: the input counts while it is up, and letting go is its press"));
+    table->horizontalHeaderItem(kInput)->setToolTip(tr("What moves the strength: a key or button, the game pad's, or one of the game's triggers"));
+    table->horizontalHeaderItem(kNot)->setToolTip(tr("Ticked: the input counts while it is up, and letting go is its press; a trigger counts while it is false"));
     table->horizontalHeaderItem(kChange)->setToolTip(tr("What a press does to the rule's strength"));
     table->horizontalHeaderItem(kValue)->setToolTip(tr("The value it sets, adds or takes off: 0 to 100. For Revert: how many firings or bytes go back"));
     table->verticalHeader()->setVisible(false);
@@ -284,6 +335,27 @@ void StrengthMapDialog::heard(int row, const QString &key)
     showInput(row);
 }
 
+namespace
+{
+QString notHeldTip(const MapInput &input)
+{
+    if (!input.trigger.empty())
+        return QObject::tr("Counts while the trigger is false instead: Add every frame then adds whenever it isn't true, "
+                           "and a one-press change happens when it turns false");
+    return QObject::tr("Counts while the input is up instead: Add while held then adds whenever it isn't held, "
+                       "and a one-press change happens when you let go. A key counts as up while the game window "
+                       "doesn't have the keys");
+}
+} // namespace
+
+QString StrengthMapDialog::rowText(const MapInput &input) const
+{
+    QString text = inputText(input, false);
+    if (!input.trigger.empty() && triggers_known && !game_triggers.count(input.trigger))
+        text += " " + tr("(this game has no such trigger)");
+    return text;
+}
+
 void StrengthMapDialog::showInput(int row)
 {
     if (row < 0 || row >= int(entries.size()))
@@ -291,12 +363,40 @@ void StrengthMapDialog::showInput(int row)
     auto &input = entries[size_t(row)].input;
     if (auto b = qobject_cast<QPushButton *>(table->cellWidget(row, kInput)))
     {
-        b->setText(inputText(input, false));
+        b->setText(rowText(input));
         if (b->menu())
             for (auto a : b->menu()->actions())
                 if (a->objectName() == "unassign")
                     a->setEnabled(input.assigned());
     }
+    // The words of Change and Not held follow the kind of input (#92).
+    if (auto cell = table->cellWidget(row, kChange))
+        if (auto change = cell->findChild<QComboBox *>(QString("change_%1").arg(row)))
+            labelChanges(change, input);
+    if (auto cell = table->cellWidget(row, kNot))
+        if (auto not_held = cell->findChild<QCheckBox *>(QString("not_held_%1").arg(row)))
+            not_held->setToolTip(notHeldTip(input));
+    fitColumns();
+}
+
+void StrengthMapDialog::setTriggers(MemoryTriggers triggers)
+{
+    game_triggers = std::move(triggers);
+    triggers_known = true;
+    rebuild();
+}
+
+void StrengthMapDialog::triggerFor(int row, const std::string &name)
+{
+    if (row < 0 || row >= int(entries.size()) || name.empty())
+        return;
+    if (listening == row && stopListening)
+        stopListening();
+    if (listening == row)
+        listening = -1;
+    entries[size_t(row)].input = MapInput{ .trigger = name, .not_held = entries[size_t(row)].input.not_held };
+    changed();
+    showInput(row);
 }
 
 void StrengthMapDialog::padFor(int row)
@@ -321,13 +421,14 @@ void StrengthMapDialog::done(int result)
     QDialog::done(result);
 }
 
-void StrengthMapDialog::labelChanges(QComboBox *change, bool not_held)
+void StrengthMapDialog::labelChanges(QComboBox *change, const MapInput &input)
 {
     QStringList tips;
+    bool not_held = input.not_held, trigger = !input.trigger.empty();
     for (size_t c = 0; c < std::size(kChanges) && int(c) < change->count(); c++)
     {
-        change->setItemText(int(c), changeLabel(kChanges[c], not_held));
-        QString tip = changeTip(kChanges[c], not_held);
+        change->setItemText(int(c), changeLabel(kChanges[c], not_held, trigger));
+        QString tip = changeTip(kChanges[c], not_held, trigger);
         if (is_revert(kChanges[c]) && !revert_suits(target))
             tip += "\n\n" + tr("Greyed: not on %1. Putting an old value back into the game's live memory can crash it; "
                                "Revert is for the rom, picture, vram, cgram and oam")
@@ -365,19 +466,35 @@ void StrengthMapDialog::rebuild()
     {
         auto &e = entries[size_t(i)];
 
-        auto input = new QPushButton(inputText(e.input, false), table);
+        auto input = new QPushButton(rowText(e.input), table);
         input->setObjectName(QString("input_%1").arg(i));
         input->setAutoDefault(false);
-        input->setToolTip(tr("What moves the strength: click to map a key or button, or the game pad's"));
+        input->setToolTip(tr("What moves the strength: click to map a key or button, the game pad's, or a trigger"));
         auto menu = new QMenu(input);
         menu->setToolTipsVisible(true);
         auto key = menu->addAction(tr("Map to a Key or Button…"), this, [this, i] { listenFor(i); });
         key->setObjectName("map_key");
         key->setToolTip(tr("Listens for the next key, or a joystick's button, as Settings > Shortcuts does"));
         key->setEnabled(bool(listen));
+        // listen may be set after the rows are built (the panel sets it after opening): ask again.
+        connect(menu, &QMenu::aboutToShow, key, [this, key] { key->setEnabled(bool(listen)); });
         auto pad = menu->addAction(tr("Map to the Game Pad…"), this, [this, i] { padFor(i); });
         pad->setObjectName("map_pad");
         pad->setToolTip(tr("A button of the game's own pad (P1 to P5, or any): what the game sees, whatever is mapped to it"));
+        // The game's triggers (#92): held while true.
+        auto triggers = menu->addMenu(tr("Map to a Trigger"));
+        triggers->setToolTipsVisible(true);
+        triggers->menuAction()->setObjectName("map_trigger");
+        for (auto &[name, trigger] : game_triggers)
+        {
+            auto one = triggers->addAction(qs(name), this, [this, i, name] { triggerFor(i, name); });
+            one->setToolTip(tr("Held while %1").arg(qs(describe_memory_trigger(trigger))));
+        }
+        triggers->menuAction()->setEnabled(!game_triggers.empty());
+        triggers->menuAction()->setToolTip(
+            game_triggers.empty()
+                ? tr("This game has no triggers yet: find a flag or a number on the Workshop's Find page, then Make a Trigger…")
+                : tr("One of the game's triggers: it counts as held while it is true, as the game's memory says"));
         auto none = menu->addAction(tr("Unassign"), this, [this, i] {
             entries[size_t(i)].input = {};
             changed();
@@ -396,9 +513,7 @@ void StrengthMapDialog::rebuild()
         auto not_held = new QCheckBox(not_box);
         not_held->setObjectName(QString("not_held_%1").arg(i));
         not_held->setChecked(e.input.not_held);
-        not_held->setToolTip(tr("Counts while the input is up instead: Add while held then adds whenever it isn't held, "
-                                "and a one-press change happens when you let go. A key counts as up while the game window "
-                                "doesn't have the keys"));
+        not_held->setToolTip(notHeldTip(e.input));
         not_held->setAccessibleName(tr("Not held"));
         connect(not_held, &QCheckBox::toggled, this, [this, i](bool on) {
             entries[size_t(i)].input.not_held = on;
@@ -414,7 +529,7 @@ void StrengthMapDialog::rebuild()
         QStringList tips;
         for (size_t c = 0; c < std::size(kChanges); c++)
             change->addItem(QString());
-        labelChanges(change, e.input.not_held);
+        labelChanges(change, e.input);
         // Revert where it suits (UX-21): greyed on the RAMs (labelChanges says why).
         if (!revert_suits(target))
             if (auto model = qobject_cast<QStandardItemModel *>(change->model()))
@@ -422,8 +537,8 @@ void StrengthMapDialog::rebuild()
                     if (is_revert(kChanges[c]) && kChanges[c] != e.change)
                         model->item(c)->setEnabled(false);
         // Not held reworded (UX-22): the same choices, said for an input that's up.
-        connect(not_held, &QCheckBox::toggled, this, [this, change](bool on) {
-            labelChanges(change, on);
+        connect(not_held, &QCheckBox::toggled, this, [this, change, i](bool) {
+            labelChanges(change, entries[size_t(i)].input);
             fitColumns();
         });
         change->setToolTip(tr("What a press does to the rule's strength, or Revert: its changes put back"));
