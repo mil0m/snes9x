@@ -181,9 +181,10 @@ quietly, which is #52's job.
 
 ## #52 Test before applying
 
-*(2026-12-21: the test freezes the game for its whole length, 170-215 ms per firing on Super
-Mario World and Star Wing. A plan to spread it over frames, with a per-rule choice:
-`2026-12-21-spread-test-plan.md`.)*
+*(2026-12-21: the test froze the game for its whole length, 170-215 ms per firing on Super
+Mario World and Star Wing. The app now spreads it over frames and holds the change back
+meanwhile, and a rule can choose for itself: `2026-12-21-spread-test-plan.md`. What this
+section describes is still there as `InFrameTester`, not used by the app.)*
 
 **Goal.** A live ROM change only reaches the game you're playing once it has been tried: the
 app saves the moment, plays a few seconds ahead with the change, unseen and unheard, and

@@ -186,6 +186,61 @@ TEST_SUITE("test before applying, spread over frames")
         CHECK(f.byte(0x10) == 1);
     }
 
+    TEST_CASE("a change that crashed after it landed doesn't come back as it was: the guard's new roll holds for it too")
+    {
+        Rule r = once_at(2, 0x10, 0);
+        r.range = { Target::ROM, 0x10, 0x4F };
+        r.op = { .type = OpType::Random, .min = 1, .max = 255 };
+        r.count = 8;
+        auto offsets = [](const Engine &e) {
+            std::vector<std::pair<uint32_t, uint8_t>> out;
+            for (auto &w : e.held().at(0).writes)
+                out.push_back({ w.offset, w.new_value });
+            return out;
+        };
+        for (bool dampen : { false, true })
+        {
+            CAPTURE(dampen);
+            Fixture f(r, 1, Backend::Spread);
+            for (int i = 0; i < 4; i++)
+                f.step();
+            REQUIRE(f.engine.held().size() == 1);
+            auto during = f.engine.snapshot();
+            auto state = f.game.save_state();
+            auto first = offsets(f.engine);
+            CHECK(f.decided().kind == AheadResult::Kept); // passed, landed, and then the game crashes
+
+            // As the crash guard does it.
+            f.game.load_state(state);
+            f.engine.restore(during);
+            f.rom.revert_after(during.frame);
+            if (dampen)
+            {
+                f.engine.set_rule_intensity(0, 0.5);
+                f.engine.roll_held_again(0);
+            }
+            else
+                f.engine.reroll_rule(0, 12345);
+            CHECK(f.step().kind == AheadResult::Testing);
+            REQUIRE(f.engine.held().size() == 1);
+            CHECK(offsets(f.engine) != first);
+            CHECK(f.engine.held()[0].writes.size() == (dampen ? 4u : 8u));
+            auto second = offsets(f.engine);
+            CHECK(f.decided().kind == AheadResult::Kept);
+            for (auto [o, v] : second)
+                CHECK(f.byte(o) == v); // what lands is the new roll
+
+            // With testing turned off meanwhile, too.
+            f.game.load_state(state);
+            f.engine.restore(during);
+            f.rom.revert_after(during.frame);
+            f.engine.reroll_rule(0, 999);
+            f.ahead.set_config({ .frames = 0 });
+            f.step();
+            CHECK(std::any_of(first.begin(), first.end(), [&](auto w) { return f.byte(w.first) != w.second; }));
+        }
+    }
+
     TEST_CASE("an edited, removed or switched off rule takes its held changes with it")
     {
         auto firing = [](auto change, size_t left) {

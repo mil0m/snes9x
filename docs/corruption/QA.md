@@ -440,20 +440,32 @@ The **Named areas** list and its buttons are gone: the game's named areas are in
    - [ ] Instant reverts are lines with `"event":"instant_revert"`, the kind of landing in `signal` and the bytes in `rom_bytes`.
 
 ## 29. Test before applying
+Plan: `2026-12-21-spread-test-plan.md`.
+
 1. Load Goof Troop (or any game) and play for a couple of minutes, so the code map knows its code.
-2. Pick **Starter: Code drip** and press **Corrupt (F7)**. Play on for a few minutes.
-   - [ ] Every two seconds there's a very short pause (the change being tried ahead). The picture and sound don't jump ahead or stutter backwards: the future is never shown or heard.
+2. Pick **Starter: Code drip** and press **Corrupt (F7)**. Play on for a few minutes, with music on.
+   - [ ] No pauses and no stutter, in picture or sound, when the rule fires (every two seconds). The future is never shown or heard.
    - [ ] Now and then the message line says *Tested ahead: drip would crash, so it picked again*; rarely *Tested ahead: drip would crash every time, so it's skipped this time* (hover for the full story).
    - [ ] The ROM page counts *N changes tested first (N re-rolled, N skipped)*.
-   - [ ] Fewer *Caught at* and *Crash caught* lines than in section 28, though not none (changes the game uses only later aren't tried).
-3. Open the Workshop's **Memory** page on **rom**, **Colour by: Live**, during the pauses.
+   - [ ] The line under **Test ROM changes before they reach the game** (Safety page) says *1 change is being tested now* most of the time.
+   - [ ] Fewer *Caught at* lines than in section 28, though not none (changes the game uses only later aren't tried).
+3. Open the Workshop's **Memory** page on **rom**, **Colour by: Live**.
    - [ ] Nothing lights up from the test runs (only what the game really runs).
 4. While **Code drip** runs, press a button-driven recipe's button (say **Starter: Pointer roulette**, **button 1**).
-   - [ ] Each press still does its swap (after a short pause): the press isn't lost to the test.
-5. Save the recipe, add `"test_first": 0` to its file, load it again and play.
-   - [ ] No pauses and no *Tested ahead* lines.
-6. Load a save state, rewind if you use it, and fast-forward while **Code drip** runs.
-   - [ ] Nothing odd: no frozen picture, no sound glitches beyond the short pauses.
+   - [ ] Each press still does its swap, about a second later: the press isn't lost to the test.
+5. Edit that rule: **Test before it lands**: **Never**. Press the button again.
+   - [ ] The swap now happens at once. The Safety page's line says how many of the recipe's ROM rules are tested (or *None of this recipe's ROM rules is tested*, when all say Never).
+   - [ ] The line at the bottom of the rule editor ends *never tested first*, and hovering the box and each choice explains it.
+6. In the rule editor, choose another **Memory** than rom, then rom with **Once, when the run starts (classic ROM)**.
+   - [ ] **Test before it lands** is grey both times, and hovering it says why.
+7. Save **Code drip** as a recipe, add `"test_first": 0` to its file, load it again and play.
+   - [ ] No *Tested ahead* lines; the Safety page says *This recipe turns it off*. With the rule on **Always** they come back.
+8. Untick **Test ROM changes before they reach the game**.
+   - [ ] No *Tested ahead* lines, whatever the rule says; its changes land at once.
+9. Load a save state, rewind if you use it, keep a moment, and fast-forward while **Code drip** runs.
+   - [ ] Nothing odd: no frozen picture, no sound glitches. The kept moment plays back the same.
+10. Press **It Crashed** a second or two after a change landed.
+   - [ ] The game goes back, and what lands next is not the same change again (Workshop > ROM lists them).
 
 ## 30. Test at first use (removed)
 Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*). Nothing to check.

@@ -28,7 +28,7 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 8. `MemoryWatch::observe` (heat, hits), WRAM access counters, `RomHeat::observe` (Live overlay).
 9. Code map, jump log and call log housekeeping: reload, tick, `call_log.end_frame()` (#26), save, copy for the viewer twice a second, jump-table search.
 10. Guard notice to the status line.
-11. `testAhead()` (#52): plays the next frame's ROM changes ahead from exactly here.
+11. `testAhead()` (#52): a step of the test of the ROM changes held back, from exactly here.
 12. `tryPending()` (#78): a change asked for with Change It's *Try 5 s Ahead*, played ahead with and without it.
 13. `keepPending()` and `startPending()` (#47), last: a Keep checked from here and saved; a moment to play back loads for the next frame.
 
@@ -42,7 +42,7 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 - Gotchas: rules get run-time ids; snapshots and guard crash counts key on them. The frame hook is at V=1.
 
 **Core memory access** - the real emulator behind `MemoryAccess`.
-- Code: `corrupt/core_memory.cpp` (CoreMemory), `corrupt/core_access.cpp` (SnesCoreAccess: save/load state, reset, `rom_offsets`, `locked_rom`, unseen frames), `corrupt/hook.h`. Qt: `qt/src/Snes9xController.cpp` clears samples while `SnesCoreAccess::unseen()`.
+- Code: `corrupt/core_memory.cpp` (CoreMemory), `corrupt/core_access.cpp` (SnesCoreAccess: save/load state, reset, `rom_offsets`, `locked_rom`, unseen frames), `corrupt/hook.h`. Sound of unseen frames goes nowhere and leaves the waiting samples alone (`S9xSetSoundUnheard`, `apu/apu.cpp`).
 - Tests: `tests/headless/guard_integration_test.cpp`, `tests/headless/headless_core.cpp` (core without a window).
 - Docs: `phase1-engine-recipes-plan`.
 
@@ -468,12 +468,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `safety-plan` #51; QA 28.
 - Gotchas: the watch costs 5-10% on top of tracing, so it is on only while a ROM run is active. DMA-only landings were dropped (FE4 runs code it DMAs). Use a reused state buffer: a fresh 800 KB vector costs 3.7 ms.
 
-**Test before applying (#52)** - plays a live ROM change a few seconds ahead, unseen, and keeps it only if it survives.
-- Code: `corrupt/test_ahead.cpp` (TestAhead::before_frame, RunAhead, RunSpec, vetoes, `quiet_after`), `Engine::preview_next` (OverlayMemory), `CoreAccess::begin_unseen/run_unseen_frame/end_unseen`, `RomTracer::note_jumps(false)` during runs, session `testAhead`, `running_ahead`. Safety switch "Test ROM changes before they reach the game" (was "Try ROM changes ahead first") (`setTestFirstEnabled`, recipe `test_first` seconds, default 3, 0 off).
-- Tests: `tests/corrupt/test_ahead_test.cpp`.
-- Measure: `--ahead [seeds]`; `--swap-cost` (unseen speed and the cost of one state swap, for spreading the test).
-- Docs: `safety-plan` #52; QA 29. Planned: spread over frames instead of freezing (today's test stays as an injectable backend), and a per-rule choice (`spread-test-plan`).
-- Gotchas: a run tests ONE firing (rules re-fire inside the window). 80-97% of written bytes are unused within 3 s in attract mode, so totals move little. About 130-210 ms per firing.
+**Test before applying (#52)** - plays a live ROM change a few seconds ahead, unseen, and keeps it only if it survives. The change is held back meanwhile and the game plays on (3 test frames per real frame).
+- Code: `corrupt/change_tester.h` (`ChangeTester`, the interface; `RunJudge` and `ChangeTrial`, the verdict rules both ways share; `ahead_config`, who is tested), `corrupt/spread_test.cpp` (`SpreadTester`, what the app uses), `corrupt/test_ahead.cpp` (`InFrameTester`, the whole test inside one frame: not used by the app, injectable through `CorruptionSession`'s constructor; `RunAhead` is also #78's). Held changes: `Engine` (`CodeWrites::Hold`, `HeldFiring`, `land_held`, `repick_stale`, `fork`/`swap_timeline`), `RomKeeper`'s side timeline (`open_side`, `swap_side`). Unseen frames: `CoreAccess::begin_unseen/run_unseen_frame/end_unseen`, `S9xSetSoundUnheard` in `apu/apu.cpp`. Session: `testAhead`, `running_ahead`, `ahead->accept/cancel/stop`.
+- Choices: Safety switch "Test ROM changes before they reach the game" (`setTestFirstEnabled`) beats a rule's *Test before it lands* (`Rule::test_first`, rule editor) beats the recipe's `test_first` (seconds, default 3, 0 off).
+- Tests: `tests/corrupt/change_tester_test.cpp` (both ways), `spread_test_test.cpp`, `test_ahead_test.cpp`; `guard_integration_test.cpp` (picture, memory and sound the same with and without a test; a kept moment across a late landing); `rule_editor_test.cpp`, `workshop_test.cpp` (the note).
+- Measure: `--ahead-spread [seeds]` (as the app), `--ahead [seeds]` (in-frame): crashes, the longest frame, the wait before landing; `--swap-cost`. `CORRUPT_INSTANT_VERBOSE=1` lists every changed byte, test and crash.
+- Docs: `spread-test-plan` (how it works now, numbers), `safety-plan` #52 (why it exists); QA 29.
+- Gotchas: the pace is a constant on purpose: a time budget would land the same change on different frames on different machines, and the same seed must play the same. A pass vouches for the moment the test began, not the one the change lands in. Neither way lowers rollbacks much: 75-97% of written bytes aren't used within 3 s. Anything that loads and restores a state between frames must call `ahead->accept`; anything that goes elsewhere, `ahead->cancel`.
 
 **Test at first use (#55) and proven blame (#56): removed.** Both were built, measured and taken out on 2026-11-01; see *Tried and removed* below before building anything like them.
 

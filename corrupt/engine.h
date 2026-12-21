@@ -32,6 +32,8 @@ struct HeldFiring
     uint16_t hotkeys = 0;
     double intensity = 1, scale = 1; // the rule's and the recipe's then
     bool first_sticky = false;       // it chose a sticky rule's places
+    uint64_t salt = 0;               // the rule's when it was picked: another now, and it is stale
+    bool stale = false;              // to be rolled again whatever the salt
     std::vector<WriteEvent> writes;
 };
 
@@ -284,6 +286,12 @@ class Engine
     std::vector<LoggedEvent> held_events(uint64_t through) const;
     // Those rules' held firings roll again, with the salts the rules have now.
     void repick_held(uint64_t through, const std::set<uint32_t> &rules, MemoryAccess &mem);
+    // Rolls again what was picked before its rule was re-rolled. A rollback brings held changes
+    // back as they were picked, and the crash guard has just re-rolled the rule because one of
+    // them crashed the game after it landed: the same pick would do it again.
+    void repick_stale(MemoryAccess &mem);
+    // The rule's held changes are stale, and take its strength as it is now (the guard turned it down).
+    void roll_held_again(size_t index);
     void drop_held(uint64_t through, const std::set<uint32_t> &rules);
     // The next frame writes them, before its rules run, and logs them there.
     void land_held(uint64_t through) { land_through = std::max(land_through, through); }
@@ -303,6 +311,7 @@ class Engine
     std::optional<uint32_t> index_of(uint64_t rule_id) const;
     void forget_held(uint64_t rule_id);
     void rebuild_held_bytes();
+    void roll_held(MemoryAccess &mem, const std::function<bool(const HeldFiring &, uint32_t)> &which);
     std::vector<HeldFiring> held_firings;
     std::unordered_map<uint64_t, uint8_t> held_bytes; // what they'd make of the bytes, newest last
     uint64_t land_through = 0;  // the next frame lands those up to here; 0: none

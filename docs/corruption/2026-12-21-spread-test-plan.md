@@ -1,6 +1,7 @@
 # Test before applying without freezing the game, and a per-rule choice
 
-**Status (2026-12-21):** taken by Erik (with Claude), Mikael agreed; being built, S1 first.
+**Status (2026-12-21):** built (Erik with Claude, Mikael agreed), S1 to S6; see *How it went*.
+Left: the crash comparison on Goof Troop, Pocky & Rocky and FE4 (Mikael's Mac has them).
 Decided: a change is held until tested, and today's in-frame test stays as a second,
 injectable backend. It changes #52 (*test before applying*, `2026-11-01-safety-plan.md`).
 Files: `corrupt/test_ahead.*`, `engine.*`, `rom_keeper.*`, `rule.*`, `recipe_json.cpp`,
@@ -228,4 +229,75 @@ them; the comparison is Mikael's to run before the spread test is called done.
 
 ## How it went
 
-*(not started)*
+Built on 2026-12-21, all six steps. The game no longer stops for a test, on any game tried.
+
+**The stall is gone** (S4; `corrupt-smoke` release build, nothing else running, three seeds
+of 20 s, starter *Code drip*):
+
+| Game | In-frame: longest / average frame | Spread: longest / average frame | Wait before a change lands |
+|---|---|---|---|
+| Super Mario World | 109 / 46 ms | 4.4 / 1.1 ms | 63 frames on average, 136 at most |
+| Chrono Trigger | 75 / 38 ms | 1.8 / 1.2 ms | 62, 121 at most |
+| Donkey Kong Country 2 | 79 / 41 ms | 2.2 / 1.2 ms | 64, 121 at most |
+| Star Wing | 218 / 98 ms | 4.5 / 1.7 ms | 69, 122 at most |
+
+A frame lasts 16.7 ms (20 in PAL games), so 3 test frames per real frame stays.
+
+**It protects about as well** (*Code drip*, 24 seeds of 30 s a game, 72 runs an arm; all
+three arms have the instant revert):
+
+| Game | No test: rollbacks / instant reverts | In-frame | Spread |
+|---|---|---|---|
+| Super Mario World | 11 / 107 | 14 / 41 | 11 / 46 |
+| Star Wing | 9 / 90 | 4 / 31 | 7 / 42 |
+| Donkey Kong Country 2 | 0 / 26 | 0 / 1 | 3 / 1 |
+| All | 20 / 223 | 18 / 73 | 21 / 89 |
+
+- Both ways keep most bad jumps out of the game (67% and 60% fewer instant reverts).
+  **Neither lowers the number of rollbacks**: those are mostly changes the game doesn't use
+  within 3 s (75-90% of the bytes here), as the safety plan already found.
+- The two judge alike: one identical change per seed, 40 seeds, and the same 10 seeds failed.
+- **Landing late has a price**, as the plan said: Mario with seed 5138 and *Code drip*'s rule
+  firing once, at frame 120, is fine with the change landing at frame 120, and reboots 1.7 s
+  after the same two bytes land at 180. The test vouches for the moment it began.
+- For rare changes to data (*Live ROM drip*) no way crashed anything: nothing to choose
+  between, except the stall.
+
+**What turned out differently from the design above**
+
+- **No preview and no vetoes.** The engine holds the rules' ROM writes itself
+  (`CodeWrites::Hold`): a firing goes through the rule as always, but its writes are kept as a
+  `HeldFiring`, and rules see held bytes as written (so an Add adds up). The test starts from
+  the frame *after* the firing, with the held writes landing first. The preview stays for the
+  in-frame test.
+- **One test at a time, in batches.** What fires while a test runs waits and is tested
+  together after it. A crash in a batch re-rolls or skips only the rules to blame.
+- **The Safety page says when something is being tested**, not the panel's message line: with
+  a rule firing every second the line would say little else. Re-rolls and skips are still
+  told there.
+- A test drops itself when a rule is edited, the guard goes back, or a state is loaded. Held
+  changes are part of the engine's snapshot, so they are what they were at that moment.
+
+**Found on the way**
+
+- **Every test frame's state load cost sound.** Loading a state clears the waiting samples
+  (`S9xReset`): up to a millisecond of sound a step, a buzz for as long as a test ran.
+  `S9xSetSoundUnheard` (`apu/apu.cpp`) leaves the real queue alone while frames are unseen. A
+  real-core test compares picture, memory and every sample with and without a test.
+- **A crash could repeat itself.** After a landed change crashed the game, the guard went back
+  to when it was still held and re-rolled the rule, but the held change came back with its old
+  pick, passed its test again and landed again. Held changes now carry the salt they were
+  picked with and roll again when the rule's is another (`Engine::repick_stale`,
+  `roll_held_again` for a rule turned down). Mario, 24 seeds: 15 rollbacks and 4,535 frames
+  lost before, 11 and 3,054 after.
+- S1 was pushed with a broken app build (a parameter named `signals`, a Qt macro), fixed in S3:
+  a header the app includes can't use Qt's keywords.
+
+**Limits**
+
+- The tracer follows the main CPU only, so bytes the SuperFX chip reads (Star Wing) never
+  count as used: such a test always plays its full window, and a crash there is found, but no
+  byte is singled out.
+- MSU-1 games: a state load seeks the audio track's file, twice a step. Not tried on one.
+- A test costs time every frame on a slow machine instead of a stall (1-2 ms here).
+

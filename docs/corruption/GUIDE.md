@@ -686,19 +686,30 @@ still the crash guard's. To watch a crash happen instead, untick **Undo a ROM ch
 the moment it derails the game** on the Safety page (or set `"instant_revert": false`
 in the recipe). Starter: **Code drip** (two bytes of code changed every two seconds).
 
-**Live ROM changes are tried before they land.** When a live ROM rule is about to change
-the game, the app first plays a few seconds ahead with that change, unseen and silent, and
-comes back. If the game would have crashed, the rule rolls again and the new pick is tried
-instead; after three tries that firing is skipped. You feel it as a short pause when a live
-ROM rule fires (around a tenth of a second), the message line says when something was
-re-rolled or skipped (*Tested ahead: drip would crash, so it picked again*), and the ROM page counts them (*30 changes tested first (3
-re-rolled, 0 skipped)*). It can only vouch for what the game actually uses in those
-seconds: a change in code the game won't reach for a while goes through untried, and the
-instant revert and the crash guard still watch it.
+**Live ROM changes are tried before they land.** When a live ROM rule fires, the app holds
+the change back and plays a few seconds ahead with it, unseen and silent, a little at a time
+while your game goes on. If the game would have crashed, the rule rolls again and the new
+pick is tried instead; after three tries that firing is skipped. What passes lands about a
+second after the rule fired (up to four when several picks had to be tried). The message line
+says when something was re-rolled or skipped (*Tested ahead: drip would crash, so it picked
+again*), and the ROM page counts them (*30 changes tested first (3 re-rolled, 0 skipped)*).
 
-It's **Test ROM changes before they reach the game** on the Safety page. In the recipe,
-`"test_first": 0` turns it off, and a number of seconds looks further ahead (3 by
-default).
+It can't promise everything. A change in code the game won't reach for a while goes through
+untried, and the game has moved on a little when a change lands. The instant revert and the
+crash guard still watch it.
+
+It's **Test ROM changes before they reach the game** on the Safety page. A rule can also
+choose for itself, with **Test before it lands** in the rule editor:
+
+- **As the recipe says** (the default): tested, unless the recipe turns testing off.
+- **Always**: tested even then. Good for rules that often crash the game, like swapped opcodes.
+- **Never**: the change lands the moment the rule fires. Good for a rule on a hotkey, or one
+  that should follow what you do.
+
+It's grey for rules on other memory: going back after a crash already undoes changes there.
+Unticking the switch on the Safety page turns off every test, whatever the rules say. In the
+recipe file, `"test_first": 0` turns testing off and a number of seconds looks further ahead
+(3 by default); on a rule, `"test_first": true` is Always and `false` is Never.
 
 Each switch on the Safety page has a line under it saying what it watches for, what it does
 then, what it costs and what *off* means, followed by what it has done for this recipe so far

@@ -269,6 +269,7 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
             break;
         case ActionKind::Dampen:
             engine.set_rule_intensity(s, std::max(0.05, engine.recipe().rules[s].intensity * 0.5));
+            engine.roll_held_again(s); // what the rollback brought back, too
             break;
         case ActionKind::Disable:
             engine.set_rule_enabled(s, false);

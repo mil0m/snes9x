@@ -1990,6 +1990,10 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
     for (int i = 0; i < frames; i++)
     {
         headless::run_frames(1);
+        if (verbose)
+            for (auto e = engine.event_log().rbegin(); e != engine.event_log().rend() && e->frame == engine.current_frame(); ++e)
+                printf("    frame %5d  changed %s $%06X: %02X -> %02X\n", i + 1, target_name(e->write.target),
+                       e->write.offset, e->write.old_value, e->write.new_value);
         if (on)
             if (auto r = instant.after_frame(tracer.take_derail(), engine.current_frame(), access, blame))
             {

@@ -686,13 +686,42 @@ std::vector<LoggedEvent> Engine::held_events(uint64_t through) const
 
 void Engine::repick_held(uint64_t through, const std::set<uint32_t> &rules, MemoryAccess &mem)
 {
+    roll_held(mem, [&](const HeldFiring &f, uint32_t rule) { return f.serial <= through && rules.count(rule); });
+}
+
+void Engine::repick_stale(MemoryAccess &mem)
+{
+    auto stale = [&](const HeldFiring &f, uint32_t rule) { return f.stale || f.salt != current.rules[rule].salt; };
+    if (std::none_of(held_firings.begin(), held_firings.end(), [&](const HeldFiring &f) {
+            auto i = index_of(f.rule_id);
+            return i && stale(f, *i);
+        }))
+        return;
+    roll_held(mem, stale);
+    std::erase_if(held_firings, [](const HeldFiring &f) { return f.writes.empty(); }); // too weak to change anything
+}
+
+void Engine::roll_held_again(size_t index)
+{
+    if (index >= ids.size())
+        return;
+    for (auto &f : held_firings)
+        if (f.rule_id == ids[index])
+        {
+            f.stale = true;
+            f.intensity = current.rules[index].intensity;
+        }
+}
+
+void Engine::roll_held(MemoryAccess &mem, const std::function<bool(const HeldFiring &, uint32_t)> &which)
+{
     // In order, over the ones before it: an Add goes on from what is held.
     held_bytes.clear();
     HeldMemory over(mem, held_bytes);
     for (auto &f : held_firings)
     {
         auto i = index_of(f.rule_id);
-        if (f.serial <= through && i && rules.count(*i))
+        if (i && which(f, *i))
         {
             Rule rule = current.rules[*i];
             rule.intensity = f.intensity;
@@ -702,6 +731,8 @@ void Engine::repick_held(uint64_t through, const std::set<uint32_t> &rules, Memo
                 rt.sticky = runtimes[*i].sticky;
             f.writes = tick_rule(rule, rt, over, Rng::rule_seed(current.seed, rule.salt), *i, f.frame, f.hotkeys, f.scale,
                                  &hot_and_locked, &rules_locked, aim_for(*i, mem));
+            f.salt = rule.salt;
+            f.stale = false;
             if (f.first_sticky)
                 runtimes[*i].sticky = rt.sticky; // later firings keep to the new places
         }
@@ -928,7 +959,7 @@ void Engine::on_frame(MemoryAccess &real)
         if (code && code_writes == CodeWrites::Hold && rule.test_first.value_or(hold_by_default))
         {
             HeldFiring f{ 0, ids[i], frame, runtimes[i].firings, hotkeys, rule.intensity, current.intensity,
-                          runtimes[i].sticky.empty(), {} };
+                          runtimes[i].sticky.empty(), rule.salt, false, {} };
             HeldMemory over(mem, held_bytes);
             f.writes = tick_rule(rule, runtimes[i], over, seed, i, frame, hotkeys, current.intensity, &hot_and_locked,
                                  &rules_locked, aim_for(i, mem));

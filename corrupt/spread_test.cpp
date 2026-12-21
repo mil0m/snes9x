@@ -36,6 +36,8 @@ void SpreadTester::stop(Engine &engine, RomKeeper &rom)
     if (running)
         cancel(rom);
     engine.set_code_writes(CodeWrites::Land);
+    if (!engine.landing())
+        engine.repick_stale(rom);
     if (!engine.held().empty())
         engine.land_held(engine.held().back().serial);
 }
@@ -54,6 +56,8 @@ AheadResult SpreadTester::before_frame(Engine &engine, RomKeeper &rom, CoreAcces
     if (running && (flags.size() != now.flags.size() || engine.edits() != edits || engine.current_frame() < last_frame || core.timeline() != timeline))
         cancel(rom);
     auto t0 = std::chrono::steady_clock::now();
+    if (!running && !engine.landing())
+        engine.repick_stale(rom);
     if (!running && (engine.held().empty() || engine.landing() || !begin(engine, rom, core, flags)))
         return {};
 
