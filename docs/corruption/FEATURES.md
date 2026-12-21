@@ -472,7 +472,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Code: `corrupt/test_ahead.cpp` (TestAhead::before_frame, RunAhead, RunSpec, vetoes, `quiet_after`), `Engine::preview_next` (OverlayMemory), `CoreAccess::begin_unseen/run_unseen_frame/end_unseen`, `RomTracer::note_jumps(false)` during runs, session `testAhead`, `running_ahead`. Safety switch "Test ROM changes before they reach the game" (was "Try ROM changes ahead first") (`setTestFirstEnabled`, recipe `test_first` seconds, default 3, 0 off).
 - Tests: `tests/corrupt/test_ahead_test.cpp`.
 - Measure: `--ahead [seeds]`; `--swap-cost` (unseen speed and the cost of one state swap, for spreading the test).
-- Docs: `safety-plan` #52; QA 29. Planned: spread over frames instead of freezing, and a per-rule choice (`spread-test-plan`).
+- Docs: `safety-plan` #52; QA 29. Planned: spread over frames instead of freezing (today's test stays as an injectable backend), and a per-rule choice (`spread-test-plan`).
 - Gotchas: a run tests ONE firing (rules re-fire inside the window). 80-97% of written bytes are unused within 3 s in attract mode, so totals move little. About 130-210 ms per firing.
 
 **Test at first use (#55) and proven blame (#56): removed.** Both were built, measured and taken out on 2026-11-01; see *Tried and removed* below before building anything like them.

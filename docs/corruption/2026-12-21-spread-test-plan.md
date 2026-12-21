@@ -1,8 +1,9 @@
 # Test before applying without freezing the game, and a per-rule choice
 
-**Status (2026-12-21):** planned by Erik (with Claude); not started. It changes Mikael's
-#52 (*test before applying*, `2026-11-01-safety-plan.md`), so agree on it with him before
-building.
+**Status (2026-12-21):** planned by Erik (with Claude); not started. Erik decided: a change
+is held until tested, and today's in-frame test stays as a second, injectable backend. It
+changes Mikael's #52 (*test before applying*, `2026-11-01-safety-plan.md`), so agree on it
+with him before building.
 
 ## The problem
 
@@ -11,7 +12,7 @@ change up to 3 s ahead, unseen, and only lets it land if the game survives. It d
 that **inside one frame**: the picture freezes and the sound runs dry until the test is
 done. Erik noticed it as stuttering, picture and sound, every time the ROM changed.
 
-Measured with `corrupt-smoke … --ahead 2` (two seeds, 30 s each):
+Measured with `corrupt-smoke … --ahead` (Mario: two seeds of 30 s; Star Wing: one of 20 s):
 
 | Game | Recipe | Firings tested | Freeze per firing |
 |---|---|---|---|
@@ -34,17 +35,26 @@ back again).
 | Star Wing (attract) | 852 | 1.17 | 0.29 ms |
 | Star Wing (play) | 940 | 1.06 | 0.30 ms |
 
-A real frame lasts 16.7 ms, and emulating and drawing it takes about 1-2 ms. **With 4 ms of
-testing a frame** a test plays about 5 frames ahead per real frame on Mario and 3 on Star
-Wing, after the swap. A test usually ends after 61 frames (every changed byte used and 60
-frames held up; the safety plan's *settle*) and at most after 180:
+A real frame lasts 16.7 ms. **With 3 test frames per real frame** (why a fixed number:
+*The same pace on every machine*, below), a step costs, on Erik's Mac:
 
-| | 61 frames | 180 frames |
+| Game | 3 test frames and the swap |
+|---|---|
+| Super Mario World, Chrono Trigger | 2.3 ms |
+| Donkey Kong Country 2 | 2.5 ms |
+| Star Wing | 3.5-3.8 ms |
+
+How long until a change lands, the same for every game and machine:
+
+| Test | Test frames | Real frames until it lands |
 |---|---|---|
-| Super Mario World (5 a frame) | 12 real frames, 0.2 s | 36 real frames, 0.6 s |
-| Star Wing (3 a frame) | 20 real frames, 0.35 s | 60 real frames, 1 s |
+| Every changed byte used at once, then 60 frames held up (*settle*) | 61 | 21 (0.35 s) |
+| The full window | 180 | 60 (1 s) |
+| The worst case: 3 picks and a control run, each the full window | 720 | 240 (4 s) |
 
-Re-rolls add one more test each (up to 3 picks, plus a control run after an unclear crash).
+Most changes in the safety plan's runs weren't used within the window, so 1 s is the usual
+wait. The worst case is rare: a pick that crashes ends its run there.
+
 On top: copying the code map's flags in and out (the ROM's size: 0.5 MB for Mario, 4-6 MB for
 FF6; well under a millisecond) and the changed ROM bytes of each side (a few hundred).
 
@@ -60,13 +70,10 @@ then stepped between real frames.
   pressed hotkeys and pending flips), the planned writes, and the code map flags of the
   written bytes.
 - **Each step** (last thing between frames, where `testAhead()` runs now): swap the test in
-  (load its state, its engine snapshot, its ROM bytes), play up to `frames_per_step`
+  (load its state, its engine snapshot, its ROM bytes), play up to 3
   unseen frames, swap the real game back. The run's verdict rules are today's: a landing
   blamed on a written byte, a definite crash, or every byte used and held up for 60 frames.
-- **The step size is counted in frames**, not milliseconds, so the engine and the headless
-  tools stay deterministic. The app picks it from a time budget: 4 ms divided by the game's
-  unseen speed, measured once when the run starts (`run_unseen_frame` timings), clamped to
-  1-10.
+- **A step is always 3 frames**, on every machine (next section).
 - **The ROM has two timelines while a test runs.** The real one goes on changing (other
   rules, the guard's fixes) while the test has its own changes. The `RomKeeper` gets a *side
   timeline*: the test's changed bytes against the clean ROM, swapped in for a step and out
@@ -77,27 +84,46 @@ then stepped between real frames.
 - **Sound and picture:** test frames stay undrawn and unheard as today (`begin_unseen`).
   To check while building: that their sound samples don't reach the output between steps.
 
+### The same pace on every machine
+
+The first version of this plan picked the step size from a time budget: 4 ms divided by how
+fast the game runs unseen. Erik asked whether the test's depth would then depend on the
+hardware. The depth wouldn't: a test always plays the same frames (up to 180) and reaches
+the same verdict. But **the frame the change lands on would**: a fast machine finishes the
+test sooner. From there the runs differ, and the guide promises that the same recipe with
+the same seed, from the same start, does exactly the same thing. A shared recipe would have
+played differently on Mikael's machine than on Erik's.
+
+So the pace is a constant, 3 test frames per real frame, never measured or adapted. The
+landing frame then follows from the test alone.
+
+- **A slow machine pays in time instead.** One three times slower than Erik's Mac would
+  spend 7-11 ms a frame while a test runs, on top of the frame itself, and could drop frames
+  on a SuperFX game. It would be a slight slowdown instead of a freeze, and the Safety page's
+  switch and the per-rule choice still turn testing off.
+- **No automatic slowing down.** A safety valve that lowers the pace on a slow machine would
+  bring back the difference between machines. If S4 shows 3 is too much, lower the constant
+  for everyone.
+
 ### When does a tested change land?
 
-This is the one real choice, and it is Erik's.
+**It is held until tested** (Erik's decision, 2026-12-21). The firing is held back from the
+real game (a veto, as a skipped pick is today) and lands when its test passes, as tested. The
+cost is the delay: a rule tied to a key, a strength map or *Only while* acts late. That is
+what the per-rule choice below is for: such a rule says *Never*.
 
-- **A. Held until tested (my leaning).** The firing is held back from the real game (a veto,
-  as a skipped pick is today) and lands when its test passes, 0.2-1 s later, as tested. It
-  keeps #52's promise: a change that crashes in the test never reaches the game. The cost is
-  the delay: a rule tied to a key, a strength map or *Only while* acts a little late. That
-  is what the per-rule choice below is for: such a rule says *never test*.
-- **B. Lands at once, tested behind it.** The change lands as it fires and the test plays
-  ahead of the real game; if the test crashes, the change is taken back (or re-rolled, as
-  `rom_policy` says) before the real game gets there. No delay, and simpler (taking back a
-  byte later is what blame and the instant revert already do). But the real game runs the
-  change for the 0.2-1 s the test takes, and a crash in that window, or damage done to the
-  game's memory by running the byte, isn't prevented; the guard and the instant revert catch
-  what they can.
+The engine needs two things it doesn't have: a held firing that is part of its snapshot (so
+rollbacks and runs ahead carry it), and a late landing that writes and logs the pick at the
+frame it lands. Kept moments need nothing: they record the writes as they happen, so a late
+landing plays back exactly.
 
-With A the engine needs two things it doesn't have: a held firing that is part of the
-engine's snapshot (so rollbacks and runs ahead carry it), and a late landing that writes and
-logs the pick at the frame it lands. Kept moments need nothing: they record the writes as
-they happen, so a late landing plays back exactly.
+**What it doesn't promise:** a pick that crashed in its test never lands, but one that passed
+was tested from the moment it fired, and the game has moved on by up to a few seconds when it
+lands. It can still crash there. The guard and the instant revert stay on for that.
+
+*Not chosen: land at once and test behind it*, taking the change back if the test crashes. No
+delay and simpler to build, but the real game would run an untested change for as long as the
+test takes.
 
 ### Firings that come while a test runs
 
@@ -111,14 +137,33 @@ So a fast rule is tested in batches instead of firing by firing, and nothing pil
 
 A guard rollback, a restart (Corrupt, re-roll, a recipe loaded), going back to normal and a
 loaded state drop the running test and the queue. The engine replays those frames and
-fires again, so nothing is lost; with A, held firings that belonged to the abandoned
-timeline never land.
+fires again, so nothing is lost; held firings that belonged to the abandoned timeline never
+land.
 
-### What stays
+### Two backends behind one interface
 
-- `corrupt-smoke --ahead` keeps measuring today's in-frame test (one step, unlimited frames:
-  the job with `frames_per_step` large), and a new `--ahead-spread` measures the spread one.
-- *Change It* (#78) still tests in one go: you asked for that change and wait for its answer.
+Erik's decision: today's in-frame test is kept, behind an interface, and can be injected. It
+isn't offered in the app, since a choice between two ways of testing is more for a player to
+understand than it is worth.
+
+- **The interface** (working name `ChangeTester`, in `corrupt/`): called last between frames,
+  where `testAhead()` runs now. It answers *nothing to test*, *still testing*, or today's
+  `AheadResult` (kept, re-rolled, skipped). It also has `cancel()`, the config and the counts
+  the Safety page shows.
+- **`InFrameTester`:** today's `TestAhead`, moved behind the interface with its behaviour
+  unchanged. It never answers *still testing*, and its changes land on the very next frame,
+  with no hold.
+- **`SpreadTester`:** the job above. It is its own class and not the in-frame test with
+  smaller steps, because the two land changes differently.
+- **Shared:** the rules for a verdict (what counts as a crash, guilty, used, settled) live in
+  one place that both use, so they can't drift apart.
+- **Injected:** `CorruptionSession` holds a `ChangeTester` it is given instead of a
+  `TestAhead` member; the app gives it the spread one. The test harness and `corrupt-smoke`
+  pick either: `--ahead` keeps measuring the in-frame test, a new `--ahead-spread` the other.
+- **One set of tests for both:** the cases about verdicts, re-rolls, skips and leaving
+  everything as it was run against each backend, so the unused one can't rot.
+- *Change It* (#78) keeps testing in one go (`try_change`, on `RunAhead`): you asked for that
+  change and wait for its answer.
 
 ## A per-rule choice
 
@@ -127,7 +172,7 @@ Each ROM rule gets **Test before it lands**: *As the recipe says* (the default),
 
 - **Why per rule:** the test helps some rules and not others. In the safety plan's numbers it
   took Goof Troop's opcode drip from 7 rollbacks to 0, while for random data changes most
-  bytes weren't used within the window at all. And with A, a rule that must act at once
+  bytes weren't used within the window at all. And a rule that must act at once
   (a key, a strength map) wants *Never*.
 - **Why not per memory type:** only the ROM is ever tested. Changes to work RAM, video
   memory, sprites, sound or picture memory live in the save state, so the guard's rollback
@@ -143,20 +188,20 @@ Each ROM rule gets **Test before it lands**: *As the recipe says* (the default),
 
 ## Milestones
 
-1. **S1 Engine, the job:** `TestAhead` as start/step/finish with `frames_per_step`; today's
-   behaviour is the job with one unlimited step, and today's `test_ahead_test.cpp` cases pass
-   unchanged. New fake-core tests: a test spread over steps reaches the same verdict as in one
-   go; the real game's state, ROM and flags are untouched between steps.
-2. **S2 Engine, landing (A or B):** with A, held firings in the snapshot and a late landing,
-   with tests that a rollback drops them and a kept moment replays them; with B, the take-back.
-   The queue and batches. Cancelling.
-3. **S3 The app:** the session steps the job between frames with the time budget; the side ROM
-   timeline and the flag swap; the status line (*Testing a change ahead…* while one runs,
-   today's headline on a re-roll or skip); the Safety page's counts.
+1. **S1 The interface:** `ChangeTester`, today's test as `InFrameTester`, injected into the
+   session, the harness and `corrupt-smoke`. Nothing changes for the player; the existing
+   tests pass, and `--ahead` gives the same results as before.
+2. **S2 Engine, the spread test:** `SpreadTester` as start/step/finish; held firings in the
+   snapshot and the late landing; the queue and batches; cancelling. Tests with fakes: the same
+   verdict as in one go; the real game's state, ROM and flags untouched between steps; the same
+   seed lands on the same frame every time; a rollback drops what is held. A real-core case: a
+   kept moment plays a late landing back.
+3. **S3 The app:** the session gets the `SpreadTester`; the side ROM timeline and the flag
+   swap; the status line (*Testing a change ahead…* while one runs, today's headline on a
+   re-roll or skip); the Safety page's counts.
 4. **S4 Measure:** `corrupt-smoke --ahead-spread`: the longest frame (the stall) and the sound
    buffer, rollbacks, delay to landing, on Super Mario World, Chrono Trigger, DKC2 and Star Wing
-   against today's in-frame test and against no test. (Goof Troop, Pocky & Rocky and FE4
-   aren't on Erik's Mac: Mikael can run them.)
+   against the in-frame test and against no test. Then the three games below.
 5. **S5 Per-rule choice:** the rule field, JSON, validation, the engine's preview filter, the
    rule editor row; unit and Qt tests.
 6. **S6 Docs:** FEATURES, GUIDE (*Safety*), README (`test_first` on a rule), QA, the safety
@@ -165,14 +210,24 @@ Each ROM rule gets **Test before it lands**: *As the recipe says* (the default),
 S5 doesn't depend on the rest and can come first: it already lets a player turn the freeze
 off for the rules that don't need it.
 
-## Open questions
+## What needs Goof Troop, Pocky & Rocky and FE4
 
-1. **A or B** (above). Leaning A, with S5 for rules that must act at once.
-2. **The budget:** 4 ms a frame is a guess that leaves room on a slow machine. Leaning: fixed,
-   measured in S4, a setting only if it needs one.
-3. **Should the old in-frame test stay as an option in the app?** Leaning no: it stays in the
-   engine for measurements, the app only spreads.
-4. **Ownership:** #52 is Mikael's. Who builds S1-S3?
+Building it doesn't: the unit tests use fakes, the real-core tests use our own test ROMs, and
+the freeze shows on any game. The three games are the house baseline (CLAUDE.md, *How work is
+done here*) and the ones #52 was measured on, so comparing its crash numbers with the old ones
+takes them. They aren't on Erik's Mac. S1 to S3, S5 and S4's first part can be done without
+them; the comparison is Mikael's to run before the spread test is called done.
+
+## Decided (Erik, 2026-12-21)
+
+1. A change is **held until tested**.
+2. The pace is **the same on every machine** (from Erik's question about the 4 ms budget).
+   The number, 3, is a first guess for S4 to check.
+3. The in-frame test **stays, injectable, without a setting in the app**.
+
+## Still open
+
+- **Who builds it, and when:** #52 is Mikael's, so he should agree first.
 
 ## How it went
 
