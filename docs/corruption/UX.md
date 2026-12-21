@@ -79,6 +79,11 @@ Erik's list (2026-12-09), in his order. Erik's second-highest priority is still 
 
 Not ready to take yet: each needs the task before it, or a plan first.
 
+- **Test before it lands, per rule** (a row in the rule editor: as the recipe says, always,
+  never): milestone S5 of `2026-12-21-spread-test-plan.md`, together with spreading the
+  test over frames so it no longer freezes the game. Touches Mikael's #52: agree with him
+  first.
+
 - **All Workshop pages in the main panel**: UX-8 chose to keep the panel short (choice A),
   so this needs its own plan first.
 - **Paint layers** and **a painted area as a named area**: now the areas plan (UX-11 to

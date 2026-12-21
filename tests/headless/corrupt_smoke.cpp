@@ -1770,6 +1770,42 @@ std::string flag_text(uint8_t f)
 // --nmi: the clean game from power-on for `frames` frames, and every stretch of 30 frames
 // or more with the frame interrupt (NMI) off: what the crash guard's "NMI off" threshold
 // has to stay above.
+// --swap-cost: what a test ahead spread over real frames would pay (the spread test plan,
+// 2026-12-21): how fast the game runs unseen (undrawn), and what one swap costs: save the
+// real game's state, load the test's, and back.
+int run_swap_cost(int frames)
+{
+    using clock = std::chrono::steady_clock;
+    auto ms = [](clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); };
+    std::vector<uint8_t> real, test;
+    access.save_state_into(test);
+    headless::run_frames(60);
+    auto t0 = clock::now();
+    access.begin_unseen();
+    for (int f = 0; f < frames; f++)
+        access.run_unseen_frame(false);
+    access.end_unseen();
+    double run = ms(clock::now() - t0);
+    const int swaps = 200;
+    double save = 0, load = 0;
+    for (int i = 0; i < swaps; i++)
+    {
+        auto a = clock::now();
+        access.save_state_into(real);
+        auto b = clock::now();
+        access.load_state(test);
+        access.load_state(real);
+        auto c = clock::now();
+        save += ms(b - a);
+        load += ms(c - b) / 2;
+    }
+    printf("unseen   %d frames in %.0f ms: %.0f frames a second, %.2f ms a frame\n", frames, run, frames * 1000.0 / run,
+           run / frames);
+    printf("swap     save %.3f ms, load %.3f ms (%zu bytes); one swap out and back: %.2f ms\n", save / swaps,
+           load / swaps, real.size(), save / swaps + 2 * load / swaps);
+    return 0;
+}
+
 int run_nmi(int frames)
 {
     rom.restore_clean();
@@ -4257,6 +4293,8 @@ int main(int argc, char **argv)
         return run_codemap(frames, argc > 6 ? argv[6] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--derail-fp")
         return run_derail_fp(frames, argc > 6 ? atoi(argv[6]) : frames);
+    if (argc > 5 && std::string(argv[5]) == "--swap-cost")
+        return run_swap_cost(frames);
     if (argc > 5 && std::string(argv[5]) == "--nmi")
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")

@@ -181,6 +181,10 @@ quietly, which is #52's job.
 
 ## #52 Test before applying
 
+*(2026-12-21: the test freezes the game for its whole length, 170-215 ms per firing on Super
+Mario World and Star Wing. A plan to spread it over frames, with a per-rule choice:
+`2026-12-21-spread-test-plan.md`.)*
+
 **Goal.** A live ROM change only reaches the game you're playing once it has been tried: the
 app saves the moment, plays a few seconds ahead with the change, unseen and unheard, and
 keeps the change only if the game is still standing. If it isn't, the rule rolls again
