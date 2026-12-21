@@ -2,7 +2,8 @@
 
 **Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
-[Taken as #91](#taken-as-91-mikael-2026-12-21)); M3 to M6 open. Two visions merged into one plan:
+[Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 taken by Mikael as #92 (see
+[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3, M5 and M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -307,4 +308,27 @@ pass, also under AddressSanitizer.
 **Left:** M4 (the window's *Map to a Trigger ▸*; until then a trigger input is added to the
 recipe by hand), the words for Not held on a trigger (open question 3, with M4), the panel
 saying a trigger is missing (M6), and M5's measurement on Super Mario World.
+
+## Taken as #92 (Mikael, 2026-12-21)
+
+**M4: the Strength Map window picks a trigger**, so Erik's example is set up in the app.
+Files: `qt/src/StrengthMapDialog.*` and `Cockpit.*` (UX lane, claimed in UX.md), tests.
+
+### The choices
+
+- **The Input menu gets *Map to a Trigger ▸***, beside *Map to a Key or Button…* and *Map
+  to the Game Pad…*: a submenu of the game's triggers by name, each with a tooltip saying
+  what it reads (*wram 0x00072 bit 3 is 1*). With none it is greyed, and its tooltip says how
+  to make one (the Find page's *Make a Trigger…*). Picking one keeps the entry's Not held, as
+  a new key or pad does.
+- **The triggers come from the panel's control** (`CorruptionControl::triggers()`, which #90
+  added for the rule editor), read when the window opens.
+- **Words for a trigger (open question 3):** a trigger isn't held, it is true. For a trigger
+  input the Change choices read *Set while true*, *Add when it turns true*, *Add every frame
+  true*, and Not held ticked: *Set while false*, *Add when it turns false*, *Add every frame
+  false*; the tooltips say the same. The input reads *Trigger: Airborne*. The Not held box's
+  tooltip says *false* for a trigger.
+- **A trigger the game doesn't have** (a recipe from someone else) shows as *Trigger: Swimming
+  (this game has no such trigger)*, the words the rule editor uses for a gate.
+- **The intro line** says a trigger replays with a kept moment, as a pad does.
 

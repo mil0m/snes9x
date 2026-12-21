@@ -96,7 +96,9 @@ Not ready to take yet: each needs the task before it, or a plan first.
   row to `RuleEditor`'s When and one to its Where. M2 to M6 are open. **M2 (triggers as strength map inputs) built by Mikael as #91
   (2026-12-21):** the engine, the recipe format and how the Strength Map window shows a trigger
   input (through `describe_input`, no window code changed); M4 (the window's Input menu,
-  *Map to a Trigger ▸*) stays open, and is all that's missing to set Erik's example up in the app.
+  *Map to a Trigger ▸*) is all that's missing to set Erik's example up in the app. **M4 taken
+  by Mikael as #92 (2026-12-21):** `StrengthMapDialog` (the Input menu, the Change words for a
+  trigger) and what `Cockpit` hands it.
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
