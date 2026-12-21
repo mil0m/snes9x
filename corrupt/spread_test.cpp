@@ -3,9 +3,27 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstring>
 
 namespace corrupt
 {
+
+namespace
+{
+// The code map's flags are as big as the ROM and swapped twice a step: by blocks, so it is
+// fast in every build.
+void swap_bytes(uint8_t *a, uint8_t *b, size_t n)
+{
+    uint8_t block[4096];
+    for (size_t at = 0; at < n; at += sizeof block)
+    {
+        size_t here = std::min(sizeof block, n - at);
+        std::memcpy(block, a + at, here);
+        std::memcpy(a + at, b + at, here);
+        std::memcpy(b + at, block, here);
+    }
+}
+} // namespace
 
 void SpreadTester::cancel(RomKeeper &rom)
 {
@@ -33,7 +51,7 @@ AheadResult SpreadTester::before_frame(Engine &engine, RomKeeper &rom, CoreAcces
     engine.set_code_writes(CodeWrites::Hold);
     // Rolled back, restarted, edited, or a state loaded: the test is of a game that isn't there
     // any more. What is held now (the engine's snapshots carry it) is tested afresh from here.
-    if (running && (engine.edits() != edits || engine.current_frame() < last_frame || core.timeline() != timeline))
+    if (running && (flags.size() != now.flags.size() || engine.edits() != edits || engine.current_frame() < last_frame || core.timeline() != timeline))
         cancel(rom);
     auto t0 = std::chrono::steady_clock::now();
     if (!running && (engine.held().empty() || engine.landing() || !begin(engine, rom, core, flags)))
@@ -120,7 +138,7 @@ std::optional<RunVerdict> SpreadTester::step(Engine &engine, RomKeeper &rom, Cor
     auto swap = [&] {
         engine.swap_timeline(now.engine);
         rom.swap_side();
-        std::swap_ranges(now.flags.begin(), now.flags.end(), flags.begin());
+        swap_bytes(now.flags.data(), flags.data(), flags.size());
         if (hooks.watch)
             std::swap(*hooks.watch, watch);
     };

@@ -72,7 +72,7 @@ uint64_t random_seed()
 
 CorruptionSession &CorruptionSession::get()
 {
-    static CorruptionSession session(std::make_unique<InFrameTester>());
+    static CorruptionSession session(std::make_unique<SpreadTester>()); // the way that never stops the game
     return session;
 }
 
@@ -329,15 +329,20 @@ void CorruptionSession::tryPending()
     running_ahead = false;
     recorder.hold(false);
     recorder.accept(access.timeline()); // the try put everything back
+    ahead->accept(access.timeline());
     last_try = TriedChange{ ++tries_made, std::move(c), std::move(result) };
 }
 
 void CorruptionSession::testAhead()
 {
     if (!watching_derails || !tracer.tracing())
-        return; // the watch is on exactly while a run could change the ROM
+    {
+        ahead->stop(engine, rom); // the watch is on exactly while a run could change the ROM
+        return;
+    }
     AheadHooks hooks;
     hooks.take_derail = [this] { return tracer.take_derail(); };
+    hooks.watch = &derails;
     hooks.begin = [this] { tracer.note_jumps(false); };
     hooks.end = [this] { tracer.note_jumps(true); };
     running_ahead = true;
@@ -358,6 +363,7 @@ void CorruptionSession::stateLoaded()
 {
     std::lock_guard lock(mutex);
     recorder.cut("a saved state was loaded");
+    ahead->cancel(rom); // a test of the moment before; what it held is tested from here
     player.stop();
     guard.reset();
     instant.drop();
@@ -433,6 +439,7 @@ void CorruptionSession::gameLoaded()
 {
     std::lock_guard lock(mutex);
     game_loaded = true;
+    ahead->cancel(rom);
     game = current_game();
     clear_picture(memory); // the lens of the game before (#88)
     finder.clear();        // and the search in it (#89)
@@ -1561,6 +1568,7 @@ CorruptionSession::Status CorruptionSession::status()
         s.tested_first = ahead->tested();
         s.tested_rerolled = ahead->rerolled();
         s.tested_skipped = ahead->skipped();
+        s.held_first = engine.held().size();
         s.instant_revert = instant.is_enabled();
         s.pins = engine.recipe().pins.size();
         s.patched = patched_bytes(engine.recipe().patches);
@@ -2379,6 +2387,7 @@ void CorruptionSession::keepPending()
     checking = false;
     recorder.hold(false);
     recorder.accept(access.timeline());
+    ahead->accept(access.timeline()); // keeping a moment mustn't change when a held change lands
     if (tracing)
         tracer.take_derail(); // the playback's landings happened already
 

@@ -284,6 +284,12 @@ TEST_SUITE("workshop")
         s.tested_rerolled = 2;
         s.tested_skipped = 1;
         CHECK(ahead_note(s).contains("So far: 12 tested, 2 picked again, 1 skipped."));
+        CHECK(!ahead_note(s).contains("being tested now"));
+        s.held_first = 1;
+        CHECK(ahead_note(s).contains("1 change is being tested now."));
+        s.held_first = 3;
+        CHECK(ahead_note(s).contains("3 changes are being tested now."));
+        CHECK(!ahead_note(s).contains("pause"));
         s.test_first_seconds = 0;
         CHECK(ahead_note(s).contains("This recipe turns it off."));
 

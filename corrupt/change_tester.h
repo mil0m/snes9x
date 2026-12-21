@@ -101,7 +101,7 @@ class RunJudge
     // The run is about to start after engine frame `start`: "used" means used from here.
     void begin(const RunSpec &spec, uint64_t start, std::span<uint8_t> flags);
     // One frame ahead ran. True: the run is over (a crash, settled, or the window's end).
-    bool after_frame(const FrameSignals &signals, const std::optional<DerailWatch::Note> &note,
+    bool after_frame(const FrameSignals &sampled, const std::optional<DerailWatch::Note> &note,
                      std::span<const uint8_t> flags);
     RunVerdict finish(std::span<const uint8_t> flags);
     uint32_t frames() const { return verdict.frames; }

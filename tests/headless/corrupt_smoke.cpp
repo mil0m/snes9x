@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --find [every] [targets]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --find [every] [targets]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -58,7 +58,10 @@
 // then plays the recipe guarded for `frames` frames per seed twice, the guard alone and
 // with the instant revert, and compares rollbacks, frames lost, changes kept and liveness.
 // CORRUPT_INSTANT_VERBOSE=1 prints every catch. --ahead [seeds=5] is the same with the
-// instant revert in both arms and the second testing each live ROM firing first (#52).
+// instant revert in both arms and the second testing each live ROM firing first (#52), the
+// whole test inside one frame. --ahead-spread [seeds=5] is --ahead with the test spread over
+// frames, as the app does it; both print the longest a frame was held up and how long a
+// change waited before it landed.
 // --eyes [seeds=5] has both of those in both arms, the first blind after a landing as
 // before #57. (--first-use and --prove measured #55 and #56, both removed.)
 //
@@ -81,6 +84,7 @@
 #include "corrupt/crash_guard.h"
 #include "corrupt/derail.h"
 #include "corrupt/instant_revert.h"
+#include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
 #include "corrupt/rom_blame.h"
 #include "corrupt/survivors.h"
@@ -1893,6 +1897,10 @@ struct InstantArm
     int tested = 0, kept = 0, rerolled = 0, skipped = 0, runs = 0;
     size_t written = 0, untried = 0; // bytes that went ahead, and of them those not used in the window
     double ahead_ms = 0;
+    double longest_ms = 0;       // the most one real frame spent testing
+    int test_frames = 0;         // real frames that spent any
+    uint64_t delay = 0, longest_delay = 0; // frames from a firing to its landing
+    int landed = 0;              // firings
     // Eyes open after a landing (#57): changed bytes seen used only thanks to it.
     uint64_t seen_after_landing = 0;
     void add(const InstantArm &o)
@@ -1917,14 +1925,27 @@ struct InstantArm
         skipped += o.skipped;
         runs += o.runs;
         ahead_ms += o.ahead_ms;
+        longest_ms = std::max(longest_ms, o.longest_ms);
+        test_frames += o.test_frames;
+        delay += o.delay;
+        longest_delay = std::max(longest_delay, o.longest_delay);
+        landed += o.landed;
         written += o.written;
         untried += o.untried;
     }
 };
 
+// How an arm tests live ROM changes before they land (#52).
+enum class Testing
+{
+    None,
+    InFrame,
+    Spread,
+};
+
 // One guarded run of `recipe` from `start`, as the app does it, with or without the instant revert.
 void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool on, const std::vector<uint8_t> &start,
-                 InstantArm &a, bool test_first = false, bool blind = false)
+                 InstantArm &a, Testing testing = Testing::None, bool blind = false)
 {
     headless::load_state(start);
     rom.restore_clean();
@@ -1951,8 +1972,10 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
     guard.set_detector_config(recipe.crash_detection.value_or(DetectorConfig{}));
     InstantRevert instant;
     instant.set_enabled(on);
-    InFrameTester ahead;
-    ahead.set_config({ .frames = test_first ? uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) : 0u });
+    InFrameTester in_frame;
+    SpreadTester spread;
+    ChangeTester &ahead = testing == Testing::Spread ? static_cast<ChangeTester &>(spread) : in_frame;
+    ahead.set_config({ .frames = uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) });
 
     engine.set_recipe(recipe);
     start_run();
@@ -1963,6 +1986,7 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
     uint32_t reboots = access.sample().reboots;
     uint64_t picture = 0;
     int moving_late = 0, nmi_late = 0;
+    uint64_t batch = 0; // the held firings under test: those up to this one
     for (int i = 0; i < frames; i++)
     {
         headless::run_frames(1);
@@ -2017,13 +2041,29 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
             a.keep_ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
             a.keeps++;
         }
-        if (test_first)
+        if (testing != Testing::None)
         {
             AheadHooks hooks;
             hooks.take_derail = [&] { return tracer.take_derail(); };
+            hooks.watch = &watch;
+            unsigned begun = ahead.tested();
             auto t = ahead.before_frame(engine, rom, access, { map.data(), map.size() }, hooks);
-            if (t.kind != AheadResult::Nothing)
+            if (ahead.tested() != begun && !engine.held().empty())
+                batch = engine.held().back().serial;
+            a.longest_ms = std::max(a.longest_ms, t.ms);
+            a.test_frames += t.ms > 0;
+            if (t.kind == AheadResult::Testing)
+                a.ahead_ms += t.ms;
+            else if (t.kind != AheadResult::Nothing)
             {
+                for (auto &f : engine.held()) // the batch lands on the next frame
+                    if (f.serial <= batch)
+                    {
+                        uint64_t waited = engine.current_frame() + 1 - f.frame;
+                        a.delay += waited;
+                        a.longest_delay = std::max(a.longest_delay, waited);
+                        a.landed++;
+                    }
                 a.tested++;
                 a.kept += t.kind == AheadResult::Kept;
                 a.rerolled += t.kind == AheadResult::Rerolled;
@@ -2054,7 +2094,9 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
 // revert and the test before applying are on.
 struct ArmSetup
 {
-    bool instant = false, ahead = false, blind = false;
+    bool instant = false;
+    Testing ahead = Testing::None;
+    bool blind = false;
 };
 
 int compare_arms(const Recipe &recipe, int frames, int seeds, const std::array<ArmSetup, 2> &arms,
@@ -2113,6 +2155,13 @@ int compare_arms(const Recipe &recipe, int frames, int seeds, const std::array<A
                    "firing on average, %.1f s in all; %zu of the %zu bytes that went ahead weren't used in the window\n",
                    a.tested, a.kept, a.rerolled, a.skipped, a.runs, a.ahead_ms / a.tested, a.ahead_ms / 1000, a.untried,
                    a.written);
+        if (a.test_frames)
+            printf("         the longest frame spent %.1f ms testing, %.2f ms on average over the %d that did%s\n",
+                   a.longest_ms, a.ahead_ms / a.test_frames, a.test_frames,
+                   a.landed ? "" : "; changes land as they fire");
+        if (a.landed)
+            printf("         %d firings landed after %.1f frames on average, %llu at most\n", a.landed,
+                   double(a.delay) / a.landed, (unsigned long long)a.longest_delay);
         if (a.seen_after_landing)
             printf("         after a landing: %llu uses of changed bytes seen only thanks to #57\n",
                    (unsigned long long)a.seen_after_landing);
@@ -2124,15 +2173,22 @@ int compare_arms(const Recipe &recipe, int frames, int seeds, const std::array<A
 // tests each live ROM firing first (#52).
 int run_ahead(const Recipe &recipe, int frames, int seeds)
 {
-    return compare_arms(recipe, frames, seeds, { ArmSetup{ true, false }, ArmSetup{ true, true } },
+    return compare_arms(recipe, frames, seeds, { ArmSetup{ true }, ArmSetup{ true, Testing::InFrame } },
                         { "instant", "ahead" });
+}
+
+// --ahead-spread [seeds=5]: the same with the test spread over frames, as the app does it.
+int run_ahead_spread(const Recipe &recipe, int frames, int seeds)
+{
+    return compare_arms(recipe, frames, seeds, { ArmSetup{ true }, ArmSetup{ true, Testing::Spread } },
+                        { "instant", "spread" });
 }
 
 // --eyes [seeds=5]: both arms with the guard, #51 and #52; the first is blind after a
 // landing, as before #57, the second sees the changed bytes run after one.
 int run_eyes(const Recipe &recipe, int frames, int seeds)
 {
-    return compare_arms(recipe, frames, seeds, { ArmSetup{ true, true, true }, ArmSetup{ true, true, false } },
+    return compare_arms(recipe, frames, seeds, { ArmSetup{ true, Testing::InFrame, true }, ArmSetup{ true, Testing::InFrame, false } },
                         { "blind", "eyes" });
 }
 
@@ -2249,7 +2305,7 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
     guard.set_detector_config(recipe.crash_detection.value_or(DetectorConfig{}));
     InstantRevert instant;
     instant.set_enabled(true);
-    InFrameTester ahead;
+    SpreadTester ahead; // as the app
     ahead.set_config({ .frames = uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) });
     std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
 
@@ -2331,11 +2387,12 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
         {
             AheadHooks hooks;
             hooks.take_derail = [&] { return tracer.take_derail(); };
+            hooks.watch = &watch;
             recorder.hold(true);
             auto t = ahead.before_frame(engine, rom, access, { map.data(), map.size() }, hooks);
             recorder.hold(false);
             recorder.accept(access.timeline());
-            k.tested += t.kind != AheadResult::Nothing;
+            k.tested += t.kind != AheadResult::Nothing && t.kind != AheadResult::Testing;
         }
         if (i >= 600 && (i - 600) % 420 == 419)
         {
@@ -2395,6 +2452,7 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
             }
             recorder.hold(false);
             recorder.accept(access.timeline());
+            ahead.accept(access.timeline());
             tracer.take_derail(); // the playback's, which happened already
             k.exact_drawn += drawn.exact;
             k.across_exact += across && plain.exact;
@@ -4321,6 +4379,8 @@ int main(int argc, char **argv)
         return run_keep(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--ahead")
         return run_ahead(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--ahead-spread")
+        return run_ahead_spread(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--instant")
         return run_instant(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--swaps")

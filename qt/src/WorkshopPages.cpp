@@ -609,7 +609,7 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     test_first_check = new QCheckBox(tr("Test ROM changes before they reach the game"), this);
     test_first_check->setObjectName("test_first");
     test_first_check->setToolTip(tr("Each ROM change plays a few seconds ahead unseen first, and only lands if the "
-                                    "game survives it"));
+                                    "game survives it. The game doesn't stop for it: the change waits instead"));
     test_first_note = under(test_first_check, "test_first_note");
     instant_check = new QCheckBox(tr("Undo a ROM change the moment it derails the game"), this);
     instant_check->setObjectName("instant_revert");
@@ -799,7 +799,8 @@ QString ahead_note(const PanelStatus &status)
     double seconds = status.test_first_seconds > 0 ? status.test_first_seconds : 3.0;
     QString text = QObject::tr("For rules that change the ROM: before each change reaches the game, it plays %1 seconds "
                                "ahead with it, unseen. If the game would crash, it tries another random change (up "
-                               "to %2 tries) or skips that one. Costs a short pause each time.")
+                               "to %2 tries) or skips that one. The game plays on meanwhile, so a change usually "
+                               "lands about a second after its rule fires.")
                        .arg(QLocale().toString(seconds, 'g', 3))
                        .arg(AheadConfig{}.tries);
     QString now;
@@ -818,6 +819,9 @@ QString ahead_note(const PanelStatus &status)
             now += QObject::tr(", %1 skipped").arg(status.tested_skipped);
         now += ".";
     }
+    if (status.held_first)
+        now += " " + (status.held_first == 1 ? QObject::tr("1 change is being tested now.")
+                                             : QObject::tr("%1 changes are being tested now.").arg(status.held_first));
     return text + " " + now;
 }
 

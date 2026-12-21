@@ -71,6 +71,7 @@ struct PanelStatus
     unsigned tested_first = 0;    // live ROM firings played ahead before they landed (#52)
     unsigned tested_rerolled = 0; // ...that crashed and rolled again
     unsigned tested_skipped = 0;  // ...whose every pick crashed: skipped
+    size_t held_first = 0;        // firings held back now, until their test is over
     bool instant_revert = true;   // the recipe lets it
     bool instant_enabled = true;  // and the panel's switch does (#63)
     std::vector<corrupt::KeptItem> kept; // what the recipe keeps besides its rules (#63)

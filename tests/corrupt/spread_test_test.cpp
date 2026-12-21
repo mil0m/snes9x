@@ -245,6 +245,18 @@ TEST_SUITE("test before applying, spread over frames")
         }
     }
 
+    TEST_CASE("the next run doesn't hold anything unless it is tested too")
+    {
+        Fixture f(once_at(2, 0x10, 0x42), 1, Backend::Spread);
+        for (int i = 0; i < 4; i++)
+            f.step();
+        f.engine.reroll(2);
+        f.game.frame_once(); // no tester in front of it any more
+        f.game.frame_once();
+        CHECK(f.byte(0x10) == 0x42);
+        CHECK(f.engine.held().empty());
+    }
+
     TEST_CASE("only the guilty rule's change is skipped")
     {
         Fixture f(once_at(2, 0x10, 0x55), 1, Backend::Spread);

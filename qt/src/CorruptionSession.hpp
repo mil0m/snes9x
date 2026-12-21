@@ -14,6 +14,7 @@
 #include "corrupt/recipe_areas.h"
 #include "corrupt/rom_keeper.h"
 #include "corrupt/instant_revert.h"
+#include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
 #include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"

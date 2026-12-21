@@ -270,6 +270,7 @@ class Engine
     // The spread test: changes held back until they're tested. Held firings are part of a
     // snapshot, so a rollback has those that were held then. Editing a rule, switching it off or
     // muting it drops its held changes; removing it too.
+    // A run starts with Land: a tester says Hold before each frame it wants held.
     void set_code_writes(CodeWrites w) { code_writes = w; }
     const std::vector<HeldFiring> &held() const { return held_firings; } // oldest first
     bool landing() const { return land_through > 0; } // land_held was called, the frame hasn't run

@@ -312,6 +312,7 @@ void Engine::restart()
     held_firings.clear();
     held_bytes.clear();
     land_through = 0;
+    code_writes = CodeWrites::Land; // whoever holds them says so before the run's first frame
     edit_count++;
     released = false;
 }
