@@ -1,7 +1,7 @@
 # Memory triggers: the game's own state as an input
 
-**Status (2026-12-20):** M1, M7 and Find's part built by Mikael as #90 (see
-[Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 taken by Mikael as #91 (see
+**Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
+[Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
 [Taken as #91](#taken-as-91-mikael-2026-12-21)); M3 to M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
@@ -271,3 +271,40 @@ stays open.**
 - `corrupt-smoke --gate` grows a map part: on five games a busy bit as the trigger, the
   picture rule's strength goes up while it's true and down while it isn't; played twice, the
   same strengths and the same end state.
+
+### How #91 went
+
+Built as chosen above, in one commit. The engine part was small: an input asks a map of
+the triggers read this frame instead of the keys, and everything else (presses, Not held,
+the changes, rollbacks) was already there.
+
+**A mapped rule follows its trigger exactly (`--gate` part 4, 3,600 frames a game).** The
+same bit as #90's gate (on about half the time) drove a picture lens rule from strength 0: up
+1 a frame while on, down 0.5 while off. The strength was worked out from the flag where the
+engine reads it and compared every frame:
+
+| Game | Frames off the flag | Strength, average | The recipe mapped, twice |
+|---|---|---|---|
+| Goof Troop | 0 of 3,600 | 93 | same strengths, same state (29 firings) |
+| Pocky & Rocky | 0 of 3,600 | 50 | same (17) |
+| FE4 | 0 of 3,600 | 61 | same (20) |
+| Zelda | 0 of 3,600 | 55 | same (18) |
+| FF6 | 0 of 3,600 | 50 | same (17) |
+
+- The gentle WRAM noise recipe with the same map on its rule played twice to the same
+  strengths frame for frame and the same end state: a trigger-driven map replays.
+- What the averages say about tuning, not about the engine: with the flag on half the time,
+  up 1 and down 0.5 drifts to full strength when the flag flips slowly in long stretches
+  (Goof Troop, 93 on average) and hovers around the middle when it flips often. For Erik's
+  example, down should be about as fast as up times the share of time in the air, or the
+  picture never comes back. M5 measures that on the real game.
+- The #90 numbers came out the same as before, frame for frame; a frame cost the same.
+
+Tests: 9 engine cases, 1 on the real core (a map on a bit of the test ROM's frame counter:
+the strength follows it frame for frame over 64 frames), 1 for the Strength Map window. All
+pass, also under AddressSanitizer.
+
+**Left:** M4 (the window's *Map to a Trigger ▸*; until then a trigger input is added to the
+recipe by hand), the words for Not held on a trigger (open question 3, with M4), the panel
+saying a trigger is missing (M6), and M5's measurement on Super Mario World.
+

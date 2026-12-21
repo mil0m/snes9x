@@ -550,6 +550,26 @@ everyone in the library.
 - There is no list of the game's triggers to rename or delete yet. They are in
   `triggers.json` in the game's folder of the library, which can be edited by hand.
 
+### A trigger that moves a rule's strength
+
+A trigger can also be an input of a rule's **Strength Map**, like a key: while it is true it
+counts as held. So the picture can get more corrupted for every frame Mario is in the air and
+heal while he is on the ground:
+
+- *Airborne*, **Add while held**, 1: up 1 a frame in the air (60 a second).
+- *Airborne*, **Not held**, **Subtract while held**, 0.5 (or **Revert while held**, on the
+  picture or the ROM, to put the corruption itself back): down on the ground.
+
+The one-press changes happen when the trigger becomes true (*Add* when he takes off), or
+with **Not held** when it stops being true (when he lands). In the map the input reads
+*Trigger: Airborne*. A run that starts with the trigger already true doesn't count that as a
+press. Unlike a key, a trigger comes from the game's memory, so a kept moment replays it
+exactly.
+
+The Strength Map window can't pick a trigger yet: add the entry to the recipe file by hand
+(`"input": {"trigger": "Airborne"}`, see the recipe format), and from then on the window
+shows it and its Change and value can be edited there.
+
 ### Only some bits of a byte
 
 Under **Where**, **Bits** says which bits of each byte a rule may change: *All eight* (as

@@ -577,3 +577,231 @@ TEST_SUITE("places of some bits (#90)")
         CHECK(describe_range(r) == "wram 0x00072..0x00072 (bits 0x0C)");
     }
 }
+
+namespace
+{
+StrengthMapEntry trigger_entry(const std::string &name, MapChange change, double value, bool not_held = false)
+{
+    StrengthMapEntry e;
+    e.input.trigger = name;
+    e.input.not_held = not_held;
+    e.change = change;
+    e.value = value;
+    return e;
+}
+
+// A rule on wram 0x10 whose strength the map moves, starting at 50.
+Rule mapped(std::vector<StrengthMapEntry> map)
+{
+    Rule r = counter("");
+    r.name = "mapped";
+    r.intensity = 0.5;
+    r.strength_map = std::move(map);
+    return r;
+}
+
+void set_airborne(FakeMemory &mem, bool on) { mem.of(Target::WRAM)[0x72] = on ? 0x08 : 0x00; }
+double strength(const Engine &e) { return e.recipe().rules[0].intensity * 100.0; }
+} // namespace
+
+TEST_SUITE("triggers in strength maps (#91)")
+{
+    TEST_CASE("a trigger input is down while the trigger is true; not held, while it is false")
+    {
+        MapInput in;
+        in.trigger = "Airborne";
+        CHECK(in.assigned());
+        HeldInputs held;
+        CHECK_FALSE(input_down(in, held)); // the game doesn't have it
+        held.triggers["Airborne"] = false;
+        CHECK_FALSE(input_down(in, held));
+        held.triggers["Airborne"] = true;
+        CHECK(input_down(in, held));
+        in.not_held = true;
+        CHECK_FALSE(input_down(in, held));
+        held.triggers["Airborne"] = false;
+        CHECK(input_down(in, held));
+        held.triggers.clear();
+        CHECK_FALSE(input_down(in, held)); // missing: never down, also not held
+        held.keys = { "Airborne" };
+        in.not_held = false;
+        CHECK_FALSE(input_down(in, held)); // a key with the same name is another input
+    }
+
+    TEST_CASE("in words: Trigger: and Not:")
+    {
+        MapInput in;
+        in.trigger = "Airborne";
+        CHECK(describe_input(in) == "Trigger: Airborne");
+        in.not_held = true;
+        CHECK(describe_input(in) == "Not: Airborne");
+    }
+
+    TEST_CASE("Erik's example: the strength grows every frame in the air and shrinks on the ground")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ mapped({ trigger_entry("Airborne", MapChange::AddWhileHeld, 10),
+                                          trigger_entry("Airborne", MapChange::SubtractWhileHeld, 5, true) }) }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(45)); // on the ground
+        set_airborne(mem, true);
+        for (int i = 0; i < 3; i++)
+            e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(75));
+        set_airborne(mem, false);
+        for (int i = 0; i < 4; i++)
+            e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(55));
+        CHECK(e.missing_triggers().empty());
+    }
+
+    TEST_CASE("a one-press change acts when the trigger becomes true; not held, when it stops")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ mapped({ trigger_entry("Airborne", MapChange::Add, 20),
+                                          trigger_entry("Airborne", MapChange::Subtract, 5, true) }) }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50)); // false from the start: no press
+        set_airborne(mem, true);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(70)); // took off
+        e.on_frame(mem);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(70)); // still in the air: no more
+        set_airborne(mem, false);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(65)); // landed
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(65));
+    }
+
+    TEST_CASE("no press when the run starts with the trigger already true, or when the map is edited")
+    {
+        FakeMemory mem;
+        Engine e;
+        auto add = trigger_entry("Airborne", MapChange::Add, 20);
+        e.set_recipe(recipe_of({ mapped({ add }) }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        set_airborne(mem, true);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50));
+        e.set_rule_strength_map(0, { add, add });
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50));
+        e.set_held_inputs({}); // the front end's keys: the trigger stays as the game has it
+        e.set_rule_strength_map(0, { add, add, add });
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50));
+        set_airborne(mem, false);
+        e.on_frame(mem);
+        set_airborne(mem, true);
+        e.on_frame(mem); // a real take-off: three adds
+        CHECK(strength(e) == doctest::Approx(100));
+    }
+
+    TEST_CASE("a trigger the game doesn't have never moves the map, also not held, and the engine names it")
+    {
+        FakeMemory mem;
+        Engine e;
+        e.set_recipe(recipe_of({ mapped({ trigger_entry("Swimming", MapChange::AddWhileHeld, 10),
+                                          trigger_entry("Swimming", MapChange::SubtractWhileHeld, 10, true) }) }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        for (int i = 0; i < 5; i++)
+            e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50));
+        CHECK(e.missing_triggers() == std::vector<std::string>{ "Swimming" });
+    }
+
+    TEST_CASE("a gate and a map on the same trigger see the same answer each frame")
+    {
+        FakeMemory mem;
+        Engine e;
+        Rule r = mapped({ trigger_entry("Airborne", MapChange::SetWhileHeld, 100) });
+        r.when.only_while = "Airborne";
+        e.set_recipe(recipe_of({ r }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        for (int i = 0; i < 3; i++)
+            e.on_frame(mem);
+        set_airborne(mem, true);
+        for (int i = 0; i < 2; i++)
+            e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(100)); // full strength: it fires every frame it may
+        CHECK(mem.of(Target::WRAM)[0x10] == 2);
+        set_airborne(mem, false);
+        e.on_frame(mem);
+        CHECK(strength(e) == doctest::Approx(50));
+        CHECK(mem.of(Target::WRAM)[0x10] == 2);
+    }
+
+    TEST_CASE("a rollback carries the map: the same frames again give the same strengths and bytes")
+    {
+        FakeMemory mem;
+        Engine e;
+        Rule noise = mapped({ trigger_entry("Airborne", MapChange::Add, 30),
+                              trigger_entry("Airborne", MapChange::SubtractWhileHeld, 1, true) });
+        noise.range = { Target::WRAM, 0x1000, 0x1FFF };
+        noise.op = { .type = OpType::Random, .min = 0, .max = 255 };
+        noise.count = 8;
+        e.set_recipe(recipe_of({ noise }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        e.set_active(true);
+        auto play = [&](int from, int frames) {
+            std::vector<double> track;
+            for (int i = from; i < from + frames; i++)
+            {
+                set_airborne(mem, (i / 7) % 2);
+                e.on_frame(mem);
+                track.push_back(strength(e));
+            }
+            return track;
+        };
+        play(0, 20);
+        auto snap = e.snapshot();
+        auto bytes = mem.bytes;
+        auto first = play(20, 30);
+        auto after = mem.bytes;
+        e.restore(snap);
+        mem.bytes = bytes;
+        CHECK(play(20, 30) == first);
+        CHECK(mem.bytes == after);
+    }
+
+    TEST_CASE("the recipe file: a trigger input, not held, read back the same; one kind an input")
+    {
+        Recipe r = recipe_of({ mapped({ trigger_entry("Airborne", MapChange::AddWhileHeld, 2.5),
+                                        trigger_entry("Airborne", MapChange::RevertWhileHeld, 1, true) }) });
+        std::string text = write_recipe(r);
+        CHECK(text.find("\"trigger\": \"Airborne\"") != std::string::npos);
+        auto back = parse_recipe(text, {});
+        REQUIRE(back.recipe);
+        REQUIRE(back.recipe->rules[0].strength_map.size() == 2);
+        CHECK(back.recipe->rules[0].strength_map == r.rules[0].strength_map);
+        CHECK(write_recipe(*back.recipe) == text);
+
+        auto both = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":["0x10","0x10"],
+            "op":{"type":"random"},"when":{"every_frames":1},
+            "strength_map":[{"input":{"trigger":"A","key":"Keyboard q"},"change":"add","value":5}]}]})",
+                                 {});
+        CHECK_FALSE(both.recipe);
+        auto empty = parse_recipe(R"({"format":1,"name":"x","rules":[{"name":"a","target":"wram","range":["0x10","0x10"],
+            "op":{"type":"random"},"when":{"every_frames":1},
+            "strength_map":[{"input":{"trigger":""},"change":"add","value":5}]}]})",
+                                  {});
+        CHECK_FALSE(empty.recipe);
+
+        MapInput two;
+        two.trigger = "A";
+        two.pad = 1;
+        two.buttons = kPadA;
+        CHECK(validate_strength_map({ StrengthMapEntry{ .input = two } }).has_value());
+    }
+}

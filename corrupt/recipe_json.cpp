@@ -684,7 +684,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                         ctx.fail(at + ".input", "expected an object");
                     else
                     {
-                        check_keys(ctx, in, at + ".input", { "key", "pad", "button", "not" });
+                        check_keys(ctx, in, at + ".input", { "key", "pad", "button", "not", "trigger" });
                         if (in.contains("not"))
                         {
                             if (in["not"].is_boolean())
@@ -694,6 +694,15 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                         }
                         if (in.contains("key") && in["key"].is_string())
                             entry.input.key = in["key"].get<std::string>();
+                        if (in.contains("trigger"))
+                        {
+                            if (in["trigger"].is_string() && !in["trigger"].get<std::string>().empty())
+                                entry.input.trigger = in["trigger"].get<std::string>();
+                            else
+                                ctx.fail(at + ".input.trigger", "expected the name of one of the game's triggers");
+                            if (in.contains("key") || in.contains("pad"))
+                                ctx.fail(at + ".input", "a trigger, a key or a pad button, not two");
+                        }
                         if (in.contains("pad"))
                         {
                             if (in["pad"].is_string() && in["pad"].get<std::string>() == "any")
@@ -1671,7 +1680,9 @@ std::string write_recipe(const Recipe &recipe)
             for (auto &e : r.strength_map)
             {
                 ojson in = ojson::object();
-                if (!e.input.key.empty())
+                if (!e.input.trigger.empty())
+                    in["trigger"] = e.input.trigger;
+                else if (!e.input.key.empty())
                     in["key"] = e.input.key;
                 else if (e.input.is_pad())
                 {

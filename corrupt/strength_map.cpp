@@ -25,6 +25,11 @@ bool input_down(const MapInput &input, const HeldInputs &held)
 {
     if (!input.assigned())
         return false;
+    if (!input.trigger.empty())
+    {
+        auto it = held.triggers.find(input.trigger);
+        return it != held.triggers.end() && it->second != input.not_held;
+    }
     return really_down(input, held) != input.not_held;
 }
 
@@ -113,6 +118,8 @@ std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEn
             return "strength map entry " + std::to_string(j + 1) + ": the value must be 0 to 100";
         if (e.input.pad > 8 || (e.input.pad >= 0 && e.input.buttons == 0) || (e.input.pad < 0 && e.input.buttons))
             return "strength map entry " + std::to_string(j + 1) + ": no such pad button";
+        if (!e.input.trigger.empty() && (!e.input.key.empty() || e.input.pad >= 0))
+            return "strength map entry " + std::to_string(j + 1) + ": a trigger, a key or a pad button, not two";
     }
     return std::nullopt;
 }
@@ -205,6 +212,8 @@ std::string describe_input(const MapInput &input)
 {
     if (!input.assigned())
         return "Unassigned";
+    if (!input.trigger.empty())
+        return (input.not_held ? "Not: " : "Trigger: ") + input.trigger;
     std::string what = input.key;
     if (what.empty())
         what = (input.pad == kAnyPad ? "Any pad" : "P" + std::to_string(input.pad)) + ": " + pad_button_name(input.buttons);

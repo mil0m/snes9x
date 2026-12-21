@@ -178,8 +178,10 @@ the crash map marks dangerous), and for `rom` rules, aiming by the code map: `ro
 rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value": ...}`.
 `input` is `{"key": "Keyboard q"}` (a front end's input, as its settings name it), or
 `{"pad": 1, "button": "A"}` (the game's pad 1 to 8, or `"any"`; buttons `A`, `B`, `X`, `Y`,
-`L`, `R`, `Start`, `Select`, `Up`, `Down`, `Left`, `Right`, several joined by `+`), or `{}`
-(unassigned); `"not": true` in it makes it count while it is up (UX-20). `revert_while_held`
+`L`, `R`, `Start`, `Select`, `Up`, `Down`, `Left`, `Right`, several joined by `+`), or
+`{"trigger": "Airborne"}` (one of the game's memory triggers, #91: down while it is true; a
+name the game doesn't have is never down), or `{}` (unassigned); one kind an input;
+`"not": true` in it makes it count while it is up (UX-20). `revert_while_held`
 and `revert` (UX-21) put the rule's own changes back instead, `value` of them a frame or a
 press, `"by": "firing"` (default) or `"byte"`. `"strength_reset"` on the rule (UX-23), a whole
 number 0 to 100: the strength each run starts at while the map has entries; left out, a run
@@ -188,6 +190,11 @@ starts where the last one left it. `change` is `set_while_held`, `set`, `add`, `
 decimals allowed (the rule uses the result rounded to a whole percent). At most 32 entries.
 ```json
 "strength_map": [ { "input": { "pad": "any", "button": "R" }, "change": "add_while_held", "value": 0.5 } ]
+```
+Grow while a trigger is true, shrink while it isn't (#91):
+```json
+"strength_map": [ { "input": { "trigger": "Airborne" }, "change": "add_while_held", "value": 1 },
+                  { "input": { "trigger": "Airborne", "not": true }, "change": "subtract_while_held", "value": 0.5 } ]
 ```
 
 **Per recipe, optional**: `intensity` (0–1, default 1; the *Strength, all rules* slider, once called Chaos), which multiplies

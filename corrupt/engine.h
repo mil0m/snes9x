@@ -74,11 +74,13 @@ class Engine
     // nearest area below it that has rules, else after the last of the nearest above.
     void move_rule(size_t from, size_t to);
     void move_area(const std::string &name, size_t to);
-    // The game's memory triggers (#90), for rules gated on one (Trigger::only_while). Checked
-    // once at the start of each frame, before anything is written; no restart.
+    // The game's memory triggers (#90), for rules gated on one (Trigger::only_while) and for
+    // strength map inputs (#91). Checked once at the start of each frame, before anything is
+    // written; no restart.
     void set_memory_triggers(MemoryTriggers triggers) { memory_triggers = std::move(triggers); }
     const MemoryTriggers &game_triggers() const { return memory_triggers; }
-    // The triggers the rules name that the game doesn't have: those rules never fire.
+    // The triggers the rules name that the game doesn't have: those gates never open, those
+    // map inputs are never down.
     std::vector<std::string> missing_triggers() const;
     void set_hot_mask(HotMask mask); // for rules with avoid_hot; no restart
     void set_locked(HotMask mask);   // bytes no rule may write (the ROM header and vectors); no restart
@@ -209,6 +211,7 @@ class Engine
     // restart its rule.
     void set_held_inputs(HeldInputs held)
     {
+        held.triggers = held_inputs.triggers; // the game's, which the engine reads itself (#91)
         last_inputs = std::move(held_inputs);
         held_inputs = std::move(held);
     }
@@ -272,7 +275,9 @@ class Engine
     bool gate_open(const Trigger &when, const std::map<std::string, bool> &now) const;
     HeldInputs held_inputs;
     HeldInputs last_inputs; // the frame before's: a map that starts counts presses from them
-    void step_strength_maps(); // at the start of a frame
+    // At the start of a frame, with the triggers as read then (#91).
+    void step_strength_maps(const std::map<std::string, bool> &triggers);
+    std::vector<std::string> named_triggers() const; // by gates and map inputs, each once
     bool hold = false;
     bool released = false;
     std::function<std::span<const uint8_t>()> code_flags;

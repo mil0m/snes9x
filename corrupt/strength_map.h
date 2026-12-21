@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -31,11 +32,13 @@ struct MapInput
     // Or the game's pad: 1..8, or kAnyPad, with the buttons that must all be down.
     int pad = -1;
     uint16_t buttons = 0;
+    // Or one of the game's memory triggers (#91), by name: down while it is true.
+    std::string trigger;
     // Counts while it is up instead (UX-20): "a press" is letting go. Inert while unassigned.
     bool not_held = false;
 
     bool is_pad() const { return pad >= 0 && buttons != 0; }
-    bool assigned() const { return !key.empty() || is_pad(); }
+    bool assigned() const { return !key.empty() || is_pad() || !trigger.empty(); }
     bool operator==(const MapInput &) const = default;
 };
 
@@ -74,6 +77,9 @@ struct HeldInputs
 {
     std::set<std::string> keys;
     Pads pads{};
+    // The game's triggers some rule names, as the engine read them at the frame's start (#91).
+    // A name that isn't here is a trigger the game doesn't have: never down, also not held.
+    std::map<std::string, bool> triggers;
 };
 
 // A map's state between frames. `base` keeps decimals (0..100); `now` is what the rule uses,
@@ -106,6 +112,6 @@ std::optional<MapChange> map_change_from_name(const std::string &name);
 const std::vector<uint16_t> &pad_buttons(); // the twelve, in the order a pad dialog lists them
 std::string pad_button_name(uint16_t button); // "A"; several: "A+B"
 uint16_t pad_button_from_name(const std::string &name); // 0 if unknown
-std::string describe_input(const MapInput &input); // "Unassigned", "P2: L", "Any pad: Start", the key
+std::string describe_input(const MapInput &input); // "Unassigned", "P2: L", "Any pad: Start", the key, "Trigger: Airborne"
 
 } // namespace corrupt

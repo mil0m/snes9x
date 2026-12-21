@@ -2609,3 +2609,56 @@ TEST_SUITE("memory triggers and bits (#90)")
         CHECK(hits[0].bit == 0);
     }
 }
+
+TEST_SUITE("triggers in strength maps (#91)")
+{
+    TEST_CASE("a map on a bit of the game's frame counter: the strength goes up while it is set and down while it isn't")
+    {
+        // Bit 3 of the counter is set for 8 frames in every 16. Add while held 2 on it, Not held
+        // Subtract while held 1: the strength climbs 8 in each 16 frames, frame for frame.
+        constexpr uint32_t kTally = 0x1F00;
+        Recipe recipe;
+        recipe.name = "mapped";
+        recipe.seed = 1;
+        Rule rule;
+        rule.name = "tally";
+        rule.range = { Target::WRAM, kTally, kTally };
+        rule.op = { .type = OpType::Add, .min = 1, .max = 1 };
+        rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        rule.intensity = 0.2;
+        StrengthMapEntry up, down;
+        up.input.trigger = down.input.trigger = "Bit 3";
+        down.input.not_held = true;
+        up.change = MapChange::AddWhileHeld;
+        up.value = 2;
+        down.change = MapChange::SubtractWhileHeld;
+        down.value = 1;
+        rule.strength_map = { up, down };
+        recipe.rules.push_back(rule);
+        Harness h(testrom::build(testrom::Crash::None), recipe, PolicyKind::Skip);
+        MemoryTrigger t;
+        t.where = { Target::WRAM, testrom::kFrameCounterAddr, testrom::kFrameCounterAddr };
+        t.bit = 3;
+        h.engine.set_memory_triggers({ { "Bit 3", t } });
+        // What the strength should be, worked out from the bit where the engine reads it.
+        static double expected;
+        static int wrong, frames;
+        static Harness *harness;
+        expected = 20;
+        wrong = frames = 0;
+        harness = &h;
+        S9xCorruptFrameHook = [] {
+            bool set = (Memory.RAM[testrom::kFrameCounterAddr] >> 3) & 1;
+            expected = std::clamp(expected + (set ? 2.0 : -1.0), 0.0, 100.0);
+            harness->engine.on_frame(harness->rom);
+            frames++;
+            wrong += std::lround(harness->engine.recipe().rules[0].intensity * 100.0) != std::lround(expected);
+        };
+        headless::run_frames(64);
+        CHECK(frames >= 63);
+        CHECK(wrong == 0);
+        CHECK(expected >= 48); // 20, and about 8 a 16 frames
+        CHECK(expected <= 56);
+        CHECK(h.engine.missing_triggers().empty());
+    }
+}

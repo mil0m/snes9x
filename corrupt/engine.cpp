@@ -611,14 +611,14 @@ void Engine::on_frame(MemoryAccess &real)
         return;
 
     frame++;
-    // The triggers the rules are gated on (#90), as the frame before left the memory: read
-    // once, so every rule sees the same answer whatever an earlier rule writes this frame.
+    // The triggers the rules are gated on (#90) and the maps' trigger inputs (#91), as the
+    // frame before left the memory: read once, so every rule and map sees the same answer
+    // whatever an earlier rule writes this frame.
     std::map<std::string, bool> triggers_now;
-    for (auto &rule : current.rules)
-        if (auto &name = rule.when.only_while; !name.empty() && !triggers_now.count(name))
-            if (auto it = memory_triggers.find(name); it != memory_triggers.end())
-                triggers_now[name] = trigger_true(it->second, real);
-    step_strength_maps();
+    for (auto &name : named_triggers())
+        if (auto it = memory_triggers.find(name); it != memory_triggers.end())
+            triggers_now[name] = trigger_true(it->second, real);
+    step_strength_maps(triggers_now);
     uint16_t hotkeys = pending_hotkeys;
     pending_hotkeys = 0;
     std::vector<Flip> flipping;
@@ -976,18 +976,36 @@ bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &n
     return it->second != when.only_while_not;
 }
 
+std::vector<std::string> Engine::named_triggers() const
+{
+    std::vector<std::string> out;
+    auto add = [&](const std::string &name) {
+        if (!name.empty() && std::find(out.begin(), out.end(), name) == out.end())
+            out.push_back(name);
+    };
+    for (auto &rule : current.rules)
+    {
+        add(rule.when.only_while);
+        for (auto &e : rule.strength_map)
+            add(e.input.trigger);
+    }
+    return out;
+}
+
 std::vector<std::string> Engine::missing_triggers() const
 {
     std::vector<std::string> out;
-    for (auto &rule : current.rules)
-        if (auto &name = rule.when.only_while; !name.empty() && !memory_triggers.count(name) &&
-                                               std::find(out.begin(), out.end(), name) == out.end())
+    for (auto &name : named_triggers())
+        if (!memory_triggers.count(name))
             out.push_back(name);
     return out;
 }
 
-void Engine::step_strength_maps()
+void Engine::step_strength_maps(const std::map<std::string, bool> &triggers)
 {
+    // As read this frame; for a map that starts now too, so a trigger already true isn't a press.
+    held_inputs.triggers = triggers;
+    last_inputs.triggers = triggers;
     for (size_t i = 0; i < current.rules.size() && i < runtimes.size(); i++)
     {
         auto &rule = current.rules[i];

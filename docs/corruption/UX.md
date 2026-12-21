@@ -93,9 +93,10 @@ Not ready to take yet: each needs the task before it, or a plan first.
   windows (M3 Triggers page, M4 the map's Input menu) are UX work; the engine and Find's
   *Make a Trigger* touch Mikael's #89, so who takes what is agreed first. **Built by Mikael
   as #90 (2026-12-20):** M1 (the engine), M7 (a rule's When) and Find's part, which adds one
-  row to `RuleEditor`'s When and one to its Where. M2 to M6 are open. **M2 (triggers as strength map inputs) taken by Mikael as #91
+  row to `RuleEditor`'s When and one to its Where. M2 to M6 are open. **M2 (triggers as strength map inputs) built by Mikael as #91
   (2026-12-21):** the engine, the recipe format and how the Strength Map window shows a trigger
-  input; M4 (the window's Input menu) stays open.
+  input (through `describe_input`, no window code changed); M4 (the window's Input menu,
+  *Map to a Trigger ▸*) stays open, and is all that's missing to set Erik's example up in the app.
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:

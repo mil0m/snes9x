@@ -852,5 +852,29 @@ TEST_SUITE("cockpit")
         CHECK(model->item(4)->isEnabled());
         dialog->close();
     }
-}
 
+    TEST_CASE("a trigger input (#91): the Strength Map window shows it and keeps it while the entry is edited")
+    {
+        StrengthMapEntry e;
+        e.input.trigger = "Airborne";
+        e.change = MapChange::AddWhileHeld;
+        e.value = 1;
+        std::vector<StrengthMapEntry> got;
+        StrengthMapDialog dialog("rule 1", { e }, 20, 20, Target::PICTURE);
+        dialog.onChanged = [&](const std::vector<StrengthMapEntry> &map, int) { got = map; };
+        CHECK(child<QPushButton>(dialog, "input_0")->text() == "Trigger: Airborne");
+        child<QCheckBox>(dialog, "not_held_0")->setChecked(true);
+        CHECK(child<QPushButton>(dialog, "input_0")->text() == "Trigger: Airborne"); // Not held says it
+        CHECK(StrengthMapDialog::inputText(got.at(0).input) == "Not: Airborne");
+        child<QDoubleSpinBox>(dialog, "value_0")->setValue(2.5);
+        REQUIRE(got.size() == 1);
+        CHECK(got[0].input.trigger == "Airborne");
+        CHECK(got[0].input.not_held);
+        CHECK(got[0].value == doctest::Approx(2.5));
+        dialog.show();
+        CHECK(ui::audit(&dialog).isEmpty());
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            dialog.grab().save(QString("%1/strength-map-trigger.png").arg(QString::fromLocal8Bit(dir)));
+        dialog.close();
+    }
+}

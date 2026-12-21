@@ -3626,12 +3626,15 @@ int run_find(int frames, int every, int targets, bool bits = false)
 // --gate: a rule gated on a memory trigger (#90) on a real game. The pseudo-player plays
 // CORRUPT_CLIP_LEAD frames (default 1800), then `frames` frames are looked at every 30 to pick
 // a bit of work RAM that is on about half the time and flips now and then: a stand-in for a
-// flag like "in the air". Three checks from the same start, with the same buttons:
+// flag like "in the air". Four checks from the same start, with the same buttons:
 //  1. A rule on the picture lens (which can't change the game) gated on the bit, every frame:
 //     it must fire in exactly the frames where the bit was set as the frame started.
 //  2. The recipe given, every rule gated on the bit, twice: both runs must end in the same state
 //     (a gate adds nothing a replay can't repeat), and fire less than ungated.
 //  3. The same recipe ungated, for the firings a gate takes away and the time a frame takes.
+//  4. Strength maps on the bit (#91): a lens rule from strength 0, up 1 a frame while the bit
+//     is set and down 0.5 while not, must follow it frame for frame; the recipe with that map
+//     on every rule, twice, must give the same strengths and the same end state.
 int run_gate(const Recipe &base, int frames)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
@@ -3700,10 +3703,15 @@ int run_gate(const Recipe &base, int frames)
 
     static MemoryTrigger watched;
     static int true_frames;
+    static std::vector<uint8_t> flag_track;   // the flag, each frame, where the engine reads it
+    static std::vector<double> strength_track; // the first rule's strength after the frame (#91)
     watched = flag;
     auto hook = [] {
-        true_frames += trigger_true(watched, memory);
+        bool on = trigger_true(watched, memory);
+        true_frames += on;
+        flag_track.push_back(on);
         engine.on_frame(rom);
+        strength_track.push_back(engine.recipe().rules.empty() ? 0 : engine.recipe().rules[0].intensity * 100.0);
         access.note_frame_start();
     };
     auto run = [&](const Recipe &recipe, bool gated, double *ms = nullptr) {
@@ -3714,6 +3722,8 @@ int run_gate(const Recipe &base, int frames)
         engine.set_recipe(recipe);
         engine.set_active(true);
         true_frames = 0;
+        flag_track.clear();
+        strength_track.clear();
         S9xCorruptFrameHook = hook;
         auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < frames; i++)
@@ -3784,7 +3794,59 @@ int run_gate(const Recipe &base, int frames)
            (unsigned long long)firings_a, (unsigned long long)firings_b);
     bad += hash_a != hash_b || firings_a != firings_b;
     printf("gate     a frame took %.3f ms gated, %.3f ms ungated\n", ms_gated, ms_plain);
-    printf("result   %s\n", bad ? "a gated rule did NOT follow its trigger" : "gated rules followed their trigger");
+
+    // 4. Strength maps on the flag (#91): Erik's example. The lens rule's strength goes up 1 a
+    // frame while the flag is on and down 0.5 while it isn't, from 0; it must follow the flag
+    // frame for frame.
+    auto erik_map = [] {
+        StrengthMapEntry up, down;
+        up.input.trigger = down.input.trigger = "Flag";
+        down.input.not_held = true;
+        up.change = MapChange::AddWhileHeld;
+        up.value = 1;
+        down.change = MapChange::SubtractWhileHeld;
+        down.value = 0.5;
+        return std::vector<StrengthMapEntry>{ up, down };
+    };
+    Rule lens_noise;
+    lens_noise.name = "lens noise";
+    lens_noise.range = { Target::PICTURE, 0, uint32_t(memory.size(Target::PICTURE) - 1) };
+    lens_noise.op = { .type = OpType::Random, .min = 0, .max = 255 };
+    lens_noise.when = { .type = TriggerType::EveryFrames, .every = 1 };
+    lens_noise.count = 4;
+    lens_noise.intensity = 0;
+    lens_noise.strength_map = erik_map();
+    lens.rules = { lens_noise };
+    run(lens, true);
+    double expect = 0, top = 0, sum = 0;
+    int off_by = 0;
+    for (size_t i = 0; i < flag_track.size() && i < strength_track.size(); i++)
+    {
+        expect = std::clamp(expect + (flag_track[i] ? 1.0 : -0.5), 0.0, 100.0);
+        off_by += std::lround(strength_track[i]) != std::lround(expect);
+        top = std::max(top, strength_track[i]);
+        sum += strength_track[i];
+    }
+    printf("gate     a lens rule mapped to the flag (up 1 a frame while on, down 0.5 while off): %d of %zu frames off "
+           "what the flag says; strength %.1f on average, %.0f at most, %.0f at the end: %s\n",
+           off_by, strength_track.size(), strength_track.empty() ? 0.0 : sum / double(strength_track.size()), top,
+           strength_track.empty() ? 0.0 : strength_track.back(), off_by == 0 && !strength_track.empty() ? "exact" : "MISMATCH");
+    bad += off_by != 0 || strength_track.empty();
+    clear_picture(memory);
+    // The recipe with the same map on every rule, from 0, played twice.
+    Recipe mapped = base;
+    for (auto &r : mapped.rules)
+        r.strength_map = erik_map(), r.intensity = 0;
+    run(mapped, true);
+    uint64_t mapped_a = engine.status().firings, mapped_hash_a = state_hash();
+    auto track_a = strength_track;
+    run(mapped, true);
+    uint64_t mapped_b = engine.status().firings, mapped_hash_b = state_hash();
+    bool same = mapped_hash_a == mapped_hash_b && mapped_a == mapped_b && track_a == strength_track;
+    printf("gate     the recipe with that map on its %zu rules: %llu firings; played twice: %s\n", mapped.rules.size(),
+           (unsigned long long)mapped_a, same ? "the same strengths and the same state at the end" : "DIFFERENT");
+    bad += !same;
+    printf("result   %s\n", bad ? "a gated or mapped rule did NOT follow its trigger" : "gated and mapped rules followed their trigger");
     return bad ? 1 : 0;
 }
 

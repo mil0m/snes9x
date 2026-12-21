@@ -1217,3 +1217,18 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
     - [ ] `triggers.json` has *Airborne*; `regions.json` has *Airborne flag* with `"only_bits"`.
     - [ ] Deleting the trigger from the file by hand, then editing the rule: **Only while** says *(this game has no such trigger)*, and the rule doesn't fire.
 
+## 74. Triggers in strength maps (#91)
+1. Make a trigger as in section 73 (*Airborne* on a platform game). Save a recipe with one rule on **cgram (palette)**, *Random value*, every frame, strength 0. Close the app.
+2. In the recipe file add to the rule: `"strength_map": [ {"input": {"trigger": "Airborne"}, "change": "add_while_held", "value": 1}, {"input": {"trigger": "Airborne", "not": true}, "change": "subtract_while_held", "value": 0.5} ]`. Open the app and load the recipe.
+   - [ ] The rule has the game pad icon; hovering its name says *Trigger: Airborne, Not: Airborne*.
+3. **Corrupt**, and jump about.
+   - [ ] The rule's slider climbs while in the air (about 60 a second) and falls half as fast on the ground; the colours follow.
+4. Open the rule's **Map**.
+   - [ ] The inputs read *Trigger: Airborne* (the second with **Not held** ticked); changing a value works and the input stays the trigger. Every control has a tooltip.
+5. Change the first entry to **Add**, 20.
+   - [ ] Each jump adds 20 once, at take-off. Starting a run while in the air doesn't add.
+6. **Keep This Moment** while jumping, then play it back.
+   - [ ] The strength moves exactly as it did (a trigger replays, unlike a key).
+7. Rename the trigger in `triggers.json` by hand and reload.
+   - [ ] The map does nothing (the strength stays), also the Not held entry.
+
