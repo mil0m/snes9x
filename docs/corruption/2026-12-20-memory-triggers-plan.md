@@ -1,7 +1,8 @@
 # Memory triggers: the game's own state as an input
 
 **Status (2026-12-20):** M1, M7 and Find's part built by Mikael as #90 (see
-[Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 to M6 open. Two visions merged into one plan:
+[Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 taken by Mikael as #91 (see
+[Taken as #91](#taken-as-91-mikael-2026-12-21)); M3 to M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -226,3 +227,47 @@ page and the rule editor. All pass, also under AddressSanitizer; the tour's audi
 Left for later, beside M2 to M6: events (*changed*, *went up*, *went down*), a list of the
 game's triggers in the app, the panel saying a trigger is missing, triggers on the remote
 page, and Make a Trigger from the Memory page's selection.
+
+## Taken as #91 (Mikael, 2026-12-21)
+
+**M2: triggers as strength map inputs**, so Erik's example can be set up: the picture gets
+more corrupted for every frame Mario is in the air and comes back on the ground. #90 built the
+trigger and a rule's *Only while*; a gate turns a rule on and off, but only a strength map
+builds up and fades.
+
+**Files:** `corrupt/strength_map.*`, `engine.*`, `recipe_json.cpp`, tests. From the UX lane
+nothing but what the Strength Map window already prints through `describe_input` (it shows
+a trigger input and keeps it when the map is edited); **M4, the window's Map to a Trigger ▸,
+stays open.**
+
+### The choices
+
+- **A third kind of input**, as planned: `MapInput::trigger`, a name from the game's
+  `triggers.json`. In the recipe: `{"input": {"trigger": "Airborne"}}`, with `"not": true`
+  for Not held. An input is one kind: a key, a pad button or a trigger.
+- **True is held.** A trigger that is true counts as held, so every change works unchanged:
+  *Add while held* adds every frame it's true, *Add* adds when it becomes true, a Not held
+  *Subtract* takes off when it stops being true, *Revert while held* (Not held) puts the
+  rule's changes back while it's false.
+- **Read where #90 reads them:** once at the start of the frame, from memory as the frame
+  before left it, the same answer for gates and maps. Only triggers some rule names are read.
+- **Presses survive rollbacks.** Whether an input was down the frame before already rides in
+  the map's state (`MapState::held`), which the engine's snapshot carries; a trigger needs
+  nothing more. A kept moment replays a trigger-driven map exactly, because the trigger comes
+  from the game's memory, unlike a key.
+- **No press at the start:** a map that starts while its trigger is already true counts it as
+  held, not as a press, as a key already down does (UX-20). The same when the map is edited.
+- **A trigger the game doesn't have** is never down, also Not held (as a gate on one never
+  fires), and `missing_triggers()` names it as it names a missing gate.
+- **Words:** the input reads *Trigger: Airborne*, Not held *Not: Airborne* (M4's wording);
+  the Change words stay the key words (*Add every frame not held*), open question 3 is M4's.
+
+### To measure
+
+- Engine tests with fakes: each change on a trigger, presses, Not held, a missing trigger,
+  the start, a rollback; the recipe format both ways.
+- The real core: a test ROM's frame counter bit as the trigger, *Add while held* and Not held
+  *Subtract while held*: the strength follows the bit exactly.
+- `corrupt-smoke --gate` grows a map part: on five games a busy bit as the trigger, the
+  picture rule's strength goes up while it's true and down while it isn't; played twice, the
+  same strengths and the same end state.
