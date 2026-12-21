@@ -1069,6 +1069,17 @@ void RuleEditor::buildForm()
     avoid_check->setToolTip(tr("Skip bytes the crash map has learned crash this game (the memory viewer's "
                                "Danger overlay). Fewer crashes, longer runs; the map grows as you play."));
     how->addRow(ui::row(avoid_check));
+    test_first_combo = combo(how_box, "test_first");
+    test_first_combo->addItem(tr("As the recipe says"), QString());
+    test_first_combo->addItem(tr("Always"), QString("always"));
+    test_first_combo->addItem(tr("Never"), QString("never"));
+    ui::itemTips(test_first_combo,
+                 { tr("Tested, unless the recipe turns testing off"),
+                   tr("Tested even when the recipe turns testing off. For rules that often crash the game, "
+                      "like swapped opcodes."),
+                   tr("Lands the moment the rule fires, untested. For rules that should answer at once, like one on a "
+                      "hotkey; Catch crashes still goes back if it breaks the game.") });
+    how->addRow(tr("Test before it lands"), test_first_combo);
     layout->addWidget(how_box);
 
     layout->addStretch(1);
@@ -1321,6 +1332,7 @@ void RuleEditor::load(const Rule &r)
     intensity_spin->setValue(r.intensity * 100.0);
     enabled_check->setChecked(r.enabled);
     avoid_check->setChecked(r.avoid_hot);
+    select(test_first_combo, !r.test_first ? "" : *r.test_first ? "always" : "never");
 
     // The region last: choosing it locks the range fields to it.
     if (!r.region.empty() && regions.count(r.region))
@@ -1633,6 +1645,10 @@ RuleEditor::Built RuleEditor::build() const
     r.intensity = intensity_spin->value() / 100.0;
     r.enabled = enabled_check->isChecked();
     r.avoid_hot = avoid_check->isChecked();
+    r.test_first.reset();
+    if (is_code_memory(r.range.target) && r.when.type != TriggerType::AtLoad) // nothing else is tested
+        if (auto choice = test_first_combo->currentData().toString(); !choice.isEmpty())
+            r.test_first = choice == "always";
 
     // The aim, for ROM rules only; code ops always aim at opcodes.
     r.aim = {};
@@ -1841,6 +1857,14 @@ void RuleEditor::refresh()
     bool at_load = when_combo->currentData() == QString(trigger_name(TriggerType::AtLoad));
     window_enabled->setEnabled(!at_load); // the run's start isn't a frame
     while_combo->setEnabled(!at_load);    // nor has the game run yet
+    bool code = is_code_memory(target_of(target_combo));
+    test_first_combo->setEnabled(code && !at_load);
+    test_first_combo->setToolTip(
+        !code     ? tr("Only ROM changes are tested ahead: going back after a crash undoes changes to other memory")
+        : at_load ? tr("Changes made at the start aren't tested: the game hasn't run yet")
+                  : tr("Whether each change first plays a few seconds ahead, unseen, and only lands if the game survives "
+                       "it. It then lands about a second after the rule fires. Test ROM changes on the Safety page, "
+                       "unticked, turns off every test."));
     window_start->setEnabled(window_enabled->isChecked());
     window_end->setEnabled(window_enabled->isChecked());
 

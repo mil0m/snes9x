@@ -48,7 +48,7 @@ AheadResult SpreadTester::before_frame(Engine &engine, RomKeeper &rom, CoreAcces
         stop(engine, rom);
         return {};
     }
-    engine.set_code_writes(CodeWrites::Hold);
+    engine.set_code_writes(CodeWrites::Hold, cfg.by_default);
     // Rolled back, restarted, edited, or a state loaded: the test is of a game that isn't there
     // any more. What is held now (the engine's snapshots carry it) is tested afresh from here.
     if (running && (flags.size() != now.flags.size() || engine.edits() != edits || engine.current_frame() < last_frame || core.timeline() != timeline))

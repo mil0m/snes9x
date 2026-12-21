@@ -47,6 +47,9 @@ struct Rule
     bool enabled = true;
     double intensity = 1.0; // 0..1, scales count and the op's strength
     bool avoid_hot = false; // skip addresses the crash map has learned are dangerous
+    // Test before applying (#52), for a rule on code memory: always, never, or (unset) as the
+    // recipe says. The player's switch, when off, beats all three.
+    std::optional<bool> test_first;
     Aim aim;                // ROM only: pick bytes by their role in the code map
     uint64_t salt = 0;      // mixed into this rule's seed; re-rolling one rule changes it
     // Inputs that move `intensity` while corrupting (UX-19); empty: none.

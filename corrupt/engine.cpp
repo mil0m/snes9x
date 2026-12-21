@@ -925,7 +925,7 @@ void Engine::on_frame(MemoryAccess &real)
         if (code && code_writes == CodeWrites::Drop)
             continue;
         auto seed = Rng::rule_seed(current.seed, rule.salt);
-        if (code && code_writes == CodeWrites::Hold)
+        if (code && code_writes == CodeWrites::Hold && rule.test_first.value_or(hold_by_default))
         {
             HeldFiring f{ 0, ids[i], frame, runtimes[i].firings, hotkeys, rule.intensity, current.intensity,
                           runtimes[i].sticky.empty(), {} };

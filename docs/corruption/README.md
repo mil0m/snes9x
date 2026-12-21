@@ -169,7 +169,9 @@ change; whatever the op writes, the other bits stay as the game has them. A rule
 the same bytes), `enabled`, `intensity` (0–1, scales count and add/bitflip strength; below one byte per
 firing it lowers the chance to fire),
 `salt` (re-rolls this rule's randomness; the crash guard sets it), `avoid_hot` (skip bytes
-the crash map marks dangerous), and for `rom` rules, aiming by the code map: `role`
+the crash map marks dangerous), for `rom` rules `test_first` (`true`: every change is
+tested before it lands, also in a recipe with `"test_first": 0`; `false`: never, it lands as
+the rule fires; left out: as the recipe says), and for `rom` rules, aiming by the code map: `role`
 (`opcode`, `operand`, `code`, `data`, `dma`, `used`), `classes` and `except` (lists of
 `arith`, `logic`, `shift`, `compare`, `load`, `store`, `transfer`, `branch`, `jump`,
 `return`, `stack`, `flags`, `width`, `block`, `misc`).
@@ -226,7 +228,11 @@ a changed ROM byte the moment it sends the CPU into non-code (the middle of an i
 empty ROM, open bus) and plays that frame again, the same way `rom_policy` says; `false` leaves
 those crashes to the guard. `test_first` (seconds, default 3, `0` off) plays each live ROM
 rule's change that far ahead, unseen, before it lands: a change that crashes the game is
-re-rolled, and skipped after three tries.
+re-rolled, and skipped after three tries. The test runs beside the game, three test frames
+per real frame on every machine, so the game doesn't stop: the change is held back instead
+and lands when its test is over, usually about a second later
+(`2026-12-21-spread-test-plan.md`). A rule's own `test_first` beats this one; the player's
+switch on the Safety page, unticked, beats both.
 
 A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-shared-recipe",
 "version": 1, "recipe": {…}, "moment": "<base64 save state>"}`.

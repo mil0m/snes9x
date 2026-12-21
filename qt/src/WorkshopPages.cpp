@@ -804,10 +804,19 @@ QString ahead_note(const PanelStatus &status)
                        .arg(QLocale().toString(seconds, 'g', 3))
                        .arg(AheadConfig{}.tries);
     QString now;
-    if (status.test_first_seconds <= 0)
-        now = QObject::tr("This recipe turns it off.");
-    else if (!has_rom_rules(status))
-        now = QObject::tr("This recipe has no ROM rules, so there's nothing to test now.");
+    AheadConfig config;
+    config.by_default = status.test_first_seconds > 0;
+    auto live = [](const Rule &r) { // changes the ROM while the game runs
+        return r.enabled && is_code_memory(r.range.target) && r.when.type != TriggerType::AtLoad;
+    };
+    auto rules = std::count_if(status.rules.begin(), status.rules.end(), live);
+    auto tested = std::count_if(status.rules.begin(), status.rules.end(), [&](const Rule &r) { return config.tests(r); });
+    if (!has_rom_rules(status))
+        now = config.by_default ? QObject::tr("This recipe has no ROM rules, so there's nothing to test now.")
+                                : QObject::tr("This recipe turns it off.");
+    else if (!tested)
+        now = config.by_default ? QObject::tr("None of this recipe's ROM rules is tested.")
+                                : QObject::tr("This recipe turns it off.");
     else if (status.tested_first == 0)
         now = QObject::tr("Nothing tested yet.");
     else
@@ -819,6 +828,8 @@ QString ahead_note(const PanelStatus &status)
             now += QObject::tr(", %1 skipped").arg(status.tested_skipped);
         now += ".";
     }
+    if (tested && tested < rules)
+        now += " " + QObject::tr("%1 of its %2 ROM rules are tested (Test before it lands, in each rule).").arg(tested).arg(rules);
     if (status.held_first)
         now += " " + (status.held_first == 1 ? QObject::tr("1 change is being tested now.")
                                              : QObject::tr("%1 changes are being tested now.").arg(status.held_first));

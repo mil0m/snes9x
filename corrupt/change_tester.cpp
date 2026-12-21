@@ -3,10 +3,34 @@
 #include "rng.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 
 namespace corrupt
 {
+
+bool AheadConfig::tests(const Rule &rule) const
+{
+    return frames && rule.enabled && is_code_memory(rule.range.target) && rule.when.type != TriggerType::AtLoad &&
+           rule.test_first.value_or(by_default);
+}
+
+bool AheadConfig::tests_any(const Recipe &recipe) const
+{
+    return std::any_of(recipe.rules.begin(), recipe.rules.end(), [this](const Rule &r) { return tests(r); });
+}
+
+AheadConfig ahead_config(const Recipe &recipe, bool enabled)
+{
+    AheadConfig c;
+    double seconds = recipe.test_first.value_or(3.0);
+    c.by_default = seconds > 0;
+    if (!enabled)
+        c.frames = 0;
+    else if (c.by_default)
+        c.frames = std::max(1u, uint32_t(std::lround(seconds * 60)));
+    return c;
+}
 
 namespace
 {

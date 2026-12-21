@@ -165,6 +165,7 @@ class RuleEditor : public QDialog
     double all_rules = 1.0;
     QCheckBox *enabled_check;
     QCheckBox *avoid_check;
+    QComboBox *test_first_combo;
 
     class QScrollArea *scroll;
     QWidget *sections;

@@ -271,7 +271,13 @@ class Engine
     // snapshot, so a rollback has those that were held then. Editing a rule, switching it off or
     // muting it drops its held changes; removing it too.
     // A run starts with Land: a tester says Hold before each frame it wants held.
-    void set_code_writes(CodeWrites w) { code_writes = w; }
+    // `by_default`: for Hold, whether rules that don't say (Rule::test_first) are held; those
+    // that aren't land as they fire.
+    void set_code_writes(CodeWrites w, bool by_default = true)
+    {
+        code_writes = w;
+        hold_by_default = by_default;
+    }
     const std::vector<HeldFiring> &held() const { return held_firings; } // oldest first
     bool landing() const { return land_through > 0; } // land_held was called, the frame hasn't run
     // The held writes up to that serial, as events: logged at the frame they fired.
@@ -303,6 +309,7 @@ class Engine
     uint64_t next_serial = 1;
     uint64_t edit_count = 0;
     CodeWrites code_writes = CodeWrites::Land;
+    bool hold_by_default = true;
     void reset_strengths(); // a run starts: mapped rules to their base strength (UX-23)
     void reorder_rules(const std::vector<size_t> &order); // order[new index] = old index
     const AimedBytes *aim_for(uint32_t index, MemoryAccess &mem);

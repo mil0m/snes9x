@@ -281,7 +281,8 @@ std::string describe_rule(const Rule &rule)
 {
     std::string aim = describe_aim(rule.aim);
     return describe_range(rule) + ": " + describe_op(rule) + ", " + describe_trigger(rule.when) +
-           (aim.empty() ? "" : ", " + aim) + (rule.avoid_hot ? ", avoiding danger" : "");
+           (aim.empty() ? "" : ", " + aim) + (rule.avoid_hot ? ", avoiding danger" : "") +
+           (!rule.test_first ? "" : *rule.test_first ? ", always tested first" : ", never tested first");
 }
 
 Rule default_rule()

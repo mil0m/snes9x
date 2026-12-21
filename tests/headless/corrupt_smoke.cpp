@@ -1975,7 +1975,7 @@ void instant_arm(const Recipe &recipe, int frames, const CodeMap &learned, bool 
     InFrameTester in_frame;
     SpreadTester spread;
     ChangeTester &ahead = testing == Testing::Spread ? static_cast<ChangeTester &>(spread) : in_frame;
-    ahead.set_config({ .frames = uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) });
+    ahead.set_config(ahead_config(recipe));
 
     engine.set_recipe(recipe);
     start_run();
@@ -2306,7 +2306,7 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
     InstantRevert instant;
     instant.set_enabled(true);
     SpreadTester ahead; // as the app
-    ahead.set_config({ .frames = uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) });
+    ahead.set_config(ahead_config(recipe));
     std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
 
     recorder.reset();

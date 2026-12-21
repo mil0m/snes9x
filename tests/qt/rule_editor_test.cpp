@@ -13,11 +13,11 @@
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QGroupBox>
-#include <QScrollArea>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSpinBox>
 #include <QAbstractItemView>
 #include <QStackedWidget>
@@ -760,6 +760,42 @@ TEST_CASE("avoid dangerous bytes is a checkbox, kept both ways")
     child<QCheckBox>(again, "avoid_hot")->setChecked(false);
     CHECK_FALSE(again.rule().avoid_hot);
     maybe_shot(again, "rule-editor-avoid");
+}
+
+TEST_CASE("test before it lands: a choice for ROM rules, greyed for the rest")
+{
+    SizedMemory sizes;
+    Rule r = default_rule();
+    r.range = { Target::ROM, 0x100, 0x1FF };
+    r.when = { .type = TriggerType::EveryFrames, .every = 60 };
+    RuleEditor e(r, sample_regions(), sizes);
+    auto test = child<QComboBox>(e, "test_first");
+    CHECK(test->isEnabled());
+    CHECK(test->currentText() == "As the recipe says");
+    CHECK(test->toolTip().contains("only lands if the game survives"));
+    for (int i = 0; i < test->count(); i++)
+        CHECK_FALSE(test->itemData(i, Qt::ToolTipRole).toString().isEmpty());
+    CHECK_FALSE(e.rule().test_first);
+    test->setCurrentIndex(test->findData("never"));
+    CHECK(e.rule().test_first == false);
+    test->setCurrentIndex(test->findData("always"));
+    CHECK(e.rule().test_first == true);
+    maybe_shot(e, "rule-editor-test-first");
+    if (auto dir = getenv("CORRUPT_SHOTS_DIR")) // the row is below the fold: its section too
+        test->parentWidget()->grab().save(QString("%1/rule-editor-test-first-how.png").arg(dir));
+
+    RuleEditor again(e.rule(), sample_regions(), sizes);
+    CHECK(child<QComboBox>(again, "test_first")->currentText() == "Always");
+
+    // At the start of a run, or on other memory, there is nothing to test, and nothing is kept.
+    auto when = child<QComboBox>(again, "when");
+    when->setCurrentIndex(when->findData(trigger_name(TriggerType::AtLoad)));
+    CHECK_FALSE(child<QComboBox>(again, "test_first")->isEnabled());
+    CHECK_FALSE(again.rule().test_first);
+
+    RuleEditor wram(default_rule(), sample_regions(), sizes);
+    CHECK_FALSE(child<QComboBox>(wram, "test_first")->isEnabled());
+    CHECK(child<QComboBox>(wram, "test_first")->toolTip().contains("Only ROM changes are tested"));
 }
 
 TEST_CASE("the editor's look: headed sections, not boxes; forms whose fields grow; sized from the start")

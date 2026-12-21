@@ -306,6 +306,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return std::string("op: ") + *err;
     if (auto err = validate_area_op(rule.op, area, mem))
         return std::string("op: ") + *err;
+    if (rule.test_first && !is_code_memory(rule.range.target))
+        return "test_first works on the rom target only (nothing else is tested)";
     if (rule.aim.active())
     {
         if (rule.range.target != Target::ROM)

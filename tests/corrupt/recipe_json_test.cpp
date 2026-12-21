@@ -1,4 +1,5 @@
 #include "doctest/doctest.h"
+#include "fake_memory.h"
 #include "corrupt/recipe_json.h"
 
 using namespace corrupt;
@@ -283,6 +284,37 @@ TEST_CASE("the instant revert switch round-trips, and is left out when unset")
     CHECK_FALSE(plain.recipe->instant_revert);
     CHECK(write_recipe(*plain.recipe).find("instant_revert") == std::string::npos);
     CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"instant_revert":"yes"})", {}).recipe);
+}
+
+TEST_CASE("a rule's test_first: always, never or left out; only for the ROM")
+{
+    auto recipe = [](const std::string &target, const std::string &more) {
+        return parse_recipe(R"({"format":1,"rules":[{"target":")" + target +
+                                R"(","range":["0","0xFF"],"op":{"type":"random"},"when":{"every_frames":2})" + more + "}]}",
+                            {});
+    };
+    for (bool on : { true, false })
+    {
+        auto r = recipe("rom", on ? R"(,"test_first":true)" : R"(,"test_first":false)");
+        REQUIRE(r.recipe);
+        CHECK(r.recipe->rules[0].test_first == on);
+        auto again = parse_recipe(write_recipe(*r.recipe), {});
+        REQUIRE(again.recipe);
+        CHECK(again.recipe->rules[0].test_first == on);
+    }
+    auto plain = recipe("rom", "");
+    REQUIRE(plain.recipe);
+    CHECK_FALSE(plain.recipe->rules[0].test_first);
+    CHECK(write_recipe(*plain.recipe).find("test_first") == std::string::npos);
+    CHECK_FALSE(recipe("rom", R"(,"test_first":3)").recipe);
+
+    FakeMemory mem;
+    auto wram = recipe("wram", "");
+    REQUIRE(wram.recipe);
+    auto rule = wram.recipe->rules[0];
+    CHECK_FALSE(validate_rule(rule, mem));
+    rule.test_first = true;
+    CHECK(validate_rule(rule, mem));
 }
 
 TEST_CASE("test_first round-trips in seconds, is left out when unset, and must be 0-30")

@@ -96,6 +96,11 @@ TEST_CASE("a rule's summary names where, what and when")
     CHECK(describe_rule(r) == "wram enemy_table: random 0..255 x2, every 120 frames");
     r.avoid_hot = true;
     CHECK(describe_rule(r) == "wram enemy_table: random 0..255 x2, every 120 frames, avoiding danger");
+    r.avoid_hot = false;
+    r.test_first = true;
+    CHECK(describe_rule(r) == "wram enemy_table: random 0..255 x2, every 120 frames, always tested first");
+    r.test_first = false;
+    CHECK(describe_rule(r) == "wram enemy_table: random 0..255 x2, every 120 frames, never tested first");
 }
 
 TEST_CASE("the default new rule is gentle and valid")

@@ -109,9 +109,7 @@ void CorruptionSession::configureGuard()
     guard.set_byte_blame(&rom_blame);
     rom_blame.set_policy(recipe.rom_policy.value_or(RomPolicy::Revert), recipe.seed);
     instant.set_enabled(recipe.instant_revert.value_or(true) && instant_enabled);
-    AheadConfig ahead_config;
-    ahead_config.frames = test_first_enabled ? uint32_t(std::lround(recipe.test_first.value_or(3.0) * 60)) : 0u;
-    ahead->set_config(ahead_config);
+    ahead->set_config(ahead_config(recipe, test_first_enabled));
 }
 
 void CorruptionSession::writeJournal(const JournalEntry &entry)
@@ -215,7 +213,7 @@ void CorruptionSession::betweenFrames()
                                                                         engine.recipe().rules.end(), [](const Rule &r) {
                                                                             return r.enabled && r.range.target == Target::ROM;
                                                                         }));
-    bool watch_now = (instant.is_enabled() || ahead->config().frames) && rom_run && tracer.tracing();
+    bool watch_now = (instant.is_enabled() || ahead->config().tests_any(engine.recipe())) && rom_run && tracer.tracing();
     if (watch_now != watching_derails)
     {
         watching_derails = watch_now;

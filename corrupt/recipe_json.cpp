@@ -498,7 +498,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
 
     size_t errors_before = ctx.errors.size();
     check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "only_bits", "area", "op", "when", "count", "pick", "enabled", "intensity",
-                               "strength_map", "strength_reset", "avoid_hot", "salt", "role", "classes", "except", "within", "risk" });
+                               "strength_map", "strength_reset", "avoid_hot", "test_first", "salt", "role", "classes", "except", "within", "risk" });
 
     Rule rule;
     rule.name = r.contains("name") && r["name"].is_string() ? r["name"].get<std::string>() : "rule " + std::to_string(index + 1);
@@ -633,6 +633,14 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
             else
                 ctx.fail(path + "." + key, "expected true or false");
         }
+
+    if (r.contains("test_first"))
+    {
+        if (r["test_first"].is_boolean())
+            rule.test_first = r["test_first"].get<bool>();
+        else
+            ctx.fail(path + ".test_first", "expected true (always) or false (never); left out: as the recipe says");
+    }
 
     if (r.contains("salt"))
     {
@@ -1705,6 +1713,8 @@ std::string write_recipe(const Recipe &recipe)
             j["strength_reset"] = r.strength_reset;
         if (r.avoid_hot)
             j["avoid_hot"] = true;
+        if (r.test_first)
+            j["test_first"] = *r.test_first;
         if (r.aim.role != Role::Any)
             j["role"] = role_name(r.aim.role);
         if (r.aim.in_busy_functions)

@@ -168,6 +168,71 @@ TEST_SUITE("test before applying, either way")
         });
     }
 
+    TEST_CASE("a rule that says Never lands at once, untested, beside one that is tested")
+    {
+        both([](Backend b) {
+            Rule never = live_rom_rule(0x20, 0x20, 0x42, 0x42);
+            never.test_first = false;
+            Fixture f(live_rom_rule(0x10, 0x10, kPoison, kPoison), 1, b);
+            f.engine.add_rule(never);
+            f.step();
+            f.step(); // both fire
+            CHECK(f.byte(0x20) == 0x42);
+            CHECK(f.byte(0x10) == 0);
+            auto out = f.decided();
+            CHECK(out.kind == AheadResult::Skipped);
+            CHECK(out.skipped == std::vector<uint32_t>{ 0x10 });
+            CHECK_FALSE(f.game.halted);
+        });
+    }
+
+    TEST_CASE("a recipe that turns testing off still tests a rule that says Always")
+    {
+        both([](Backend b) {
+            Rule always = live_rom_rule(0x20, 0x20, kPoison, kPoison);
+            always.test_first = true;
+            Fixture f(live_rom_rule(0x10, 0x10, 0x42, 0x42), 1, b);
+            f.engine.add_rule(always);
+            f.game.runs = { 0x10, 0x20 };
+            f.ahead.set_config({ .frames = 30, .tries = 3, .by_default = false });
+            f.step();
+            f.step();
+            CHECK(f.byte(0x10) == 0x42);
+            auto out = f.decided();
+            CHECK(out.skipped == std::vector<uint32_t>{ 0x20 });
+            CHECK_FALSE(f.game.halted);
+        });
+    }
+
+    TEST_CASE("what is tested: the switch beats the rule, the rule beats the recipe")
+    {
+        Recipe r;
+        r.rules.push_back(live_rom_rule(0, 0xFF, 0, 1));
+        auto &rule = r.rules[0];
+        CHECK(ahead_config(r).frames == 180);
+        CHECK(ahead_config(r).tests(rule));
+        CHECK_FALSE(ahead_config(r, false).tests(rule));
+        r.test_first = 1.5;
+        CHECK(ahead_config(r).frames == 90);
+        r.test_first = 0;
+        CHECK_FALSE(ahead_config(r).tests_any(r));
+        rule.test_first = true;
+        CHECK(ahead_config(r).tests_any(r));
+        CHECK(ahead_config(r).frames == 180);
+        CHECK_FALSE(ahead_config(r, false).tests_any(r));
+        r.test_first.reset();
+        rule.test_first = false;
+        CHECK_FALSE(ahead_config(r).tests_any(r));
+        rule.test_first = true;
+        rule.enabled = false;
+        CHECK_FALSE(ahead_config(r).tests_any(r));
+        rule.enabled = true;
+        rule.when = { .type = TriggerType::AtLoad };
+        CHECK_FALSE(ahead_config(r).tests_any(r));
+        rule = Rule{};
+        CHECK_FALSE(ahead_config(r).tests_any(r)); // not the ROM
+    }
+
     TEST_CASE("a run stops early once every written byte was used and held up a while")
     {
         both([](Backend b) {

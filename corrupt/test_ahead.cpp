@@ -58,7 +58,13 @@ AheadResult InFrameTester::before_frame(Engine &engine, RomKeeper &rom, CoreAcce
     uint64_t start = engine.current_frame();
     uint64_t next = start + 1;
     engine.drop_vetoes_through(start); // those frames have run for real
-    auto planned = engine.preview_next(rom, Target::ROM);
+    // The next frame's writes by rules that are tested; the others' just happen, in the runs too.
+    auto preview = [&] {
+        auto events = engine.preview_next(rom, Target::ROM);
+        std::erase_if(events, [&](const LoggedEvent &e) { return !cfg.tests(engine.recipe().rules[e.rule_index]); });
+        return events;
+    };
+    auto planned = preview();
     if (planned.empty())
         return {};
 
@@ -87,9 +93,9 @@ AheadResult InFrameTester::before_frame(Engine &engine, RomKeeper &rom, CoreAcce
             step = trial.after_control(control, engine);
             break;
         }
-        case Next::Repick: step = trial.repicked(engine.preview_next(rom, Target::ROM)); break;
+        case Next::Repick: step = trial.repicked(preview()); break;
         case Next::Reserve:
-            trial.reserved(engine.preview_next(rom, Target::ROM));
+            trial.reserved(preview());
             step = Next::Done;
             break;
         case Next::Done: break;

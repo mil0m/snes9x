@@ -290,6 +290,23 @@ TEST_SUITE("workshop")
         s.held_first = 3;
         CHECK(ahead_note(s).contains("3 changes are being tested now."));
         CHECK(!ahead_note(s).contains("pause"));
+        s.held_first = 0;
+
+        // Rules that say for themselves.
+        Rule never = rom_rule;
+        never.test_first = false;
+        s.rules = { rom_rule, never };
+        CHECK(ahead_note(s).contains("1 of its 2 ROM rules are tested"));
+        s.rules = { never };
+        CHECK(ahead_note(s).contains("None of this recipe's ROM rules is tested."));
+        Rule always = rom_rule;
+        always.test_first = true;
+        s.test_first_seconds = 0;
+        s.rules = { rom_rule, always };
+        CHECK(ahead_note(s).contains("1 of its 2 ROM rules are tested"));
+        CHECK_FALSE(ahead_note(s).contains("turns it off"));
+        s.rules = { rom_rule };
+        s.test_first_seconds = 5;
         s.test_first_seconds = 0;
         CHECK(ahead_note(s).contains("This recipe turns it off."));
 
