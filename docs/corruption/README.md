@@ -230,7 +230,7 @@ those crashes to the guard. `test_first` (seconds, default 3, `0` off) plays eac
 rule's change that far ahead, unseen, before it lands: a change that crashes the game is
 re-rolled, and skipped after three tries. The test runs beside the game, three test frames
 per real frame on every machine, so the game doesn't stop: the change is held back instead
-and lands when its test is over, usually about a second later
+and lands when its test is over, after a third of `test_first` (a second by default)
 (`2026-12-21-spread-test-plan.md`). A rule's own `test_first` beats this one; the player's
 switch on the Safety page, unticked, beats both.
 

@@ -263,6 +263,24 @@ three arms have the instant revert):
 - For rare changes to data (*Live ROM drip*) no way crashed anything: nothing to choose
   between, except the stall.
 
+**A shorter look-ahead catches nearly as much** (Erik asked for changes to land sooner; the same
+72 runs an arm, *Code drip* on Mario, Star Wing and DKC2):
+
+| Look-ahead | A change lands after, on average | Instant reverts | Rollbacks |
+|---|---|---|---|
+| No test | at once | 223 | 20 |
+| 0.5 s | 11 frames (0.2 s) | 91 | 19 |
+| 1 s | 21 frames (0.35 s) | 117 | 15 |
+| 1.5 s | 31 frames (0.5 s) | 94 | 19 |
+| 3 s (the default) | 59 frames (1 s) | 89 | 21 |
+
+The differences between the lengths are noise: a changed byte crashes the game almost at once,
+or long after any of these windows. So the recipe's `test_first` got a field, **Look ahead** on the
+Safety page (0 to 30 s, 0 is *Off*). It is the recipe's and not the app's, because it decides
+which frame a change lands on, and a shared recipe must play the same everywhere. The default
+is still 3 s; these numbers say a shorter one would do, to be decided with Mikael once the
+three baseline games are measured.
+
 **What turned out differently from the design above**
 
 - **No preview and no vetoes.** The engine holds the rules' ROM writes itself

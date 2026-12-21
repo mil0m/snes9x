@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <optional>
 #include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QComboBox>
 #include <QDir>
 #include <QLabel>
@@ -237,6 +238,30 @@ TEST_SUITE("workshop")
         CHECK(f.control.calls.back() == "restore goof_20261102_auto.srm");
     }
 
+    TEST_CASE("Safety: how far ahead ROM changes are tested, the recipe's own")
+    {
+        Fixture f;
+        auto &page = *f.workshop.safetyPage();
+        page.refresh(f.control.status());
+        auto look = child<QDoubleSpinBox>(page, "look_ahead");
+        CHECK(look->isEnabled());
+        CHECK(look->value() == 3.0);
+        CHECK(look->toolTip().contains("lands sooner"));
+        auto calls = f.control.calls.size();
+        page.refresh(f.control.status());
+        CHECK(f.control.calls.size() == calls); // showing it doesn't change it
+        look->setValue(1.5);
+        CHECK(f.control.calls.back() == "look ahead 15");
+        page.refresh(f.control.status());
+        CHECK(look->value() == 1.5);
+        f.control.s.test_first_seconds = 0; // a recipe that turns it off
+        page.refresh(f.control.status());
+        CHECK(look->text() == "Off");
+        f.control.s.test_first_enabled = false;
+        page.refresh(f.control.status());
+        CHECK_FALSE(look->isEnabled());
+    }
+
     TEST_CASE("Safety: It Soft Locked beside It Crashed, the same way back (UX-9)")
     {
         Fixture f;
@@ -279,6 +304,10 @@ TEST_SUITE("workshop")
         s.rules = { rom_rule };
         s.test_first_seconds = 5;
         CHECK(ahead_note(s).contains("plays 5 seconds ahead"));
+        CHECK(ahead_note(s).contains("lands about 1.7 s after"));
+        s.test_first_seconds = 1.5;
+        CHECK(ahead_note(s).contains("lands about 0.5 s after"));
+        s.test_first_seconds = 5;
         CHECK(ahead_note(s).contains("Nothing tested yet."));
         s.tested_first = 12;
         s.tested_rerolled = 2;

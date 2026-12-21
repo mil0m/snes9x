@@ -128,6 +128,7 @@ class SafetyPage : public QWidget
     CorruptionControl &control;
     QCheckBox *detect_check;
     QCheckBox *test_first_check;
+    class QDoubleSpinBox *look_ahead;
     QCheckBox *instant_check;
     QComboBox *policy_combo;
     QLabel *detect_note, *test_first_note, *instant_note_label, *policy_note_label;

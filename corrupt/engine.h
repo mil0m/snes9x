@@ -90,6 +90,9 @@ class Engine
     void set_rule_enabled(size_t index, bool enabled);
     void set_info(std::string name, std::string notes); // no restart
     void set_intensity(double intensity);               // the whole recipe, 0..1, live
+    // How far ahead live ROM changes are tested (#52), in seconds: 0 to 30, 0: not. No restart;
+    // whoever tests is given it separately (ahead_config).
+    void set_test_first(double seconds);
     void set_anchor_state(std::string file);            // the saved moment's file name; no restart
     void rename_region(const std::string &from, const std::string &to); // empty `to`: unnamed; no restart
     // The recipe's areas (UX-14). None restarts the run; a rule whose place moves starts

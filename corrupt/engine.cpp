@@ -136,6 +136,15 @@ void Engine::set_intensity(double intensity)
     current.intensity = std::clamp(intensity, 0.0, 1.0);
 }
 
+void Engine::set_test_first(double seconds)
+{
+    seconds = std::clamp(seconds, 0.0, 30.0);
+    if (seconds == kTestFirstSeconds)
+        current.test_first.reset(); // as a recipe that doesn't say
+    else
+        current.test_first = seconds;
+}
+
 void Engine::set_anchor_state(std::string file)
 {
     current.anchor_state = std::move(file);

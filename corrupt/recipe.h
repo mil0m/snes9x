@@ -26,6 +26,8 @@ struct RecipeArea
     Region where;
 };
 
+constexpr double kTestFirstSeconds = 3; // how far ahead a live ROM change is tested, unless the recipe says (#52)
+
 struct Recipe
 {
     static constexpr int kFormat = 1;
@@ -53,7 +55,7 @@ struct Recipe
     // Test before applying (#52): how many seconds ahead each live ROM change is played,
     // unseen, before it reaches the game (re-rolled or skipped if it crashes). Unset: the
     // default (3); 0: off.
-    std::optional<double> test_first;
+    std::optional<double> test_first; // unset: kTestFirstSeconds
     std::optional<DetectorConfig> crash_detection;
 };
 

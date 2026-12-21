@@ -161,6 +161,7 @@ class CorruptionControl
     // Safety.
     virtual void setDetectionEnabled(bool on) = 0;
     virtual void setTestFirstEnabled(bool on) = 0;
+    virtual void setTestFirstSeconds(double seconds) = 0; // the recipe's: how far ahead; 0 turns it off
     virtual void setInstantEnabled(bool on) = 0;
     virtual void setPolicyOverride(std::optional<corrupt::PolicyKind> policy) = 0;
     virtual std::filesystem::path backupDir() = 0;

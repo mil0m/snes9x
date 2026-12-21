@@ -77,6 +77,7 @@ std::string SessionControl::removeKept(const KeptItem &item) { return session().
 
 void SessionControl::setDetectionEnabled(bool on) { session().setDetectionEnabled(on); }
 void SessionControl::setTestFirstEnabled(bool on) { session().setTestFirstEnabled(on); }
+void SessionControl::setTestFirstSeconds(double seconds) { session().setTestFirstSeconds(seconds); }
 void SessionControl::setInstantEnabled(bool on) { session().setInstantEnabled(on); }
 void SessionControl::setPolicyOverride(std::optional<PolicyKind> policy) { session().setPolicyOverride(policy); }
 std::filesystem::path SessionControl::backupDir() { return session().backupDir(); }

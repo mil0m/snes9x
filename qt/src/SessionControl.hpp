@@ -42,6 +42,7 @@ class SessionControl : public CorruptionControl
 
     void setDetectionEnabled(bool on) override;
     void setTestFirstEnabled(bool on) override;
+    void setTestFirstSeconds(double seconds) override;
     void setInstantEnabled(bool on) override;
     void setPolicyOverride(std::optional<corrupt::PolicyKind> policy) override;
     std::filesystem::path backupDir() override;

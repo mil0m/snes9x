@@ -8,9 +8,10 @@
 #include "SurvivorsPanel.hpp"
 #include "UiKit.hpp"
 #include "corrupt/rule_text.h"
-#include "corrupt/test_ahead.h"
+#include "corrupt/spread_test.h"
 
 #include <QCheckBox>
+#include <QDoubleSpinBox>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QComboBox>
@@ -583,8 +584,8 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     setObjectName("safety_page");
     auto layout = pageLayout(this);
     layout->addWidget(ui::heading(tr("Crash Guard"), this));
-    auto guard_scope = help(tr("These switches are for the app, not saved in a recipe. After a crash can follow the "
-                               "recipe's own choice."),
+    auto guard_scope = help(tr("These switches are for the app, not saved in a recipe. The look-ahead is the recipe's, and "
+                               "After a crash can follow its choice."),
                             this);
     guard_scope->setObjectName("safety_scope");
     layout->addWidget(guard_scope);
@@ -611,6 +612,30 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
     test_first_check->setToolTip(tr("Each ROM change plays a few seconds ahead unseen first, and only lands if the "
                                     "game survives it. The game doesn't stop for it: the change waits instead"));
     test_first_note = under(test_first_check, "test_first_note");
+    {
+        look_ahead = new QDoubleSpinBox(this);
+        look_ahead->setObjectName("look_ahead");
+        look_ahead->setRange(0, 30);
+        look_ahead->setDecimals(1);
+        look_ahead->setSingleStep(0.5);
+        look_ahead->setSuffix(tr(" s"));
+        look_ahead->setSpecialValueText(tr("Off"));
+        look_ahead->setKeyboardTracking(false);
+        look_ahead->setAccessibleName(tr("Look ahead, in seconds"));
+        look_ahead->setToolTip(tr("How far ahead each ROM change is tested. Shorter: it lands sooner (after a third of "
+                                  "this time), but crashes that take longer to show get through. 0 turns testing off, "
+                                  "except for rules that say Always. Saved in the recipe."));
+        auto row = new QHBoxLayout;
+        row->setContentsMargins(test_first_note->contentsMargins().left(), 0, 0, 0);
+        auto label = new QLabel(tr("Look ahead"), this);
+        label->setBuddy(look_ahead);
+        row->addWidget(label);
+        row->addWidget(look_ahead);
+        row->addStretch(1);
+        layout->insertLayout(layout->indexOf(test_first_note) + 1, row);
+        connect(look_ahead, &QDoubleSpinBox::valueChanged, this,
+                [this](double seconds) { this->control.setTestFirstSeconds(seconds); });
+    }
     instant_check = new QCheckBox(tr("Undo a ROM change the moment it derails the game"), this);
     instant_check->setObjectName("instant_revert");
     instant_check->setToolTip(tr("When the game runs into something that isn't code right after a changed byte, that "
@@ -725,7 +750,10 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
 
 void SafetyPage::refresh(const PanelStatus &status)
 {
-    QSignalBlocker b1(detect_check), b2(test_first_check), b3(instant_check);
+    QSignalBlocker b1(detect_check), b2(test_first_check), b3(instant_check), b4(look_ahead);
+    if (!look_ahead->hasFocus() && look_ahead->value() != status.test_first_seconds)
+        look_ahead->setValue(status.test_first_seconds);
+    look_ahead->setEnabled(status.has_recipe && status.test_first_enabled);
     detect_check->setChecked(status.detection_enabled);
     test_first_check->setChecked(status.test_first_enabled);
     instant_check->setChecked(status.instant_enabled);
@@ -800,9 +828,10 @@ QString ahead_note(const PanelStatus &status)
     QString text = QObject::tr("For rules that change the ROM: before each change reaches the game, it plays %1 seconds "
                                "ahead with it, unseen. If the game would crash, it tries another random change (up "
                                "to %2 tries) or skips that one. The game plays on meanwhile, so a change usually "
-                               "lands about a second after its rule fires.")
+                               "lands about %3 s after its rule fires.")
                        .arg(QLocale().toString(seconds, 'g', 3))
-                       .arg(AheadConfig{}.tries);
+                       .arg(AheadConfig{}.tries)
+                       .arg(QLocale().toString(seconds / SpreadTester::kFramesPerStep, 'g', 2));
     QString now;
     AheadConfig config;
     config.by_default = status.test_first_seconds > 0;

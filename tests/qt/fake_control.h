@@ -5,6 +5,7 @@
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
 
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -153,6 +154,11 @@ struct FakeControl : CorruptionControl
     }
 
     void setDetectionEnabled(bool on) override { call(on ? "detect on" : "detect off"); }
+    void setTestFirstSeconds(double s) override
+    {
+        call("look ahead " + std::to_string(int(std::lround(s * 10))));
+        this->s.test_first_seconds = s;
+    }
     void setTestFirstEnabled(bool on) override { call(on ? "test first on" : "test first off"); }
     void setInstantEnabled(bool on) override { call(on ? "instant on" : "instant off"); }
     void setPolicyOverride(std::optional<corrupt::PolicyKind> p) override

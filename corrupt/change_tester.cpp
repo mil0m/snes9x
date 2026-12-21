@@ -23,7 +23,7 @@ bool AheadConfig::tests_any(const Recipe &recipe) const
 AheadConfig ahead_config(const Recipe &recipe, bool enabled)
 {
     AheadConfig c;
-    double seconds = recipe.test_first.value_or(3.0);
+    double seconds = recipe.test_first.value_or(kTestFirstSeconds);
     c.by_default = seconds > 0;
     if (!enabled)
         c.frames = 0;

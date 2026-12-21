@@ -394,6 +394,15 @@ void CorruptionSession::setTestFirstEnabled(bool enabled)
     configureGuard();
 }
 
+void CorruptionSession::setTestFirstSeconds(double seconds)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return;
+    engine.set_test_first(seconds);
+    configureGuard();
+}
+
 void CorruptionSession::setInstantEnabled(bool enabled)
 {
     std::lock_guard lock(mutex);
@@ -1587,7 +1596,7 @@ CorruptionSession::Status CorruptionSession::status()
     s.policy_overridden = policy_override.has_value();
     s.detection_enabled = detection_enabled;
     s.test_first_enabled = test_first_enabled;
-    s.test_first_seconds = engine.recipe().test_first.value_or(3.0);
+    s.test_first_seconds = engine.recipe().test_first.value_or(kTestFirstSeconds);
     s.instant_enabled = instant_enabled;
     s.crashes = guard.total_crashes();
     s.last_crash = last_crash;

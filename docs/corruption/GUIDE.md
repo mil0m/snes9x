@@ -707,9 +707,16 @@ choose for itself, with **Test before it lands** in the rule editor:
   that should follow what you do.
 
 It's grey for rules on other memory: going back after a crash already undoes changes there.
-Unticking the switch on the Safety page turns off every test, whatever the rules say. In the
-recipe file, `"test_first": 0` turns testing off and a number of seconds looks further ahead
-(3 by default); on a rule, `"test_first": true` is Always and `false` is Never.
+Unticking the switch on the Safety page turns off every test, whatever the rules say.
+
+**Look ahead**, under that switch, says how far ahead each change is tested. A change lands after
+about a third of that time: 3 seconds ahead (the default) lands after a second, 1.5 after half a
+second, 0.5 almost at once. Shorter tests miss crashes that take longer to show, but in our
+measurements half a second caught nearly as many as three. *Off* (0) turns testing off for
+this recipe, except for rules that say Always. It's saved in the recipe, so a shared recipe
+plays the same for everyone.
+
+In the recipe file it's `"test_first"`, in seconds (`0` is off); on a rule, `"test_first": true` is Always and `false` is Never.
 
 Each switch on the Safety page has a line under it saying what it watches for, what it does
 then, what it costs and what *off* means, followed by what it has done for this recipe so far

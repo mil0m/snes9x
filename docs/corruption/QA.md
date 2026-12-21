@@ -462,9 +462,12 @@ Plan: `2026-12-21-spread-test-plan.md`.
    - [ ] No *Tested ahead* lines; the Safety page says *This recipe turns it off*. With the rule on **Always** they come back.
 8. Untick **Test ROM changes before they reach the game**.
    - [ ] No *Tested ahead* lines, whatever the rule says; its changes land at once.
-9. Load a save state, rewind if you use it, keep a moment, and fast-forward while **Code drip** runs.
+9. Tick it again. On the Safety page, set **Look ahead** to 0.5 with **Code drip** running.
+   - [ ] Changes land almost at once, the line above it says so (*about 0.17 s*), and the run doesn't restart.
+   - [ ] **Save** and load the recipe: it still says 0.5. Another recipe says 3. Unticking the switch greys the field.
+10. Load a save state, rewind if you use it, keep a moment, and fast-forward while **Code drip** runs.
    - [ ] Nothing odd: no frozen picture, no sound glitches. The kept moment plays back the same.
-10. Press **It Crashed** a second or two after a change landed.
+11. Press **It Crashed** a second or two after a change landed.
    - [ ] The game goes back, and what lands next is not the same change again (Workshop > ROM lists them).
 
 ## 30. Test at first use (removed)

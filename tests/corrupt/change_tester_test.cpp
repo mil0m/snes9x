@@ -233,6 +233,29 @@ TEST_SUITE("test before applying, either way")
         CHECK_FALSE(ahead_config(r).tests_any(r)); // not the ROM
     }
 
+    TEST_CASE("the look-ahead changes live, without restarting the run, and says nothing when it's the usual")
+    {
+        Fixture f(live_rom_rule(0x10, 0x10, 0x42, 0x42), 1, Backend::Spread);
+        f.game.runs = {};
+        f.engine.set_test_first(1.5);
+        CHECK(f.engine.recipe().test_first == 1.5);
+        CHECK(ahead_config(f.engine.recipe()).frames == 90);
+        auto edits = f.engine.edits();
+        f.step();
+        f.engine.set_test_first(0.5);
+        CHECK(f.engine.edits() == edits);
+        CHECK(f.engine.current_frame() == 1);
+        f.ahead.set_config(ahead_config(f.engine.recipe()));
+        int waited = 0;
+        while (f.byte(0x10) != 0x42 && waited < 100)
+            f.step(), waited++;
+        CHECK(waited == 11); // one frame fires it, ten steps of 3 test it, and it lands on the last one's frame
+        f.engine.set_test_first(3);
+        CHECK_FALSE(f.engine.recipe().test_first);
+        f.engine.set_test_first(99);
+        CHECK(f.engine.recipe().test_first == 30.0);
+    }
+
     TEST_CASE("a run stops early once every written byte was used and held up a while")
     {
         both([](Backend b) {
