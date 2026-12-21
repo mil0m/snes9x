@@ -94,6 +94,49 @@ TEST_CASE("NMI off for too long is a heuristic crash")
     CHECK(v->heuristic);
 }
 
+TEST_CASE("a game that never turns the frame interrupt on is never judged by it")
+{
+    // Star Wing (SuperFX) runs with NMI off from power on: 5 s off is its normal, not a crash.
+    CrashDetector d;
+    auto off = [](uint64_t f) { auto s = healthy(f); s.nmi_enabled = false; return s; };
+    CHECK_FALSE(feed(d, 1, 3600, off));
+}
+
+TEST_CASE("one frame with the frame interrupt on arms the check")
+{
+    CrashDetector d;
+    auto off = [](uint64_t f) { auto s = healthy(f); s.nmi_enabled = false; return s; };
+    CHECK_FALSE(feed(d, 1, 1000, off)); // not armed yet: nothing, however long
+    CHECK_FALSE(d.observe(1001, healthy(1001)));
+    auto v = feed(d, 1002, 300, off);
+    REQUIRE(v);
+    CHECK(v->signal == CrashSignal::NmiOff);
+    CHECK(v->since_frame == 1002); // counted from when it went off, not from the run's start
+}
+
+TEST_CASE("reset forgets that the frame interrupt was on")
+{
+    // A new run or a rollback starts watching afresh: a run that never has it on isn't judged.
+    CrashDetector d;
+    auto off = [](uint64_t f) { auto s = healthy(f); s.nmi_enabled = false; return s; };
+    feed(d, 1, 10, healthy);
+    d.reset();
+    CHECK_FALSE(feed(d, 11, 1000, off));
+    // And a rollback onto a checkpoint where it is on re-arms it in that frame.
+    d.reset();
+    CHECK_FALSE(d.observe(2000, healthy(2000)));
+    CHECK(feed(d, 2001, 300, off));
+}
+
+TEST_CASE("an armed check reports a game that stays off again after another 5 s")
+{
+    CrashDetector d;
+    auto off = [](uint64_t f) { auto s = healthy(f); s.nmi_enabled = false; return s; };
+    feed(d, 1, 10, healthy);
+    REQUIRE(feed(d, 11, 300, off));
+    CHECK(feed(d, 311, 300, off)); // still armed: as before the fix
+}
+
 TEST_CASE("a frozen picture while the player presses buttons is a heuristic crash")
 {
     CrashDetector d;

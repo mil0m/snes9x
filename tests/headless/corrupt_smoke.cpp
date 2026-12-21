@@ -26,6 +26,7 @@
 // overlays do, and prints the busiest blocks and how much of WRAM is read but never written.
 // With a dir it also writes wram.bin and the averages a frame as wram.reads.f32 and
 // wram.writes.f32 (raw floats), which CORRUPT_DUMP_DIR turns into viewer pictures.
+// CORRUPT_STATE=<file> loads an uncompressed save state after the warmup (a moment of real play).
 //
 // With --codemap it records the code map for `frames` frames after the warmup (the recipe
 // is only read, not run), twice, alternating with plain runs of the same frames from the
@@ -4203,6 +4204,19 @@ int main(int argc, char **argv)
         }
 
     headless::run_frames(warmup);
+    // CORRUPT_STATE=<file>: after the warmup, load this save state (uncompressed: gunzip a
+    // Snes9x .000 first), to measure a moment of real play instead of the attract mode.
+    if (const char *path = getenv("CORRUPT_STATE"))
+    {
+        std::ifstream f(path, std::ios::binary);
+        std::vector<uint8_t> state((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+        if (state.empty() || !headless::load_state(state))
+        {
+            fprintf(stderr, "couldn't load the state %s\n", path);
+            return 1;
+        }
+        printf("state    %s (%zu bytes) loaded after the warmup\n", path, state.size());
+    }
     if (argc > 5 && std::string(argv[5]) == "--guard")
         return run_guarded(*parsed.recipe, frames, !(argc > 6 && std::string(argv[6]) == "noblame"));
     if (argc > 5 && std::string(argv[5]) == "--map")

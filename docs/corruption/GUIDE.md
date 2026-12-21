@@ -346,6 +346,12 @@ caused it, and plays on. You lose a second or two. A still screen nobody is touc
 menu, a text box) is never a crash: frozen and black screens only count while you press
 buttons.
 
+The *stops drawing new frames* check watches the console's frame clock (its frame
+interrupt), so it waits until the game has used that clock. Some games never do: Star Wing
+and other SuperFX games pace themselves another way, and the check stays quiet for them
+instead of calling every corrupted run a crash. The other checks still watch those games,
+and **It Crashed** works as always.
+
 **Then** decides what happens to the rule that caused it: re-roll its dice (the default),
 skip its last changes, halve its strength, turn it off, or re-roll twice then halve then
 turn off. **As the recipe says** shows what the loaded recipe asks for (it's set in the

@@ -53,6 +53,9 @@ struct DetectorConfig
     // branches back into ROM within the frame (verified with generated test ROMs).
     uint32_t runaway_frames = 30;
     // Clean 5-minute runs of four games showed natural NMI-off stretches up to 2.7 s.
+    // Only judged once the game has had NMI on since the last reset: some games never use
+    // it (Star Wing, a SuperFX game, has it off from power on), and for them off is normal.
+    // Plan: docs/corruption/2026-12-21-frame-interrupt-plan.md.
     uint32_t nmi_off_frames = 300;
     uint32_t frozen_frames = 300;
     uint32_t black_frames = 480;
@@ -80,7 +83,11 @@ class CrashDetector
 
     // Call once per frame with increasing frame numbers.
     std::optional<CrashVerdict> observe(uint64_t frame, const FrameSignals &s);
+    // Starts watching afresh (a new run, a rollback): forgets every stretch, and that the
+    // frame interrupt was seen on, so the NMI-off check waits until it is on again.
     void reset();
+    // Whether the NMI-off check is armed: NMI was on in a frame since the last reset.
+    bool nmi_armed() const { return nmi_seen_on; }
     void set_config(const DetectorConfig &c) { config = c; reset(); }
     const DetectorConfig &get_config() const { return config; }
 
@@ -88,6 +95,7 @@ class CrashDetector
     DetectorConfig config;
     std::optional<uint64_t> runaway_since;
     std::optional<uint64_t> nmi_off_since;
+    bool nmi_seen_on = false; // NMI was on in a frame since the last reset: the check is armed
     std::optional<uint64_t> black_since;
     std::optional<uint64_t> frozen_since;
     std::optional<uint64_t> last_hash;

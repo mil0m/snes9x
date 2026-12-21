@@ -1,6 +1,6 @@
 # Games without a frame interrupt: no false "frame interrupt off" crashes
 
-**Status (2026-12-21):** taken by Erik (with Claude). Built: see *How it went*.
+**Status (2026-12-21):** built by Erik (with Claude). See *How it went*.
 
 ## What went wrong
 
@@ -91,4 +91,48 @@ reboot. So are *It Crashed* and *It Soft Locked*.
 
 ## How it went
 
-*(filled in after the build)*
+Built as planned, in one bool: `CrashDetector` sets `nmi_seen_on` the first frame NMI is
+on and clears it in `reset()`; the NMI-off stretch is only tracked while it is set
+(`nmi_armed()` says so). Nothing else in the guard changed.
+
+**Tests.** Four new unit tests (off from the first frame for 3,600 frames: nothing; one
+frame on arms it, and the stretch is counted from when it went off; `reset()` disarms it and
+a frame on re-arms it; an armed game that stays off is reported again 5 s later, as before).
+A new test ROM, `testrom::build_no_nmi()`, never enables NMI and counts frames by polling
+`$4210`; with a rule poking WRAM every 30 frames the real-core test ran 1,200 frames without
+a crash. Without the fix that test fails (the guard took it for a crash); the old *NMI
+switched off* test ROM is still caught. All tests pass, under ASan too.
+
+**`corrupt-smoke --guard`, 7,200 frames (2 minutes) after a 600-frame warmup, before and
+after:**
+
+| Game | Recipe | Crashes caught before | After | Signals |
+|---|---|---|---|---|
+| Super Mario World | Code drip | 5 | 5 | 4 reboots, 1 CPU stopped (output identical line for line) |
+| Chrono Trigger | Code drip | 0 | 0 | |
+| Donkey Kong Country 2 | Code drip | 4 | 4 | 4 running code from unmapped memory |
+| F-Zero | Code drip | 0 | 0 | |
+| Lufia | Code drip | 9 | 9 | 8 reboots, 1 CPU stopped |
+| Star Wing, attract mode | Live ROM drip | **10** | **0** | before: all 10 *frame interrupt off for 5.0 s* |
+| Star Wing, from Erik's save state of real play | Live ROM drip | **10** | **0** | before: all 10 *frame interrupt off for 5.0 s* |
+
+Before, every Star Wing change was rolled back 6 to 16 s and re-rolled, and the run ended
+with no changed bytes. After, the 24 changed bytes all stay and the game plays on. The five
+games that use the frame interrupt had it on in 98-100% of frames and caught exactly the same
+crashes.
+
+(Code drip wrote nothing to Star Wing: it only changes bytes the code map has seen the CPU
+run, and in 2 minutes of attract mode it saw none it picked. Hence the Live ROM drip there.)
+
+**Learned on the way.**
+- `corrupt-smoke` now takes `CORRUPT_STATE=<file>`: an uncompressed save state loaded after
+  the warmup (gunzip a Snes9x `.000` or `.oops`), so a measurement can start from real play
+  instead of the attract mode.
+- On Star Wing the tracer reports *0 of 24 changed bytes used by the game*. The tracer
+  follows the main CPU; the SuperFX chip reads ROM on its own and the tracer doesn't see it.
+  So *blame by use* and the instant revert can't tell which Star Wing ROM bytes the SuperFX
+  ran: a crash they caused is rolled back by the guard, but the bytes aren't singled out.
+  Not fixed here; noted for whoever looks at SuperFX games next.
+- The test-before-applying freeze Erik also felt on Star Wing is a separate thing (#52 plays
+  each live ROM change ahead inside one frame: 215 ms per change on Star Wing). Not changed
+  here.

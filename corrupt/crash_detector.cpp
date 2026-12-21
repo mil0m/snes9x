@@ -57,6 +57,7 @@ void CrashDetector::reset()
 {
     runaway_since.reset();
     nmi_off_since.reset();
+    nmi_seen_on = false;
     black_since.reset();
     frozen_since.reset();
     last_hash.reset();
@@ -101,7 +102,10 @@ std::optional<CrashVerdict> CrashDetector::observe(uint64_t frame, const FrameSi
         return CrashVerdict{ CrashSignal::Reboot, frame, frame, true, "the game rebooted itself" };
     }
 
-    if (auto since = track(nmi_off_since, config.nmi_off_frames && !s.nmi_enabled, frame);
+    // NMI off only means something in a game that uses NMI: armed by the first frame with it
+    // on since the last reset. A game that never turns it on (Star Wing) is never judged by it.
+    nmi_seen_on = nmi_seen_on || s.nmi_enabled;
+    if (auto since = track(nmi_off_since, config.nmi_off_frames && nmi_seen_on && !s.nmi_enabled, frame);
         since && frame - *since + 1 >= config.nmi_off_frames)
     {
         nmi_off_since.reset();

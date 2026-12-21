@@ -216,6 +216,10 @@ every rule's intensity, `anchor_state`, the file name of the recipe's saved mome
 ```
 
 Any detection field can be left out to keep its default; `0` switches a signal off.
+`nmi_off_seconds` (the frame interrupt staying off) only counts once the game has had the
+frame interrupt on since the run started or last rolled back: a game that never turns it on
+(Star Wing and other SuperFX games) is never judged by it, so it needs no setting
+(`2026-12-21-frame-interrupt-plan.md`).
 `rom_policy` is what happens to changed ROM bytes blamed for a crash: `revert` (back to
 clean, the default) or `reroll` (a fresh random value). `instant_revert` (on by default) fixes
 a changed ROM byte the moment it sends the CPU into non-code (the middle of an instruction,

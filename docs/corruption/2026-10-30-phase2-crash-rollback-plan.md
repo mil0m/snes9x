@@ -104,6 +104,8 @@ continues, and every crash is written to the journal. Test-first throughout.
   held it. Each crash in a row now goes 5 s further back (`kStepBackFrames`): in 5-minute
   runs Pocky & Rocky then survived 24 crashes and FE4 survived 18, with no give-ups.
 - **NMI-off threshold raised to 5 s**: clean runs had natural stretches up to 2.7 s.
+  *(2026-12-21: games that never turn NMI on, like Star Wing, tripped it on every corrupted
+  run; it now arms only once NMI was on. See `2026-12-21-frame-interrupt-plan.md`.)*
 
 ## Out of this phase
 Bisecting a suspect set across repeated crashes (until the journal shows we need it), the

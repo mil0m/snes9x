@@ -241,6 +241,29 @@ TEST_CASE("NMI switched off: caught after its threshold, rolled back")
     CHECK(alive(h));
 }
 
+TEST_CASE("a game that never turns the frame interrupt on isn't taken for a crash")
+{
+    // Star Wing runs with NMI off from power on; before 2026-12-21 every corrupted run of it
+    // was caught as "frame interrupt off for 5.0 s" (plan: 2026-12-21-frame-interrupt-plan).
+    Rule poke;
+    poke.name = "poke";
+    poke.range = { Target::WRAM, 0x20, 0x2F }; // bytes the program never reads
+    poke.op = { .type = OpType::Random, .min = 0, .max = 255 };
+    poke.when = { .type = TriggerType::EveryFrames, .every = 30 };
+    Recipe r;
+    r.name = "harmless";
+    r.seed = 1;
+    r.rules.push_back(poke);
+    Harness h(testrom::build_no_nmi(), r, PolicyKind::Skip);
+    h.run(1200);
+    CHECK_FALSE(h.access.sample().nmi_enabled);
+    CHECK(h.outcomes.empty());
+    CHECK(h.engine.active());
+    uint8_t before = h.wram(testrom::kFrameCounterAddr);
+    h.run(10);
+    CHECK(uint8_t(h.wram(testrom::kFrameCounterAddr) - before) == 10); // it counts frames by polling
+}
+
 TEST_CASE("a crash that keeps happening: gives up, corruption off, game alive")
 {
     // Re-rolling can't help when the only value crashes.

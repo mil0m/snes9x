@@ -1235,3 +1235,23 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 7. Rename the trigger in `triggers.json` by hand and reload.
    - [ ] The map does nothing (the strength stays), also the Not held entry; in the map both inputs say *(this game has no such trigger)*.
 
+## 75. Games without a frame interrupt (Star Wing)
+
+Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
+`2026-12-21-frame-interrupt-plan.md`.
+
+1. Open Star Wing, start a game, and load a live ROM recipe (the example *Live ROM drip*
+   in `docs/corruption/examples/rom-live-drip.json`, or any rule on ROM with *Every N
+   frames*). Make sure **Catch crashes and go back a few seconds** is ticked on the Safety
+   page, then press **Corrupt (F7)** and play for a minute.
+   - [ ] No *Crash caught (frame interrupt off for 5.0 s)* message 5 seconds after each
+     change, and no jump back. (Before the fix it came after every change, and the guard
+     finally gave up.)
+   - [ ] The game's `journal.<you>.jsonl` gets no new `nmi_off` lines.
+2. Corrupt hard enough to break it (Workshop > Recipe: raise the rule's strength, or press
+   **It Crashed**).
+   - [ ] A real crash (a stopped CPU, a frozen or black screen while you press buttons) is
+     still caught, and **It Crashed** still goes back.
+3. In Super Mario World (or any game that isn't SuperFX), go through QA 7 step 1.
+   - [ ] Crashes are caught as before, *frame interrupt off* included.
+

@@ -549,5 +549,18 @@ std::vector<uint8_t> build_bodies()
     return rom;
 }
 
-} // namespace testrom
+std::vector<uint8_t> build_no_nmi()
+{
+    auto rom = build(Crash::None);
+    put(rom, 0x800C, { 0xA9, 0x00 }); // LDA #$00 before STA $4200: NMI stays off
+    // main ($8011): wait for VBlank by polling, count the frame; $8018 is still BRA main.
+    put(rom, 0x8011, {
+        0xAD, 0x10, 0x42, // LDA $4210  RDNMI: bit 7 set once per VBlank, cleared by this read
+        0x10, 0xFB,       // BPL main
+        0xE6, 0x11,       // INC $11    frame counter
+    });
+    fix_checksum(rom);
+    return rom;
+}
 
+} // namespace testrom

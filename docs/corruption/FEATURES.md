@@ -87,9 +87,16 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 
 **Crash guard, detector, policies, journal (#6-#9)** - detects a dead game, rolls back to a checkpoint, steps further back on repeats, gives up (corruption off) after 5 fruitless crashes in a row or 40 total.
 - Code: `corrupt/crash_detector.cpp` (CrashDetector, FrameSignals, DetectorConfig), `corrupt/crash_guard.cpp` (CrashGuard, CoreAccess, ByteBlame, GuardOutcome), `corrupt/policy.cpp` (re-roll suspect rule, disable, revert...), `corrupt/journal.cpp` (JSONL event log), session `configureGuard`.
-- Tests: `tests/corrupt/{crash_detector,crash_guard,journal}_test.cpp` (policies are in crash_guard_test.cpp), `tests/headless/guard_integration_test.cpp` (STP, NMI off, crash loop).
+- Tests: `tests/corrupt/{crash_detector,crash_guard,journal}_test.cpp` (policies are in crash_guard_test.cpp), `tests/headless/guard_integration_test.cpp` (STP, NMI off, crash loop, a game that never turns NMI on).
 - Measure: `--guard [noblame]` (prints crashes, rollbacks, liveness).
 - Docs: `phase2-crash-rollback-plan` ("Findings while building"); QA 7; GUIDE "When the game crashes".
+
+**Games without a frame interrupt (2026-12-21)** - the NMI-off check only arms once the game has had NMI on since the detector's last reset (a run start, a rollback). Star Wing (SuperFX) never turns NMI on, from power on through play, so before this every corrupted run of it was caught as *frame interrupt off for 5.0 s* 5 s after the first change, rolled back and re-rolled until the guard gave up.
+- Code: `CrashDetector::observe` / `reset` and `nmi_armed()` in `corrupt/crash_detector.*`.
+- Tests: `tests/corrupt/crash_detector_test.cpp` ("a game that never turns the frame interrupt on…", "one frame with the frame interrupt on arms the check", "reset forgets…"), `tests/headless/guard_integration_test.cpp` ("a game that never turns the frame interrupt on isn't taken for a crash", test ROM `testrom::build_no_nmi`).
+- Measure: `--guard` with `CORRUPT_STATE=<gunzipped .000>` to start from a moment of real play.
+- Docs: `frame-interrupt-plan` (the evidence, the choices, *How it went*); QA 75; GUIDE "When the game crashes"; README `crash_detection`.
+- Gotchas: a run that starts with NMI off and is broken before the game ever turns it on is no longer caught by this signal (frozen, black, CPU stopped and *It Crashed* still are). The tracer follows the main CPU only: bytes the SuperFX reads from ROM never count as used, so blame by use can't single them out.
 
 **Keep Game on Top (UX-7)** - *View > Keep Game on Top* keeps the game window above other apps; the windows it owns (Workshop, guide, dialogs) get the same so none is left behind it. Remembered as `KeepGameOnTop` (Operational).
 - Code: `ui::keepOnTop` / `ui::isKeptOnTop` in `qt/src/UiKit.*`, the menu item in `EmuMainWindow.cpp`, `CorruptionDock.cpp` (Workshop and guide made while it is on), `EmuConfig.*` (`main_window_on_top`).
@@ -562,6 +569,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `--instant [seeds=5]`: guard alone vs with instant revert.
 - `--ahead [seeds=5]`: instant revert in both arms; the second tests each live ROM firing first.
 - `--nmi`: clean NMI-off stretches per game.
+- `CORRUPT_STATE=<file>` (any mode): load an uncompressed save state after the warmup (gunzip a Snes9x `.000`), to measure real play instead of the attract mode.
 - `--eyes [seeds]`: the guard, #51 and #52 in both arms; the first blind after a landing, as before #57.
 - `--learn [held=3] [from=0]`: crash-map learning, then held-out seeds plain vs avoid vs random control.
 - `--dump <dir>`: write raw `.bin` per target (needs a recipe and frames; used for viewer pictures).

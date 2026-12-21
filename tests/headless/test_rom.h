@@ -78,6 +78,10 @@ std::vector<uint8_t> build_overscan_flip();
 // window), then BRA +0, LDA $DB00 (whose operand's second byte is STP), INC $13, RTS. A
 // branch offset of 2 lands on that STP: the middle of an instruction. ROM offsets.
 std::vector<uint8_t> build_derail();
+
+// Crash::None, but it never turns the frame interrupt on, like Star Wing (SuperFX): its main
+// loop polls RDNMI ($4210) for the start of VBlank and counts frames in $7E:0011 itself.
+std::vector<uint8_t> build_no_nmi();
 namespace derail
 {
 constexpr uint32_t kRoutine = 0x0060;   // INC $14 (E6 14)
