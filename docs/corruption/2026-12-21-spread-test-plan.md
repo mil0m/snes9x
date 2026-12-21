@@ -1,9 +1,10 @@
 # Test before applying without freezing the game, and a per-rule choice
 
-**Status (2026-12-21):** planned by Erik (with Claude); not started. Erik decided: a change
-is held until tested, and today's in-frame test stays as a second, injectable backend. It
-changes Mikael's #52 (*test before applying*, `2026-11-01-safety-plan.md`), so agree on it
-with him before building.
+**Status (2026-12-21):** taken by Erik (with Claude), Mikael agreed; being built, S1 first.
+Decided: a change is held until tested, and today's in-frame test stays as a second,
+injectable backend. It changes #52 (*test before applying*, `2026-11-01-safety-plan.md`).
+Files: `corrupt/test_ahead.*`, `engine.*`, `rom_keeper.*`, `rule.*`, `recipe_json.cpp`,
+`CorruptionSession.*`, `RuleEditor.*`, `corrupt_smoke.cpp`.
 
 ## The problem
 
@@ -224,10 +225,6 @@ them; the comparison is Mikael's to run before the spread test is called done.
 2. The pace is **the same on every machine** (from Erik's question about the 4 ms budget).
    The number, 3, is a first guess for S4 to check.
 3. The in-frame test **stays, injectable, without a setting in the app**.
-
-## Still open
-
-- **Who builds it, and when:** #52 is Mikael's, so he should agree first.
 
 ## How it went
 
