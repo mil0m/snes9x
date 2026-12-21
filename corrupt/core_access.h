@@ -31,8 +31,8 @@ class SnesCoreAccess : public CoreAccess
     void reset_console() override; // S9xReset, then re-arms the reset watch (the ROM may have changed)
     // Test before applying (#52): frames run with nothing drawn (which also makes them
     // faster), the WRAM counters off, and the reset watch's count, the frameskip choice and
-    // the on-screen message's timer put back at the end. The sound is the front end's to
-    // drop while unseen() says so.
+    // the on-screen message's timer put back at the end. Their sound goes
+    // nowhere, and the samples waiting to be played stay.
     void begin_unseen() override;
     void run_unseen_frame(bool draw = false) override;
     void end_unseen() override;
@@ -80,7 +80,7 @@ class SnesCoreAccess : public CoreAccess
     static inline bool unseen_now = false;
     struct
     {
-        bool render = true;
+        bool render = true, drawing = true;
         uint32_t info_timeout = 0;
         uint32_t reboots = 0;
         uint32_t *reads = nullptr, *writes = nullptr;

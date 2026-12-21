@@ -2,6 +2,7 @@
 #include "doctest/doctest.h"
 
 #include "headless_core.h"
+#include "state_diag.h"
 #include "test_rom.h"
 
 #include "corrupt/code_map.h"
@@ -10,6 +11,7 @@
 #include "corrupt/crash_guard.h"
 #include "corrupt/hook.h"
 #include "corrupt/instant_revert.h"
+#include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
 #include "corrupt/try_change.h"
 #include "corrupt/moment.h"
@@ -35,6 +37,8 @@
 #include "snes9x.h"
 #include "memmap.h"
 #include "ppu.h"
+#include "apu/apu.h"
+#include "apu/bapu/snes/snes.hpp"
 void S9xSoftReset(void); // cpuexec.h pulls in the whole CPU core
 
 #include <atomic>
@@ -70,6 +74,7 @@ struct Harness
     // Test before applying, wired like the app when set (needs the tracer and its map).
     ChangeTester *ahead = nullptr;
     CodeMap *map = nullptr;
+    DerailWatch *watch = nullptr;
     std::vector<AheadResult> tests;
 
     Harness(testrom::Crash crash, Recipe recipe, PolicyKind policy)
@@ -123,8 +128,9 @@ struct Harness
             {
                 AheadHooks hooks;
                 hooks.take_derail = [this] { return tracer->take_derail(); };
+                hooks.watch = watch;
                 auto t = ahead->before_frame(engine, rom, access, { map->data(), map->size() }, hooks);
-                if (t.kind != AheadResult::Nothing)
+                if (t.kind != AheadResult::Nothing && t.kind != AheadResult::Testing)
                     tests.push_back(t);
             }
         }
@@ -1270,6 +1276,7 @@ TEST_SUITE("instant revert in the real core")
             h.guard.set_byte_blame(&blame);
             h.blame = &blame;
             h.tracer = &tracer;
+            h.watch = &watch;
             instant.set_enabled(on);
             h.instant = &instant;
             REQUIRE(h.engine.active());
@@ -1445,6 +1452,103 @@ TEST_SUITE("instant revert in the real core")
         CHECK(d.h.access.sample().reboots == reboots);
         CHECK(IPPU.RenderThisFrame);
         CHECK(alive(d.h));
+    }
+
+    TEST_CASE("spread over frames: a live change that would branch onto the STP never reaches the game")
+    {
+        Derailing d(testrom::build_derail(), true, live_branch_and_innocent());
+        SpreadTester ahead;
+        ahead.set_config({ .frames = 60, .tries = 3 });
+        d.h.ahead = &ahead;
+        d.h.map = &d.map;
+        uint32_t reboots = d.h.access.sample().reboots;
+        uint8_t frames = d.h.wram(testrom::kFrameCounterAddr);
+        d.h.run(130); // two firings (frames 60 and 120) after the warm-up's 30
+        REQUIRE(!d.h.tests.empty());
+        for (auto &t : d.h.tests)
+        {
+            CAPTURE(t.summary);
+            CHECK(t.kind == AheadResult::Skipped);
+            CHECK(t.skipped == std::vector<uint32_t>{ dr::kBranch });
+            CHECK(t.runs == 3);
+        }
+        CHECK(d.rom(dr::kBranch) == 0x00);
+        CHECK(d.rom(dr::kInnocent) == 0x15);
+        CHECK(d.h.reverts.empty());
+        CHECK(d.h.outcomes.empty());
+        CHECK(uint8_t(d.h.wram(testrom::kFrameCounterAddr) - frames) == 130); // no frame repeated or lost
+        CHECK(d.h.access.sample().reboots == reboots);
+        CHECK(IPPU.RenderThisFrame);
+        CHECK(alive(d.h));
+    }
+
+    TEST_CASE("spread over frames: the game's picture, memory and sound are what they are without a test")
+    {
+        struct Seen
+        {
+            std::vector<uint64_t> memory, picture;
+            std::vector<int16_t> sound;
+            size_t testing = 0;
+        };
+        auto play = [](bool test) {
+            Recipe r;
+            r.name = "one change";
+            r.seed = 3;
+            Rule fine;
+            fine.name = "innocent";
+            fine.range = { Target::ROM, dr::kInnocent, dr::kInnocent };
+            fine.op = { .type = OpType::Random, .min = 0x15, .max = 0x15 };
+            fine.when = { .type = TriggerType::OnceAtFrame, .frame = 40 };
+            if (test)
+                r.rules.push_back(fine);
+            Derailing d(testrom::build_derail(), true, r);
+            // A voice of noise, so there's something to hear.
+            auto dsp = [](uint8_t reg, uint8_t v) { SNES::dsp.spc_dsp.write(reg, v); };
+            dsp(0x6C, 0x3F); // FLG: noise as fast as it goes, not muted
+            dsp(0x0C, 0x7F); // main volume
+            dsp(0x1C, 0x7F);
+            dsp(0x3D, 0x01); // voice 0 is noise
+            dsp(0x00, 0x7F); // its volume
+            dsp(0x01, 0x7F);
+            dsp(0x05, 0x00); // no envelope but the gain
+            dsp(0x07, 0x7F);
+            dsp(0x4C, 0x01); // key on
+            Settings.Mute = FALSE;
+            static std::vector<int16_t> heard;
+            heard.clear();
+            S9xClearSamples();
+            S9xSetSamplesAvailableCallback(
+                [](void *) {
+                    std::vector<int16_t> some(size_t(S9xGetSampleCount()) & ~size_t(1));
+                    S9xMixSamples(reinterpret_cast<uint8_t *>(some.data()), int(some.size()));
+                    heard.insert(heard.end(), some.begin(), some.end());
+                },
+                nullptr);
+            SpreadTester ahead;
+            ahead.set_config({ .frames = 150, .settle_frames = 150 });
+            d.h.ahead = &ahead;
+            d.h.map = &d.map;
+            Seen s;
+            for (int i = 0; i < 55; i++) // held from frame 40 (10 on) until past the end
+            {
+                d.h.run(1);
+                s.memory.push_back(headless::state_hash(d.h.memory));
+                s.picture.push_back(d.h.access.sample().picture_hash);
+                s.testing += ahead.testing();
+            }
+            S9xSetSamplesAvailableCallback(nullptr, nullptr);
+            S9xClearSamples();
+            Settings.Mute = TRUE;
+            s.sound = heard;
+            return s;
+        };
+        auto with = play(true), without = play(false);
+        CHECK(with.testing > 40);
+        CHECK(without.testing == 0);
+        CHECK(with.memory == without.memory);
+        CHECK(with.picture == without.picture);
+        CHECK(std::count_if(without.sound.begin(), without.sound.end(), [](int16_t v) { return v != 0; }) > 10000);
+        CHECK(with.sound == without.sound);
     }
 
     // The fuse ROM with a light (20 frames) and an innocent change made by hand, and a rule
@@ -2098,6 +2202,61 @@ TEST_SUITE("keep a golden moment (#47)")
             return c;
         }
     };
+
+    TEST_CASE("a change that was held back for its test plays back where it landed")
+    {
+        Keeping k;
+        Rule live;
+        live.name = "live";
+        live.range = { Target::ROM, pd::kRomByte, pd::kRomByte };
+        live.op = { .type = OpType::Add, .min = 1, .max = 1 };
+        live.when = { .type = TriggerType::EveryFrames, .every = 25 };
+        k.engine.add_rule(live);
+        SpreadTester tester;
+        tester.set_config({ .frames = 90, .settle_frames = 30 });
+        std::vector<uint8_t> flags(Memory.CalculatedSize);
+        static bool ahead;
+        ahead = false;
+        S9xCorruptFrameHook = [] {
+            auto &c = *Keeping::current;
+            if (c.player.playing())
+                c.player.in_hook(c.memory);
+            else if (ahead)
+                c.engine.on_frame(c.rom);
+            else
+            {
+                c.rec.hook_begin();
+                c.engine.on_frame(c.rom);
+                c.rec.hook_end();
+            }
+            c.access.note_frame_start();
+        };
+        int landed = 0;
+        for (int i = 0; i < 300; i++)
+        {
+            k.run(1);
+            ahead = true;
+            k.rec.hold(true);
+            landed += tester.before_frame(k.engine, k.rom, k.access, flags).kind == AheadResult::Kept;
+            ahead = false;
+            k.rec.hold(false);
+            k.rec.accept(k.access.timeline());
+        }
+        CHECK(landed >= 5);
+        CHECK(k.rom.changed() == 1);
+        auto m = k.rec.take();
+        REQUIRE(m);
+        auto c = k.check(*m);
+        CAPTURE(c.text);
+        CHECK(c.exact);
+        // Checked in the middle of a test: it goes on as if nothing happened.
+        REQUIRE(tester.testing());
+        tester.accept(k.access.timeline());
+        unsigned tested = tester.tested();
+        tester.before_frame(k.engine, k.rom, k.access, flags);
+        CHECK(tester.tested() == tested);
+        CHECK(tester.testing());
+    }
 
     TEST_CASE("a kept moment plays back exactly in the real core: the buttons, the writes and the ROM")
     {

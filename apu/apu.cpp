@@ -38,6 +38,7 @@ static apu_callback callback = NULL;
 static void *callback_data = NULL;
 
 static bool8 sound_in_sync = true;
+static bool8 unheard = false;
 static bool8 sound_enabled = false;
 
 static Resampler resampler;
@@ -130,9 +131,21 @@ void S9xLandSamples(void)
 
 void S9xClearSamples(void)
 {
+    if (spc::unheard) // a state loaded for a test ahead: the game's samples still wait to be played
+        return;
     spc::resampler.clear();
     if (Settings.MSU1)
         msu::resampler.clear();
+}
+
+// For frames nobody hears (a corruption test run ahead): what they generate is dropped, and the
+// samples waiting to be played, with the resampler's place between them, aren't touched.
+void S9xSetSoundUnheard(bool8 unheard)
+{
+    static Resampler nowhere; // has no room, so nothing goes in
+    spc::unheard = unheard;
+    SNES::dsp.spc_dsp.set_output(unheard ? &nowhere : &spc::resampler);
+    S9xMSU1SetOutput(unheard ? &nowhere : &msu::resampler);
 }
 
 bool8 S9xSyncSound(void)

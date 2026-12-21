@@ -60,6 +60,9 @@ struct AheadHooks
     // Around each stretch of frames ahead: for keeping learning that isn't real out of the
     // session (the tracer's jump log).
     std::function<void()> begin, end;
+    // The watch behind take_derail, for a test spread over frames to swap its own in and out
+    // (what the CPU just did differs between the two); none: they share it.
+    DerailWatch *watch = nullptr;
 };
 
 // What one run ahead plays and looks at.

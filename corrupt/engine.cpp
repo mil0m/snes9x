@@ -21,6 +21,8 @@ void Engine::replace_rule(size_t index, Rule rule)
 {
     if (index >= current.rules.size())
         return;
+    forget_held(ids[index]);
+    edit_count++;
     current.rules[index] = std::move(rule);
     detach_stray_rules(current); // edited to another place: it keeps the place, not the area
     aimed.erase(ids[index]);
@@ -35,6 +37,7 @@ void Engine::replace_rule(size_t index, Rule rule)
 
 size_t Engine::add_rule(Rule rule)
 {
+    edit_count++;
     current.rules.push_back(std::move(rule));
     detach_stray_rules(current);
     ids.push_back(next_id++);
@@ -47,6 +50,8 @@ void Engine::remove_rule(size_t index)
 {
     if (index >= current.rules.size())
         return;
+    forget_held(ids[index]);
+    edit_count++;
     current.rules.erase(current.rules.begin() + std::ptrdiff_t(index));
     aimed.erase(ids[index]);
     swaps.erase(ids[index]);
@@ -80,6 +85,12 @@ void Engine::set_active(bool on)
         reset_strengths();
         restart();
     }
+    if (!on)
+    {
+        held_firings.clear(); // the run is over: what was held never lands
+        held_bytes.clear();
+        land_through = 0;
+    }
     is_active = on;
     pending_hotkeys = 0;
     flips.clear();
@@ -107,8 +118,11 @@ void Engine::press_hotkey(int n)
 
 void Engine::set_rule_enabled(size_t index, bool enabled)
 {
-    if (index < current.rules.size())
-        current.rules[index].enabled = enabled;
+    if (index >= current.rules.size())
+        return;
+    current.rules[index].enabled = enabled;
+    if (!enabled)
+        forget_held(ids[index]);
 }
 
 void Engine::set_info(std::string name, std::string notes)
@@ -200,6 +214,7 @@ void Engine::reorder_rules(const std::vector<size_t> &order)
     size_t n = current.rules.size();
     if (order.size() != n)
         return;
+    edit_count++;
     std::vector<size_t> new_index(n);
     for (size_t k = 0; k < n; k++)
         new_index[order[k]] = k;
@@ -294,6 +309,10 @@ void Engine::restart()
     frame = 0;
     pending_hotkeys = 0;
     vetoed.clear(); // frames of the previous run
+    held_firings.clear();
+    held_bytes.clear();
+    land_through = 0;
+    edit_count++;
     released = false;
 }
 
@@ -603,7 +622,140 @@ struct OverlayMemory : MemoryAccess
     const uint8_t *data(Target t) const override { return written.empty() ? inner.data(t) : nullptr; }
 };
 
+// What a rule sees while its changes are held back: memory with everything held already in it.
+// Its own writes to code memory go there too, and nowhere else.
+struct HeldMemory : MemoryAccess
+{
+    MemoryAccess &inner;
+    std::unordered_map<uint64_t, uint8_t> &held;
+    HeldMemory(MemoryAccess &inner, std::unordered_map<uint64_t, uint8_t> &held) : inner(inner), held(held) {}
+    size_t size(Target t) const override { return inner.size(t); }
+    uint8_t read(Target t, uint32_t offset) const override
+    {
+        if (is_code_memory(t) && !held.empty())
+            if (auto it = held.find(OverlayMemory::key(t, offset)); it != held.end())
+                return it->second;
+        return inner.read(t, offset);
+    }
+    void write(Target t, uint32_t offset, uint8_t value) override
+    {
+        if (is_code_memory(t))
+            held[OverlayMemory::key(t, offset)] = value;
+        else
+            inner.write(t, offset, value);
+    }
+    const uint8_t *data(Target t) const override
+    {
+        return is_code_memory(t) && !held.empty() ? nullptr : inner.data(t);
+    }
+};
+
 } // namespace
+
+std::optional<uint32_t> Engine::index_of(uint64_t id) const
+{
+    auto it = std::find(ids.begin(), ids.end(), id);
+    return it == ids.end() ? std::nullopt : std::optional<uint32_t>(uint32_t(it - ids.begin()));
+}
+
+void Engine::rebuild_held_bytes()
+{
+    held_bytes.clear();
+    for (auto &f : held_firings)
+        for (auto &w : f.writes)
+            held_bytes[OverlayMemory::key(w.target, w.offset)] = w.new_value;
+}
+
+void Engine::forget_held(uint64_t rule_id)
+{
+    if (std::erase_if(held_firings, [&](const HeldFiring &f) { return f.rule_id == rule_id; }))
+        rebuild_held_bytes();
+}
+
+std::vector<LoggedEvent> Engine::held_events(uint64_t through) const
+{
+    std::vector<LoggedEvent> out;
+    for (auto &f : held_firings)
+        if (f.serial <= through)
+            if (auto i = index_of(f.rule_id))
+                for (auto &w : f.writes)
+                    out.push_back({ f.frame, *i, w });
+    return out;
+}
+
+void Engine::repick_held(uint64_t through, const std::set<uint32_t> &rules, MemoryAccess &mem)
+{
+    // In order, over the ones before it: an Add goes on from what is held.
+    held_bytes.clear();
+    HeldMemory over(mem, held_bytes);
+    for (auto &f : held_firings)
+    {
+        auto i = index_of(f.rule_id);
+        if (f.serial <= through && i && rules.count(*i))
+        {
+            Rule rule = current.rules[*i];
+            rule.intensity = f.intensity;
+            RuleRuntime rt;
+            rt.firings = f.firings;
+            if (!f.first_sticky)
+                rt.sticky = runtimes[*i].sticky;
+            f.writes = tick_rule(rule, rt, over, Rng::rule_seed(current.seed, rule.salt), *i, f.frame, f.hotkeys, f.scale,
+                                 &hot_and_locked, &rules_locked, aim_for(*i, mem));
+            if (f.first_sticky)
+                runtimes[*i].sticky = rt.sticky; // later firings keep to the new places
+        }
+        for (auto &w : f.writes)
+            held_bytes[OverlayMemory::key(w.target, w.offset)] = w.new_value;
+    }
+}
+
+void Engine::drop_held(uint64_t through, const std::set<uint32_t> &rules)
+{
+    std::erase_if(held_firings, [&](const HeldFiring &f) {
+        auto i = index_of(f.rule_id);
+        return f.serial <= through && i && rules.count(*i);
+    });
+    rebuild_held_bytes();
+}
+
+EngineTimeline Engine::fork() const
+{
+    EngineTimeline t;
+    t.frame = frame;
+    t.runtimes = runtimes;
+    for (auto &rule : current.rules)
+        t.intensities.push_back(rule.intensity);
+    t.hotkeys = pending_hotkeys;
+    t.flips = flips;
+    t.held_inputs = held_inputs;
+    t.last_inputs = last_inputs;
+    t.quiet_from = quiet_from;
+    t.quiet_target = quiet_target;
+    t.code_writes = code_writes;
+    t.held = held_firings;
+    t.held_bytes = held_bytes;
+    t.land_through = land_through;
+    return t;
+}
+
+void Engine::swap_timeline(EngineTimeline &t)
+{
+    std::swap(frame, t.frame);
+    std::swap(runtimes, t.runtimes);
+    for (size_t i = 0; i < current.rules.size() && i < t.intensities.size(); i++)
+        std::swap(current.rules[i].intensity, t.intensities[i]);
+    std::swap(log, t.log);
+    std::swap(pending_hotkeys, t.hotkeys);
+    std::swap(flips, t.flips);
+    std::swap(held_inputs, t.held_inputs);
+    std::swap(last_inputs, t.last_inputs);
+    std::swap(quiet_from, t.quiet_from);
+    std::swap(quiet_target, t.quiet_target);
+    std::swap(code_writes, t.code_writes);
+    std::swap(held_firings, t.held);
+    std::swap(held_bytes, t.held_bytes);
+    std::swap(land_through, t.land_through);
+}
 
 void Engine::on_frame(MemoryAccess &real)
 {
@@ -682,6 +834,46 @@ void Engine::on_frame(MemoryAccess &real)
                 mem.write(Target::ROM, uint32_t(f.at + i), (*to)[i]);
     }
 
+    // A rule's writes that landed: logged, put back when their time is up, and remembered for Revert.
+    auto landed = [&](uint32_t i, const std::vector<WriteEvent> &events) {
+        auto &rule = current.rules[i];
+        for (auto &e : events)
+        {
+            log.push_back({ frame, i, e });
+            if (is_function_op(rule.op.type) && rule.op.put_back)
+                runtimes[i].put_backs.push_back({ frame + rule.op.put_back, e });
+        }
+        if (has_revert(rule.strength_map))
+            runtimes[i].revert.record(events);
+    };
+
+    // Held changes whose test is over land as tested, whatever their rule does this frame.
+    if (land_through)
+    {
+        for (auto &f : held_firings)
+        {
+            auto i = f.serial <= land_through ? index_of(f.rule_id) : std::nullopt;
+            if (!i)
+                continue;
+            std::vector<WriteEvent> wrote;
+            for (auto w : f.writes)
+            {
+                if (w.offset >= mem.size(w.target) || rules_locked.is_hot(w.target, w.offset) ||
+                    (vetoes_now && is_vetoed(w.target, w.offset)))
+                    continue;
+                w.old_value = mem.read(w.target, w.offset);
+                if (w.old_value == w.new_value)
+                    continue;
+                mem.write(w.target, w.offset, w.new_value);
+                wrote.push_back(w);
+            }
+            landed(*i, wrote);
+        }
+        std::erase_if(held_firings, [&](const HeldFiring &f) { return f.serial <= land_through; });
+        land_through = 0;
+        rebuild_held_bytes();
+    }
+
     for (uint32_t i = 0; i < current.rules.size(); i++)
     {
         auto &rule = current.rules[i];
@@ -700,10 +892,27 @@ void Engine::on_frame(MemoryAccess &real)
             auto firings = size_t(map_state.revert_firings), bytes = size_t(map_state.revert_bytes);
             map_state.revert_firings -= double(firings);
             map_state.revert_bytes -= double(bytes);
+            // What is still held back is newest: it never lands.
+            bool dropped = false;
+            for (size_t k = held_firings.size(); k-- > 0 && (firings || bytes);)
+            {
+                auto &f = held_firings[k];
+                if (f.rule_id != ids[i])
+                    continue;
+                size_t taken = firings ? f.writes.size() : std::min(bytes, f.writes.size());
+                firings ? firings-- : bytes -= taken;
+                f.writes.resize(f.writes.size() - taken);
+                if (f.writes.empty())
+                    held_firings.erase(held_firings.begin() + std::ptrdiff_t(k));
+                dropped = true;
+            }
+            if (dropped)
+                rebuild_held_bytes();
             record.revert_firings(firings, mem);
             record.revert_bytes(bytes, mem);
         }
-        if (record.empty())
+        if (record.empty() &&
+            std::none_of(held_firings.begin(), held_firings.end(), [&](const HeldFiring &f) { return f.rule_id == ids[i]; }))
             map_state.revert_firings = map_state.revert_bytes = 0; // nothing to owe
         if (map_state.reverting)
             continue;
@@ -711,21 +920,29 @@ void Engine::on_frame(MemoryAccess &real)
             continue;
         if (!gate_open(rule.when, triggers_now))
             continue;
-        auto events = tick_rule(rule, runtimes[i], mem, Rng::rule_seed(current.seed, rule.salt), i, frame, hotkeys,
-                                current.intensity, &hot_and_locked, &rules_locked, aim_for(i, mem));
-        bool keep = has_revert(rule.strength_map);
-        std::vector<WriteEvent> landed;
-        for (auto &e : events)
-            if (!vetoes_now || !is_vetoed(e.target, e.offset))
+        bool code = is_code_memory(rule.range.target);
+        if (code && code_writes == CodeWrites::Drop)
+            continue;
+        auto seed = Rng::rule_seed(current.seed, rule.salt);
+        if (code && code_writes == CodeWrites::Hold)
+        {
+            HeldFiring f{ 0, ids[i], frame, runtimes[i].firings, hotkeys, rule.intensity, current.intensity,
+                          runtimes[i].sticky.empty(), {} };
+            HeldMemory over(mem, held_bytes);
+            f.writes = tick_rule(rule, runtimes[i], over, seed, i, frame, hotkeys, current.intensity, &hot_and_locked,
+                                 &rules_locked, aim_for(i, mem));
+            if (!f.writes.empty())
             {
-                log.push_back({ frame, i, e });
-                if (is_function_op(rule.op.type) && rule.op.put_back)
-                    backs.push_back({ frame + rule.op.put_back, e });
-                if (keep)
-                    landed.push_back(e);
+                f.serial = next_serial++;
+                held_firings.push_back(std::move(f));
             }
-        if (keep)
-            record.record(landed);
+            continue;
+        }
+        auto events = tick_rule(rule, runtimes[i], mem, seed, i, frame, hotkeys, current.intensity, &hot_and_locked,
+                                &rules_locked, aim_for(i, mem));
+        if (vetoes_now)
+            std::erase_if(events, [&](const WriteEvent &e) { return is_vetoed(e.target, e.offset); });
+        landed(i, events);
     }
 
     while (log.size() > kEventLogLimit)
@@ -898,12 +1115,16 @@ void Engine::drop_vetoes_through(uint64_t at)
 
 EngineSnapshot Engine::snapshot() const
 {
-    return { frame, ids, runtimes };
+    return { frame, ids, runtimes, held_firings, land_through };
 }
 
 void Engine::restore(const EngineSnapshot &snap)
 {
     frame = snap.frame;
+    held_firings = snap.held;
+    std::erase_if(held_firings, [&](const HeldFiring &f) { return !index_of(f.rule_id); }); // rules since gone
+    land_through = snap.land_through;
+    rebuild_held_bytes();
     for (size_t i = 0; i < ids.size(); i++)
     {
         runtimes[i] = RuleRuntime{};
@@ -928,7 +1149,10 @@ void Engine::reroll_rule(size_t index, uint64_t salt)
 void Engine::mute_rule_until(size_t index, uint64_t until)
 {
     if (index < mutes.size())
+    {
         mutes[index] = until;
+        forget_held(ids[index]); // quiet means nothing of its lands
+    }
 }
 
 uint64_t Engine::muted_until(size_t index) const
@@ -951,6 +1175,7 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
     if (index >= current.rules.size())
         return;
     current.rules[index].strength_map = std::move(map);
+    edit_count++; // a test ahead has the old map's state
     // As held now: an input that is already down (or a not-held one that is up) isn't a press.
     if (index < runtimes.size())
     {

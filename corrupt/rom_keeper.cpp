@@ -21,6 +21,7 @@ void RomKeeper::game_loaded(const std::vector<AddressRange> &locked_ranges)
             for (uint64_t a = r.first; a <= r.last && a < n; a += CrashMap::kBlock)
                 locked.add_block(Target::ROM, uint32_t(a));
     // add_block works in 16-byte blocks; ranges that don't start on one are widened.
+    side = {};
     journal.clear();
     changed_bytes = 0;
     if (on_forget)
@@ -31,6 +32,7 @@ void RomKeeper::game_closed()
 {
     clean_rom = {};
     locked = {};
+    side = {};
     journal.clear();
     changed_bytes = 0;
     if (on_forget)
@@ -42,19 +44,22 @@ void RomKeeper::put(uint32_t offset, uint8_t value)
     uint8_t before = inner.read(Target::ROM, offset);
     if (before == value)
         return;
+    if (side.open)
+        side.other.emplace(offset, before); // the first time they part, the other keeps this
     inner.write(Target::ROM, offset, value);
     uint8_t c = clean_rom[offset];
+    auto &notice = side.in ? on_side_change : on_change;
     if (before == c)
     {
         changed_bytes++;
-        if (on_change)
-            on_change(offset, true);
+        if (notice)
+            notice(offset, true);
     }
     else if (value == c)
     {
         changed_bytes--;
-        if (on_change)
-            on_change(offset, false);
+        if (notice)
+            notice(offset, false);
     }
 }
 
@@ -81,6 +86,12 @@ void RomKeeper::write(Target t, uint32_t offset, uint8_t value)
     uint8_t before = inner.read(Target::ROM, offset);
     if (before == value)
         return;
+    if (side.in)
+    {
+        side.edits.push_back({ offset, before });
+        put(offset, value);
+        return;
+    }
     journal.push_back({ clock ? clock() : 0, offset, before });
     if (journal.size() > kJournalLimit)
         journal.erase(journal.begin(), journal.begin() + std::ptrdiff_t(kJournalLimit / 2));
@@ -116,6 +127,56 @@ void RomKeeper::restore_clean()
         if (now != clean_rom[i])
             put(uint32_t(i), clean_rom[i]);
     }
+}
+
+void RomKeeper::open_side()
+{
+    side = {};
+    side.open = loaded();
+    side.other_changed = changed_bytes;
+}
+
+void RomKeeper::swap_side()
+{
+    if (!side.open)
+        return;
+    for (auto it = side.other.begin(); it != side.other.end();)
+    {
+        uint8_t now = inner.read(Target::ROM, it->first);
+        if (now == it->second)
+        {
+            it = side.other.erase(it); // they agree again
+            continue;
+        }
+        inner.write(Target::ROM, it->first, it->second);
+        it->second = now;
+        ++it;
+    }
+    std::swap(changed_bytes, side.other_changed);
+    side.in = !side.in;
+}
+
+void RomKeeper::rewind_side()
+{
+    if (!side.open || side.in)
+        return;
+    for (auto e = side.edits.rbegin(); e != side.edits.rend(); ++e)
+    {
+        auto [offset, old] = *e;
+        auto it = side.other.find(offset);
+        uint8_t now = it != side.other.end() ? it->second : inner.read(Target::ROM, offset);
+        uint8_t c = clean_rom[offset];
+        side.other_changed += size_t(old != c) - size_t(now != c);
+        side.other[offset] = old;
+    }
+    side.edits.clear();
+}
+
+void RomKeeper::close_side()
+{
+    if (side.in)
+        swap_side(); // never leave the game with the test's ROM
+    side = {};
 }
 
 void RomKeeper::after_guard(const GuardOutcome &out)

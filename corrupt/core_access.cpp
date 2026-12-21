@@ -17,6 +17,7 @@
 #include "snapshot.h"
 #include "movie.h"
 #include "cpuexec.h"
+#include "apu/apu.h"
 #include "apu/bapu/snes/snes.hpp"
 
 namespace corrupt
@@ -527,11 +528,13 @@ void SnesCoreAccess::begin_unseen()
     if (unseen_now)
         return;
     before_unseen.render = IPPU.RenderThisFrame;
+    before_unseen.drawing = drawing;
     before_unseen.info_timeout = GFX.InfoStringTimeout;
     before_unseen.reboots = reset_watch::count;
     before_unseen.reads = S9xWramReads;
     before_unseen.writes = S9xWramWrites;
     S9xWramReads = S9xWramWrites = nullptr;
+    S9xSetSoundUnheard(TRUE);
     unseen_now = true;
 }
 
@@ -548,10 +551,12 @@ void SnesCoreAccess::end_unseen()
     if (!unseen_now)
         return;
     IPPU.RenderThisFrame = before_unseen.render;
+    drawing = before_unseen.drawing; // the screen still holds the last real frame
     GFX.InfoStringTimeout = before_unseen.info_timeout;
     reset_watch::count = before_unseen.reboots;
     S9xWramReads = before_unseen.reads;
     S9xWramWrites = before_unseen.writes;
+    S9xSetSoundUnheard(FALSE);
     unseen_now = false;
 }
 

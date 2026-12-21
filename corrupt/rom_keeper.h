@@ -5,6 +5,7 @@
 
 #include <deque>
 #include <functional>
+#include <unordered_map>
 #include <vector>
 
 namespace corrupt
@@ -57,6 +58,17 @@ class RomKeeper : public MemoryAccess
     void revert_after(uint64_t frame);  // undo the edits made after `frame`, newest first
     void after_guard(const GuardOutcome &out); // a rollback reverts; giving up restores the clean ROM
 
+    // A second timeline of the ROM, for a test ahead spread over frames: what it changes, and
+    // what the game changes meanwhile, are kept apart. swap_side() puts one in and takes the
+    // other out; while the test's is in, its edits aren't journalled (rollbacks never see
+    // them) and on_side_change hears of them instead of on_change.
+    void open_side();                         // the test starts from the ROM as it is now
+    void swap_side();
+    void rewind_side();                       // the test's edits undone, from outside it
+    void close_side();                        // the test's timeline is dropped; from outside it
+    bool side_open() const { return side.open; }
+    std::function<void(uint32_t offset, bool changed)> on_side_change;
+
     size_t changed() const { return changed_bytes; } // bytes that differ from the clean ROM
     const std::vector<uint8_t> &clean() const { return clean_rom; }
     size_t journal_size() const { return journal.size(); }
@@ -77,6 +89,14 @@ class RomKeeper : public MemoryAccess
     HotMask locked;
     std::deque<Edit> journal;
     size_t changed_bytes = 0;
+
+    struct Side
+    {
+        bool open = false, in = false;
+        std::unordered_map<uint32_t, uint8_t> other; // where the two differ: what the one that's out holds
+        std::vector<std::pair<uint32_t, uint8_t>> edits; // the test's, with the value before each
+        size_t other_changed = 0;
+    } side;
 };
 
 } // namespace corrupt

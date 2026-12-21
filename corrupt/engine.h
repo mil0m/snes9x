@@ -7,6 +7,7 @@
 #include <unordered_map>
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,6 +21,29 @@ struct LoggedEvent
     WriteEvent write;
 };
 
+// One firing of a rule on code memory, held back from the game until it's tested (the spread
+// test, 2026-12-21-spread-test-plan.md). Everything needed to roll it again is kept.
+struct HeldFiring
+{
+    uint64_t serial = 0;  // counts up over the engine's life
+    uint64_t rule_id = 0;
+    uint64_t frame = 0;   // when it fired
+    uint64_t firings = 0; // the rule's count before it
+    uint16_t hotkeys = 0;
+    double intensity = 1, scale = 1; // the rule's and the recipe's then
+    bool first_sticky = false;       // it chose a sticky rule's places
+    std::vector<WriteEvent> writes;
+};
+
+// What the engine does with rules' writes to code memory. Flips, pins and a rule's own
+// put-backs aren't held: they are the player's, or undo what has landed.
+enum class CodeWrites : uint8_t
+{
+    Land, // as they fire
+    Hold, // kept until land_held (rules see them as written)
+    Drop, // the rules don't fire: a test ahead plays one batch, not what comes after it
+};
+
 // The run state a rollback restores. Decisions (salts, mutes, intensity) are
 // deliberately not part of it: they are what a crash policy changes.
 struct EngineSnapshot
@@ -27,7 +51,11 @@ struct EngineSnapshot
     uint64_t frame = 0;
     std::vector<uint64_t> rule_ids; // which rule each runtime belongs to
     std::vector<RuleRuntime> runtimes;
+    std::vector<HeldFiring> held;
+    uint64_t land_through = 0;
 };
+
+struct EngineTimeline;
 
 struct EngineStatus
 {
@@ -239,11 +267,41 @@ class Engine
         quiet_target = target;
     }
 
+    // The spread test: changes held back until they're tested. Held firings are part of a
+    // snapshot, so a rollback has those that were held then. Editing a rule, switching it off or
+    // muting it drops its held changes; removing it too.
+    void set_code_writes(CodeWrites w) { code_writes = w; }
+    const std::vector<HeldFiring> &held() const { return held_firings; } // oldest first
+    bool landing() const { return land_through > 0; } // land_held was called, the frame hasn't run
+    // The held writes up to that serial, as events: logged at the frame they fired.
+    std::vector<LoggedEvent> held_events(uint64_t through) const;
+    // Those rules' held firings roll again, with the salts the rules have now.
+    void repick_held(uint64_t through, const std::set<uint32_t> &rules, MemoryAccess &mem);
+    void drop_held(uint64_t through, const std::set<uint32_t> &rules);
+    // The next frame writes them, before its rules run, and logs them there.
+    void land_held(uint64_t through) { land_through = std::max(land_through, through); }
+
+    // A second timeline to play ahead in: this one's copy, with an empty log. The rules
+    // themselves (what they are, their salts) are shared.
+    EngineTimeline fork() const;
+    void swap_timeline(EngineTimeline &other);
+    // Moves when the rules or the run aren't what they were: a fork from before is stale.
+    uint64_t edits() const { return edit_count; }
+
     EngineStatus status() const;
     const std::deque<LoggedEvent> &event_log() const { return log; }
 
   private:
     void restart();
+    std::optional<uint32_t> index_of(uint64_t rule_id) const;
+    void forget_held(uint64_t rule_id);
+    void rebuild_held_bytes();
+    std::vector<HeldFiring> held_firings;
+    std::unordered_map<uint64_t, uint8_t> held_bytes; // what they'd make of the bytes, newest last
+    uint64_t land_through = 0;  // the next frame lands those up to here; 0: none
+    uint64_t next_serial = 1;
+    uint64_t edit_count = 0;
+    CodeWrites code_writes = CodeWrites::Land;
     void reset_strengths(); // a run starts: mapped rules to their base strength (UX-23)
     void reorder_rules(const std::vector<size_t> &order); // order[new index] = old index
     const AimedBytes *aim_for(uint32_t index, MemoryAccess &mem);
@@ -300,6 +358,25 @@ class Engine
     std::vector<Flip> flips;
     std::vector<JumpTable> run_jumps;                             // the tables this run swaps with
     std::unordered_map<uint64_t, std::vector<SwapSlot>> swaps;    // by rule id, for this run
+};
+
+// All of a run that moves on with its frames, so a test ahead can have its own beside the
+// real game's (Engine::fork and swap_timeline).
+struct EngineTimeline
+{
+    uint64_t frame = 0;
+    std::vector<RuleRuntime> runtimes;
+    std::vector<double> intensities; // strength maps move them
+    std::deque<LoggedEvent> log;
+    uint16_t hotkeys = 0;
+    std::vector<Engine::Flip> flips;
+    HeldInputs held_inputs, last_inputs;
+    std::optional<uint64_t> quiet_from;
+    Target quiet_target = Target::ROM;
+    CodeWrites code_writes = CodeWrites::Land;
+    std::vector<HeldFiring> held;
+    std::unordered_map<uint64_t, uint8_t> held_bytes;
+    uint64_t land_through = 0;
 };
 
 } // namespace corrupt
