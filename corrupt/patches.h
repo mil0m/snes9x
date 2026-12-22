@@ -92,7 +92,8 @@ struct Protect
 
 void add_patch_bytes(std::vector<Patch> &patches, Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes);
 void remove_patch_bytes(std::vector<Patch> &patches, Target t, const std::vector<uint32_t> &offsets);
-size_t patched_bytes(const std::vector<Patch> &patches);
+size_t patched_bytes(const std::vector<Patch> &patches); // of the game: a chip's settings aren't counted
+size_t chip_settings_kept(const std::vector<Patch> &patches, Target chip); // and those (#93)
 std::optional<uint8_t> patch_byte(const std::vector<Patch> &patches, Target t, uint32_t offset); // the patch's value there
 
 } // namespace corrupt

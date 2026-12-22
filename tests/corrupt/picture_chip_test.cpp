@@ -312,8 +312,8 @@ TEST_SUITE("picture chip")
         CHECK(mem.of(Target::PICTURE)[picture::ShiftX] != 0);
         CHECK(std::all_of(engine.event_log().begin(), engine.event_log().end(),
                           [](const LoggedEvent &e) { return e.write.target == Target::PICTURE; }));
-        CHECK(clear_picture(mem) > 0);
+        CHECK(clear_chips(mem) > 0);
         CHECK(std::all_of(mem.of(Target::PICTURE).begin(), mem.of(Target::PICTURE).end(), [](uint8_t b) { return b == 0; }));
-        CHECK(clear_picture(mem) == 0);
+        CHECK(clear_chips(mem) == 0);
     }
 }

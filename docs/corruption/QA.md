@@ -1270,3 +1270,30 @@ Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
 3. In Super Mario World (or any game that isn't SuperFX), go through QA 7 step 1.
    - [ ] Crashes are caught as before, *frame interrupt off* included.
 
+## 76. Bending the sound (#93)
+1. Load a game with music, app sound on. Workshop, **Sound**.
+   - [ ] The bars move with the music, and *sound N* says what each voice plays. The line at the top says *As the game plays it.*
+2. Drag **Pitch** left and right, slowly, without letting go.
+   - [ ] You hear it as it moves, without clicks; the words follow (*2.5 semitones down*); the blue goes from the middle. **Undo** takes the whole drag back.
+3. Try every slider under **Whole sound**, one at a time; put each back with its arrow.
+   - [ ] Each does what its tooltip says, and with all of them back the game sounds as before. The game plays on normally throughout.
+4. **Only** on voice 1, then 2, then untick.
+   - [ ] You hear that voice alone; unticking brings the others back, as they were (a voice you had switched off stays off).
+5. Voice with the melody: **Instrument** up a few steps.
+   - [ ] From the next note it is another of the game's instruments, never plain noise. Hovering *sound N* says which one the game asked for.
+6. **Echo: Loudness**, then **Comes back** to the far right, then **Loudness** back.
+   - [ ] A long echo that still dies out; it never grows by itself.
+7. **+** beside Pitch (with the slider at 2 semitones down).
+   - [ ] The rule editor opens on *sound*, *Whole sound: pitch*, Random from 2 semitones down to as the game set it, in words. No address, Shape or Bits rows. OK: with **Corrupt** on, the slider moves by itself and says *(a rule)*.
+8. In that editor: open **Setting**, then change **Memory** to wram.
+   - [ ] The settings are under headings (Whole sound, Voices, Notes, Echo, Several at once), and the arrow keys step over the headings. Memory can be changed straight away, and the address rows come back.
+9. **Save**, load another recipe, load this one again, **Corrupt**.
+   - [ ] The settings come back. The Recipe page lists them under **Also in This Recipe** (*3 sound settings*); its bin takes them out.
+10. **Back to Normal**.
+   - [ ] The sound is the game's own; the Sound page says the recipe's settings come back with Corrupt.
+11. Move a slider, then press **It Crashed**.
+   - [ ] The game goes back, and the slider stays where you put it.
+12. Mute the app (Settings, Sound), pause, close the game.
+   - [ ] The line at the top says each time why you hear nothing; without a game everything is greyed.
+13. Each **Sound:** starter for half a minute.
+   - [ ] As its note says. No crash, no roar.

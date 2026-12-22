@@ -28,6 +28,7 @@
 #include <filesystem>
 #include <functional>
 #include <array>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -197,6 +198,12 @@ class CorruptionSession
     // A window of a memory as it is now (for the remote page, #53); empty if there's none.
     std::vector<uint8_t> readMemory(corrupt::Target t, uint32_t offset, uint32_t length);
 
+    // The sound chip's settings (#93), for the Sound page: see CorruptionControl.
+    SoundState sound();
+    std::string setSound(uint32_t offset, uint8_t value, bool done);
+    void chipBack(corrupt::Target chip); // every setting of it to 0, and out of the recipe
+    void soundUndo();
+
     // Find a value (#89): a search of work RAM, narrowed by what the value did. See
     // CorruptionControl. The search is forgotten when the game closes.
     FindState findState(size_t max_hits);
@@ -306,6 +313,12 @@ class CorruptionSession
     corrupt::RunControl control;
     corrupt::MemoryWatch watch;
     corrupt::ValueSearch finder; // #89
+    corrupt::SoundNow sound_seen;     // the Sound page's meters: the loudest since it last looked
+    int sound_looks = 0;              // frames left to keep them for: the page asks as long as it shows
+    int sound_instruments = 0;
+    // What the Sound page set, and at which frame: a rollback to before it puts it back.
+    std::map<uint32_t, std::pair<uint64_t, uint8_t>> sound_sets;
+    bool soundUndoable() const;
     corrupt::RecipePaintStore paint_store{ rom, engine };
     corrupt::PaintHistory paint_history{ paint_store };
     corrupt::PaintWatch paint_watch;

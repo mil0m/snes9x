@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "name": "Sound: broken tape",
+  "notes": "The tape slips to another pitch, sticks on a slice of sound, and now and then runs backwards. Only what you hear changes, never the game.",
+  "seed": 1204,
+  "rules": [
+    {
+      "name": "slip",
+      "target": "sound",
+      "range": "Whole sound: pitch",
+      "op": {
+        "type": "random",
+        "min": -24,
+        "max": 12
+      },
+      "when": {
+        "every_frames": 75
+      },
+      "count": 1
+    },
+    {
+      "name": "stick",
+      "target": "sound",
+      "range": "Stutter",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 50
+      },
+      "when": {
+        "every_frames": 90
+      },
+      "count": 1
+    },
+    {
+      "name": "backwards",
+      "target": "sound",
+      "range": "Backwards",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 40
+      },
+      "when": {
+        "every_frames": 420
+      },
+      "count": 1
+    }
+  ]
+}

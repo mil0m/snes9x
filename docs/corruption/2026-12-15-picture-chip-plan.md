@@ -51,7 +51,7 @@ the screen buffer, in the same hook's second call: each line is rolled round, an
 the frame's last line the picture is rolled down. Layers, sprites, windows and colour
 maths then move together, and nothing leaves a black gap.
 
-**Sound is left for later.** The sound chip's registers are written from the sound CPU,
+**Sound is left for later** (built as #93, [the sound chip](./2026-12-22-sound-chip-plan.md)). The sound chip's registers are written from the sound CPU,
 not drawn, so the same trick doesn't apply; it needs its own plan.
 
 ## The settings

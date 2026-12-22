@@ -245,6 +245,43 @@ struct FakeControl : CorruptionControl
     }
     std::string rater() override { return rater_name; }
 
+    // The sound settings (#93): kept as set, one undo step for each done change.
+    SoundState sound_state;
+    std::vector<corrupt::SoundBytes> sound_steps;
+    bool sound_open = false;
+    SoundState sound() override
+    {
+        auto st = sound_state;
+        st.game_loaded = s.game_loaded;
+        st.can_undo = !sound_steps.empty();
+        return st;
+    }
+    std::string setSound(uint32_t offset, uint8_t value, bool done) override
+    {
+        if (!sound_open)
+            sound_steps.push_back(sound_state.now);
+        sound_open = !done;
+        sound_state.now[offset] = value;
+        sound_state.kept[offset] = value != 0;
+        call("sound " + std::to_string(offset) + " " + std::to_string(value) + (done ? "" : " ..."));
+        return {};
+    }
+    void soundBack() override
+    {
+        sound_steps.push_back(sound_state.now);
+        sound_state.now = {};
+        sound_state.kept = {};
+        call("sound back");
+    }
+    void soundUndo() override
+    {
+        call("sound undo");
+        if (sound_steps.empty())
+            return;
+        sound_state.now = sound_steps.back();
+        sound_steps.pop_back();
+    }
+
     RemoteState remote() override { return remote_state; }
     std::string setRemote(bool on) override
     {

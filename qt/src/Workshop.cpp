@@ -3,6 +3,8 @@
 #include <QHideEvent>
 #include "ExploreRunner.hpp"
 #include "FindPage.hpp"
+#include "RecipeActions.hpp"
+#include "SoundPage.hpp"
 #include "FunctionsPage.hpp"
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
@@ -82,7 +84,8 @@ class NoteDelegate : public QStyledItemDelegate
             return;
         bool selected = option.state & QStyle::State_Selected;
         bool warning = index.data(Workshop::NoteWarningRole).toBool();
-        QColor colour = selected  ? option.palette.color(QPalette::HighlightedText)
+        QColor colour = selected  ? option.palette.color(option.state & QStyle::State_Active ? QPalette::Active : QPalette::Inactive,
+                                                             QPalette::HighlightedText)
                         : warning ? ui::toneColor(ui::Tone::Warning, option.palette)
                                   : ui::toneColor(ui::Tone::Secondary, option.palette);
         painter->save();
@@ -132,6 +135,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "star", tr("Moments"), tr("Kept moments: play them back, rename, share, explore") },
         { "compass", tr("Explored"), tr("What the explorer found from a kept moment: play it, keep it as a recipe") },
         { "search", tr("Find"), tr("Find where the game keeps a number (lives, money), and name the place") },
+        { "volume", tr("Sound"), tr("A mixing desk for the game's sound: pitch, echo, voices, and rules from any of them") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -198,7 +202,10 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     find = new FindPage(control);
     stack->addWidget(scrolling(explored, stack));
     stack->addWidget(scrolling(find, stack));
-    text_pages = { recipe, rom, safety, sharing, moments, explored, find };
+    sound = new SoundPage(control);
+    stack->addWidget(scrolling(sound, stack));
+    sound->makeRule = [&actions](const corrupt::Rule &rule) { actions.addRule(rule, tr("Add Rule")); };
+    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound };
     layout->addWidget(stack, 1);
 
     functions->onShowInRom = [this](uint32_t first, uint32_t last) {
@@ -250,6 +257,7 @@ void Workshop::refresh()
     case WorkshopPage::Moments: moments->refresh(status); break;
     case WorkshopPage::Explored: explored->refresh(status); break;
     case WorkshopPage::Find: find->refresh(status); break;
+    case WorkshopPage::Sound: sound->refresh(status); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }

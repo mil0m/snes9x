@@ -916,7 +916,7 @@ a broken game in a broken picture, or alone for a hard mode (play a level mirror
   key** (corruption hotkeys 1, 2, 3: upside down, mirror, stretch) and **roulette** (two
   settings at random every four seconds).
 - **Your own rule**: **+ Rule**, **Memory: picture**, then pick a setting by name under
-  **Area**; the line below says what its values do, and *Random value* starts on values
+  **Setting**; the line below says what its values do, and *Random value* starts on values
   worth trying. A group (*Slabs*, *Wave*, *Every setting*…) lets the rule pick among several.
 - **What** works as on any memory: *Random value* for a new look each time, *Add* to make
   something travel (add 3 to *Wave: phase* every frame and the wave rolls), *Flip bits*
@@ -929,6 +929,43 @@ a broken game in a broken picture, or alone for a hard mode (play a level mirror
 - The Memory page shows the 47 numbers (**Memory: picture**), named under *What's where*.
 - **Back to Normal** puts the picture back; so does a new run. Stopping a recipe leaves the
   picture as it is, like any change.
+
+## Bending the sound
+
+The memory called **sound** is the same idea for your ears: 41 settings between the game's
+sound chip and what you hear, 0 for *as the game set it*. **It can't crash the game**: what you
+hear is a second sound chip that plays along with the changes on it, while the game talks to
+its own.
+
+**The Sound page** in the Workshop is a mixing desk. Move a slider and you hear it at once; the
+words beside it say what it does now (*2.5 semitones down*).
+
+1. Load a game with music playing, open the **Workshop**, **Sound**.
+2. Move **Pitch**. The arrow beside a changed setting puts it back; **All Back** puts back
+   everything, and **Undo** takes back your last change.
+3. Under **Voices**, tick **Only** on one voice after the other: that is how you find out which is
+   the melody, the bass and the drums. The bars show who is playing.
+4. Give a voice another **Instrument**: it steps through the sounds this game has loaded, so it is
+   always a real one. It changes at the next note.
+5. Press **+** beside any setting to make a rule of it: the rule goes between the game's own value
+   and the one you set. Give it a beat, a button, or *Only while* a trigger is true.
+
+- What you set is kept in the recipe, and every run starts with it (**Also in This Recipe** on
+  the Recipe page). Rules on the same setting take over while corruption is on, and you see
+  them move the slider.
+- **Whole sound**: pitch, out of tune, wobble; quieter, left and right, muffled, thin; and what
+  breaks it: coarse, robot, stutter, backwards. **Voices**: pitch, instrument, off, hiss instead of
+  an instrument, bent by the voice before. **Notes**: never let go, slow start, die away. **Echo**:
+  how loud, how long, how much comes back, and its tone. A game without an echo gets one with
+  *Loudness*.
+- **With a strength map** a rule's strength can follow the game: the music goes sour while Mario
+  is in the air. Strength decides how often a rule on one setting fires.
+- **Starters**: **Sound: drunk band**, **wrong instruments**, **broken tape**, and **underwater on a
+  key** (corruption buttons 1, 2, 3: under water, a long echo, robots; again to put it back).
+- **Not here**: the tempo. The game's own music program keeps time, and changing that changes the
+  game: use a rule on **aram** for it, which can stop the music for good. Music that comes from a
+  CD-quality MSU-1 file isn't the sound chip's either.
+- Hear nothing? The line at the top of the page says why: paused, or the app's sound is off.
 
 ## Remote control from a browser
 

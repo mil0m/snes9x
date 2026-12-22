@@ -180,6 +180,18 @@ constexpr uint32_t kSum = 0x20; // WRAM
 constexpr uint32_t kMap1 = 0x0800, kMap2 = 0x1000, kTiles1 = 0x2000, kTiles2 = 0x4000, kSpriteTiles = 0x0000; // VRAM
 } // namespace picture
 
+// Crash::None that makes sound (#93): it uploads a program to the sound CPU, which plays two
+// voices (a square and a triangle, the first with echo), starts them again eight ticks apart
+// at another pitch, and all the time reads the chip back: what voice 1 puts out, its envelope
+// and which voices ended. Their sums go to the game, which adds them into $7E:0020-22. A
+// changed chip would show in the sound CPU's memory and in the game's.
+std::vector<uint8_t> build_sound();
+namespace sound
+{
+constexpr uint32_t kSum = 0x20;           // WRAM, three bytes
+constexpr uint32_t kDirectory = 0x0500;   // ARAM: sounds 0, 1 and 3 are real, 2 isn't
+} // namespace sound
+
 // A main loop calling a function with a body worth changing (#58, #60): step adds 1 to a
 // counter with ADC #$01, counts every other frame past a BEQ, and calls a helper; another
 // near function is called beside it, for redirecting the helper's call.

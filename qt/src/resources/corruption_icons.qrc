@@ -44,6 +44,7 @@
     <file alias="refresh.svg">corruption-icons/refresh.svg</file>
     <file alias="restore.svg">corruption-icons/restore.svg</file>
     <file alias="search.svg">corruption-icons/search.svg</file>
+    <file alias="volume.svg">corruption-icons/volume.svg</file>
     <file alias="tag.svg">corruption-icons/tag.svg</file>
     <file alias="trash.svg">corruption-icons/trash.svg</file>
     <file alias="zoom-in.svg">corruption-icons/zoom-in.svg</file>

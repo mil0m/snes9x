@@ -18,6 +18,9 @@ namespace corrupt
 // reads $213E drifted. A state without the trailer (older moments) loads as before.
 bool freeze_state(std::vector<uint8_t> &state);
 bool thaw_state(const std::vector<uint8_t> &state);
+// How many bytes at a state's end are the two chips' settings (#88, #93) and the trailer's own
+// marks, not the game: for telling whether two games are in the same state.
+size_t chips_in_state();
 
 // CoreAccess over the live Snes9x core. Only call between frames.
 class SnesCoreAccess : public CoreAccess

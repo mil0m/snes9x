@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "corrupt/chips.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rule.h"
 
@@ -14,7 +15,7 @@ class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
-class QStackedWidget;
+class PageStack;
 
 // "wram (work RAM)", "cgram (palette)": a target's name with what it holds.
 QString targetLabel(corrupt::Target target);
@@ -101,7 +102,11 @@ class RuleEditor : public QDialog
     QLineEdit *name_edit;
     QComboBox *target_combo;
     QComboBox *region_combo;
-    QLabel *place_note; // what the picked picture setting does (#88)
+    QLabel *place_note; // what the picked chip setting does (#88, #93)
+    QWidget *range_fields;
+    int region_before = 0; // to step over a heading the way the arrow keys were going
+    const corrupt::ChipSetting *chipSetting() const;
+    void setRandomRange();
     QLineEdit *first_edit;
     QLineEdit *last_edit;
     QComboBox *shape_combo;
@@ -112,10 +117,11 @@ class RuleEditor : public QDialog
 
     QComboBox *op_combo;
     QLabel *op_note; // why the op changed when the memory did (#69)
-    QStackedWidget *op_pages;
+    PageStack *op_pages;
     QSpinBox *add_min, *add_max;
     QCheckBox *add_clamp;
     QSpinBox *random_min, *random_max;
+    QLabel *random_words, *fill_words, *freeze_words; // a chip setting's values, said (#93)
     QComboBox *bitflip_mode;
     QSpinBox *bitflip_bits;
     QLineEdit *bitflip_mask;
@@ -149,7 +155,7 @@ class RuleEditor : public QDialog
     QLineEdit *fill_value;
 
     QComboBox *when_combo;
-    QStackedWidget *when_pages;
+    PageStack *when_pages;
     QSpinBox *once_frame, *every_frames, *hotkey;
     QDoubleSpinBox *chance;
     QCheckBox *window_enabled;
@@ -165,6 +171,7 @@ class RuleEditor : public QDialog
     double all_rules = 1.0;
     QCheckBox *enabled_check;
     QCheckBox *avoid_check;
+    class QLayout *avoid_row;
     QComboBox *test_first_combo;
 
     class QScrollArea *scroll;
@@ -173,6 +180,7 @@ class RuleEditor : public QDialog
     class QFormLayout *where_form;
     class QFormLayout *how_form = nullptr;
     int code_heading = -1; // What's "Code: the ROM only" heading: its row
+    int shown_chip = -1; // 1: on a chip, 2: on one of its settings
     int shown_page = -1, shown_when_page = -1;
     QComboBox *role_combo;
     QCheckBox *in_functions;

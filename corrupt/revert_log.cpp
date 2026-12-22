@@ -144,6 +144,7 @@ bool revert_suits(Target t)
     {
     case Target::ROM:
     case Target::PICTURE:
+    case Target::SOUND:
     case Target::VRAM:
     case Target::CGRAM:
     case Target::OAM: return true;

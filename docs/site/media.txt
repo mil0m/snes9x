@@ -27,6 +27,7 @@ tour-rom Pocky_&_Rocky_(USA).sfc
 shot memory   06c-workshop-memory-areas.png     1640x1240+0+0 The Memory page: two areas drawn on work RAM, with the rules on one of them
 shot find     17e-workshop-find.png             - The Find page: the places left after two answers, each with what it holds now
 shot trigger  17f-workshop-find-bit.png         - The Find page looking for a flag: each place is one bit, and Make a Trigger names it for a rule's When
+shot sound    06i-workshop-sound-changed.png  1400x1560+424+260 The Sound page: a few settings moved, each saying in words what it does, and the eight voices as they play
 shot change   14a-function-editor-tried.png     - Change It on the game's busiest function, after Try 5 s Ahead
 shot safety   16-workshop-safety.png            1600x1180+0+0 The Safety page: each switch says what it watches for and what it costs
 shot moments  17b-cockpit-moment-playing.png    - The panel playing a kept moment: press any button to take over

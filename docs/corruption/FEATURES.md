@@ -416,14 +416,14 @@ shown, colour maths, mosaic, layers reading other maps and tiles, sprite sizes, 
 Used only while a frame is drawn, so the game never differs. Plan
 `2026-12-15-picture-chip-plan.md`; GUIDE "Bending the picture"; QA 69.
 
-- `corrupt/memory.h`: `Target::PICTURE`, `kTargetCount` 8, `can_crash(Target)` (false for it:
+- `corrupt/memory.h`: `Target::PICTURE`, `can_crash(Target)` (false for it:
   `crash_learner.cpp` and `CrashGuard::suspects_between` skip it).
 - `corrupt/picture_chip.{h,cpp}` (no core): the offsets (`namespace picture`, fixed; new ones
   at the end), `picture_settings()` (name, what a value does, values worth trying),
   `picture_regions()` (each setting and the groups, as places a recipe names;
   `parse_recipe` falls back to them), and the arithmetic: `row_slide`, `picture_roll`,
   `mirrored` (the drawn lines), `layer_slide`, `line_rise`, `sprite_place`, `warp7`,
-  `picture_mode`, `layer_source`, `tiles_base`, `map_base`, … `clear_picture`.
+  `picture_mode`, `layer_source`, `tiles_base`, `map_base`, …
   `fixed_map(PICTURE)` names each byte for *What's where*.
 - `corrupt/core_picture.{h,cpp}` (the third glue file): the bytes, and `draw_hook`: before
   a run of lines is drawn `apply()` changes the core's per-line scroll, mode 7 matrix and
@@ -431,13 +431,13 @@ Used only while a frame is drawn, so the game never differs. Plan
   the lines in `GFX.Screen` (the roll down after the frame's last line).
 - Core: `S9xCorruptDrawHook` (`gfx.cpp`, null elsewhere), called twice in `S9xUpdateScreen`;
   `SetupOBJ()` runs before the first call so `$213E` comes from the game's own sprites.
-- State: the trailer (#86) is now `SXT2` and carries the bytes (`freeze_state`/`thaw_state`;
+- State: the trailer (#86) carries the bytes since `SXT2` (`freeze_state`/`thaw_state`;
   an `SXT1` state clears the lens). Cleared at a run's start (`run_control.cpp`), Back to
   Normal, game load and close (`CorruptionSession`).
 - Also fixed: `CoreMemory::write(OAM)` now updates the core's decoded sprites
   (`decode_sprite_byte`); before, `oam` rules didn't show.
 - App: `RuleEditor` (`targetLabel`/`targetTip`; the settings under *Area* only while Memory
-  is picture, `kPictureRole`; `place_note`; picking one sets Random's range),
+  is that chip, `kChipRole`; `place_note`; picking one sets Random's range),
   `MemoryViewer` (picture opens as Hex; one-byte places listed with one address). Starters
   `picture-*.json` (six).
 - Tests: `tests/corrupt/picture_chip_test.cpp`; `crash_learner_test`, `crash_guard_test`,
@@ -451,6 +451,42 @@ Used only while a frame is drawn, so the game never differs. Plan
 - Gotchas: the picture isn't the game, so anything that judges by the picture (*Try 5 s
   Ahead*, the explorer) can be fooled by a lens that keeps moving. A new setting goes at
   the end and bumps nothing else; `nominal_size(PICTURE)` in `memory.cpp` repeats the count.
+
+### The sound chip as a memory, and the Sound page (#93, UX-24)
+
+A ninth memory, **sound**: 41 one-byte settings of what you hear (0 = as the game set it). Pitch,
+out of tune, wobble, muffled, coarse, robot, stutter, backwards; each voice's pitch and
+instrument, silent, as noise, bent by the one before; notes; echo. Played by a second sound chip
+beside the game's own, so the game never differs. The Workshop's **Sound** page is a mixing desk
+for them. Plan `2026-12-22-sound-chip-plan.md`; GUIDE "Bending the sound"; QA 76.
+
+- `corrupt/chips.{h,cpp}`: what both chips share: `ChipSetting` (name, about, values worth trying,
+  `both_ways`, `most`), `chip_settings/headings/regions(Target)`, `find_chip_region` (recipes),
+  `chip_value_text` (a value in words), `clear_chips` (run start, Back to Normal, load, close).
+  `is_chip(Target)` in `memory.h`.
+- `corrupt/sound_chip.{h,cpp}` (no core): offsets (`namespace sound`, fixed), the table,
+  `instruments()` (the real entries of the game's sample directory), `sound_registers()` (the
+  game's 128 registers with the settings on them; feedback kept below growing), `FinishedSound`
+  (sides, stutter, backwards, robot, coarse, muffled, thin, quieter, sample by sample).
+- `corrupt/core_sound.{h,cpp}` (the fourth glue file): `SNES::SecondChip`, an exact copy of the core's
+  `SPC_DSP` run on the same clock; `sound_hook`; an 8 ms fade in and out; it starts over from the
+  game's chip when their counters disagree (a loaded state), and waits out unseen frames (#52).
+  `sound_now()`, `instruments_loaded()` for the page.
+- Core: `S9xCorruptSoundHook` (`apu.cpp`, null elsewhere), called in `sdsp.hpp` before the chip runs
+  and in `SPC_DSP.cpp` as a sample leaves it; `friend struct SecondChip` in `SPC_DSP.h`.
+- State: the trailer is `SXT3` (picture, then sound); `SXT1` and `SXT2` states still load.
+  `chips_in_state()`: how many bytes at the end aren't the game.
+- `random` takes -128..255 (a both-ways setting's other way). `describe_op` says a setting's values
+  in words. Settings kept in the recipe are patches; 0 is no patch (`paint_store.h`); they are
+  `KeptItem::Kind::Chip`, not painted bytes.
+- App: `qt/src/SoundPage.*` (`CorruptionControl::sound/setSound/soundBack/soundUndo`; meters from
+  `CorruptionSession::betweenFrames` while the page looks; a rollback puts back what was set since
+  the checkpoint, `sound_sets`). `RuleEditor`: *Setting* with headings for both chips, no address
+  rows, values in words; `PageStack` (a page is as tall as itself, no gap). Starters `sound-*.json`.
+- Tests: `tests/corrupt/sound_chip_test.cpp`; real core suite *sound chip (#93)* with `build_sound`
+  (a ROM that plays and reads the chip back); `tests/qt/sound_page_test.cpp`; the tour's `06h`-`06l`.
+- Smoke: `--sound [seeds] [dir]`: a neutral second chip against the game's own samples, all settings
+  re-rolled every frame against a clean run, the cost, and a WAV a setting.
 
 ## Phase 7: safety (#50-#52, #57; #55 and #56 tried and removed)
 

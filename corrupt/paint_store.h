@@ -26,7 +26,7 @@ class RecipePaintStore : public PaintStore
         std::vector<std::pair<uint32_t, uint8_t>> set;
         std::vector<uint32_t> gone;
         for (auto [o, v] : list)
-            if (v)
+            if (v && !(is_chip(t) && *v == 0)) // a chip's setting back at 0 (#93) is no setting to keep
                 set.push_back({ o, *v });
             else
                 gone.push_back(o);

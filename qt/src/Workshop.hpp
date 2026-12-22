@@ -20,6 +20,7 @@ class SharingPage;
 class MomentsPage;
 class ExploredPage;
 class FindPage;
+class SoundPage;
 class ExploreRunner;
 struct FunctionSource;
 struct MemorySource;
@@ -46,6 +47,7 @@ class Workshop : public QWidget
     MomentsPage *momentsPage() const { return moments; }
     ExploredPage *exploredPage() const { return explored; }
     FindPage *findPage() const { return find; }
+    SoundPage *soundPage() const { return sound; }
     ExploreRunner *exploreRunner() const { return runner; }
 
     void refresh(); // the current page and the sidebar's notes, from the session (twice a second while shown)
@@ -87,5 +89,6 @@ class Workshop : public QWidget
     MomentsPage *moments;
     ExploredPage *explored;
     FindPage *find;
+    SoundPage *sound;
     ExploreRunner *runner;
 };

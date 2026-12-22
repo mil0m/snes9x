@@ -25,7 +25,7 @@ backlog can polish it afterwards.
 
 **UX lane: edit freely while you hold a task that names them.**
 
-- `qt/src/Cockpit.*`, `Workshop.*`, `WorkshopPage.hpp`, `WorkshopPages.*`, `RuleEditor.*`,
+- `qt/src/Cockpit.*`, `Workshop.*`, `SoundPage.*`, `WorkshopPage.hpp`, `WorkshopPages.*`, `RuleEditor.*`,
   `FunctionsPage.*`, `FunctionEditor.*`, `SurvivorsPanel.*`, `MemoryViewer.*`, `MemoryView.*`,
   `GuideWindow.*`, `ButtonsBar.*`, `IntensitySlider.*`, `ExploreCharts.*`
 - `qt/src/UiKit.*` and `qt/src/resources/corruption-icons/`
@@ -145,18 +145,18 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-24 (#93): the sound chip's desk, and the rule editor on the two chips
-- **Who:** Mikael (with Claude), 2026-12-22
-- **Files:** `SoundPage.*` (new), `RuleEditor.*`, a line in `Workshop.*`, `WorkshopPage.hpp` and
-  `WorkshopPages.cpp` (the sidebar's note), `GUIDE.md`; shared: `CorruptionControl.hpp`,
-  `CorruptionSession.*`, `SessionControl.*`, `Starters.cpp`, `fake_control.h`
-- **Problem:** sound can't be seen, and a chip's settings are a long list of numbers with
-  address fields under it that mean nothing there.
-- **Done when:** a Sound page changes each setting live with its value in words, and makes a
-  rule from any of them; the rule editor shows a chip's settings under headings, without the
-  address rows. [Plan](./2026-12-22-sound-chip-plan.md#how-it-is-to-use). Tour shots, QA 76.
+*Nothing.*
 
 ## Done
+
+### UX-24 (#93): the sound chip's desk, and the rule editor on the two chips
+- **Who:** Mikael, with Claude (2026-12-22)
+- **What:** a **Sound** page in the Workshop: a slider for each setting, heard as it moves, its value in
+  words, the eight voices with meters, *Only*, and **+** to make a rule from any of them. The rule
+  editor on picture and sound: *Setting* with headings, no address rows, *Random value* in words and
+  below 0; Memory can be changed with a setting picked. For every memory: no gap under a short
+  page, and the summary never lies over the last row. The Workshop button reopens the last page,
+  *Find* and *Explored* included. [How it went](./2026-12-22-sound-chip-plan.md#how-it-went). QA 76.
 
 ### UX-23: Base strength on reset in the Strength Map
 - **Who:** Erik, with Claude (2026-12-19)

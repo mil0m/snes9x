@@ -159,6 +159,16 @@ std::string SessionControl::rateExplored(const std::filesystem::path &dir, const
 }
 std::string SessionControl::rater() { return session().rater(); }
 
+SoundState SessionControl::sound()
+{
+    auto s = session().sound();
+    s.muted = app.config->mute_audio;
+    return s;
+}
+std::string SessionControl::setSound(uint32_t offset, uint8_t value, bool done) { return session().setSound(offset, value, done); }
+void SessionControl::soundBack() { session().chipBack(Target::SOUND); }
+void SessionControl::soundUndo() { session().soundUndo(); }
+
 RemoteState SessionControl::remote()
 {
     RemoteState r;

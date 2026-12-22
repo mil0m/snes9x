@@ -55,6 +55,7 @@ class RecipeActions
     void import();
 
     void addRule();
+    bool addRule(const corrupt::Rule &rule, const QString &title); // the editor starts from this one; true: it's in the recipe
     void editRule(int row);
     void duplicateRule(int row);
     void removeRule(int row);

@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "name": "Sound: underwater on a key",
+  "notes": "Corruption button 1 dives: everything is muffled and slow to start. Press it again to come up. Button 2 gives the game a long echo, 3 turns the band into robots. Only what you hear changes, never the game.",
+  "seed": 1203,
+  "rules": [
+    {
+      "name": "under water",
+      "target": "sound",
+      "range": "Muffled",
+      "op": {
+        "type": "bitflip",
+        "mask": "0xAA"
+      },
+      "when": {
+        "hotkey": 1
+      },
+      "count": 1
+    },
+    {
+      "name": "slow",
+      "target": "sound",
+      "range": "Notes: slow start",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x07"
+      },
+      "when": {
+        "hotkey": 1
+      },
+      "count": 1
+    },
+    {
+      "name": "echo",
+      "target": "sound",
+      "range": "Echo: loudness",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x60"
+      },
+      "when": {
+        "hotkey": 2
+      },
+      "count": 1
+    },
+    {
+      "name": "robots",
+      "target": "sound",
+      "range": "Robot",
+      "op": {
+        "type": "bitflip",
+        "mask": "0x10"
+      },
+      "when": {
+        "hotkey": 3
+      },
+      "count": 1
+    }
+  ]
+}

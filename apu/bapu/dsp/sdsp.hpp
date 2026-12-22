@@ -10,6 +10,8 @@ public:
 
   inline void synchronize (void) {
     if (clock) {
+      if (S9xCorruptSoundHook)
+        S9xCorruptSoundHook (clock, 0, 0);
       spc_dsp.run (clock);
       clock = 0;
     }

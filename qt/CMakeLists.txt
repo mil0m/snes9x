@@ -182,6 +182,7 @@ list(APPEND QT_GUI_SOURCES
     src/SessionControl.cpp
     src/Workshop.cpp
     src/FindPage.cpp
+    src/SoundPage.cpp
     src/WorkshopPages.cpp
     src/ExploreRunner.cpp
     src/ExploreCharts.cpp

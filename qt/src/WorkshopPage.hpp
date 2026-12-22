@@ -11,5 +11,6 @@ enum class WorkshopPage
     Sharing,
     Moments,  // #47
     Explored, // #46
-    Find,     // #89; new pages go last, so saved page numbers keep their meaning
+    Find,     // #89
+    Sound,    // #93; new pages go last, so saved page numbers keep their meaning
 };

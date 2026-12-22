@@ -291,10 +291,11 @@ std::optional<std::string> validate_op(const Op &op, const AddressRange &range, 
         break;
 
     case OpType::Random:
-        if (op.min < 0 || op.min > 255)
-            return "min must be within 0..255, got " + std::to_string(op.min);
-        if (op.max < 0 || op.max > 255)
-            return "max must be within 0..255, got " + std::to_string(op.max);
+        // Below 0 is a byte from the top (-1 is 255): for a chip's both-ways settings (#93).
+        if (op.min < -128 || op.min > 255)
+            return "min must be within -128..255, got " + std::to_string(op.min);
+        if (op.max < -128 || op.max > 255)
+            return "max must be within -128..255, got " + std::to_string(op.max);
         if (op.min > op.max)
             return "min must not be above max";
         break;

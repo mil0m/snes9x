@@ -82,10 +82,45 @@ bool load_rom_memory(const std::vector<uint8_t> &rom)
     return Memory.LoadROMMem(rom.data(), uint32(rom.size()));
 }
 
+namespace
+{
+bool hearing = false;
+std::vector<int16_t> sound;
+
+// The samples waiting are read at the rate they were made, so they come through as they are.
+void listen()
+{
+    int n = S9xGetSampleCount();
+    size_t at = sound.size();
+    sound.resize(at + size_t(n));
+    if (n && !S9xMixSamples(reinterpret_cast<uint8 *>(&sound[at]), n))
+        sound.resize(at);
+}
+} // namespace
+
+void hear(bool on)
+{
+    hearing = on;
+    sound.clear();
+    // One sample out for one made.
+    Settings.SoundPlaybackRate = on ? Settings.SoundInputRate : 48000;
+    S9xInitSound(200);
+    S9xSetSoundMute(!on);
+}
+
+std::vector<int16_t> take_sound()
+{
+    return std::move(sound);
+}
+
 void run_frames(int n)
 {
     for (int i = 0; i < n; i++)
+    {
         S9xMainLoop();
+        if (hearing)
+            listen();
+    }
 }
 
 uint64_t frame_hash()

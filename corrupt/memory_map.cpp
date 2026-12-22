@@ -1,5 +1,5 @@
 #include "memory_map.h"
-#include "picture_chip.h"
+#include "chips.h"
 
 #include <algorithm>
 
@@ -85,8 +85,9 @@ std::vector<MapArea> fixed_map(Target t, size_t size)
             "Code, data, graphics and music, as in a clean .sfc. Changes last until the run restarts");
         break;
     case Target::PICTURE:
+    case Target::SOUND:
     {
-        auto settings = picture_settings();
+        auto settings = chip_settings(t);
         for (uint32_t i = 0; i < settings.size(); i++)
             add(m, size, settings[i].name, t, i, i, std::string(settings[i].about) + ". 0: as the game set it");
         break;

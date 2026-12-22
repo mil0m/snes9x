@@ -3,7 +3,8 @@
 #include "corrupt/change_risk.h"
 #include "EmuConfig.hpp"
 #include "corrupt/hook.h"
-#include "corrupt/picture_chip.h"
+#include "corrupt/chips.h"
+#include "corrupt/core_sound.h"
 #include "corrupt/journal.h"
 #include "corrupt/recipe_json.h"
 
@@ -134,7 +135,7 @@ void CorruptionSession::betweenFrames()
         engine.set_active(false);
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
-        clear_picture(recorded); // normal has no lens (#88), also when it stays here or nothing loaded
+        clear_chips(recorded); // normal has no lens (#88), also when it stays here or nothing loaded
         if (moment)
             recorder.cut("you went back to normal");
         player.stop();
@@ -173,6 +174,7 @@ void CorruptionSession::betweenFrames()
     if (started != RunControl::Started::Nothing)
     {
         recorder.cut("the run started");
+        sound_sets.clear(); // frames count from here again, and the recipe's own are in
         at_normal = false;
         moment_on_disk = started == RunControl::Started::FromAnchor;
         pinChanged();
@@ -206,6 +208,20 @@ void CorruptionSession::betweenFrames()
         recorder.mark(engine.current_frame());
     if (out.kind != GuardOutcome::Nothing)
         recorder.back_to(out.restored_frame, access.timeline(), "the crash guard rolled back");
+    if (out.kind != GuardOutcome::Nothing) // a slider moved since isn't what crashed the game (#93)
+        for (auto &[at, set] : sound_sets)
+            if (set.first >= out.restored_frame)
+                recorded.write(Target::SOUND, at, set.second);
+    if (sound_looks > 0)
+    {
+        auto now = sound_now();
+        for (size_t v = 0; v < now.voices.size(); v++)
+            now.voices[v].level = std::max(now.voices[v].level, sound_seen.voices[v].level);
+        sound_seen = now;
+        if (sound_looks % 30 == 0)
+            sound_instruments = instruments_loaded();
+        sound_looks--;
+    }
     rom.after_guard(out); // save states don't hold the ROM: undo its edits after the checkpoint
     // The instant revert watches while a run could change the ROM (the watch costs a little on
     // every instruction), and keeps the state the next frame starts from meanwhile.
@@ -431,6 +447,7 @@ std::string CorruptionSession::removeKept(const KeptItem &item)
         return {};
     }
     case KeptItem::Kind::Paint: clearPatches(); return {};
+    case KeptItem::Kind::Chip: chipBack(Target(item.at)); return {};
     }
     return {};
 }
@@ -448,8 +465,9 @@ void CorruptionSession::gameLoaded()
     game_loaded = true;
     ahead->cancel(rom);
     game = current_game();
-    clear_picture(memory); // the lens of the game before (#88)
+    clear_chips(memory); // the lens of the game before (#88)
     finder.clear();        // and the search in it (#89)
+    sound_sets.clear();
     recorder.reset();
     player.stop();
     play_pending.reset();
@@ -697,7 +715,7 @@ void CorruptionSession::gameClosing()
     rom.game_closed();
     SnesCoreAccess::unwatch_resets();
     forgetPaint();
-    clear_picture(memory);
+    clear_chips(memory);
     finder.clear();
     recorder.reset();
     player.stop();
@@ -1579,6 +1597,7 @@ CorruptionSession::Status CorruptionSession::status()
         s.instant_revert = instant.is_enabled();
         s.pins = engine.recipe().pins.size();
         s.patched = patched_bytes(engine.recipe().patches);
+        s.sound_set = chip_settings_kept(engine.recipe().patches, Target::SOUND);
         ButtonState bs;
         bs.function_name = [this](uint32_t entry) -> std::string {
             if (auto n = names.mine.find(entry); n != names.mine.end())
@@ -1731,6 +1750,79 @@ void CorruptionSession::findStop()
 {
     std::lock_guard lock(mutex);
     finder.clear();
+}
+
+SoundState CorruptionSession::sound()
+{
+    std::lock_guard lock(mutex);
+    SoundState s;
+    s.game_loaded = game_loaded;
+    if (!game_loaded)
+        return s;
+    for (uint32_t i = 0; i < kSoundBytes; i++)
+    {
+        s.now[i] = memory.read(Target::SOUND, i);
+        s.kept[i] = has_recipe && patch_byte(engine.recipe().patches, Target::SOUND, i).has_value();
+    }
+    if (engine.active())
+        for (auto &r : engine.recipe().rules)
+            if (r.enabled && r.range.target == Target::SOUND)
+                for (uint32_t i = r.range.first; i <= r.range.last && i < kSoundBytes; i++)
+                    s.ruled[i] = true;
+    s.playing = sound_seen;
+    s.instruments = sound_instruments;
+    s.can_undo = soundUndoable();
+    for (auto &v : sound_seen.voices)
+        v.level = 0;
+    sound_looks = 120; // two seconds without being asked, and it stops
+    return s;
+}
+
+bool CorruptionSession::soundUndoable() const
+{
+    for (auto &row : paint_history.rows()) // newest first
+        if (row.active)
+            return row.target == Target::SOUND;
+    return false;
+}
+
+std::string CorruptionSession::setSound(uint32_t offset, uint8_t value, bool done)
+{
+    std::lock_guard lock(mutex);
+    auto err = paintLocked(Target::SOUND, { { offset, value } }, false);
+    if (err.empty())
+        sound_sets[offset] = { engine.current_frame(), value };
+    if (done)
+        paint_history.end_stroke();
+    return err;
+}
+
+void CorruptionSession::chipBack(Target chip)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || !is_chip(chip))
+        return;
+    PaintBytes back;
+    for (uint32_t i = 0; i < memory.size(chip); i++)
+        if (memory.read(chip, i) || patch_byte(engine.recipe().patches, chip, i))
+            back.push_back({ i, 0 });
+    paint_history.end_stroke();
+    if (!back.empty())
+        paintLocked(chip, back, true);
+    if (chip == Target::SOUND)
+        for (auto [at, v] : back)
+            sound_sets[at] = { engine.current_frame(), 0 };
+}
+
+void CorruptionSession::soundUndo()
+{
+    std::lock_guard lock(mutex);
+    paint_history.end_stroke();
+    if (!soundUndoable() || !paint_history.undo())
+        return;
+    for (auto &[at, set] : sound_sets)
+        set = { engine.current_frame(), memory.read(Target::SOUND, at) };
+    lookNow();
 }
 
 std::string CorruptionSession::findSet(uint32_t offset, int bit, uint32_t value)
@@ -2843,7 +2935,8 @@ void CorruptionSession::clearPatches()
     std::lock_guard lock(mutex);
     forgetPaint(); // its undo would put the patches back
     for (auto t : kAllTargets)
-        engine.clear_patches(t);
+        if (!is_chip(t)) // settings, not paint: Sound's All Back and the Recipe page take those out
+            engine.clear_patches(t);
 }
 
 std::string CorruptionSession::exportRom(const fs::path &path)

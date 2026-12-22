@@ -20,7 +20,6 @@
 #include <QScrollArea>
 #include <QSpinBox>
 #include <QAbstractItemView>
-#include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QToolTip>
 
@@ -615,7 +614,7 @@ TEST_CASE("the picture chip (#88): a memory like the others; its settings are pl
     CHECK(on_mode.op.min == 1);
     CHECK(on_mode.op.max == 8);
     CHECK(note->text().contains("background mode 0 to 7"));
-    CHECK(describe_rule(on_mode).find("picture Mode") != std::string::npos);
+    CHECK(describe_rule(on_mode).find("picture · Mode: random, mode 0 to mode 7") != std::string::npos);
     CHECK(ui::audit(&e).isEmpty());
 
     // It opens as it was saved, and comes back out the same.
@@ -884,7 +883,7 @@ TEST_CASE("What follows Where: grouped under headings, code ones only for the RO
     choose(e, "target", "rom");
     // The pages still follow the choice, headings or not.
     choose(e, "op", "freeze");
-    CHECK(child<QStackedWidget>(e, "op_pages")->currentWidget()->isAncestorOf(child<QWidget>(e, "freeze_value")));
+    CHECK(child<QWidget>(e, "freeze_value")->isVisibleTo(&e));
 }
 
 TEST_CASE("every entry of What says what it does when hovered, greyed or not (UX-1)")

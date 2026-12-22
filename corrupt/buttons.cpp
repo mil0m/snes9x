@@ -1,4 +1,5 @@
 #include "buttons.h"
+#include "chips.h"
 
 #include <array>
 
@@ -176,6 +177,23 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         k.details = "set as every run starts";
         out.push_back(k);
     }
+    for (auto t : { Target::PICTURE, Target::SOUND })
+        if (size_t n = chip_settings_kept(recipe.patches, t))
+        {
+            KeptItem k;
+            k.kind = KeptItem::Kind::Chip;
+            k.at = uint32_t(t);
+            k.what = t == Target::SOUND ? count(n, "sound setting", "sound settings") : count(n, "picture setting", "picture settings");
+            std::vector<std::string> parts;
+            for (auto &p : recipe.patches)
+                if (p.target == t)
+                    for (size_t i = 0; i < p.bytes.size() && parts.size() < 3; i++)
+                        if (p.at + i < chip_settings(t).size())
+                            parts.push_back(std::string(chip_settings(t)[p.at + i].name) + ", " +
+                                            chip_value_text(t, uint32_t(p.at + i), p.bytes[i]));
+            k.details = join(parts) + (n > parts.size() ? " · and " + std::to_string(n - parts.size()) + " more" : "");
+            out.push_back(k);
+        }
     return out;
 }
 

@@ -69,6 +69,7 @@ static BOOST::uint8_t const initial_regs [SPC_DSP::register_count] =
 }
 
 #define SPC_DSP_OUT_HOOK(l, r)  \
+    if (!S9xCorruptSoundHook || !S9xCorruptSoundHook(0, &l, &r)) \
     {                           \
         resampler->push_sample(l, r);  \
         if (Settings.MSU1)      \

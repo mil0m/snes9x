@@ -28,12 +28,12 @@ constexpr PictureSetting kSettings[kPictureBytes] = {
     { "Slabs: how far", "Cuts the drawn picture into bands and rolls each sideways by up to this many pixels, sprites and all", 8, 96 },
     { "Slabs: height", "How many lines high each band is; 0 is 16", 4, 64 },
     { "Slabs: pattern", "Which way each band goes: every value is another arrangement", 0, 255 },
-    { "Lean", "Each line of the drawn picture rolls a little more than the one above: 1 to 127 leans right, 255 down to 129 left; past 40 or so the picture is hard to read", 1, 40 },
+    { "Lean", "Each line of the drawn picture rolls a little more than the one above: above 0 leans right, below 0 left; past 40 or so the picture is hard to read", -40, 40, true, 127 },
     { "Wave: how far", "Bends the drawn picture into a wave, this many pixels to each side", 2, 32 },
     { "Wave: length", "How many lines one wave is; 0 is 32", 8, 120 },
     { "Wave: phase", "Where in the wave the top line is; adding to it every frame makes the wave travel", 0, 255 },
     { "Upside down", "Odd values turn the layers upside down, and the sprites with them", 1, 1 },
-    { "Stretch", "1 to 127 stretches the picture downward from the top; 255 down to 129 squeezes it", 1, 255 },
+    { "Stretch", "Above 0 stretches the picture downward from the top, below 0 squeezes it", -96, 96, true, 127 },
     { "Mode", "1 to 8 draws in background mode 0 to 7, whatever the game chose: other colours, depths and layers", 1, 8 },
     { "Layers shown, main screen", "Turns layers' showing around: 1, 2, 4, 8 for layers 1 to 4, 16 for sprites; add them up", 1, 31 },
     { "Layers shown, second screen", "The same for the second screen, the one colours are mixed with", 1, 31 },
@@ -54,9 +54,9 @@ constexpr PictureSetting kSettings[kPictureBytes] = {
     { "Tile size", "1, 2, 4, 8 for layers 1 to 4: its tiles are 16 pixels where they were 8, and the other way; add them up", 1, 15 },
     { "Sprite sizes", "1 to 8: one of the chip's eight pairs of sprite sizes, whatever the game chose", 1, 8 },
     { "Sprite tiles from", "Reads the sprites' graphics from another part of video memory", 1, 15 },
-    { "Mode 7: zoom", "On a mode 7 picture: 1 to 127 zooms in, 255 down to 129 zooms out", 1, 255 },
+    { "Mode 7: zoom", "On a mode 7 picture: above 0 zooms in, below 0 zooms out", -96, 96, true, 127 },
     { "Mode 7: turn", "On a mode 7 picture: turns it, 256 steps for a full turn", 1, 255 },
-    { "Mode 7: lean", "On a mode 7 picture: slants it, 1 to 127 one way and 255 down to 129 the other", 1, 255 },
+    { "Mode 7: lean", "On a mode 7 picture: slants it, above 0 one way, below 0 the other", -96, 96, true, 127 },
     { "Mode 7: mirror", "On a mode 7 picture: 1 mirrors it sideways, 2 upside down, 3 both", 1, 3 },
     { "Wave: up and down", "A wave in the layers: each line shows a row up to this many above or below its own (length and phase as for the wave)", 2, 24 },
     { "Mirror", "Odd values draw the picture right to left", 1, 1 },
@@ -249,18 +249,6 @@ std::array<int, 2> sprite_heights(int size_select)
 {
     constexpr int kHeights[8][2] = { { 8, 16 }, { 8, 32 }, { 8, 64 }, { 16, 32 }, { 16, 64 }, { 32, 64 }, { 32, 64 }, { 32, 32 } };
     return { kHeights[size_select & 7][0], kHeights[size_select & 7][1] };
-}
-
-size_t clear_picture(MemoryAccess &mem)
-{
-    size_t wrote = 0, n = mem.size(Target::PICTURE);
-    for (uint32_t i = 0; i < n; i++)
-        if (mem.read(Target::PICTURE, i))
-        {
-            mem.write(Target::PICTURE, i, 0);
-            wrote++;
-        }
-    return wrote;
 }
 
 } // namespace corrupt

@@ -1,6 +1,6 @@
 # The sound chip as a memory, and a desk to play it from (roadmap #93)
 
-**Status (2026-12-22):** planned, taken by Mikael (with Claude). The sound half of the picture
+**Status (2026-12-22):** built by Mikael (with Claude), S1 to S6; see *How it went*. Left: listening. The sound half of the picture
 chip (#88, `2026-12-15-picture-chip-plan.md`). Mikael asked for a thorough pass on how it is
 to use, so the window is planned here as carefully as the engine.
 
@@ -41,8 +41,8 @@ plays noise. *Instrument* steps through the game's own directory of samples and 
 entries that hold a real one, so a wrong instrument is a wrong *instrument*.
 
 **It can't run away.** Echo that comes back louder than it left would grow to a roar. The
-amount that comes back is kept below what the echo's filter would let grow, and nothing here
-makes the sound louder than the game does.
+amount that comes back is kept below what the echo's filter would let grow, and only
+the echo adds to the sound: noise, which is always at full swing, is turned down to match.
 
 ## The settings
 
@@ -84,10 +84,10 @@ and a number (value 24) says nothing about what it does.
   it is playing, *On*, *Only* (hear it by itself: how you find out which voice is the bass),
   pitch, instrument.
 - **Whole sound, Notes, Echo:** a slider per setting, with the value **in words** beside it
-  ("3 semitones up", "echo every 240 ms"), never a bare number.
+  ("3 semitones up", "after 240 ms"), never a bare number.
 - **Every row can become a rule** (*Make a Rule…*): the rule editor opens with the place and
   sensible values filled in.
-- **All Back** puts every setting back to the game's; a double click on a slider puts back one.
+- **All Back** puts every setting back to the game's; an arrow beside a changed one puts back that.
 - What you set belongs to the recipe, as paint does, and is kept with it. Undo works.
 - **When you'd hear nothing it says so:** no game, paused, or the sound turned off in the app.
 - Values a *rule* writes move the sliders, so you can watch a strength map work.
@@ -124,4 +124,44 @@ Not planned: a preset list. The settings are explained where they are.
 
 ## How it went
 
-*(To come.)*
+Built 2026-12-22.
+
+**The game never notices, measured.** `corrupt-smoke <rom> <any recipe> 600 0 --sound 3`: 1,800 frames
+of pseudo-play, then 600 played clean, with a second chip whose settings change nothing, and with
+all 41 re-rolled every frame (three seeds). The game's state is hashed each frame.
+
+| Game | Frames whose state differed | Samples a neutral second chip got wrong | A frame, without and with it | Instruments |
+|---|---|---|---|---|
+| Goof Troop | 0 of 1,800 | 0 of 639,746 | 0.35, 0.42 ms | 25 |
+| Pocky & Rocky | 0 of 1,800 | 0 of 639,746 | 0.30, 0.37 ms | 31 |
+| Fire Emblem 4 | 0 of 1,800 | 0 of 639,748 | 0.38, 0.44 ms | 29 |
+| Final Fantasy VI | 0 of 1,800 | 0 of 639,748 | 0.47, 0.54 ms | 24 |
+| Zelda | 0 of 1,800 | 0 of 639,746 | 0.32, 0.40 ms | 28 |
+| Lufia II | 0 of 1,800 | 0 of 768,850 | 0.37, 0.45 ms | 54 |
+
+With every setting changing, about 0.1 ms a frame.
+
+**What the numbers and pictures changed**
+
+- *Noise was three times as loud as the music.* It is turned down now (Goof Troop: 3,241 to 2,147,
+  the music is 2,454).
+- *Slow start made Goof Troop louder* (3,816): it drives its notes' loudness by hand, and the chip's
+  own envelope threw that away. The level and the fall are carried over now (1,831).
+- *The instrument list held junk*: 91 for Goof Troop. The directory has no length; reading past it
+  took samples for entries. It ends where the first sound after it starts, and empty memory is no
+  sound (25).
+- *"As the game set it" beside 25 sliders hid the one you moved.* A setting at rest says nothing.
+- *A pitch slider at rest looked half full.* It is filled from the middle.
+- *The meters were invisible on the Mac while playing*, since the Workshop isn't the active window
+  then.
+- *The rule editor* had a gap under every short page and its summary could lie over the last row,
+  for all memories; and a picked chip setting locked Memory. Fixed for all of them.
+
+**What it doesn't do**
+
+- **Nobody has listened yet.** The tests say that the sound changed, that the game didn't, that echoes
+  die out and that nothing gets much louder; not whether it is any good.
+- Tempo (the game's own program), and MSU-1 music.
+- *Notes never let go* does nothing in a game that never ends its notes itself (Goof Troop).
+- A state saved with settings starts the second chip over from the game's when loaded, so a kept
+  moment's sound can differ in the first notes.

@@ -18,3 +18,9 @@ extern void (*S9xCorruptFrameHook)(void);
 // nonzero when it changed something. The sprite overflow flags the game can read ($213E)
 // are worked out before the first call.
 extern unsigned char (*S9xCorruptDrawHook)(unsigned char before);
+
+// The third hook (#93, the sound chip's settings): apu.cpp defines the pointer. Called with
+// clocks > 0 right before the game's sound chip runs that many, and with clocks 0 as a
+// sample leaves a chip: it may change the sample, and returns 1 to keep it from the speakers
+// (it came from the second chip, not the game's). It changes nothing of the game's chip.
+extern unsigned char (*S9xCorruptSoundHook)(int clocks, int *left, int *right);

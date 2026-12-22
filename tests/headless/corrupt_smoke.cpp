@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --find [every] [targets]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --sound [seeds] [dir] | --find [every] [targets]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -91,6 +91,7 @@
 #include "corrupt/crash_map_keeper.h"
 #include "corrupt/engine.h"
 #include "corrupt/hook.h"
+#include "corrupt/core_sound.h"
 #include "corrupt/picture_chip.h"
 #include "corrupt/value_search.h"
 #include "corrupt/recipe_json.h"
@@ -124,6 +125,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <set>
 #include <random>
@@ -3747,7 +3749,7 @@ int run_gate(const Recipe &base, int frames)
             headless::run_frames(1);
         }
     }
-    clear_picture(memory);
+    clear_chips(memory);
     auto start = headless::save_state();
     std::vector<Pads> pads;
     {
@@ -3815,7 +3817,7 @@ int run_gate(const Recipe &base, int frames)
     };
     auto run = [&](const Recipe &recipe, bool gated, double *ms = nullptr) {
         headless::load_state(start);
-        clear_picture(memory);
+        clear_chips(memory);
         rom.game_loaded(SnesCoreAccess::locked_rom());
         engine.set_memory_triggers(gated ? MemoryTriggers{ { "Flag", flag } } : MemoryTriggers{});
         engine.set_recipe(recipe);
@@ -3869,7 +3871,7 @@ int run_gate(const Recipe &base, int frames)
            (unsigned long long)fired_not, (unsigned long long)(fired + fired_not), frames,
            fired + fired_not == uint64_t(frames) ? "every frame went to one of them" : "MISMATCH");
     bad += fired + fired_not != uint64_t(frames);
-    clear_picture(memory);
+    clear_chips(memory);
 
     // 2 and 3. The recipe, gated twice and ungated.
     Recipe gated = base;
@@ -3931,7 +3933,7 @@ int run_gate(const Recipe &base, int frames)
            off_by, strength_track.size(), strength_track.empty() ? 0.0 : sum / double(strength_track.size()), top,
            strength_track.empty() ? 0.0 : strength_track.back(), off_by == 0 && !strength_track.empty() ? "exact" : "MISMATCH");
     bad += off_by != 0 || strength_track.empty();
-    clear_picture(memory);
+    clear_chips(memory);
     // The recipe with the same map on every rule, from 0, played twice.
     Recipe mapped = base;
     for (auto &r : mapped.rules)
@@ -3946,6 +3948,174 @@ int run_gate(const Recipe &base, int frames)
            (unsigned long long)mapped_a, same ? "the same strengths and the same state at the end" : "DIFFERENT");
     bad += !same;
     printf("result   %s\n", bad ? "a gated or mapped rule did NOT follow its trigger" : "gated and mapped rules followed their trigger");
+    return bad ? 1 : 0;
+}
+
+// --sound [seeds=3] [dir]: the sound chip's settings (#93) on a real game, as --picture does
+// it: the pseudo-player's lead, then the same buttons clean, with a second chip whose settings
+// change nothing (its samples must be the game's own, one by one), and once per seed with every
+// setting re-rolled each frame (the game's state must never differ). Prints what a frame costs
+// with and without the second chip. With a dir, plays one setting (or a few) at a time and
+// writes what is heard as <dir>/<name>.wav, with clean.wav, and how far each is from clean.
+int run_sound(int frames, int seeds, const char *dir)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
+    {
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < lead / 2 || env("CORRUPT_PICTURE_MENUS", 0) != 0;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+    }
+    clear_chips(memory);
+    headless::hear(true);
+    headless::run_frames(2);
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    {
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+            pads.push_back(p.next());
+    }
+    auto game_hash = [] {
+        auto state = headless::save_state();
+        uint64_t h = 0xcbf29ce484222325ULL;
+        for (size_t i = 0; i + chips_in_state() < state.size(); i++)
+            h = (h ^ state[i]) * 0x100000001b3ULL;
+        return h;
+    };
+    struct Heard
+    {
+        std::vector<int16_t> samples;
+        std::vector<uint64_t> game;
+        double ms = 0;
+    };
+    // From the start with these buttons; `each` sets the settings for a frame.
+    auto play = [&](const std::function<void(int)> &each, bool hash) {
+        headless::load_state(start);
+        headless::run_frames(2); // the last play's second chip fades out
+        headless::load_state(start);
+        headless::take_sound();
+        Heard h;
+        for (int i = 0; i < frames; i++)
+        {
+            each(i);
+            access.set_pads(pads[size_t(i)]);
+            auto t0 = std::chrono::steady_clock::now();
+            headless::run_frames(1);
+            h.ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / frames;
+            if (hash)
+                h.game.push_back(game_hash());
+        }
+        h.samples = headless::take_sound();
+        return h;
+    };
+    auto rms = [](const std::vector<int16_t> &s) {
+        double sum = 0;
+        for (auto v : s)
+            sum += double(v) * v;
+        return s.empty() ? 0.0 : std::sqrt(sum / double(s.size()));
+    };
+    auto set = [](std::vector<std::pair<int, int>> to) {
+        return [to = std::move(to)](int i) {
+            if (i == 0)
+                for (auto [at, v] : to)
+                    memory.write(Target::SOUND, uint32_t(at), uint8_t(v));
+        };
+    };
+    auto clean = play([](int) {}, true);
+    printf("sound    %d frames from %d of pseudo-play; %zu samples, loudness %.0f, %zu instruments loaded; %.3f ms a frame\n",
+           frames, lead, clean.samples.size() / 2, rms(clean.samples), size_t(instruments_loaded()), clean.ms);
+    int bad = 0;
+    {
+        auto same = play(set({ { sound::BentByNeighbour, 1 } }), true); // voice 1 has none before it: nothing changes
+        size_t off = 0, n = std::min(same.samples.size(), clean.samples.size());
+        int furthest = 0;
+        for (size_t i = 0; i < n; i++)
+            if (int d = std::abs(same.samples[i] - clean.samples[i]))
+                off++, furthest = std::max(furthest, d);
+        bool ok = same.game == clean.game && same.samples.size() == clean.samples.size();
+        printf("sound    a second chip that changes nothing: %zu of %zu samples differ (by %d at most), the game %s; %.3f ms a "
+               "frame\n",
+               off, n, furthest, ok ? "is the same" : "DIFFERS", same.ms);
+        bad += !ok;
+    }
+    for (int seed = 1; seed <= seeds; seed++)
+    {
+        Rng rng(uint64_t(seed) * 7919);
+        auto with = play(
+            [&](int i) {
+                for (uint32_t b = 0; b < kSoundBytes; b++)
+                    memory.write(Target::SOUND, b, rng.chance(i % 3 ? 0.3 : 1.0) ? uint8_t(rng.range(0, 255)) : 0);
+            },
+            true);
+        int differ = 0;
+        for (int i = 0; i < frames; i++)
+            differ += with.game[size_t(i)] != clean.game[size_t(i)];
+        printf("  seed %d  game differs in %d of %d frames; loudness %.0f; %.3f ms a frame\n", seed, differ, frames, rms(with.samples),
+               with.ms);
+        bad += differ != 0;
+    }
+    if (dir)
+    {
+        namespace fs = std::filesystem;
+        fs::create_directories(dir);
+        auto wav = [&](const std::string &name, const std::vector<int16_t> &samples) {
+            std::ofstream f(fs::path(dir) / (name + ".wav"), std::ios::binary);
+            auto put = [&](uint32_t v, int bytes) {
+                for (int i = 0; i < bytes; i++)
+                    f.put(char(v >> (8 * i)));
+            };
+            uint32_t data = uint32_t(samples.size() * 2);
+            f << "RIFF", put(36 + data, 4), f << "WAVEfmt ", put(16, 4), put(1, 2), put(2, 2), put(32040, 4), put(32040 * 4, 4);
+            put(4, 2), put(16, 2), f << "data", put(data, 4);
+            for (auto v : samples)
+                put(uint16_t(v), 2);
+        };
+        wav("clean", clean.samples);
+        struct Take
+        {
+            const char *name;
+            std::vector<std::pair<int, int>> to;
+        };
+        const Take takes[] = {
+            { "pitch-down", { { sound::Pitch, 256 - 24 } } },
+            { "pitch-up", { { sound::Pitch, 40 } } },
+            { "out-of-tune", { { sound::OutOfTune, 12 } } },
+            { "wobble", { { sound::WobbleAmount, 14 } } },
+            { "muffled", { { sound::Muffled, 160 } } },
+            { "thin", { { sound::Thin, 170 } } },
+            { "coarse-steps", { { sound::CoarseSteps, 10 } } },
+            { "coarse-speed", { { sound::CoarseSpeed, 10 } } },
+            { "robot", { { sound::Robot, 24 } } },
+            { "stutter", { { sound::Stutter, 30 } } },
+            { "backwards", { { sound::Backwards, 60 } } },
+            { "other-instruments", { { 21, 1 }, { 22, 1 }, { 23, 1 }, { 24, 1 }, { 25, 1 }, { 26, 1 }, { 27, 1 }, { 28, 1 } } },
+            { "voice-1-only", { { sound::Silenced, 254 } } },
+            { "as-noise", { { sound::AsNoise, 85 }, { sound::NoisePitch, 28 } } },
+            { "bent-by-neighbours", { { sound::BentByNeighbour, 254 } } },
+            { "never-let-go", { { sound::NeverLetGo, 255 } } },
+            { "slow-start", { { sound::SlowStart, 8 } } },
+            { "plucked", { { sound::DieAway, 26 } } },
+            { "echo", { { sound::EchoLoudness, 100 }, { sound::EchoTime, 12 }, { sound::EchoComesBack, 90 } } },
+        };
+        for (auto &t : takes)
+        {
+            auto h = play(set(t.to), false);
+            double off = 0;
+            for (size_t i = 0; i < std::min(h.samples.size(), clean.samples.size()); i++)
+                off += std::pow(double(h.samples[i]) - clean.samples[i], 2);
+            off = std::sqrt(off / double(std::max<size_t>(1, clean.samples.size())));
+            printf("  %-20s loudness %5.0f, away from clean by %5.0f\n", t.name, rms(h.samples), off);
+            wav(t.name, h.samples);
+        }
+    }
+    clear_chips(memory);
+    printf("result   %s\n", bad ? "the game DID notice" : "the game never noticed");
     return bad ? 1 : 0;
 }
 
@@ -3973,7 +4143,7 @@ int run_picture(int frames, int seeds, const char *dir)
                 printf("  frame %d: mode %d\n", i + 1, SnesCoreAccess::video_layout().mode);
         }
     }
-    clear_picture(memory);
+    clear_chips(memory);
     auto start = headless::save_state();
     std::vector<Pads> pads;
     {
@@ -3984,7 +4154,7 @@ int run_picture(int frames, int seeds, const char *dir)
     }
     auto game_hash = [] {
         auto state = headless::save_state();
-        std::fill(state.end() - (kPictureBytes + 1 + 4), state.end() - 5, uint8_t(0)); // not the lens itself
+        std::fill(state.end() - std::ptrdiff_t(chips_in_state()), state.end(), uint8_t(0)); // not the lens itself
         uint64_t h = 0xcbf29ce484222325ULL;
         for (uint8_t b : state)
             h = (h ^ b) * 0x100000001b3ULL;
@@ -4020,7 +4190,7 @@ int run_picture(int frames, int seeds, const char *dir)
                changed, ms / frames);
         worst = std::max(worst, differ);
     }
-    clear_picture(memory);
+    clear_chips(memory);
     if (dir)
     {
         namespace fs = std::filesystem;
@@ -4082,7 +4252,7 @@ int run_picture(int frames, int seeds, const char *dir)
             Picture pic;
             access.picture(pic, false);
             headless::write_png(std::string(dir) + "/" + shot.name + ".png", pic);
-            clear_picture(memory);
+            clear_chips(memory);
         }
         printf("  %zu pictures in %s\n", shots.size(), dir);
     }
@@ -4371,6 +4541,8 @@ int main(int argc, char **argv)
         return run_gate(*parsed.recipe, frames);
     if (argc > 5 && std::string(argv[5]) == "--picture")
         return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
+    if (argc > 5 && std::string(argv[5]) == "--sound")
+        return run_sound(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--scripts")
         return run_scripts(frames);
     if (argc > 6 && std::string(argv[5]) == "--clip")

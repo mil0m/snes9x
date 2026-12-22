@@ -17,6 +17,7 @@
 #include "Starters.hpp"
 #include "SurvivorsPanel.hpp"
 #include "UiKit.hpp"
+#include "SoundPage.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "ExploreRunner.hpp"
@@ -299,7 +300,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
 void CorruptionDock::openWorkshopAgain()
 {
     int page = app.config->corruption_workshop_page;
-    openWorkshop(page >= 0 && page <= int(WorkshopPage::Moments) ? WorkshopPage(page) : WorkshopPage::Recipe);
+    openWorkshop(page >= 0 && page <= int(WorkshopPage::Sound) ? WorkshopPage(page) : WorkshopPage::Recipe);
 }
 
 void CorruptionDock::openGuide(const QString &section)
@@ -485,6 +486,73 @@ void CorruptionDock::tour(const QString &dir)
         {
             memory->setCurrentIndex(0);
             emit memory->activated(0);
+        }
+    });
+    // The sound chip (#93): the Sound page as the game plays, with settings moved, and with a
+    // starter's rules moving them; and one of those rules in the editor.
+    steps->push_back([=] {
+        CorruptionSession::get().newRecipe({});
+        CorruptionSession::get().setActive(true);
+    });
+    steps->push_back([=, this] {
+        openWorkshop(WorkshopPage::Sound);
+        workshop->soundPage()->look();
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "06h-workshop-sound");
+        auto &session = CorruptionSession::get();
+        session.setSound(sound::Pitch, uint8_t(-20), true);
+        session.setSound(sound::Muffled, 120, true);
+        session.setSound(sound::Voice1Pitch + 2, 32, true);
+        session.setSound(sound::Voice1Instrument + 2, 3, true);
+        session.setSound(sound::EchoLoudness, 90, true);
+        workshop->resize(workshop->width(), 1440);
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "06i-workshop-sound-changed");
+        auto now = CorruptionSession::get().sound();
+        log(QString("sound: %1 instruments loaded, %2 settings kept, voice 3 plays %3 where the game asked for %4")
+                .arg(now.instruments)
+                .arg(std::count(now.kept.begin(), now.kept.end(), true))
+                .arg(now.playing.voices[2].instrument)
+                .arg(now.playing.voices[2].own));
+        openWorkshop(WorkshopPage::Recipe);
+        workshop->refresh();
+        shot(workshop, "06j-workshop-recipe-keeps-sound");
+        CorruptionSession::get().setActive(true);
+    });
+    steps->push_back([] {}); // the guard needs somewhere to go back to
+    steps->push_back([=] {
+        // It crashed, right after the sliders moved: the game goes back, they stay (#93).
+        CorruptionSession::get().setSound(sound::Robot, 30, true);
+        CorruptionSession::get().markCrash();
+    });
+    steps->push_back([=] {
+        auto after = CorruptionSession::get().sound();
+        log(QString("sound after going back (%1): pitch %2, robot %3")
+                .arg(qs(CorruptionSession::get().status().last_crash))
+                .arg(int(int8_t(after.now[sound::Pitch])))
+                .arg(after.now[sound::Robot]));
+        CorruptionSession::get().soundUndo();
+        log(QString("sound after Undo: robot %1").arg(CorruptionSession::get().sound().now[sound::Robot]));
+        load(":/corruption-examples/sound-drunk-band.json");
+        openWorkshop(WorkshopPage::Sound);
+    });
+    for (int i = 0; i < 3; i++)
+        steps->push_back([] {}); // until its rules have fired
+    steps->push_back([=, this] {
+        shot(workshop, "06k-workshop-sound-rules");
+        workshop->resize(workshop->width(), 720);
+        auto status = CorruptionSession::get().status();
+        log(QString("sound starter: %1 rules, %2 crashes").arg(status.rules.size()).arg(status.crashes));
+        if (!status.rules.empty())
+        {
+            SizedMemory sizes;
+            sizes.sizes = status.sizes;
+            RuleEditor editor(status.rules[0], CorruptionSession::get().regions(), sizes, this);
+            editor.show();
+            editor.adjustSize();
+            shot(&editor, "06l-rule-editor-sound");
         }
     });
     // A live ROM recipe for a while: the instant revert catches what derails (#51).

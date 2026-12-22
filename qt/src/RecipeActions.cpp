@@ -264,11 +264,20 @@ void RecipeActions::addRule()
 {
     if (!control.status().has_recipe)
         return tell(QObject::tr("Load a recipe or start a new one first"), true);
-    auto rule = editor(default_rule(), QObject::tr("Add Rule"));
+    addRule(default_rule(), QObject::tr("Add Rule"));
+}
+
+bool RecipeActions::addRule(const Rule &from, const QString &title)
+{
+    auto rule = editor(from, title);
     if (!rule)
-        return;
+        return false;
     if (auto err = control.addRule(*rule); !err.empty())
+    {
         tell(QObject::tr("Couldn't add the rule: %1").arg(qs(err)), true);
+        return false;
+    }
+    return true;
 }
 
 void RecipeActions::editRule(int row)

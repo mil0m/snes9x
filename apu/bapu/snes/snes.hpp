@@ -7,6 +7,9 @@
 
 #define debugvirtual
 
+// The corruption tooling's second sound chip (corrupt/hook.h); null in every other front end.
+extern unsigned char (*S9xCorruptSoundHook)(int clocks, int *left, int *right);
+
 namespace SNES
 {
 

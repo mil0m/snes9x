@@ -30,6 +30,7 @@
 #include "corrupt/paint_store.h"
 #include "corrupt/paint_watch.h"
 #include "corrupt/core_picture.h"
+#include "corrupt/core_sound.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rng.h"
 #include "corrupt/value_search.h"
@@ -2429,7 +2430,7 @@ struct Scene
     // The state with its lens bytes blanked: what the game is.
     static std::vector<uint8_t> game_of(std::vector<uint8_t> state)
     {
-        std::fill(state.end() - (kPictureBytes + 1 + 4), state.end() - 5, uint8_t(0));
+        std::fill(state.end() - std::ptrdiff_t(chips_in_state()), state.end(), uint8_t(0));
         return state;
     }
     // From the start, `frames` on with these settings.
@@ -2589,7 +2590,7 @@ TEST_SUITE("picture chip (#88)")
         CHECK(s.memory.read(Target::WRAM, testrom::picture::kSum) != 0);
 
         // Cleared, the picture is the game's own again.
-        clear_picture(s.memory);
+        clear_chips(s.memory);
         headless::run_frames(1);
         auto after_clear = headless::frame_hash();
         REQUIRE(headless::load_state(s.start));
@@ -2603,7 +2604,7 @@ TEST_SUITE("picture chip (#88)")
         s.memory.write(Target::PICTURE, pc::ShiftX, 40);
         s.memory.write(Target::PICTURE, pc::Mode, 3);
         auto with = headless::save_state();
-        clear_picture(s.memory);
+        clear_chips(s.memory);
         CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 0);
         REQUIRE(headless::load_state(with));
         CHECK(s.memory.read(Target::PICTURE, pc::ShiftX) == 40);
@@ -2613,7 +2614,7 @@ TEST_SUITE("picture chip (#88)")
         CHECK(s.memory.data(Target::PICTURE)[pc::ShiftX] == 40);
 
         // The first trailer (#86), from before there was a lens: RangeTimeOver, EndY, "SXT1".
-        std::vector<uint8_t> older(with.begin(), with.end() - (kPictureBytes + 1 + 4));
+        std::vector<uint8_t> older(with.begin(), with.end() - std::ptrdiff_t(chips_in_state()));
         for (char c : { 'S', 'X', 'T', '1' })
             older.push_back(uint8_t(c));
         REQUIRE(headless::load_state(older));
@@ -2621,12 +2622,12 @@ TEST_SUITE("picture chip (#88)")
 
         // No trailer at all (a state Snes9x saved itself): the lens stays as it is.
         s.memory.write(Target::PICTURE, pc::Lean, 7);
-        std::vector<uint8_t> bare(with.begin(), with.end() - (3 + kPictureBytes + 1 + 4));
+        std::vector<uint8_t> bare(with.begin(), with.end() - std::ptrdiff_t(3 + chips_in_state()));
         REQUIRE(headless::load_state(bare));
         CHECK(s.memory.read(Target::PICTURE, pc::Lean) == 7);
 
         // A state from a build with fewer settings: those it has, the rest 0.
-        std::vector<uint8_t> fewer(with.begin(), with.end() - (kPictureBytes + 1 + 4));
+        std::vector<uint8_t> fewer(with.begin(), with.end() - std::ptrdiff_t(chips_in_state()));
         fewer.push_back(40); // one setting: sideways
         fewer.push_back(1);
         for (char c : { 'S', 'X', 'T', '2' })
@@ -2656,6 +2657,280 @@ TEST_SUITE("picture chip (#88)")
         CHECK(h.control.between_frames(h.engine, h.access, &h.rom) == RunControl::Started::Fresh);
         CHECK(h.memory.read(Target::PICTURE, pc::ShiftX) == 0);
         clear_picture_lens();
+    }
+}
+
+// The sound chip as a memory (#93): Target::SOUND changes what is heard and nothing else.
+namespace
+{
+namespace sc = corrupt::sound;
+
+struct Band
+{
+    CoreMemory memory;
+    std::vector<uint8_t> start;
+
+    Band()
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_sound()));
+        clear_sound_changes();
+        headless::hear(true);
+        headless::run_frames(60);
+        start = headless::save_state();
+    }
+    ~Band()
+    {
+        clear_sound_changes();
+        headless::run_frames(2);
+        headless::hear(false);
+    }
+    static std::vector<uint8_t> game_of(std::vector<uint8_t> state)
+    {
+        std::fill(state.end() - std::ptrdiff_t(chips_in_state()), state.end(), uint8_t(0));
+        return state;
+    }
+    struct After
+    {
+        std::vector<int16_t> heard;
+        std::vector<uint8_t> game;
+    };
+    // The start, heard from the game's own chip: two frames without settings let the last run's
+    // second chip fade out first.
+    void rewind()
+    {
+        REQUIRE(headless::load_state(start));
+        headless::run_frames(2);
+        REQUIRE(headless::load_state(start));
+        headless::take_sound();
+    }
+    After after(std::initializer_list<std::pair<int, int>> set, int frames = 40)
+    {
+        rewind();
+        for (auto [at, v] : set)
+            memory.write(Target::SOUND, uint32_t(at), uint8_t(v));
+        headless::run_frames(frames);
+        return { headless::take_sound(), game_of(headless::save_state()) };
+    }
+};
+
+double loudness(const std::vector<int16_t> &s)
+{
+    double sum = 0;
+    for (auto v : s)
+        sum += double(v) * v;
+    return s.empty() ? 0 : std::sqrt(sum / double(s.size()));
+}
+// How often the left side crosses zero: higher for higher notes.
+int crossings(const std::vector<int16_t> &s)
+{
+    int n = 0;
+    for (size_t i = 2; i < s.size(); i += 2)
+        n += (s[i] < 0) != (s[i - 2] < 0);
+    return n;
+}
+} // namespace
+
+TEST_SUITE("sound chip (#93)")
+{
+    TEST_CASE("the test ROM plays, and reads the chip back")
+    {
+        Band b;
+        auto clean = b.after({});
+        CHECK(clean.heard.size() > 40000); // 40 frames of about 533 pairs
+        CHECK(loudness(clean.heard) > 500);
+        CHECK(b.memory.read(Target::WRAM, testrom::sound::kSum) != 0);
+        CHECK(b.after({}).heard == clean.heard); // and it replays
+        auto have = instruments(S9xAPUGetRAM(), uint8_t(testrom::sound::kDirectory >> 8));
+        CHECK(have == std::vector<uint8_t>{ 0, 1, 3 });
+        auto now = sound_now();
+        int loudest = 0;
+        for (int i = 0; i < 8; i++, headless::run_frames(1)) // a note that starts is silent for a moment
+            loudest = std::max(loudest, sound_now().voices[0].level);
+        CHECK(instruments_loaded() == 3);
+        CHECK(now.echo);
+        CHECK(loudest > 50);
+        CHECK(now.voices[1].instrument == 1);
+        CHECK(now.voices[5].level == 0);
+        CHECK_FALSE(now.changed);
+    }
+
+    TEST_CASE("the second chip with settings that change nothing plays the very same samples")
+    {
+        Band b;
+        auto clean = b.after({});
+        // Values other than 0 that do nothing here: a wobble's speed without a wobble, voice 1
+        // bent by the one before it (it has none), and noise's pitch, with no voice on noise.
+        auto same = b.after({ { sc::WobbleSpeed, 40 }, { sc::BentByNeighbour, 1 } }, 200);
+        auto longer = b.after({}, 200);
+        CHECK(same.heard.size() == longer.heard.size());
+        CHECK(same.heard == longer.heard);
+        CHECK(same.game == longer.game);
+    }
+
+    TEST_CASE("every kind of setting changes the sound, and the game is the same as without it")
+    {
+        Band b;
+        auto clean = b.after({});
+        struct Try
+        {
+            const char *what;
+            std::initializer_list<std::pair<int, int>> set;
+        };
+        const Try tries[] = {
+            { "pitch", { { sc::Pitch, 24 } } },
+            { "out of tune", { { sc::OutOfTune, 20 } } },
+            { "wobble", { { sc::WobbleAmount, 20 } } },
+            { "quieter", { { sc::Quieter, 100 } } },
+            { "sides", { { sc::Sides, 1 } } },
+            { "muffled", { { sc::Muffled, 120 } } },
+            { "thin", { { sc::Thin, 120 } } },
+            { "steps", { { sc::CoarseSteps, 10 } } },
+            { "speed", { { sc::CoarseSpeed, 8 } } },
+            { "robot", { { sc::Robot, 20 } } },
+            { "stutter", { { sc::Stutter, 20 } } },
+            { "backwards", { { sc::Backwards, 20 } } },
+            { "voice 1's pitch", { { sc::Voice1Pitch, 16 } } },
+            { "voice 2's instrument", { { sc::Voice1Instrument + 1, 1 } } },
+            { "voice 1 silenced", { { sc::Silenced, 1 } } },
+            { "voice 1 as noise", { { sc::AsNoise, 1 } } },
+            { "voice 2 bent by voice 1", { { sc::BentByNeighbour, 2 } } },
+            { "slow start", { { sc::SlowStart, 8 } } },
+            { "die away", { { sc::DieAway, 25 } } },
+            { "echo on voice 2", { { sc::EchoVoices, 2 } } },
+            { "echo's loudness", { { sc::EchoLoudness, 100 } } },
+            { "echo's time", { { sc::EchoTime, 9 } } },
+            { "echo comes back", { { sc::EchoComesBack, 110 } } },
+            { "echo's tone", { { sc::EchoTone, 3 } } },
+        };
+        for (auto &t : tries)
+        {
+            CAPTURE(t.what);
+            auto with = b.after(t.set);
+            CHECK(with.heard != clean.heard);
+            CHECK(with.heard.size() == clean.heard.size()); // no sample lost or made up
+            CHECK(with.game == clean.game);
+        }
+        CHECK(crossings(b.after({ { sc::Pitch, 96 } }).heard) > crossings(clean.heard) * 3 / 2); // an octave up
+        CHECK(crossings(b.after({ { sc::Pitch, 256 - 96 } }).heard) < crossings(clean.heard) * 3 / 4);
+        CHECK(loudness(b.after({ { sc::Quieter, 128 } }).heard) < loudness(clean.heard) * 0.6);
+        // All voices silent and no echo left: nothing at all once the fade is over.
+        auto silent = b.after({ { sc::Silenced, 255 }, { sc::EchoVoices, 1 } }, 200).heard;
+        CHECK(loudness({ silent.end() - 2000, silent.end() }) < 2);
+    }
+
+    TEST_CASE("300 frames with every setting re-rolled each frame: the game never notices, and it is the game's own sound after")
+    {
+        Band b;
+        REQUIRE(headless::load_state(b.start));
+        std::vector<std::vector<uint8_t>> clean;
+        for (int f = 0; f < 300; f++)
+        {
+            headless::run_frames(1);
+            clean.push_back(Band::game_of(headless::save_state()));
+        }
+        headless::take_sound();
+        headless::run_frames(30);
+        auto own = headless::take_sound();
+
+        REQUIRE(headless::load_state(b.start));
+        Rng rng(2026);
+        int differ = 0;
+        for (int f = 0; f < 300; f++)
+        {
+            for (uint32_t i = 0; i < kSoundBytes; i++)
+                b.memory.write(Target::SOUND, i, rng.chance(f % 3 ? 0.3 : 1.0) ? uint8_t(rng.range(0, 255)) : 0);
+            headless::run_frames(1);
+            differ += Band::game_of(headless::save_state()) != clean[size_t(f)];
+        }
+        CHECK(differ == 0);
+        headless::take_sound();
+        clear_chips(b.memory);
+        headless::run_frames(30);
+        auto after = headless::take_sound();
+        REQUIRE(after.size() == own.size());
+        // Past the fade, sample for sample.
+        CHECK(std::equal(after.begin() + 2000, after.end(), own.begin() + 2000));
+        CHECK_FALSE(sound_now().changed);
+    }
+
+    TEST_CASE("an echo that comes back as much as it can still dies out")
+    {
+        Band b;
+        for (int tone : { 0, 1, 2, 3, 4 })
+        {
+            CAPTURE(tone);
+            b.after({ { sc::EchoLoudness, 127 }, { sc::EchoComesBack, 127 }, { sc::EchoTone, tone }, { sc::EchoTime, 1 } }, 60);
+            b.memory.write(Target::SOUND, sc::Silenced, 255); // nothing new goes in
+            headless::run_frames(200);
+            headless::take_sound();
+            headless::run_frames(20);
+            CHECK(loudness(headless::take_sound()) < 30);
+        }
+    }
+
+    TEST_CASE("a save state carries the settings, one from before has none, and frames nobody hears leave the sound alone")
+    {
+        Band b;
+        b.memory.write(Target::SOUND, sc::Pitch, 40);
+        b.memory.write(Target::PICTURE, pc::Lean, 5);
+        auto with = headless::save_state();
+        clear_chips(b.memory);
+        REQUIRE(headless::load_state(with));
+        CHECK(b.memory.read(Target::SOUND, sc::Pitch) == 40);
+        CHECK(b.memory.read(Target::PICTURE, pc::Lean) == 5);
+        CHECK(b.memory.data(Target::SOUND)[sc::Pitch] == 40);
+
+        // The second trailer (#88): the picture's settings only.
+        std::vector<uint8_t> older(with.begin(), with.end() - std::ptrdiff_t(kSoundBytes + 1 + 4));
+        for (char c : { 'S', 'X', 'T', '2' })
+            older.push_back(uint8_t(c));
+        REQUIRE(headless::load_state(older));
+        CHECK(b.memory.read(Target::SOUND, sc::Pitch) == 0);
+        CHECK(b.memory.read(Target::PICTURE, pc::Lean) == 5);
+        clear_chips(b.memory);
+
+        // Every frame followed by three unseen ones with other settings, as a spread test does.
+        auto plain = b.after({ { sc::Pitch, 12 }, { sc::EchoLoudness, 90 } }, 30);
+        b.rewind();
+        b.memory.write(Target::SOUND, sc::Pitch, 12);
+        b.memory.write(Target::SOUND, sc::EchoLoudness, 90);
+        SnesCoreAccess access;
+        for (int f = 0; f < 30; f++)
+        {
+            headless::run_frames(1);
+            auto real = access.save_state();
+            access.begin_unseen();
+            b.memory.write(Target::SOUND, sc::Robot, 30);
+            for (int i = 0; i < 3; i++)
+                access.run_unseen_frame();
+            REQUIRE(access.load_state(real));
+            access.end_unseen();
+        }
+        auto tested = headless::take_sound();
+        CHECK(tested.size() == plain.heard.size());
+        CHECK(tested == plain.heard);
+        clear_picture_lens();
+    }
+
+    TEST_CASE("a recipe on the sound, guarded: a place by name, below 0, and the next run starts without it")
+    {
+        auto parsed = parse_recipe(R"({"format":1,"name":"band","seed":7,"rules":[
+            {"name":"bend","range":"Whole sound: pitch","op":{"type":"random","min":-32,"max":-1},"when":{"every_frames":5}},
+            {"name":"echo","range":"Echo","op":{"type":"random","min":1,"max":60},"when":{"every_frames":30},"count":4}]})",
+                                   {});
+        REQUIRE(parsed.recipe);
+        Harness h(testrom::build_sound(), *parsed.recipe, PolicyKind::Reroll);
+        h.run(240);
+        CHECK(h.outcomes.empty());
+        CHECK(h.memory.read(Target::SOUND, sc::Pitch) >= 256 - 32);
+        CHECK(h.memory.read(Target::SOUND, sc::EchoLoudness) != 0);
+        h.engine.hold_starts(true);
+        h.engine.set_active(false);
+        h.engine.set_active(true);
+        CHECK(h.control.between_frames(h.engine, h.access, &h.rom) == RunControl::Started::Fresh);
+        CHECK(h.memory.read(Target::SOUND, sc::Pitch) == 0);
+        clear_sound_changes();
     }
 }
 

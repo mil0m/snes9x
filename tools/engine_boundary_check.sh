@@ -1,6 +1,6 @@
 #!/bin/bash
-# The engine (corrupt/) reaches the Snes9x core through three glue files only (#75, parked):
-# core_access.cpp, core_memory.cpp and core_picture.cpp, plus the hook pointers in hook.h. Anything else in
+# The engine (corrupt/) reaches the Snes9x core through four glue files only (#75, parked):
+# core_access.cpp, core_memory.cpp, core_picture.cpp and core_sound.cpp, plus the hook pointers in hook.h. Anything else in
 # corrupt/ that includes a core header, or declares a core global itself, fails here, so
 # the engine stays something another emulator could host. See
 # docs/corruption/2026-11-03-platforms-plan.md.
@@ -8,7 +8,7 @@
 #   tools/engine_boundary_check.sh [engine dir]   (default: corrupt)
 set -u
 dir="${1:-corrupt}"
-glue="core_access.cpp core_memory.cpp core_picture.cpp hook.h"
+glue="core_access.cpp core_memory.cpp core_picture.cpp core_sound.cpp hook.h"
 failed=0
 for f in "$dir"/*.cpp "$dir"/*.h; do
   [ -e "$f" ] || continue

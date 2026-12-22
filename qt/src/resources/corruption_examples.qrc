@@ -22,6 +22,10 @@
     <file alias="rom-function-flicker.json">../../../docs/corruption/examples/rom-function-flicker.json</file>
     <file alias="rom-pointer-swap.json">../../../docs/corruption/examples/rom-pointer-swap.json</file>
     <file alias="rom-region-shift.json">../../../docs/corruption/examples/rom-region-shift.json</file>
+    <file alias="sound-broken-tape.json">../../../docs/corruption/examples/sound-broken-tape.json</file>
+    <file alias="sound-drunk-band.json">../../../docs/corruption/examples/sound-drunk-band.json</file>
+    <file alias="sound-underwater-on-a-key.json">../../../docs/corruption/examples/sound-underwater-on-a-key.json</file>
+    <file alias="sound-wrong-instruments.json">../../../docs/corruption/examples/sound-wrong-instruments.json</file>
     <file alias="sprite-jitter.json">../../../docs/corruption/examples/sprite-jitter.json</file>
     <file alias="stat-swap-hotkey.json">../../../docs/corruption/examples/stat-swap-hotkey.json</file>
     <file alias="tile-rot.json">../../../docs/corruption/examples/tile-rot.json</file>

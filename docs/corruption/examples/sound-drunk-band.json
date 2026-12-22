@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "name": "Sound: drunk band",
+  "notes": "Every voice drifts out of tune its own way, and the whole band sways up and down. It gets better and worse every five seconds. Only what you hear changes, never the game.",
+  "seed": 1201,
+  "rules": [
+    {
+      "name": "out of tune",
+      "target": "sound",
+      "range": "Whole sound: out of tune",
+      "op": {
+        "type": "random",
+        "min": 4,
+        "max": 24
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    },
+    {
+      "name": "sway",
+      "target": "sound",
+      "range": "Wobble: how far",
+      "op": {
+        "type": "random",
+        "min": 6,
+        "max": 28
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    },
+    {
+      "name": "how fast",
+      "target": "sound",
+      "range": "Wobble: speed",
+      "op": {
+        "type": "random",
+        "min": 2,
+        "max": 20
+      },
+      "when": {
+        "every_frames": 300
+      },
+      "count": 1
+    }
+  ]
+}

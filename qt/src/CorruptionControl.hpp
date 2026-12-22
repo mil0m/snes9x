@@ -6,6 +6,7 @@
 #include "corrupt/policy.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
+#include "corrupt/sound_chip.h"
 #include "corrupt/value_search.h"
 
 #include <array>
@@ -77,6 +78,7 @@ struct PanelStatus
     std::vector<corrupt::KeptItem> kept; // what the recipe keeps besides its rules (#63)
     size_t pins = 0;        // ROM changes the recipe keeps
     size_t patched = 0;     // painted bytes kept in the recipe
+    size_t sound_set = 0;   // ...and sound settings (#93)
     corrupt::CodeCoverage code; // the code map (everyone's), updated every few seconds
     size_t jump_tables = 0;     // jump tables found (everyone's), updated with it
     size_t jump_swappable = 0;  // ...of which have another entry to swap with
@@ -111,6 +113,19 @@ struct FindState
     size_t answers = 0; // answers given
     std::string last;   // the last answer in words ("went up"), or empty
     std::vector<corrupt::ValueHit> hits;
+};
+
+// The sound chip's settings (#93), as the Sound page shows them.
+struct SoundState
+{
+    bool game_loaded = false;
+    bool muted = false;                    // the app's own sound is off
+    corrupt::SoundBytes now{};             // the settings as they are, whoever set them
+    std::array<bool, corrupt::kSoundBytes> kept{}; // the recipe starts with this one
+    std::array<bool, corrupt::kSoundBytes> ruled{}; // a rule that's on writes to this one
+    corrupt::SoundNow playing;             // each voice; the loudest it was since the last look
+    int instruments = 0;                   // how many the game has loaded
+    bool can_undo = false;                 // the last thing painted was one of these
 };
 
 // Remote control from a browser (#53), as the Sharing page shows it.
@@ -226,6 +241,13 @@ class CorruptionControl
     }
     // The game's memory triggers (#90), for a rule's When.
     virtual corrupt::MemoryTriggers triggers() { return {}; }
+
+    // The sound chip's settings (#93). One is heard at once and kept in the recipe, 0 (as the
+    // game set it) takes it out again. `done` ends a change (a slider let go): one Undo each.
+    virtual SoundState sound() { return {}; }
+    virtual std::string setSound(uint32_t /*offset*/, uint8_t /*value*/, bool /*done*/) { return "No game loaded"; }
+    virtual void soundBack() {} // every setting to 0, and out of the recipe; one Undo
+    virtual void soundUndo() {}
 
     // Remote control.
     virtual RemoteState remote() = 0;

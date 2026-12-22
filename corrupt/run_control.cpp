@@ -1,5 +1,5 @@
 #include "run_control.h"
-#include "picture_chip.h"
+#include "chips.h"
 
 namespace corrupt
 {
@@ -12,7 +12,7 @@ RunControl::Started RunControl::between_frames(Engine &engine, CoreAccess &core,
     bool classic = false;
     if (rom)
     {
-        clear_picture(*rom); // the lens of the run before (#88), so the state saved below has none
+        clear_chips(*rom); // the chips' settings of the run before (#88, #93), so the state saved below has none
         rom->restore_clean();
         pins = engine.apply_pins(*rom); // before the rules, onto the clean ROM
         engine.apply_switches(*rom);     // kill switches that start off (#34)

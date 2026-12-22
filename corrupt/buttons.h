@@ -42,6 +42,7 @@ struct KeptItem
         Protect,
         Pins,
         Paint,
+        Chip, // the picture or sound settings it starts with (#93); `at` is the Target
     };
     Kind kind = Kind::Switch;
     uint32_t at = 0;     // a switch's or protect's entry, a change's address; 0 for pins and paint

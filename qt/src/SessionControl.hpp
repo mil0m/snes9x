@@ -85,6 +85,11 @@ class SessionControl : public CorruptionControl
                              std::optional<bool> good) override;
     std::string rater() override;
 
+    SoundState sound() override;
+    std::string setSound(uint32_t offset, uint8_t value, bool done) override;
+    void soundBack() override;
+    void soundUndo() override;
+
     RemoteState remote() override;
     std::string setRemote(bool on) override;
     void setRemoteAddress(const std::string &address) override;

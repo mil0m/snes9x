@@ -14,6 +14,11 @@ bool load_rom_memory(const std::vector<uint8_t> &rom);
 void run_frames(int n);
 uint64_t frame_hash(); // hash of the last rendered picture
 
+// Sound (#93). It is dropped unless hear(true) was called; then every sample the chip makes is
+// kept, left and right in turn, as the game's 32 kHz, until take_sound() hands them over.
+void hear(bool on);
+std::vector<int16_t> take_sound();
+
 std::vector<uint8_t> save_state();
 bool load_state(const std::vector<uint8_t> &state);
 

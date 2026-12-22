@@ -9,6 +9,7 @@
 extern "C" { typedef void (*dsp_copy_func_t)( unsigned char** io, void* state, size_t ); }
 
 class SPC_DSP {
+	friend struct SecondChip; // corrupt/core_sound.cpp
 public:
 	typedef BOOST::uint8_t uint8_t;
 

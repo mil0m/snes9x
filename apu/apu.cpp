@@ -28,6 +28,8 @@ static const int APU_DENOMINATOR_PAL    = 709379;
 // for use with SoundSync, multiplied by 2, for left and right samples.
 static const int MINIMUM_BUFFER_SIZE = 550 * 2;
 
+unsigned char (*S9xCorruptSoundHook)(int clocks, int *left, int *right) = NULL;
+
 namespace SNES {
 #include "bapu/dsp/blargg_endian.h"
 CPU cpu;

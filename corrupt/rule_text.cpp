@@ -1,4 +1,5 @@
 #include "rule_text.h"
+#include "chips.h"
 
 #include "area_ops.h"
 #include "code_aim.h"
@@ -61,7 +62,7 @@ std::string describe_strength(const Rule &rule, double all_rules)
             return std::to_string(n) + (n == 1 ? " jump table entry" : " jump table entries");
         if (is_script_op(op.type))
             return std::to_string(n) + (n == 1 ? " script command" : " script commands");
-        return plural(n, is_code_op(op.type) ? "instruction" : op.type == OpType::Kill ? "function" : "byte");
+        return plural(n, is_code_op(op.type) ? "instruction" : op.type == OpType::Kill ? "function" : is_chip(rule.range.target) ? "setting" : "byte");
     };
     // Add and Flip bits also hit softer (scaled_op); the rest only do less of it.
     std::string how;
@@ -111,6 +112,11 @@ std::string describe_op(const Rule &rule)
         text = "add " + std::to_string(op.min) + ".." + std::to_string(op.max) + (op.clamp ? " clamped" : "");
         break;
     case OpType::Random:
+        if (is_chip(rule.range.target) && rule.range.length() == 1) // in the setting's own words (#93)
+        {
+            auto words = [&](int v) { return chip_value_text(rule.range.target, rule.range.first, v); };
+            return op.min == op.max ? "set to " + words(op.min) : "random, " + words(op.min) + " to " + words(op.max);
+        }
         text = "random " + std::to_string(op.min) + ".." + std::to_string(op.max);
         break;
     case OpType::Bitflip:
@@ -148,6 +154,8 @@ std::string describe_op(const Rule &rule)
     case OpType::Stamp:
         return "stamp from " + hex_address(op.source, rule.range.target);
     case OpType::Fill:
+        if (is_chip(rule.range.target) && rule.range.length() == 1)
+            return "set to " + chip_value_text(rule.range.target, rule.range.first, op.value.value_or(0));
         return "fill " + hex2(op.value.value_or(0));
     case OpType::OpcodeSwap: text = "swap opcodes"; break;
     case OpType::BranchFlip: text = "flip branches"; break;
@@ -229,6 +237,8 @@ namespace
 std::string range_text(const Rule &rule)
 {
     std::string where = target_name(rule.range.target);
+    if (is_chip(rule.range.target) && !rule.region.empty())
+        return where + " · " + rule.region; // "sound · Echo: time"
     if (!rule.area.empty())
         return where + " " + rule.area;
     if (!rule.region.empty())

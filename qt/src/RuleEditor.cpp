@@ -1,6 +1,6 @@
 #include "RuleEditor.hpp"
 #include "UiKit.hpp"
-#include "corrupt/picture_chip.h"
+#include "corrupt/chips.h"
 #include "corrupt/rule_text.h"
 
 #include <QCheckBox>
@@ -24,7 +24,6 @@
 #include <QScreen>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -32,6 +31,37 @@
 #include <climits>
 
 using namespace corrupt;
+
+// One page at a time, and as tall as that one. A QStackedWidget is as tall as its tallest page
+// (any with text that wraps), which left a gap under every short one.
+class PageStack : public QWidget
+{
+  public:
+    explicit PageStack(QWidget *parent) : QWidget(parent)
+    {
+        auto column = new QVBoxLayout(this);
+        column->setContentsMargins(0, 0, 0, 0);
+    }
+    void addWidget(QWidget *page)
+    {
+        page->setVisible(pages.empty());
+        layout()->addWidget(page);
+        pages.push_back(page);
+    }
+    void setCurrentIndex(int index)
+    {
+        if (index < 0 || index >= int(pages.size()) || index == current)
+            return;
+        pages[size_t(current)]->hide();
+        current = index;
+        pages[size_t(current)]->show();
+    }
+    int currentIndex() const { return current; }
+
+  private:
+    std::vector<QWidget *> pages;
+    int current = 0;
+};
 
 namespace
 {
@@ -229,13 +259,20 @@ QString targetTip(Target t)
     case Target::VRAM: return QObject::tr("The graphics chip's memory: tiles and the maps of the backgrounds.\nChanges show at once.");
     case Target::OAM: return QObject::tr("The sprite table: where each sprite is, its tile and colours.");
     case Target::CGRAM: return QObject::tr("The palette: every colour on screen.");
-    case Target::ARAM: return QObject::tr("The sound chip's memory: its program, songs and samples.");
+    case Target::ARAM:
+        return QObject::tr("The sound processor's memory: its program, songs and samples.\nA change here can stop the "
+                           "music for good. To bend what you hear safely, use sound.");
     case Target::ROM: return QObject::tr("The game itself: code, data and graphics.\nThe app keeps the original and can put it back.");
     case Target::PICTURE:
         return QObject::tr("What the game tells the picture chip: where the picture is, which mode, which layers show.\n"
                            "47 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
                            "stays until something writes again.\nUsed only while a frame is drawn: the game never "
                            "reads it back, so nothing here can crash it.");
+    case Target::SOUND:
+        return QObject::tr("What you hear: pitch, echo, each of the eight voices, muffled, backwards and more.\n"
+                           "41 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
+                           "stays until something writes again.\nA second sound chip plays them beside the game's own, "
+                           "so the game never notices and nothing here can crash it.");
     }
     return {};
 }
@@ -249,9 +286,10 @@ QString targetLabel(Target t)
     case Target::VRAM: return QObject::tr("vram (graphics)");
     case Target::OAM: return QObject::tr("oam (sprites)");
     case Target::CGRAM: return QObject::tr("cgram (palette)");
-    case Target::ARAM: return QObject::tr("aram (sound)");
+    case Target::ARAM: return QObject::tr("aram (sound RAM: songs, samples)");
     case Target::ROM: return QObject::tr("rom (the game)");
-    case Target::PICTURE: return QObject::tr("picture (what the chip is told)");
+    case Target::PICTURE: return QObject::tr("picture (what you see)");
+    case Target::SOUND: return QObject::tr("sound (what you hear)");
     }
     return {};
 }
@@ -325,8 +363,27 @@ QString placeText(const Region &where)
 namespace
 {
 
-// On an Area entry: it is one of the picture chip's settings (#88), not an area of the game.
-constexpr int kPictureRole = Qt::UserRole + 7;
+// On an Area entry: it is one of a chip's settings (#88, #93), not an area of the game. Which
+// chip's: its Target, + 1. And on the headings between them.
+constexpr int kChipRole = Qt::UserRole + 7;
+constexpr int kHeadingRole = Qt::UserRole + 8;
+
+// A line in a combo box that only says what the ones under it are.
+void add_heading(QComboBox *c, const QString &text, const QString &tip)
+{
+    c->addItem(text);
+    int row = c->count() - 1;
+    c->setItemData(row, tip, Qt::ToolTipRole);
+    c->setItemData(row, true, kHeadingRole);
+    if (auto model = qobject_cast<QStandardItemModel *>(c->model()))
+    {
+        auto item = model->item(row);
+        item->setFlags(Qt::ItemIsEnabled); // not selectable: a heading, in the normal colour (greyed reads as unavailable)
+        QFont bold = item->font();
+        bold.setBold(true);
+        item->setFont(bold);
+    }
+}
 
 void fill_targets(QComboBox *c)
 {
@@ -481,8 +538,8 @@ void RuleEditor::buildForm()
     fill_targets(target_combo);
     target_combo->setToolTip(tr("Which of the console's memories to change: wram is the game's working memory "
                                 "(positions, health, timers), vram graphics, cgram colours, oam sprites, aram "
-                                "sound, sram the battery save, rom the game itself, picture what the picture chip "
-                                "is told (it can't crash the game)"));
+                                "the sound processor's, sram the battery save, rom the game itself. picture and sound "
+                                "are what you see and hear: they can't crash the game"));
     where->addRow(tr("Memory"), target_combo);
     where_form = where;
     region_combo = combo(where_box, "region");
@@ -496,35 +553,47 @@ void RuleEditor::buildForm()
                                       .arg(placeText(range), targetLabel(range.target)),
                                   Qt::ToolTipRole);
     }
-    // The picture chip's settings by name (#88), the same for every game: each one, in the
-    // memory's order, then the groups. Listed only while Memory is picture (see refresh).
+    // The two chips' settings by name (#88, #93), the same for every game: under headings, in the
+    // memory's order, then the groups. Listed only while Memory is that chip (see refresh).
+    for (auto t : { Target::PICTURE, Target::SOUND })
     {
+        auto mark = [&] { region_combo->setItemData(region_combo->count() - 1, int(t) + 1, kChipRole); };
         auto add = [&](const std::string &name, const QString &tip) {
             if (this->regions.count(name)) // the game has an area of that name: it's listed above
                 return;
-            this->regions.emplace(name, picture_regions().at(name));
+            this->regions.emplace(name, chip_regions(t).at(name));
             region_combo->addItem(qs(name), qs(name));
             region_combo->setItemData(region_combo->count() - 1, tip, Qt::ToolTipRole);
-            region_combo->setItemData(region_combo->count() - 1, true, kPictureRole);
+            mark();
         };
-        for (auto &setting : picture_settings())
-            add(setting.name, tr("%1.\n0: as the game set it.").arg(tr(setting.about)));
-        for (auto &[name, where] : picture_regions())
+        auto settings = chip_settings(t);
+        for (auto &h : chip_headings(t))
+        {
+            add_heading(region_combo, tr(h.name), tr("The settings below"));
+            mark();
+            for (uint32_t i = h.first; i <= h.last; i++)
+                add(settings[i].name, tr("%1.\n0: as the game set it.").arg(tr(settings[i].about)));
+        }
+        add_heading(region_combo, tr("Several at once"), tr("The rule picks among these settings each time it fires"));
+        mark();
+        for (auto &[name, where] : chip_regions(t))
             if (where.length() > 1)
-                add(name, where.length() == kPictureBytes
+                add(name, where.length() == settings.size()
                               ? tr("All %1 settings: the rule picks among them each time it fires").arg(where.length())
                               : tr("%1 settings side by side (%2 to %3): the rule picks among them each time it fires")
                                     .arg(where.length())
-                                    .arg(tr(picture_settings()[where.first].name), tr(picture_settings()[where.last].name)));
+                                    .arg(tr(settings[where.first].name), tr(settings[where.last].name)));
     }
     region_combo->setToolTip(tr("Use an area drawn or named in the Memory page, or type a range. "
-                                "On picture: one of the chip's settings, by name"));
+                                "On picture and sound: one of the chip's settings, by name"));
     where->addRow(tr("Area"), region_combo);
     place_note = hint_label(QString(), where_box);
     place_note->setObjectName("place_note");
     where->addRow(QString(), place_note);
     where->setRowVisible(place_note, false);
-    auto range_row = new QHBoxLayout;
+    range_fields = new QWidget(where_box);
+    auto range_row = new QHBoxLayout(range_fields);
+    range_row->setContentsMargins(0, 0, 0, 0);
     first_edit = line(where_box, "first", "0x0000");
     last_edit = line(where_box, "last", "0xFFFF");
     range_row->addWidget(first_edit);
@@ -534,7 +603,7 @@ void RuleEditor::buildForm()
                               "Choosing a memory fills in its first byte; past its end becomes its last byte."));
     last_edit->setToolTip(tr("The last byte (included). Choosing a memory fills in its last byte; "
                              "past its end becomes its last byte."));
-    where->addRow(tr("From"), range_row);
+    where->addRow(tr("From"), range_fields);
     shape_combo = combo(where_box, "shape");
     shape_combo->addItem(tr("A range of bytes"), QString("range"));
     shape_combo->addItem(tr("A rectangle (as drawn in the pixel view)"), QString("rect"));
@@ -583,21 +652,9 @@ void RuleEditor::buildForm()
     auto what = column(what_box);
     op_combo = combo(what_box, "op");
     // Grouped (#69): what works on any bytes, on an area like a picture, and on code (the ROM).
-    auto heading_item = [this](const QString &text, const QString &tip) {
-        op_combo->addItem(text);
-        op_combo->setItemData(op_combo->count() - 1, tip, Qt::ToolTipRole);
-        if (auto model = qobject_cast<QStandardItemModel *>(op_combo->model()))
-        {
-            auto item = model->item(op_combo->count() - 1);
-            item->setFlags(Qt::ItemIsEnabled); // not selectable: a heading, in the normal colour (greyed reads as unavailable)
-            QFont bold = item->font();
-            bold.setBold(true);
-            item->setFont(bold);
-        }
-    };
     for (auto &group : opGroups())
     {
-        heading_item(group.heading, group.tip);
+        add_heading(op_combo, group.heading, group.tip);
         if (!group.ops.empty() && rom_only(group.ops.front()))
             code_heading = op_combo->count() - 1;
         for (auto t : group.ops)
@@ -613,7 +670,7 @@ void RuleEditor::buildForm()
     op_note->setObjectName("op_note");
     op_note->hide();
     what->addWidget(op_note);
-    op_pages = new QStackedWidget(what_box);
+    op_pages = new PageStack(what_box);
     op_pages->setObjectName("op_pages");
     what->addWidget(op_pages);
     auto page = [this](QFormLayout *&form) {
@@ -632,6 +689,14 @@ void RuleEditor::buildForm()
     random_max->setToolTip(random_min->toolTip());
     f->addRow(tr("Lowest"), random_min);
     f->addRow(tr("Highest"), random_max);
+    auto words = [&](QWidget *parent, const char *name) {
+        auto l = hint_label({}, parent);
+        l->setObjectName(name);
+        f->addRow(QString(), l);
+        f->setRowVisible(l, false);
+        return l;
+    };
+    random_words = words(random_page, "random_words");
 
     auto add_page = page(f);
     add_min = spin(add_page, "add_min", -255, 255);
@@ -710,6 +775,7 @@ void RuleEditor::buildForm()
     freeze_value->setToolTip(tr("The value the byte is held at (0x00-0xFF, or a plain number)"));
     f->addRow(tr("Mode"), freeze_mode);
     f->addRow(tr("Value"), freeze_value);
+    freeze_words = words(freeze_page, "freeze_words");
 
     auto shuffle_page = page(f);
     shuffle_window = spin(shuffle_page, "shuffle_window", 2, 256);
@@ -786,6 +852,7 @@ void RuleEditor::buildForm()
     fill_value = line(fill_page, "fill_value", "0x00");
     fill_value->setToolTip(tr("The value every byte of the area becomes (0x00-0xFF, or a plain number)"));
     f->addRow(tr("Value"), fill_value);
+    fill_words = words(fill_page, "fill_words");
 
     for (auto text : { tr("Each picked instruction becomes another of the same length and addressing mode: "
                           "ADC becomes SBC or AND, BNE becomes BEQ, INC becomes DEC."),
@@ -971,7 +1038,7 @@ void RuleEditor::buildForm()
                                tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed.") });
     when_combo->setToolTip(tr("When the rule fires. 60 frames are about a second"));
     when->addLayout(ui::row(when_combo));
-    when_pages = new QStackedWidget(when_box);
+    when_pages = new PageStack(when_box);
     when->addWidget(when_pages);
     auto when_page = [this](const QString &label, QWidget *field) {
         auto w = new QWidget(when_pages);
@@ -1068,7 +1135,8 @@ void RuleEditor::buildForm()
     avoid_check->setObjectName("avoid_hot");
     avoid_check->setToolTip(tr("Skip bytes the crash map has learned crash this game (the memory viewer's "
                                "Danger overlay). Fewer crashes, longer runs; the map grows as you play."));
-    how->addRow(ui::row(avoid_check));
+    avoid_row = ui::row(avoid_check);
+    how->addRow(avoid_row);
     test_first_combo = combo(how_box, "test_first");
     test_first_combo->addItem(tr("As the recipe says"), QString());
     test_first_combo->addItem(tr("Always"), QString("always"));
@@ -1143,12 +1211,13 @@ void RuleEditor::buildForm()
         if (c != region_combo)
             connect(c, &QComboBox::currentIndexChanged, this, changed);
     connect(region_combo, &QComboBox::currentIndexChanged, this, [this] { regionChosen(); refresh(); });
-    // A picture setting picked by hand (#88): Random value starts on the values worth trying.
+    // A chip's setting picked by hand (#88, #93): Random value starts on the values worth trying.
     connect(region_combo, &QComboBox::activated, this, [this] {
         auto where = chosenPlace();
-        if (!where || where->target != Target::PICTURE || where->length() != 1)
+        if (!where || !is_chip(where->target) || where->length() != 1)
             return;
-        auto &setting = picture_settings()[where->first];
+        auto &setting = chip_settings(where->target)[where->first];
+        setRandomRange(); // room for its values first
         random_min->setValue(setting.lowest);
         random_max->setValue(setting.highest);
         refresh();
@@ -1162,6 +1231,15 @@ void RuleEditor::buildForm()
         connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(copy_target), sizes); });
     connect(target_combo, &QComboBox::activated, this, [this] {
         auto t = target_of(target_combo);
+        if (auto where = chosenPlace(); where && where->target != t) // off a chip, with one of its settings picked
+        {
+            QSignalBlocker quiet(region_combo);
+            region_combo->setCurrentIndex(0);
+            region_before = 0;
+            first_edit->setEnabled(true);
+            last_edit->setEnabled(true);
+            bits_combo->setEnabled(true);
+        }
         if (size_t size = sizes.size(t))
         {
             first_edit->setText(hexa(0, t));
@@ -1184,6 +1262,7 @@ void RuleEditor::load(const Rule &r)
     rect_height->setValue(r.rect ? int(r.rect->height) : 16);
 
     // Every op page gets a sensible start, so switching op shows usable values.
+    setRandomRange();
     random_min->setValue(0);
     random_max->setValue(255);
     add_min->setValue(-2);
@@ -1211,9 +1290,13 @@ void RuleEditor::load(const Rule &r)
     switch (op.type)
     {
     case OpType::Random:
-        random_min->setValue(op.min);
-        random_max->setValue(op.max);
+    {
+        // The other way round of a both-ways setting is written below 0, whichever way it came.
+        bool below = random_min->minimum() < 0 && op.min > 128;
+        random_min->setValue(below ? op.min - 256 : op.min);
+        random_max->setValue(below ? op.max - 256 : op.max);
         break;
+    }
     case OpType::Add:
         add_min->setValue(op.min);
         add_max->setValue(op.max);
@@ -1454,11 +1537,49 @@ std::optional<Region> RuleEditor::chosenPlace() const
     return std::nullopt;
 }
 
+// The one chip setting the rule is on, or nothing.
+const ChipSetting *RuleEditor::chipSetting() const
+{
+    auto t = target_of(target_combo);
+    auto first = parse_number(first_edit->text().toStdString()), last = parse_number(last_edit->text().toStdString());
+    if (!is_chip(t) || !first || !last || *first != *last || *first < 0 || size_t(*first) >= chip_settings(t).size())
+        return nullptr;
+    return &chip_settings(t)[size_t(*first)];
+}
+
+// Random goes below 0 on a setting that goes both ways, where -1 is one step down (#93).
+void RuleEditor::setRandomRange()
+{
+    auto setting = chipSetting();
+    bool both = setting && setting->both_ways;
+    if ((random_min->minimum() < 0) == both)
+        return;
+    QSignalBlocker a(random_min), b(random_max);
+    for (auto s : { random_min, random_max })
+        s->setMinimum(both ? -128 : 0);
+    random_min->setToolTip(both ? tr("The setting becomes a random value from Lowest to Highest. Below 0 is the other way.")
+                                : tr("Each byte becomes a random value from Lowest to Highest (0-255)"));
+    random_max->setToolTip(random_min->toolTip());
+}
+
 void RuleEditor::regionChosen()
 {
+    // The arrow keys can land on a heading, which is nothing to pick: on to the next one.
+    if (int i = region_combo->currentIndex(); region_combo->itemData(i, kHeadingRole).toBool())
+    {
+        int step = i < region_before ? -1 : 1;
+        while (i > 0 && i < region_combo->count() &&
+               (region_combo->itemData(i, kHeadingRole).toBool() ||
+                !qobject_cast<QStandardItemModel *>(region_combo->model())->item(i)->isEnabled()))
+            i += step;
+        region_before = i;
+        region_combo->setCurrentIndex(i < region_combo->count() ? i : region_before - step);
+        return;
+    }
+    region_before = region_combo->currentIndex();
     auto where = chosenPlace();
     bool custom = !where;
-    target_combo->setEnabled(custom);
+    target_combo->setEnabled(custom || is_chip(where->target)); // a chip's setting is no reason to be stuck on the chip
     first_edit->setEnabled(custom);
     last_edit->setEnabled(custom);
     bits_combo->setEnabled(custom);
@@ -1685,10 +1806,12 @@ void RuleEditor::fitToContents()
     auto want = sections->sizeHint();
     // Room: the screen, less the summary and buttons below and the title bar above.
     auto m = layout()->contentsMargins();
-    int chrome = summary_label->sizeHint().height() + error_label->sizeHint().height() +
+    int inside = want.width() + scroll->verticalScrollBar()->sizeHint().width();
+    summary_label->setMinimumHeight(summary_label->heightForWidth(inside)); // every line of it, clear of the rows above
+    int chrome = summary_label->minimumHeight() + error_label->sizeHint().height() +
                  buttons->sizeHint().height() + m.top() + m.bottom() + 3 * std::max(layout()->spacing(), 6);
     int room = (screen() ? screen()->availableGeometry().height() : 900) - chrome - 64;
-    scroll->setMinimumWidth(want.width() + scroll->verticalScrollBar()->sizeHint().width());
+    scroll->setMinimumWidth(inside);
     scroll->setMinimumHeight(std::min(want.height(), room));
     adjustSize();
 }
@@ -1779,17 +1902,20 @@ void RuleEditor::refresh()
     freeze_value->setEnabled(freeze_mode->currentData() == "value");
     shift_fill->setEnabled(!shift_wrap->isChecked());
     levels_amount->setEnabled(levels_curve->currentData() != QString(curve_name(Curve::Invert)));
-    // The picture chip's settings are offered under Area only while Memory is picture (#88);
-    // the row is there when it has something to offer.
+    // A chip's settings are offered under Area (called Setting there) only while Memory is that
+    // chip (#88, #93); the row is there when it has something to offer. With one picked, the
+    // addresses under it say nothing more, and go away.
+    auto memory_now = target_of(target_combo);
+    bool chip = is_chip(memory_now);
+    auto setting = chipSetting();
     {
-        bool on_picture = target_of(target_combo) == Target::PICTURE;
         auto view = qobject_cast<QListView *>(region_combo->view());
         auto model = qobject_cast<QStandardItemModel *>(region_combo->model());
         int offered = 0;
         for (int i = 1; i < region_combo->count(); i++)
         {
-            bool picture_entry = region_combo->itemData(i, kPictureRole).toBool();
-            bool shown = !picture_entry || on_picture;
+            int of = region_combo->itemData(i, kChipRole).toInt();
+            bool shown = of == 0 ? !chip || i == region_combo->currentIndex() : of == int(memory_now) + 1;
             if (view && model)
             {
                 view->setRowHidden(i, !shown);
@@ -1797,17 +1923,56 @@ void RuleEditor::refresh()
             }
             offered += shown;
         }
+        region_combo->setItemText(0, chip ? tr("Any of them, by number") : tr("Custom range"));
+        region_combo->setItemData(0, chip ? tr("Type the first and last setting's number yourself; the Memory page lists them")
+                                          : tr("Type the first and last byte yourself"),
+                                  Qt::ToolTipRole);
         where_form->setRowVisible(region_combo, offered > 0);
+        if (auto label = qobject_cast<QLabel *>(where_form->labelForField(region_combo)))
+            label->setText(chip ? tr("Setting") : tr("Area"));
         auto where = chosenPlace();
         QString note;
-        if (where && where->target == Target::PICTURE && region_combo->currentData(kPictureRole).toBool())
+        if (where && is_chip(where->target) && region_combo->currentData(kChipRole).toInt())
             note = region_combo->currentData(Qt::ToolTipRole).toString().replace('\n', ' ');
-        else if (on_picture)
-            note = tr("Each byte is one setting of the picture chip; 0 leaves it as the game set it. "
-                      "Pick one by name under Area, or let the rule pick among a range of them.");
+        else if (chip)
+            note = memory_now == Target::SOUND
+                       ? tr("Each byte is one setting of what you hear; 0 leaves it as the game set it. Pick one by name "
+                            "under Setting, or let the rule pick among a range of them. The Workshop's Sound page lets "
+                            "you hear them first.")
+                       : tr("Each byte is one setting of the picture chip; 0 leaves it as the game set it. "
+                            "Pick one by name under Setting, or let the rule pick among a range of them.");
         place_note->setText(note);
         where_form->setRowVisible(place_note, !note.isEmpty());
+        bool named = chip && where;
+        where_form->setRowVisible(range_fields, !named);
+        where_form->setRowVisible(shape_combo, !chip || shape_combo->currentData() == "rect");
+        where_form->setRowVisible(bits_combo, !chip || bits_combo->currentData().toInt() != 0xFF);
     }
+    // Moving, blurring or stamping a list of settings like a picture means nothing; Fill does.
+    if (auto view = qobject_cast<QListView *>(op_combo->view()))
+        for (auto t : { OpType::Shift, OpType::Flip, OpType::Levels, OpType::Filter, OpType::Stamp })
+            view->setRowHidden(op_combo->findData(QString(op_name(t))),
+                               chip && op_combo->currentData() != QString(op_name(t)));
+    // A setting's values in words.
+    setRandomRange();
+    {
+        auto say = [&](QLabel *label, const QString &text) {
+            label->setText(text);
+            if (auto form = qobject_cast<QFormLayout *>(label->parentWidget()->layout()))
+                form->setRowVisible(label, !text.isEmpty());
+        };
+        auto words = [&](int v) {
+            return qs(chip_value_text(memory_now, uint32_t(setting - chip_settings(memory_now).data()), v));
+        };
+        auto field = [&](const QLineEdit *e) {
+            auto v = parse_number(e->text().toStdString());
+            return setting && v && *v >= 0 && *v <= 255 ? tr("That is: %1.").arg(words(int(*v))) : QString();
+        };
+        say(random_words, setting ? tr("From: %1. To: %2.").arg(words(random_min->value()), words(random_max->value())) : QString());
+        say(fill_words, field(fill_value));
+        say(freeze_words, freeze_mode->currentData() == "value" ? field(freeze_value) : QString());
+    }
+    where_form->setRowVisible(rect_fields, shape_combo->currentData() == "rect");
     bool custom_range = region_combo->currentData().toString().isEmpty();
     bool rect = shape_combo->currentData() == "rect";
     shape_combo->setEnabled(custom_range);
@@ -1826,28 +1991,34 @@ void RuleEditor::refresh()
         label->setText(jump_op       ? tr("Entries each time")
                        : function_op ? tr("Functions each time")
                        : script_op   ? tr("Commands each time")
+                       : chip        ? tr("Settings each time")
                                      : tr("Bytes each time"));
     if (auto label = qobject_cast<QLabel *>(how_form->labelForField(pick_combo)))
         label->setText(jump_op       ? tr("Which entries")
                        : function_op ? tr("Which functions")
                        : script_op   ? tr("Which commands")
+                       : chip        ? tr("Which settings")
                                      : tr("Which bytes"));
+    // One setting: how many and which are settled. And no change to a chip is dangerous or tested.
+    how_form->setRowVisible(count_spin, !setting);
+    how_form->setRowVisible(pick_combo, !setting);
+    how_form->setRowVisible(avoid_row, !chip);
+    how_form->setRowVisible(test_first_combo, !chip);
     count_spin->setToolTip(jump_op       ? tr("How many jump table entries it changes each time it fires")
                            : function_op ? tr("How many functions it turns off each time it fires")
                            : script_op   ? tr("How many script commands it changes each time it fires")
+                           : chip        ? tr("How many of the settings it changes each time it fires")
                                          : tr("How many bytes it changes each time it fires"));
     // Sections that don't apply are hidden, and the pages take only the room they need;
     // the dialog fits itself again when that changes.
     bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = rect;
     bool layout_changed = aim_box->isVisibleTo(this) != show_aim ||
+                          shown_chip != (setting ? 2 : chip) ||
                           shown_page != op_pages->currentIndex() || shown_when_page != when_pages->currentIndex() ||
                           rect_fields->isVisibleTo(this) != show_rect;
     aim_box->setVisible(show_aim);
     where_form->setRowVisible(rect_fields, show_rect);
-    for (auto *pages : { op_pages, when_pages })
-        for (int i = 0; i < pages->count(); i++)
-            pages->widget(i)->setSizePolicy(QSizePolicy::Preferred, i == pages->currentIndex() ? QSizePolicy::Preferred
-                                                                                                : QSizePolicy::Ignored);
+    shown_chip = setting ? 2 : chip;
     shown_page = op_pages->currentIndex();
     shown_when_page = when_pages->currentIndex();
     if (layout_changed)
@@ -1881,6 +2052,8 @@ void RuleEditor::refresh()
         last_edit->setText(hexa(b.rule.range.last, b.rule.range.target)); // the rectangle's bottom-right byte
     }
     summary_label->setText(qs(describe_rule(b.rule)));
+    if (scroll->minimumWidth() > 0 && summary_label->heightForWidth(scroll->minimumWidth()) != summary_label->minimumHeight())
+        QTimer::singleShot(0, this, [this] { fitToContents(); }); // it wraps onto more lines, or fewer
     strength_note->setText(qs(describe_strength(b.rule, all_rules)));
     error_label->setText(b.error);
     error_icon->setVisible(!b.error.isEmpty());

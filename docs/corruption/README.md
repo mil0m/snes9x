@@ -101,7 +101,11 @@ so typos fail loudly.
 picture chip is told, one setting a byte, 0 = as the game set it; used only while a frame
 is drawn, so it can't crash the game. A setting or group is named by its name as the
 `range`, e.g. `"range": "Whole picture: sideways"`, `"Slabs"`, `"Every setting"`; the names
-and offsets are in [the picture chip plan](2026-12-15-picture-chip-plan.md) and never move).
+and offsets are in [the picture chip plan](2026-12-15-picture-chip-plan.md) and never move),
+`sound` (41 B: the same for what you hear, played by a second sound chip, so it can't crash the
+game either; `"Whole sound: pitch"`, `"Voice 3: instrument"`, `"Echo"`; [the sound chip
+plan](2026-12-22-sound-chip-plan.md)). For settings that go both ways, `random`'s `min` and
+`max` may be below 0 (-128 to 255 everywhere): `-1` is the byte 255, one step the other way.
 
 **`range`**: `[first, last]` inclusive, relative to the target (`wram` `0x0400` is
 `$7E:0400`), a name from the game's `regions.json`, or left out for the whole target.

@@ -1,6 +1,5 @@
 #pragma once
-#include "area_ops.h"
-#include "memory.h"
+#include "chips.h"
 
 #include <array>
 #include <cstdint>
@@ -51,13 +50,7 @@ enum : uint8_t
 constexpr size_t kPictureBytes = picture::Count; // 47: memory.cpp's nominal_size says the same
 using PictureBytes = std::array<uint8_t, kPictureBytes>;
 
-struct PictureSetting
-{
-    const char *name;  // "Whole picture: sideways"
-    const char *about; // what a value other than 0 does, one line
-    // The values worth trying, for a rule made on it in the app: Random between them.
-    uint8_t lowest = 1, highest = 255;
-};
+using PictureSetting = ChipSetting; // chips.h
 // One per byte, in offset order.
 std::span<const PictureSetting> picture_settings();
 
@@ -112,9 +105,5 @@ uint16_t map_base(const uint8_t *s, int layer, uint16_t base);   // the chip's S
 int sprite_size_select(const uint8_t *s, int game_select);     // 0..7
 // The two lines a sprite of that size choice can be high: small, large.
 std::array<int, 2> sprite_heights(int size_select);
-
-// Sets every setting back to 0 through `mem` (bytes already 0 aren't written). Returns how
-// many it wrote.
-size_t clear_picture(MemoryAccess &mem);
 
 } // namespace corrupt

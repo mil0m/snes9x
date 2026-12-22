@@ -1,5 +1,6 @@
 #include "core_memory.h"
 #include "core_picture.h"
+#include "core_sound.h"
 
 #include "snes9x.h"
 #include "memmap.h"
@@ -97,6 +98,7 @@ size_t CoreMemory::size(Target t) const
     case Target::ARAM: return S9xAPUGetRAM() ? 0x10000 : 0;
     case Target::ROM: return Memory.ROM ? Memory.CalculatedSize : 0;
     case Target::PICTURE: return kPictureBytes;
+    case Target::SOUND: return kSoundBytes;
     }
     return 0;
 }
@@ -108,6 +110,7 @@ const uint8_t *CoreMemory::data(Target t) const
     case Target::WRAM: return Memory.RAM;
     case Target::ROM: return Memory.ROM;
     case Target::PICTURE: return picture_lens().data();
+    case Target::SOUND: return sound_changes().data();
     default: return nullptr;
     }
 }
@@ -130,6 +133,7 @@ uint8_t CoreMemory::read(Target t, uint32_t offset) const
     case Target::ARAM: return S9xAPUGetRAM()[offset];
     case Target::ROM: return Memory.ROM[offset];
     case Target::PICTURE: return picture_lens()[offset];
+    case Target::SOUND: return sound_changes()[offset];
     }
     return 0;
 }
@@ -169,6 +173,9 @@ void CoreMemory::write(Target t, uint32_t offset, uint8_t value)
     case Target::PICTURE:
         // Not the chip's state: a lens the draw hook holds up while a frame is drawn (#88).
         set_picture_lens(offset, value);
+        break;
+    case Target::SOUND:
+        set_sound_change(offset, value); // for the second chip to play (#93)
         break;
     }
 }

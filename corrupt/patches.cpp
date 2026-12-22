@@ -63,7 +63,17 @@ size_t patched_bytes(const std::vector<Patch> &patches)
 {
     size_t n = 0;
     for (auto &p : patches)
-        n += p.bytes.size();
+        if (!is_chip(p.target))
+            n += p.bytes.size();
+    return n;
+}
+
+size_t chip_settings_kept(const std::vector<Patch> &patches, Target chip)
+{
+    size_t n = 0;
+    for (auto &p : patches)
+        if (p.target == chip)
+            n += p.bytes.size();
     return n;
 }
 

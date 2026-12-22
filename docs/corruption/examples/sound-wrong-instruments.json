@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "Sound: wrong instruments",
+  "notes": "Every three seconds one voice gets another of the instruments the game has loaded, so the drums may take over the melody. Only what you hear changes, never the game.",
+  "seed": 1202,
+  "rules": [
+    {
+      "name": "wrong instrument",
+      "target": "sound",
+      "range": "Voices: instrument",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 20
+      },
+      "when": {
+        "every_frames": 180
+      },
+      "count": 1
+    }
+  ]
+}

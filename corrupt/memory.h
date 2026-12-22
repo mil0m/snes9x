@@ -24,20 +24,26 @@ enum class Target
     // 0 leaves a setting as the game set it. Used only while a frame is drawn, so the game
     // never reads it back and nothing written here can crash it.
     PICTURE,
+    // The same for the sound chip: 41 settings (sound_chip.h, #93). What you hear is a second
+    // chip that has them; the game's own runs on beside it, untouched, so this can't crash either.
+    SOUND,
 };
 
-constexpr size_t kTargetCount = 8;
+constexpr size_t kTargetCount = 9;
 constexpr std::array<Target, kTargetCount> kAllTargets = {
-    Target::WRAM, Target::SRAM, Target::VRAM, Target::OAM, Target::CGRAM, Target::ARAM, Target::ROM, Target::PICTURE
+    Target::WRAM, Target::SRAM, Target::VRAM, Target::OAM, Target::CGRAM, Target::ARAM, Target::ROM, Target::PICTURE,
+    Target::SOUND
 };
 
 // Whether the memory holds the game's code (on the SNES, the ROM). New engine code asks this
 // rather than comparing with Target::ROM, so the day another platform comes (#75, parked)
 // the question is already in one place. Existing comparisons stay until then.
 constexpr bool is_code_memory(Target t) { return t == Target::ROM; }
-// Whether a change there can reach the game's own state, and so crash it. The picture lens
-// can't (#88): the crash map and the guard's blame leave its writes out.
-constexpr bool can_crash(Target t) { return t != Target::PICTURE; }
+// Whether the memory is one of the two chips' settings (chips.h), not bytes of the game.
+constexpr bool is_chip(Target t) { return t == Target::PICTURE || t == Target::SOUND; }
+// Whether a change there can reach the game's own state, and so crash it. A chip's settings
+// can't (#88, #93): the crash map and the guard's blame leave their writes out.
+constexpr bool can_crash(Target t) { return !is_chip(t); }
 
 const char *target_name(Target t);
 std::optional<Target> parse_target(std::string_view name);
