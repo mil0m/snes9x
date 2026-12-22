@@ -19,7 +19,7 @@ class Snes9xController
     bool slotUsed(int slot);
     bool loadState(const std::string &filename);
     bool loadState(int slot);
-    void loadUndoState();
+    bool loadUndoState(); // false: there was none
     bool saveState(const std::string &filename);
     bool saveState(int slot);
     void updateSettings(const EmuConfig * const config);

@@ -79,7 +79,9 @@ GuardOutcome CrashGuard::between_frames(Engine &engine, CoreAccess &core)
             return out;
     }
 
-    if (ring.empty() || frame % kCheckpointInterval == 0)
+    // Once a frame: while the frame count stands still (the core stuck mid-frame, and nobody
+    // asked for it to be caught), more of the same would push out the ones from before it.
+    if (ring.empty() || (frame % kCheckpointInterval == 0 && ring.back().frame != frame))
     {
         ring.push_back({ frame, core.save_state(), engine.snapshot() });
         checkpointed = true;

@@ -1,5 +1,6 @@
 #pragma once
 #include "CorruptionControl.hpp"
+#include "FrameGate.hpp"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
 #include "corrupt/crash_guard.h"
@@ -67,6 +68,9 @@ class CorruptionSession
     // pads and writes. Keep saves the last 10-20 s to the library, checked; it happens between
     // frames, or at once while paused.
     void beforeFrame();
+    // Held by the emulation thread from beforeFrame() to betweenFrames(); what writes to the
+    // running game from the UI thread waits for the frame to end.
+    FrameGate gate;
     void keepMoment();
     std::vector<corrupt::MomentInfo> moments(); // this game's, everyone's, newest first
     std::string playMoment(const std::filesystem::path &path); // error or empty; starts between frames

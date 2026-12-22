@@ -204,6 +204,7 @@ CallLog CallKeeper::combined() const
 
 std::vector<Function> CallKeeper::functions() const
 {
+    auto turn = own.reading();
     std::unordered_map<uint32_t, Function> by_entry;
     auto add = [&](const CallLog &log) {
         for (auto &[key, seen] : log.all())

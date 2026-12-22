@@ -404,6 +404,34 @@ TEST_CASE("a hard crash that stops frames from advancing is still caught")
     CHECK(rig.crash_byte() == 0);
 }
 
+TEST_CASE("a game that stands still doesn't push the good checkpoints out")
+{
+    FakeMemory mem;
+    FakeCore core(mem);
+    Engine e;
+    Recipe r;
+    r.rules.push_back(harmless_noise());
+    e.set_recipe(r);
+    e.set_active(true);
+    CrashGuard guard;
+    DetectorConfig off;
+    off.enabled = false; // the player watches for crashes themselves
+    guard.set_detector_config(off);
+    for (int i = 0; i < 600; i++)
+    {
+        e.on_frame(mem);
+        guard.between_frames(e, core);
+    }
+    size_t before = guard.checkpoint_count();
+    for (int i = 0; i < 200; i++) // the frame hook stopped at a frame that has a checkpoint
+        guard.between_frames(e, core);
+    CHECK(guard.checkpoint_count() == before);
+    guard.mark_crash();
+    auto out = guard.between_frames(e, core);
+    CHECK(out.kind == GuardOutcome::RolledBack);
+    CHECK(out.restored_frame < 600);
+}
+
 TEST_CASE("repeat crashes step further back, past latent damage")
 {
     // The poke at frame 130 does nothing until the game reads it at frame 400, so a

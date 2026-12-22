@@ -251,6 +251,7 @@ void Snes9xController::mainLoop()
             Settings.Mute &= ~0x80;
     }
 
+    FrameGate::Frame frame(CorruptionSession::get().gate); // the UI thread's paint and pokes wait outside
     CorruptionSession::get().beforeFrame(); // kept moments: the pads, a keyframe, a playback (#47)
     S9xMainLoop();
     CorruptionSession::get().betweenFrames();
@@ -755,9 +756,9 @@ static fs::path save_slot_path(int slot)
     return path;
 }
 
-void Snes9xController::loadUndoState()
+bool Snes9xController::loadUndoState()
 {
-    S9xUnfreezeGame(S9xGetFilename(".undo", SNAPSHOT_DIR).c_str());
+    return active && S9xUnfreezeGame(S9xGetFilename(".undo", SNAPSHOT_DIR).c_str());
 }
 
 std::string Snes9xController::getStateFolder()

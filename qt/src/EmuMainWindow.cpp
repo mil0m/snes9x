@@ -601,6 +601,7 @@ bool EmuMainWindow::event(QEvent *event)
         }
         break;
     case QEvent::WindowDeactivate:
+        letGoOfKeys(); // their release goes to another window
         if (mouse_grabbed)
             toggleMouseGrab();
         if (app.config->pause_emulation_when_unfocused && !focus_pause)
@@ -712,10 +713,29 @@ bool EmuMainWindow::eventFilter(QObject *watched, QEvent *event)
     if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease)
         return false;
 
-    if (watched != this && watched != canvas && !app.binding_callback)
-        return false;
-
     auto key_event = (QKeyEvent *)event;
+    bool ours = watched == this || watched == canvas;
+
+    // A key let go is the one that was pressed, whichever window has the keyboard by now (a
+    // click in the panel takes it) and whatever modifiers went down since: "Left" let go with
+    // Shift held is still Left, or the game would keep walking.
+    if (event->type() == QEvent::KeyRelease)
+    {
+        if (key_event->isAutoRepeat())
+            return false;
+        auto held = keys_down.find(key_event->key());
+        if (held == keys_down.end())
+            return false;
+        auto binding = held->second;
+        keys_down.erase(held);
+        bool bound = letGo(binding);
+        if (ours && bound)
+            event->accept();
+        return ours && bound;
+    }
+
+    if (!ours && !app.binding_callback)
+        return false;
 
     if (mouse_grabbed && key_event->key() == Qt::Key_Escape && event->type() == QEvent::KeyPress)
     {
@@ -735,17 +755,40 @@ bool EmuMainWindow::eventFilter(QObject *watched, QEvent *event)
                                         key_event->modifiers().testFlag(Qt::ControlModifier),
                                         key_event->modifiers().testFlag(Qt::MetaModifier));
 
-    if (app.input_observer && !app.binding_callback && !key_event->isAutoRepeat())
-        app.input_observer(binding, event->type() == QEvent::KeyPress); // bound or not (UX-19)
+    if (!app.binding_callback && !key_event->isAutoRepeat())
+    {
+        keys_down.insert_or_assign(key_event->key(), binding);
+        if (app.input_observer)
+            app.input_observer(binding, true); // bound or not (UX-19)
+    }
 
     if ((app.isBound(binding) || app.binding_callback) && !key_event->isAutoRepeat())
     {
-        app.reportBinding(binding, event->type() == QEvent::KeyPress);
+        app.reportBinding(binding, true);
         event->accept();
         return true;
     }
 
     return false;
+}
+
+// Tells the game (and the strength maps) a key is up; whether it's bound to anything.
+bool EmuMainWindow::letGo(const EmuBinding &binding)
+{
+    if (app.input_observer)
+        app.input_observer(binding, false);
+    if (!app.isBound(binding))
+        return false;
+    app.reportBinding(binding, false);
+    return true;
+}
+
+void EmuMainWindow::letGoOfKeys()
+{
+    auto held = std::move(keys_down);
+    keys_down.clear();
+    for (auto &[key, binding] : held)
+        letGo(binding);
 }
 
 std::vector<std::string> EmuMainWindow::getDisplayDeviceList()

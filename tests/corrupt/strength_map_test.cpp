@@ -250,6 +250,25 @@ TEST_SUITE("strength maps (UX-19)")
         CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.3));
     }
 
+    TEST_CASE("back to the run's start, before the map had a say: the strength is the one it started with")
+    {
+        FakeMemory mem;
+        Engine e;
+        Recipe recipe;
+        recipe.rules = { mapped_rule({ key_entry("k", MapChange::AddWhileHeld, 10) }) };
+        e.set_recipe(recipe);
+        e.set_active(true);
+        auto start = e.snapshot(); // frame 0: the guard's first checkpoint can be here
+        e.set_held_inputs(keys({ "k" }));
+        for (int i = 0; i < 3; i++)
+            e.on_frame(mem);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.8));
+        e.restore(start);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.5));
+        e.on_frame(mem);
+        CHECK(e.recipe().rules[0].intensity == doctest::Approx(0.6));
+    }
+
     TEST_CASE("a map is edited live: the rule isn't restarted")
     {
         FakeMemory mem;

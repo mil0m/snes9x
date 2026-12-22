@@ -2,6 +2,7 @@
 #include <QApplication>
 #include <QTimer>
 #include <QThread>
+#include <atomic>
 
 class EmuMainWindow;
 class EmuConfig;
@@ -36,7 +37,7 @@ Q_OBJECT
         eQuit       = 8
     };
 
-    int status = eDead;
+    std::atomic<int> status = eDead; // eQuit is set from the main thread
 
   public slots:
     void runOnThread(const std::function<void()> &func, bool blocking = false);

@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <deque>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -76,7 +77,13 @@ class CallLog
     // queued for the frame count.
     void note(uint32_t site, uint8_t opcode, uint32_t target)
     {
-        auto &seen = calls[CallKey{ site, target }];
+        auto it = calls.find(CallKey{ site, target });
+        if (it == calls.end())
+        {
+            std::lock_guard lock(growing.m);
+            it = calls.try_emplace(CallKey{ site, target }).first;
+        }
+        auto &seen = it->second;
         if (!seen.hits++)
             seen.opcode = opcode;
         if (seen.frame != now)
@@ -102,7 +109,19 @@ class CallLog
     // Grows when a new call site is seen; hits alone don't change it.
     uint64_t fingerprint() const { return calls.size(); }
 
+    // The tracer notes while a frame runs, with no lock of the session's, and a window may be
+    // reading the log then. A new call moves the table, so it and a reader on another thread
+    // (CallKeeper::functions) take turns; a call seen before only counts up in place.
+    std::unique_lock<std::mutex> reading() const { return std::unique_lock(growing.m); }
+
   private:
+    struct Turn // each copy of a log has its own
+    {
+        mutable std::mutex m;
+        Turn() = default;
+        Turn(const Turn &) {}
+        Turn &operator=(const Turn &) { return *this; }
+    } growing;
     std::unordered_map<CallKey, CallSeen, CallKeyHash> calls;
     std::unordered_map<uint32_t, uint64_t> frames; // entry -> frames it was called in
     std::vector<uint32_t> fresh;                   // entries first called this frame (repeats possible)

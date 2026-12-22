@@ -4,6 +4,8 @@
 #include <QMainWindow>
 #include <QTimer>
 #include "EmuCanvas.hpp"
+#include "EmuBinding.hpp"
+#include <map>
 
 class EmuApplication;
 class CheatsDialog;
@@ -48,12 +50,16 @@ class EmuMainWindow : public QMainWindow
   private:
     void idle();
     void createWidgets();
+    bool letGo(const EmuBinding &binding);
+    void letGoOfKeys(); // the keyboard went to another window
 
     static const size_t recent_menu_size = 10;
     static const size_t state_items_size = 10;
 
     std::unique_ptr<CheatsDialog> cheats_dialog;
     CorruptionDock *corruption_dock = nullptr;
+
+    std::map<int, EmuBinding> keys_down; // pressed here and not let go yet, as they were pressed
 
     bool manual_pause = false;
     bool focus_pause = false;

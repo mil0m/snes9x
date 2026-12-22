@@ -169,13 +169,15 @@ void Engine::put_area(RecipeArea area)
     it->where = area.where;
     if (!moved)
         return;
+    // All of them first: replacing one takes every rule off the area that isn't there yet.
+    std::vector<size_t> mine;
     for (size_t i = 0; i < current.rules.size(); i++)
-        if (current.rules[i].area == it->name)
-        {
-            Rule rule = current.rules[i];
-            set_place(rule, it->where);
-            replace_rule(i, std::move(rule));
-        }
+        if (current.rules[i].area == area.name)
+            mine.push_back(i);
+    for (size_t i : mine)
+        set_place(current.rules[i], area.where);
+    for (size_t i : mine)
+        replace_rule(i, Rule(current.rules[i]));
 }
 
 void Engine::rename_area(const std::string &from, const std::string &to)
@@ -326,6 +328,19 @@ void Engine::restart()
     released = false;
 }
 
+void Engine::landed(uint32_t i, const std::vector<WriteEvent> &events)
+{
+    auto &rule = current.rules[i];
+    for (auto &e : events)
+    {
+        log.push_back({ frame, i, e });
+        if (is_function_op(rule.op.type) && rule.op.put_back)
+            runtimes[i].put_backs.push_back({ frame + rule.op.put_back, e });
+    }
+    if (has_revert(rule.strength_map))
+        runtimes[i].revert.record(events);
+}
+
 size_t Engine::fire_at_load(MemoryAccess &mem, const std::function<bool(Target)> &which)
 {
     if (!is_active)
@@ -340,8 +355,7 @@ size_t Engine::fire_at_load(MemoryAccess &mem, const std::function<bool(Target)>
             continue;
         auto events = tick_rule(rule, runtimes[i], mem, Rng::rule_seed(current.seed, rule.salt), i, 0, 0,
                                 current.intensity, &hot_and_locked, &rules_locked, aim_for(i, mem));
-        for (auto &e : events)
-            log.push_back({ 0, i, e });
+        landed(i, events);
         written += events.size();
     }
     return written;
@@ -875,19 +889,6 @@ void Engine::on_frame(MemoryAccess &real)
                 mem.write(Target::ROM, uint32_t(f.at + i), (*to)[i]);
     }
 
-    // A rule's writes that landed: logged, put back when their time is up, and remembered for Revert.
-    auto landed = [&](uint32_t i, const std::vector<WriteEvent> &events) {
-        auto &rule = current.rules[i];
-        for (auto &e : events)
-        {
-            log.push_back({ frame, i, e });
-            if (is_function_op(rule.op.type) && rule.op.put_back)
-                runtimes[i].put_backs.push_back({ frame + rule.op.put_back, e });
-        }
-        if (has_revert(rule.strength_map))
-            runtimes[i].revert.record(events);
-    };
-
     // Held changes whose test is over land as tested, whatever their rule does this frame.
     if (land_through)
     {
@@ -1168,6 +1169,7 @@ void Engine::restore(const EngineSnapshot &snap)
     rebuild_held_bytes();
     for (size_t i = 0; i < ids.size(); i++)
     {
+        double from = runtimes[i].map.from;
         runtimes[i] = RuleRuntime{};
         for (size_t j = 0; j < snap.rule_ids.size() && j < snap.runtimes.size(); j++)
             if (snap.rule_ids[j] == ids[i])
@@ -1175,6 +1177,8 @@ void Engine::restore(const EngineSnapshot &snap)
         // A strength map's strength is the one it had then (UX-19).
         if (i < current.rules.size() && runtimes[i].map.started())
             current.rules[i].intensity = runtimes[i].map.now / 100.0;
+        else if (i < current.rules.size() && from >= 0) // before the map had moved it
+            current.rules[i].intensity = from;
     }
     pending_hotkeys = 0;
     while (!log.empty() && log.back().frame > frame)
@@ -1207,7 +1211,10 @@ void Engine::set_rule_intensity(size_t index, double intensity)
     {
         current.rules[index].intensity = intensity;
         if (index < runtimes.size() && runtimes[index].map.started())
+        {
             runtimes[index].map.base = runtimes[index].map.now = std::round(intensity * 100.0);
+            runtimes[index].map.from = intensity;
+        }
     }
 }
 
@@ -1280,6 +1287,7 @@ void Engine::step_strength_maps(const std::map<std::string, bool> &triggers)
         auto &state = runtimes[i].map;
         if (!state.started())
         {
+            state.from = rule.intensity;
             state.base = state.now = std::round(rule.intensity * 100.0);
             state.held = held_bits(rule.strength_map, last_inputs); // as they were: no press at the start (UX-20)
         }

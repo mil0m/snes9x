@@ -89,6 +89,7 @@ class Engine
     void press_hotkey(int n);   // used on the next frame
     void set_rule_enabled(size_t index, bool enabled);
     void set_info(std::string name, std::string notes); // no restart
+    void set_game(GameId game) { current.game = std::move(game); } // which game it's for; no restart
     void set_intensity(double intensity);               // the whole recipe, 0..1, live
     // How far ahead live ROM changes are tested (#52), in seconds: 0 to 30, 0: not. No restart;
     // whoever tests is given it separately (ahead_config).
@@ -311,6 +312,8 @@ class Engine
 
   private:
     void restart();
+    // A rule's writes that landed: logged, put back when their time is up, and remembered for Revert.
+    void landed(uint32_t rule_index, const std::vector<WriteEvent> &events);
     std::optional<uint32_t> index_of(uint64_t rule_id) const;
     void forget_held(uint64_t rule_id);
     void rebuild_held_bytes();

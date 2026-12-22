@@ -92,6 +92,7 @@ struct MapState
     // Reverts owed (UX-21): whole ones are done this frame, the rest carried.
     double revert_firings = 0, revert_bytes = 0;
     bool reverting = false; // a revert entry acted this frame: the rule doesn't fire
+    double from = -1; // the strength it started at (or the hand set since): going back to before that gives it back
     bool started() const { return base >= 0; }
 };
 

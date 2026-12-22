@@ -266,6 +266,11 @@ void EmuApplication::mainLoop()
 
     QGuiApplication::processEvents();
 
+    // A pause or a suspend handled just now: whoever asked has been told the game stands still
+    // (and may be loading another ROM already), so there is no frame left to run.
+    if (emu_thread->status & (EmuThread::ePaused | EmuThread::eSuspended))
+        return;
+
     core->mainLoop();
 }
 
@@ -620,16 +625,16 @@ void EmuApplication::startInputTimer()
 void EmuApplication::loadState(int slot)
 {
     emu_thread->runOnThread([&, slot] {
-        core->loadState(slot);
-        CorruptionSession::get().stateLoaded();
+        if (core->loadState(slot)) // an empty slot moved nothing
+            CorruptionSession::get().stateLoaded();
     });
 }
 
 void EmuApplication::loadState(const std::string& filename)
 {
     emu_thread->runOnThread([&, filename] {
-        core->loadState(filename);
-        CorruptionSession::get().stateLoaded();
+        if (core->loadState(filename))
+            CorruptionSession::get().stateLoaded();
     });
 }
 
@@ -664,7 +669,8 @@ void EmuApplication::powerCycle()
 void EmuApplication::loadUndoState()
 {
     emu_thread->runOnThread([&] {
-        core->loadUndoState();
+        if (core->loadUndoState())
+            CorruptionSession::get().stateLoaded();
     });
 }
 

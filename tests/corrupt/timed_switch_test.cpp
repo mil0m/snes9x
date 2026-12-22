@@ -157,6 +157,33 @@ TEST_SUITE("timed switches")
         CHECK(parse_recipe(text, {}).recipe->rules[0].op.put_back == 5);
     }
 
+    TEST_CASE("a kill at the run's start comes back on after its time too")
+    {
+        FakeMemory mem;
+        auto &bytes = mem.of(Target::ROM);
+        bytes[0x100] = 0xA5;
+        Engine e;
+        Recipe r;
+        Rule kill;
+        kill.range = { Target::ROM, 0, 0xFFFF };
+        kill.op.type = OpType::Kill;
+        kill.op.put_back = 5;
+        kill.when.type = TriggerType::AtLoad;
+        r.rules.push_back(kill);
+        e.set_recipe(r);
+        e.set_functions([] { return std::vector<Function>{ { .entry = 0x100, .type = CallType::Near, .frames = 50 } }; });
+        e.set_active(true);
+        CHECK(e.fire_at_load(mem) == 1);
+        CHECK(bytes[0x100] == kRts);
+        std::string seen;
+        for (int f = 1; f <= 8; f++)
+        {
+            e.on_frame(mem);
+            seen += bytes[0x100] == kRts ? 'x' : '.';
+        }
+        CHECK(seen == "xxxx....");
+    }
+
     TEST_CASE("a kill rule keeps learning while its list is short")
     {
         FakeMemory mem;

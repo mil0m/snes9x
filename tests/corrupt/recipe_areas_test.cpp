@@ -217,6 +217,20 @@ TEST_SUITE("areas (UX-14)")
         e.put_area({ "title tiles", there }); // put where it is: nothing starts over
         CHECK(e.rule_id(0) == id_moved);
 
+        // Moving an area with several rules on it moves them all.
+        Rule second = rule_at("second", there);
+        second.area = "title tiles";
+        size_t added = e.add_rule(second);
+        Region elsewhere = rect_region(Target::WRAM, 0x6000, Rect{ 64, 16, 4 });
+        e.put_area({ "title tiles", elsewhere });
+        for (size_t i : { size_t(0), added })
+        {
+            CHECK(e.recipe().rules[i].area == "title tiles");
+            CHECK(place_of(e.recipe().rules[i]).same_place(elsewhere));
+        }
+        e.put_area({ "title tiles", there });
+        e.remove_rule(added);
+
         // A new area, and a rule that is exactly there joins it without starting over.
         e.put_area({ "noise field", Region(Target::WRAM, 0x2000, 0x2FFF) });
         CHECK(e.recipe().areas.size() == 2);

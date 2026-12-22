@@ -471,6 +471,9 @@ void CorruptionSession::gameLoaded()
     recorder.reset();
     player.stop();
     play_pending.reset();
+    pending_try.reset(); // asked for in the game before, as this is
+    last_try.reset();
+    back_to_normal = at_normal = stay_here = false;
     keep_pending = false;
     keep_news.clear();
     rom_name = std::filesystem::path(Memory.ROMFilename).stem().string();
@@ -797,6 +800,8 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
         {
             control.request_start_from(std::move(*state));
             engine.set_active(true);
+            player.stop(); // as when corruption is turned on: a kept moment playing ends here
+            play_pending.reset();
             note("Starting from its saved moment");
         }
         else
@@ -1272,7 +1277,10 @@ void CorruptionSession::setActive(bool active)
     std::lock_guard lock(mutex);
     engine.set_active(active && has_recipe && game_loaded && !blankLocked());
     if (engine.active())
+    {
         player.stop(); // corrupting again: the playback of a kept moment ends where it is
+        play_pending.reset(); // ...and one that hasn't begun doesn't
+    }
 }
 
 bool CorruptionSession::toggleActive()
@@ -1281,7 +1289,10 @@ bool CorruptionSession::toggleActive()
     bool on = !engine.active() && has_recipe && game_loaded && !blankLocked();
     engine.set_active(on);
     if (on)
+    {
         player.stop();
+        play_pending.reset();
+    }
     if (!has_recipe)
         note("No recipe loaded");
     else if (!engine.active() && blankLocked())
@@ -1413,7 +1424,8 @@ std::string CorruptionSession::importRecipe(const fs::path &path, std::string &n
         if (shared->moment)
         {
             auto moment = anchor_path(dir / (recipe_file_stem(recipe.name) + ".json"));
-            fs::create_directories(dir);
+            std::error_code ec; // can't be made: saving the recipe says so
+            fs::create_directories(dir, ec);
             if (save_anchor(moment, *shared->moment).empty())
                 recipe.anchor_state = moment.filename().string();
         }
@@ -1467,6 +1479,7 @@ SaveResult CorruptionSession::saveRecipeAs(const std::string &name, const std::s
     if (result.error.empty())
     {
         engine.set_info(name, notes);
+        engine.set_game(game); // the file says this game now (it may have come from another version)
         recipe_path = result.path;
         untitled = false;
         saved_json = recipeJson(recipe);
@@ -1525,6 +1538,7 @@ std::vector<BackupInfo> CorruptionSession::backups()
 
 std::string CorruptionSession::restoreBackup(const fs::path &path)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "no game loaded";
@@ -1670,6 +1684,7 @@ void CorruptionSession::backToNormal(bool stay)
 
 void CorruptionSession::restoreCleanRom()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return;
@@ -1716,6 +1731,7 @@ FindState CorruptionSession::findState(size_t max_hits)
 
 std::string CorruptionSession::findStart(int width)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
@@ -1725,6 +1741,7 @@ std::string CorruptionSession::findStart(int width)
 
 std::string CorruptionSession::findAnswer(ValueTest test, uint32_t number, int width)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
@@ -1788,6 +1805,7 @@ bool CorruptionSession::soundUndoable() const
 
 std::string CorruptionSession::setSound(uint32_t offset, uint8_t value, bool done)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     auto err = paintLocked(Target::SOUND, { { offset, value } }, false);
     if (err.empty())
@@ -1799,6 +1817,7 @@ std::string CorruptionSession::setSound(uint32_t offset, uint8_t value, bool don
 
 void CorruptionSession::chipBack(Target chip)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded || !is_chip(chip))
         return;
@@ -1816,6 +1835,7 @@ void CorruptionSession::chipBack(Target chip)
 
 void CorruptionSession::soundUndo()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     paint_history.end_stroke();
     if (!soundUndoable() || !paint_history.undo())
@@ -1827,6 +1847,7 @@ void CorruptionSession::soundUndo()
 
 std::string CorruptionSession::findSet(uint32_t offset, int bit, uint32_t value)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
@@ -1904,6 +1925,7 @@ void CorruptionSession::remoteNote(const std::string &text)
 
 std::string CorruptionSession::paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value)
 {
+    FrameGate::Outside between(gate);
     PaintBytes bytes;
     for (auto o : offsets)
         bytes.push_back({ o, value });
@@ -1913,6 +1935,7 @@ std::string CorruptionSession::paint(Target t, const std::vector<uint32_t> &offs
 
 std::string CorruptionSession::erasePaint(Target t, const std::vector<uint32_t> &offsets)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
@@ -1939,12 +1962,14 @@ std::vector<uint32_t> CorruptionSession::paintedOffsets(Target t)
 
 std::string CorruptionSession::setBytes(Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     return paintLocked(t, bytes, true); // an imported picture: one stroke
 }
 
 std::string CorruptionSession::setBytesNow(Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     auto err = paintLocked(t, bytes, true);
     if (err.empty() && PaintHistory::drafted(t))
@@ -1999,6 +2024,7 @@ void CorruptionSession::endStroke()
 
 std::string CorruptionSession::applyPaint()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "No game loaded";
@@ -2105,6 +2131,7 @@ void CorruptionSession::lookNow()
 
 bool CorruptionSession::undoPaint()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     bool done = paint_history.undo();
     if (done)
@@ -2114,6 +2141,7 @@ bool CorruptionSession::undoPaint()
 
 bool CorruptionSession::redoPaint()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     bool done = paint_history.redo();
     if (done)
@@ -2123,6 +2151,7 @@ bool CorruptionSession::redoPaint()
 
 void CorruptionSession::goToPaint(size_t count)
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     paint_history.go_to(count);
     lookNow();
@@ -2414,6 +2443,8 @@ void CorruptionSession::timeJumped(const std::string &why)
     std::lock_guard lock(mutex);
     recorder.cut(why);
     player.stop();
+    ahead->cancel(rom); // a test of the moment before; what it held is tested from here
+    instant.drop();     // the frame start it kept is from before, too
 }
 
 void CorruptionSession::beforeFrame()
@@ -2439,6 +2470,7 @@ void CorruptionSession::beforeFrame()
 
 void CorruptionSession::keepMoment()
 {
+    FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return;
