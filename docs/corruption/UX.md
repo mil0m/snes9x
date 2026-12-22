@@ -145,7 +145,16 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-24 (#93): the sound chip's desk, and the rule editor on the two chips
+- **Who:** Mikael (with Claude), 2026-12-22
+- **Files:** `SoundPage.*` (new), `RuleEditor.*`, a line in `Workshop.*`, `WorkshopPage.hpp` and
+  `WorkshopPages.cpp` (the sidebar's note), `GUIDE.md`; shared: `CorruptionControl.hpp`,
+  `CorruptionSession.*`, `SessionControl.*`, `Starters.cpp`, `fake_control.h`
+- **Problem:** sound can't be seen, and a chip's settings are a long list of numbers with
+  address fields under it that mean nothing there.
+- **Done when:** a Sound page changes each setting live with its value in words, and makes a
+  rule from any of them; the rule editor shows a chip's settings under headings, without the
+  address rows. [Plan](./2026-12-22-sound-chip-plan.md#how-it-is-to-use). Tour shots, QA 76.
 
 ## Done
 
