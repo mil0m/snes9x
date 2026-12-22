@@ -45,7 +45,7 @@ std::string hex_bytes(const unsigned char *data, size_t size)
 GameId current_game()
 {
     GameId id;
-    id.title = Memory.ROMName;
+    id.title = clean_title(Memory.ROMName);
     id.sha256 = hex_bytes(Memory.ROMSHA256, sizeof(Memory.ROMSHA256));
     char crc[16];
     snprintf(crc, sizeof(crc), "%08x", Memory.ROMCRC32);
@@ -266,7 +266,7 @@ void CorruptionSession::betweenFrames()
             saveScriptLog();
         if (call_log.unsaved())
             saveCallLog();
-        loadCodeMap();
+        loadCodeMap(true);
     }
     code_map.tick();
     if (code_map.save_due())
@@ -536,10 +536,16 @@ void CorruptionSession::gameLoaded()
     newRecipeLocked({}); // always a recipe (#74): Untitled until it's saved
 }
 
-void CorruptionSession::loadCodeMap()
+void CorruptionSession::loadCodeMap(bool same_game)
 {
     rom_blame.attach(nullptr, 0); // the map it reads is about to be replaced
     tracer.stop();
+    bool unkept = same_game && code_map_root.empty(); // a library was picked mid-game: it gets all of this
+    auto learned_map = unkept ? code_map.mine() : CodeMap{};
+    auto learned_jumps = unkept ? jump_log.mine() : JumpLog{};
+    auto learned_scripts = unkept ? script_log.mine() : ScriptLog{};
+    auto learned_calls = unkept ? call_log.mine() : CallLog{};
+    auto learned_names = unkept ? names.mine : NameList{};
     code_map_reload = false;
     code_map_root = library_root;
     size_t size = memory.size(Target::ROM);
@@ -569,6 +575,13 @@ void CorruptionSession::loadCodeMap()
     for (auto &e : calls.errors)
         note("Call log skipped: " + e);
     call_log.reset(std::move(calls));
+    if (unkept) // after the resets, so they count as not saved yet
+    {
+        code_map.mine().merge(learned_map);
+        jump_log.mine().merge(learned_jumps);
+        script_log.mine().merge(learned_scripts);
+        call_log.mine().merge(learned_calls);
+    }
     auto all = code_map.combined();
     code_coverage = all.coverage();
     code_shown = {};
@@ -578,6 +591,7 @@ void CorruptionSession::loadCodeMap()
     findBodies(all);
     findScriptEngines();
     loadNames();
+    names.mine.insert(learned_names.begin(), learned_names.end()); // saved with the next name
     loadTriggers();
     if (!library_root.empty())
         others_seen = Library(library_root).others_stamp(game, user_name());
@@ -1500,6 +1514,23 @@ SaveResult CorruptionSession::save()
     if (!result.error.empty())
         return result;
 
+    // Someone else's change to the file since it was opened (a shared library syncing while you
+    // play) isn't written over.
+    if (std::ifstream in(recipe_path, std::ios::binary); in)
+    {
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        std::vector<std::string> region_errors;
+        auto there = parse_recipe(text, Library(library_root).load_regions(game, region_errors)).recipe;
+        if (there)
+            fit_aimed_ranges(there->rules, memory.size(Target::ROM)); // as when it was opened
+        if (text != saved_json && (!there || recipeJson(*there) != saved_json))
+        {
+            result.error = recipe_path.filename().string() + " has changed since you opened it. Save As under another "
+                           "name keeps both; opening it again takes the other one.";
+            return result;
+        }
+    }
+
     Recipe recipe = engine.recipe();
     if (auto err = writeMoment(recipe, recipe_path); !err.empty())
         note("Saved without its moment: " + err);
@@ -1698,11 +1729,12 @@ std::vector<uint8_t> CorruptionSession::readMemory(Target t, uint32_t offset, ui
     if (!game_loaded)
         return {};
     size_t size = memory.size(t);
-    const uint8_t *data = memory.data(t);
-    if (!data || offset >= size)
+    if (offset >= size)
         return {};
-    size_t n = std::min<size_t>(length, size - offset);
-    return { data + offset, data + offset + n };
+    std::vector<uint8_t> out(std::min<size_t>(length, size - offset));
+    for (size_t i = 0; i < out.size(); i++) // most memories aren't in one piece (CoreMemory::data)
+        out[i] = memory.read(t, offset + uint32_t(i));
+    return out;
 }
 
 // Find a value (#89). Work RAM is read as it is now, like the Memory page's view of it.
@@ -2687,6 +2719,9 @@ std::string CorruptionSession::rateExplored(const fs::path &dir, const Candidate
         return "choose a library folder first";
     std::vector<std::string> errors;
     auto all = Library::load_ratings(dir, &errors);
+    for (auto &e : errors) // yours, unreadable: saving would lose the ratings in it
+        if (e.rfind(Library::ratings_path(dir, user_name()).filename().string(), 0) == 0)
+            return "your ratings here can't be read, so they aren't changed: " + e;
     auto &mine = all[recipe_file_stem(user_name())];
     set_rating(mine, c, good, local_time("%Y-%m-%d %H:%M:%S"));
     return Library::save_ratings(dir, user_name(), mine);
@@ -2837,9 +2872,16 @@ void CorruptionSession::rebuildGuard()
     size_t size = memory.size(Target::ROM);
     // Window flips are in play while they're off.
     std::erase_if(window_off, [&](uint32_t e) {
-        return e >= size || e >= rom.clean().size() || memory.read(Target::ROM, e) == rom.clean()[e];
+        if (e >= size || e >= rom.clean().size())
+            return true;
+        // A flip asked for since the last frame hasn't landed yet: go by what it will be.
+        bool off = memory.read(Target::ROM, e) != rom.clean()[e];
+        return !engine.queued_state(e, off).value_or(off);
     });
-    std::erase_if(window_changes, [&](const Change &c) { return !change_on(c, memory); });
+    std::erase_if(window_changes, [&](const Change &c) {
+        bool on = change_on(c, memory);
+        return !engine.queued_state(c.at, on).value_or(on);
+    });
     auto playing = window_off;
     for (auto &c : window_changes)
         playing.push_back(c.function);

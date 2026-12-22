@@ -154,7 +154,8 @@ void EmuApplication::startGame()
     });
 
     unsuspendThread();
-    unpause();
+    if (!pause_count) // the thread waits for its first game; a pause someone asked for stays theirs to end
+        unpause();
 }
 
 bool EmuApplication::isPaused()

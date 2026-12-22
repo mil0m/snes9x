@@ -1,6 +1,6 @@
 #include "function_names.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <cstdio>
 
@@ -40,8 +40,8 @@ std::string encode_names(const NameList &names)
 
 std::optional<NameList> decode_names(std::string_view file, std::string &error)
 {
-    json j = json::parse(file, nullptr, false);
-    if (j.is_discarded() || !j.is_object() || j.value("format", std::string()) != "snes9x-names")
+    json j = parse_json(file);
+    if (j.is_discarded() || !j.is_object() || json_text(j, "format") != "snes9x-names")
     {
         error = "not a names file";
         return std::nullopt;

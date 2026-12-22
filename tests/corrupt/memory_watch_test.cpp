@@ -66,6 +66,7 @@ TEST_CASE("hits count this target's new events only, and survive a rollback")
     FakeMemory mem;
     MemoryWatch w;
     w.watch(Target::CGRAM, mem.size(Target::CGRAM));
+    w.observe(mem, { hit(0, Target::CGRAM, 4) }, 0); // from before anyone watched: not a hit
     std::deque<LoggedEvent> log{ hit(1, Target::CGRAM, 4), hit(1, Target::WRAM, 4), hit(2, Target::CGRAM, 4) };
     w.observe(mem, log, 2);
     w.observe(mem, log, 3); // the same events again: not counted twice

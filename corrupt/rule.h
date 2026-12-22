@@ -59,6 +59,10 @@ struct Rule
     int strength_reset = -1;
 };
 
+// The most bytes a rule picks at a time, in a file and in the editor.
+constexpr uint32_t kMaxCount = 1000000;
+constexpr uint64_t kMaxCopied = uint64_t(1) << 22; // bytes a firing of Copy writes at most
+
 // What a rule remembers between frames. Reset when the recipe is (re)started.
 struct RuleRuntime
 {
@@ -135,6 +139,16 @@ inline Region place_of(const Rule &rule)
     Region where(rule.range, rule.rect, rule.shape);
     where.bits = rule.bits;
     return where;
+}
+// A rectangle's range runs over the bytes beside it, and a shape's is only its ends: drops the
+// items (`offset_of` each) that aren't in the rule's place.
+template <typename T, typename F>
+void keep_inside(const Rule &rule, std::vector<T> &items, F offset_of)
+{
+    if (!rule.rect && !rule.shape)
+        return;
+    Region place = place_of(rule);
+    std::erase_if(items, [&](const T &item) { return !place.contains(offset_of(item)); });
 }
 inline void set_place(Rule &rule, const Region &where)
 {

@@ -29,7 +29,7 @@ struct ChangeOption
     std::string text; // "ADC #$01"
     // Number: the value's bytes, after the opcode (1 or 2, as it ran) and its value now.
     int width = 1;
-    uint32_t value = 0;
+    uint32_t value = 0; // a branch: its distance byte
     // Math: the opcode it swaps with (the same addressing mode); a number's too when it has one
     // (ADC #$01 can also become SBC #$01). 0: none.
     uint8_t other = 0;

@@ -97,7 +97,7 @@ std::string hex_bytes(const unsigned char *data, size_t size)
 GameId current_game()
 {
     GameId id;
-    id.title = Memory.ROMName;
+    id.title = clean_title(Memory.ROMName);
     id.sha256 = hex_bytes(Memory.ROMSHA256, sizeof(Memory.ROMSHA256));
     char crc[16];
     snprintf(crc, sizeof(crc), "%08x", Memory.ROMCRC32);
@@ -151,6 +151,8 @@ struct EndState
 int main(int argc, char **argv)
 {
     setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::signal(SIGINT, on_signal); // from the start: measuring normal play takes a while too
+    std::signal(SIGTERM, on_signal);
     if (argc < 3)
     {
         fprintf(stderr,
@@ -394,6 +396,12 @@ int main(int argc, char **argv)
         printf("normal best %.3f %u %u %u\n", normal.score, normal.new_functions, normal.silenced, normal.new_code);
     }
 
+    if (stop_asked)
+    {
+        printf("done stopped before it had tried anything: nothing was saved\n");
+        return 0;
+    }
+
     // Where it goes.
     Exploration e;
     e.game = game;
@@ -423,8 +431,6 @@ int main(int argc, char **argv)
     headless::write_png((dir / "control.png").string(), headless::strip_of(control.kept));
     printf("folder   %s\n", dir.string().c_str());
 
-    std::signal(SIGINT, on_signal);
-    std::signal(SIGTERM, on_signal);
     recorder.set_config({ .keyframe_every = 1u << 30, .keyframes = 1, .lead = 0 });
     auto began = std::chrono::steady_clock::now();
     auto elapsed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count(); };
@@ -653,6 +659,7 @@ int main(int argc, char **argv)
         player.stop();
         core_access.end_unseen();
     };
+    save(true); // before the check, which takes a while: the app quitting doesn't wait for it
     // Every candidate's moment plays back to exactly its run (#47's check).
     size_t exact = 0;
     double check_ms = 0, plain_ms = 0;

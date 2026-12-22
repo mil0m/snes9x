@@ -294,7 +294,10 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
             [this] { showSeed(QString::number(this->control.reroll())); });
     connect(seed_edit, &QLineEdit::returnPressed, this, [this] {
         bool ok = false;
-        auto seed = seed_edit->text().trimmed().toULongLong(&ok, 0);
+        // $1F and 0x1F are hexadecimal; a 0 in front of a number is only a 0 (not octal).
+        auto text = seed_edit->text().trimmed();
+        bool hex = text.startsWith('$') || text.startsWith("0x", Qt::CaseInsensitive);
+        auto seed = hex ? text.mid(text.startsWith('$') ? 1 : 2).toULongLong(&ok, 16) : text.toULongLong(&ok, 10);
         if (ok)
             this->control.setSeed(seed);
         else

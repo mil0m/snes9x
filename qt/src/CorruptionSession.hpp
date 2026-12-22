@@ -285,7 +285,8 @@ class CorruptionSession
     void writeJournal(const corrupt::JournalEntry &entry);
     void loadCrashMap();
     void saveCrashMap();
-    void loadCodeMap(); // emulation thread or suspended: the tracer's buffer is replaced
+    // `same_game`: what was learned while there was no library to keep it in goes on.
+    void loadCodeMap(bool same_game = false); // emulation thread or suspended: the tracer's buffer is replaced
     void saveCodeMap();
     void saveJumpLog();
     void saveScriptLog();

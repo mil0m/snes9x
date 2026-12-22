@@ -16,9 +16,10 @@ RunVerdict RunAhead::play(Engine &engine, RomKeeper &rom, CoreAccess &core, std:
         v.kind = RunVerdict::Inconclusive;
         return v;
     }
-    auto snap = engine.snapshot();
-    uint16_t hotkeys = engine.pressed_hotkeys();
-    auto flips = engine.pending_flips();
+    // In a timeline of its own: the run's log stays out of it (it has room for so many events,
+    // and the guard finds its suspects there).
+    auto real = engine.fork();
+    engine.swap_timeline(real);
     flags_before.assign(flags.begin(), flags.end());
     judge.begin(spec, start, flags);
 
@@ -35,16 +36,14 @@ RunVerdict RunAhead::play(Engine &engine, RomKeeper &rom, CoreAccess &core, std:
         over = judge.after_frame(signals, hooks.take_derail ? hooks.take_derail() : std::nullopt, flags);
     }
     auto v = judge.finish(flags);
+
+    // As it was: the core (still unseen: loading a state must not reach the sound either), the
+    // engine, the ROM, the code map.
+    core.load_state(state);
     core.end_unseen();
     if (hooks.end)
         hooks.end();
-
-    // As it was: the core, the engine (and its pressed hotkeys), the ROM, the code map.
-    engine.quiet_after(std::nullopt);
-    core.load_state(state);
-    engine.restore(snap);
-    engine.set_pressed_hotkeys(hotkeys);
-    engine.set_pending_flips(std::move(flips));
+    engine.swap_timeline(real);
     rom.revert_after(start);
     std::copy(flags_before.begin(), flags_before.end(), flags.begin());
     return v;

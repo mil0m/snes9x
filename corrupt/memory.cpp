@@ -52,6 +52,11 @@ size_t nominal_size(Target t)
     return 0;
 }
 
+size_t largest_size(Target t)
+{
+    return t == Target::SRAM ? 0x80000 : t == Target::ROM ? 0x800000 : nominal_size(t);
+}
+
 std::string hex(uint32_t value)
 {
     char buf[16];

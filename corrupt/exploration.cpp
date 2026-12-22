@@ -1,6 +1,6 @@
 #include "exploration.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 #include "recipe_json.h"
 
 #include <algorithm>
@@ -530,13 +530,13 @@ std::string encode_exploration(const Exploration &e)
 
 std::optional<Exploration> decode_exploration(const std::string &json, std::string &error)
 {
-    auto j = nlohmann::json::parse(json, nullptr, false);
+    auto j = parse_json(json);
     if (j.is_discarded() || !j.is_object())
     {
         error = "not JSON";
         return std::nullopt;
     }
-    if (j.value("version", 0) != 1)
+    if (json_number(j, "version") != 1)
     {
         error = "made by another version of the explorer";
         return std::nullopt;
@@ -565,7 +565,7 @@ std::optional<Exploration> decode_exploration(const std::string &json, std::stri
     e.alive = u32(j, "alive");
     e.visible = u32(j, "visible");
     e.seconds = dbl(j, "seconds");
-    e.finished = j.value("finished", false);
+    e.finished = json_bool(j, "finished");
     if (auto n = j.find("normal"); n != j.end() && n->is_object())
         e.normal = { u32(*n, "runs"),     dbl(*n, "score"),  u32(*n, "new_functions"), u32(*n, "silenced"),
                      u32(*n, "new_code"), u32(*n, "later"), u32(*n, "later_kept") };

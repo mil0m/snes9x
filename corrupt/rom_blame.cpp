@@ -80,7 +80,11 @@ void RomBlame::changed(uint32_t offset, bool now_changed)
 
 void RomBlame::set_pinned(const std::vector<uint32_t> &offsets)
 {
-    pinned = { offsets.begin(), offsets.end() };
+    auto before = std::exchange(pinned, { offsets.begin(), offsets.end() });
+    if (rom.loaded())
+        for (auto o : before) // no longer kept on purpose: watched like any changed byte
+            if (!pinned.count(o) && o < rom.clean().size() && rom.read(Target::ROM, o) != rom.clean()[o])
+                changed(o, true);
     for (auto o : offsets)
         if (index.count(o))
             changed(o, false); // stop watching it
@@ -88,6 +92,13 @@ void RomBlame::set_pinned(const std::vector<uint32_t> &offsets)
 
 void RomBlame::collect(uint64_t now)
 {
+    if (now < frame) // rolled back: what the timeline thrown away used, nobody has used now
+        for (auto &u : uses)
+        {
+            if (u.frames_used && u.first_used > now)
+                u = ByteUse{ .changed_at = std::min(u.changed_at, now) };
+            u.last_used = std::min(u.last_used, now);
+        }
     frame = now;
     just_used.clear();
     if (!flags)

@@ -103,6 +103,13 @@ tools/privacy_check.sh [--staged]            # nothing private in tracked files
   `tools/engine_boundary_check.sh` (in `./build-mac.sh test`) fails anything else in
   `corrupt/` that includes a core header. New engine code asks `is_code_memory(t)`, not
   `t == Target::ROM`. SNES-only features are still fine: nothing has to be portable.
+- **Core memory from the UI thread goes through the frame gate**: a new `CorruptionSession` method
+  that reads or writes it starts with `FrameGate::Outside between(gate);`, before the mutex.
+- **Files in the library are anyone's**: read JSON with `corrupt/safe_json.h` (`parse_json`,
+  `json_text`...), never `json::value()` or a bare `parse`, which throw. Never write a shared
+  file back when part of it didn't parse.
+- A question box runs the event loop: timers refill lists under it. Copy what you need from a list
+  item before asking, never after.
 - `pint` in the core is signed: use `uintptr_t` for pointer arithmetic on ROM offsets.
 - `QHttpServer::bind()` owns the `QTcpServer` it's given; don't delete it yourself.
 - After a landing (#51's watch) the tracer teaches the map nothing for the rest of that

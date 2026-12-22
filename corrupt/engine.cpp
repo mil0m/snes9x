@@ -31,6 +31,7 @@ void Engine::replace_rule(size_t index, Rule rule)
     script_aims.erase(ids[index]);
     run_flags = {}; // an edited rule aims with the map as it is now
     ids[index] = next_id++;
+    leave_put_backs(runtimes[index]);
     runtimes[index] = RuleRuntime{};
     mutes[index] = 0;
 }
@@ -58,6 +59,7 @@ void Engine::remove_rule(size_t index)
     kills.erase(ids[index]);
     script_aims.erase(ids[index]);
     ids.erase(ids.begin() + std::ptrdiff_t(index));
+    leave_put_backs(runtimes[index]);
     runtimes.erase(runtimes.begin() + std::ptrdiff_t(index));
     mutes.erase(mutes.begin() + std::ptrdiff_t(index));
 
@@ -71,6 +73,21 @@ void Engine::remove_rule(size_t index)
             kept.back().rule_index--;
     }
     log = std::move(kept);
+}
+
+// The rule goes, but what it turned off for a while still comes back on (#61).
+void Engine::leave_put_backs(const RuleRuntime &rt)
+{
+    left_put_backs.insert(left_put_backs.end(), rt.put_backs.begin(), rt.put_backs.end());
+}
+
+void Engine::put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess &mem)
+{
+    for (auto &b : backs)
+        if (b.frame <= frame && b.write.offset < mem.size(b.write.target) &&
+            mem.read(b.write.target, b.write.offset) == b.write.new_value)
+            mem.write(b.write.target, b.write.offset, b.write.old_value);
+    std::erase_if(backs, [&](const RuleRuntime::PutBack &b) { return b.frame <= frame; });
 }
 
 uint64_t Engine::rule_id(size_t index) const
@@ -322,6 +339,7 @@ void Engine::restart()
     vetoed.clear(); // frames of the previous run
     held_firings.clear();
     held_bytes.clear();
+    left_put_backs.clear();
     land_through = 0;
     code_writes = CodeWrites::Land; // whoever holds them says so before the run's first frame
     edit_count++;
@@ -790,6 +808,7 @@ EngineTimeline Engine::fork() const
     t.held = held_firings;
     t.held_bytes = held_bytes;
     t.land_through = land_through;
+    t.left_put_backs = left_put_backs;
     return t;
 }
 
@@ -810,6 +829,7 @@ void Engine::swap_timeline(EngineTimeline &t)
     std::swap(held_firings, t.held);
     std::swap(held_bytes, t.held_bytes);
     std::swap(land_through, t.land_through);
+    std::swap(left_put_backs, t.left_put_backs);
 }
 
 void Engine::on_frame(MemoryAccess &real)
@@ -884,9 +904,18 @@ void Engine::on_frame(MemoryAccess &real)
         case Flip::How::On: to = &f.on; break;
         case Flip::How::Off: to = &f.off; break;
         }
-        if (to)
-            for (size_t i = 0; i < n; i++)
-                mem.write(Target::ROM, uint32_t(f.at + i), (*to)[i]);
+        if (!to)
+            continue;
+        for (size_t i = 0; i < n; i++)
+            mem.write(Target::ROM, uint32_t(f.at + i), (*to)[i]);
+        // The bytes are the flip's now: a rule that had turned the function off for a while
+        // doesn't turn it on again when its time is up.
+        auto taken = [&](const RuleRuntime::PutBack &b) {
+            return b.write.target == Target::ROM && b.write.offset >= f.at && b.write.offset - f.at < n;
+        };
+        std::erase_if(left_put_backs, taken);
+        for (auto &rt : runtimes)
+            std::erase_if(rt.put_backs, taken);
     }
 
     // Held changes whose test is over land as tested, whatever their rule does this frame.
@@ -916,16 +945,12 @@ void Engine::on_frame(MemoryAccess &real)
         rebuild_held_bytes();
     }
 
+    put_back_due(left_put_backs, mem); // of rules edited or removed since
     for (uint32_t i = 0; i < current.rules.size(); i++)
     {
         auto &rule = current.rules[i];
         // A kill's functions put back on when their time is up (#61): not a rule's write.
-        auto &backs = runtimes[i].put_backs;
-        for (auto &b : backs)
-            if (b.frame <= frame && b.write.offset < mem.size(b.write.target) &&
-                mem.read(b.write.target, b.write.offset) == b.write.new_value)
-                mem.write(b.write.target, b.write.offset, b.write.old_value);
-        std::erase_if(backs, [&](const RuleRuntime::PutBack &b) { return b.frame <= frame; });
+        put_back_due(runtimes[i].put_backs, mem);
         // Revert (UX-21): the rule's changes put back, newest first, and no firing this frame.
         auto &map_state = runtimes[i].map;
         auto &record = runtimes[i].revert;
@@ -1012,6 +1037,7 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
             for (auto &f : run_functions)
                 if (f.entry >= rule.range.first && f.entry <= rule.range.last)
                     in_range.push_back(f);
+            keep_inside(rule, in_range, [](const Function &f) { return f.entry; });
             found = kills.emplace(ids[index], busiest(std::move(in_range), rule.op.any ? 0 : kBusiestFunctions)).first;
         }
         else if (!rule.op.any && found->second.size() < kBusiestFunctions && learned_functions && frame % 300 == 0)
@@ -1022,6 +1048,7 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
             for (auto &f : run_functions)
                 if (f.entry >= rule.range.first && f.entry <= rule.range.last)
                     in_range.push_back(f);
+            keep_inside(rule, in_range, [](const Function &f) { return f.entry; });
             found->second = busiest(std::move(in_range), kBusiestFunctions);
         }
         aimed_now = { nullptr, {}, nullptr, &found->second };
@@ -1043,6 +1070,7 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
                         .emplace(ids[index], script_slots(run_scripts, rule.range.first, rule.range.last, rule.op.engine,
                                                           rule.op.type == OpType::ScriptNudge))
                         .first;
+            keep_inside(rule, found->second, [](const ScriptSlot &s) { return s.offset; });
         }
         aimed_now = {};
         aimed_now.script_slots = &found->second;
@@ -1061,6 +1089,7 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
                 return &aimed_now;
             }
             found = swaps.emplace(ids[index], swap_slots(run_jumps, rule.range.first, rule.range.last, rule.op.likely)).first;
+            keep_inside(rule, found->second, [](const SwapSlot &s) { return s.offset; });
         }
         aimed_now = { nullptr, {}, &found->second };
         return &aimed_now;
@@ -1157,7 +1186,7 @@ void Engine::drop_vetoes_through(uint64_t at)
 
 EngineSnapshot Engine::snapshot() const
 {
-    return { frame, ids, runtimes, held_firings, land_through };
+    return { frame, ids, runtimes, held_firings, land_through, left_put_backs };
 }
 
 void Engine::restore(const EngineSnapshot &snap)
@@ -1167,6 +1196,10 @@ void Engine::restore(const EngineSnapshot &snap)
     std::erase_if(held_firings, [&](const HeldFiring &f) { return !index_of(f.rule_id); }); // rules since gone
     land_through = snap.land_through;
     rebuild_held_bytes();
+    left_put_backs = snap.left_put_backs;
+    for (size_t j = 0; j < snap.rule_ids.size() && j < snap.runtimes.size(); j++)
+        if (!index_of(snap.rule_ids[j])) // edited or removed since
+            leave_put_backs(snap.runtimes[j]);
     for (size_t i = 0; i < ids.size(); i++)
     {
         double from = runtimes[i].map.from;

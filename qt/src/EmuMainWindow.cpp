@@ -319,7 +319,10 @@ void EmuMainWindow::createWidgets()
         corruption_dock->setVisible(true);
         corruption_dock->openGuide({});
     });
-    connect(panel_item, &QAction::toggled, [&](bool visible) { app.config->corruption_panel_visible = visible; });
+    connect(panel_item, &QAction::toggled, [&](bool visible) {
+        if (!closing && isVisible()) // the window going takes the panel with it: that isn't a choice
+            app.config->corruption_panel_visible = visible;
+    });
     menuBar()->addMenu(corruption_menu);
 
     // View Menu
@@ -496,12 +499,14 @@ void EmuMainWindow::openFile()
     auto filename = dialog.selectedFiles()[0];
     app.config->last_rom_folder = dialog.directory().canonicalPath().toStdString();
 
+    app.unpause(); // first: the game may be told to start paused
     openFile(filename.toStdString());
-    app.unpause();
 }
 
 bool EmuMainWindow::openFile(const std::string &filename)
 {
+    if (!keepUnsaved(tr("Open another game")))
+        return false;
     if (app.openFile(filename))
     {
         auto &ru = app.config->recently_used;
@@ -520,12 +525,9 @@ bool EmuMainWindow::openFile(const std::string &filename)
 
         QApplication::sync();
         app.startGame();
-        if (app.config->corruption_start_paused && !manual_pause)
-        {
-            // Before its first frame: paint and apply first, then Emulation > Run (#66).
-            manual_pause = true;
-            app.pause();
-        }
+        // Before its first frame: paint and apply first, then Emulation > Run (#66). A game
+        // opened while the last one was paused runs, unless games start paused.
+        setPaused(app.config->corruption_start_paused);
         mouse_timer.start();
         return true;
     }
@@ -573,6 +575,12 @@ bool EmuMainWindow::event(QEvent *event)
     switch (event->type())
     {
     case QEvent::Close:
+        if (!keepUnsaved(tr("Quit")))
+        {
+            event->ignore();
+            return true;
+        }
+        closing = true;
         app.suspendThread();
         if (isFullScreen())
         {
@@ -821,8 +829,20 @@ void EmuMainWindow::pauseContinue()
     {
         manual_pause = true;
         app.pause();
-        canvas->paintEvent(nullptr);
+        if (canvas)
+            canvas->paintEvent(nullptr);
     }
+}
+
+// Unsaved work in the recipe is asked about before the game goes. False: stay.
+bool EmuMainWindow::keepUnsaved(const QString &action)
+{
+    if (!corruption_dock || !app.isCoreActive() || qApp->property("told_to_quit").toBool()) // a signal: nobody to ask
+        return true;
+    app.pause();
+    bool go = corruption_dock->recipeActions().confirmDiscard(action);
+    app.unpause();
+    return go;
 }
 
 bool EmuMainWindow::isActivelyDrawing()

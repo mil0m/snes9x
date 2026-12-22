@@ -9,6 +9,12 @@ bool same(const corrupt::ButtonSlot &a, const corrupt::ButtonSlot &b)
 {
     return a.key == b.key && a.label == b.label && a.details == b.details && a.toggle == b.toggle && a.on == b.on;
 }
+QString tip(const corrupt::ButtonSlot &b)
+{
+    QString details = QString::fromStdString(b.details);
+    return b.toggle ? ButtonsBar::tr("%1\nPress to turn it %2").arg(details, b.on ? ButtonsBar::tr("back") : ButtonsBar::tr("on"))
+                    : ButtonsBar::tr("%1\nEach press fires it").arg(details);
+}
 } // namespace
 
 ButtonsBar::ButtonsBar(QWidget *parent) : QWidget(parent)
@@ -33,7 +39,10 @@ void ButtonsBar::setButtons(const std::vector<corrupt::ButtonSlot> &buttons)
     {
         // Only on/off moved: don't rebuild under the mouse.
         for (size_t i = 0; i < pushes.size(); i++)
+        {
             pushes[i]->setChecked(shown[i].on);
+            pushes[i]->setToolTip(tip(shown[i]));
+        }
         return;
     }
     for (auto p : pushes)
@@ -47,15 +56,13 @@ void ButtonsBar::setButtons(const std::vector<corrupt::ButtonSlot> &buttons)
         push->setAutoDefault(false);
         push->setCheckable(b.toggle);
         push->setChecked(b.on);
-        QString details = QString::fromStdString(b.details);
-        push->setToolTip(b.toggle ? tr("%1\nPress to turn it %2").arg(details, b.on ? tr("back") : tr("on"))
-                                  : tr("%1\nEach press fires it").arg(details));
+        push->setToolTip(tip(b));
         push->setAccessibleName(QString::fromStdString(b.label));
         int key = b.key;
-        connect(push, &QPushButton::clicked, this, [this, push, key, toggle = b.toggle, on = b.on] {
+        connect(push, &QPushButton::clicked, this, [this, push, key, i] {
             // The ROM decides what's on: show the old state until the next refresh says.
-            if (toggle)
-                push->setChecked(on);
+            if (shown[i].toggle)
+                push->setChecked(shown[i].on);
             if (onPress)
                 onPress(key);
         });

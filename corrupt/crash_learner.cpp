@@ -10,6 +10,8 @@ void CrashLearner::forget_after(uint64_t frame)
 {
     while (!writes.empty() && writes.back().frame > frame)
         writes.pop_back();
+    for (auto &[block, at] : last_survival) // or a new run waits for the old one's frame numbers
+        at = std::min(at, frame);
     seen = frame;
 }
 

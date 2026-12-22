@@ -407,6 +407,8 @@ void StrengthMapDialog::padFor(int row)
     bool not_held = input.not_held;
     if (!choosePad(input))
         return;
+    if (listening == row)
+        stopHearing();
     input.not_held = not_held; // a new input, the same way of counting
     entries[size_t(row)].input = input;
     changed();
@@ -415,10 +417,16 @@ void StrengthMapDialog::padFor(int row)
 
 void StrengthMapDialog::done(int result)
 {
+    stopHearing();
+    QDialog::done(result);
+}
+
+// The next key isn't for this dialog any more. The app's listener holds on to it until told.
+void StrengthMapDialog::stopHearing()
+{
     if (listening >= 0 && stopListening)
         stopListening();
     listening = -1;
-    QDialog::done(result);
 }
 
 void StrengthMapDialog::labelChanges(QComboBox *change, const MapInput &input)
@@ -496,6 +504,8 @@ void StrengthMapDialog::rebuild()
                 ? tr("This game has no triggers yet: find a flag or a number on the Workshop's Find page, then Make a Trigger…")
                 : tr("One of the game's triggers: it counts as held while it is true, as the game's memory says"));
         auto none = menu->addAction(tr("Unassign"), this, [this, i] {
+            if (listening == i)
+                stopHearing();
             entries[size_t(i)].input = {};
             changed();
             showInput(i);
@@ -616,9 +626,7 @@ void StrengthMapDialog::rebuild()
             [this, i] {
                 if (i >= int(entries.size()))
                     return;
-                if (listening == i && stopListening)
-                    stopListening();
-                listening = -1;
+                stopHearing(); // whichever row it is for: the rows move
                 entries.erase(entries.begin() + i);
                 changed();
                 rebuild();
@@ -644,7 +652,7 @@ PadDialog::PadDialog(const MapInput &start, QWidget *parent)
     QStringList tips;
     pad->addItem(tr("Any pad"), kAnyPad);
     tips << tr("Whichever pad presses it");
-    for (int p = 1; p <= 5; p++)
+    for (int p = 1; p <= std::max(5, start.is_pad() ? start.pad : 0); p++) // a recipe can say up to 8
     {
         pad->addItem(tr("P%1").arg(p), p);
         tips << tr("Only pad %1 (Settings > Controllers, Controller %1)").arg(p);

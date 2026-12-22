@@ -1,6 +1,6 @@
 #include "calls.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,7 +29,7 @@ void CallLog::add(const CallKey &key, uint8_t opcode, uint32_t hits)
     auto &seen = calls[key];
     if (!seen.hits)
         seen.opcode = opcode;
-    seen.hits += hits;
+    seen.hits += std::min(hits, UINT32_MAX - seen.hits);
 }
 
 void CallLog::merge(const CallLog &other)
@@ -125,8 +125,8 @@ std::string encode_call_log(const CallLog &log, size_t rom_size)
 
 std::optional<CallLog> decode_call_log(std::string_view file, size_t rom_size, std::string &error)
 {
-    json j = json::parse(file, nullptr, false);
-    if (j.is_discarded() || !j.is_object() || j.value("format", std::string()) != "snes9x-calls")
+    json j = parse_json(file);
+    if (j.is_discarded() || !j.is_object() || json_text(j, "format") != "snes9x-calls")
     {
         error = "not a call file";
         return std::nullopt;

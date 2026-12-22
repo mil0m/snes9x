@@ -3,7 +3,7 @@
 
 #include "function_change.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <cmath>
 #include <cstdio>
@@ -19,17 +19,7 @@ namespace corrupt
 namespace
 {
 
-// Sizes for validating without a loaded game.
-struct NominalMemory : MemoryAccess
-{
-    // SRAM and ROM depend on the game: allow the largest, and check against the real one at load.
-    size_t size(Target t) const override
-    {
-        return t == Target::SRAM ? 0x20000 : t == Target::ROM ? 0x800000 : nominal_size(t);
-    }
-    uint8_t read(Target, uint32_t) const override { return 0; }
-    void write(Target, uint32_t, uint8_t) override {}
-};
+using NominalMemory = LargestMemory; // the ranges are checked against the real sizes at load
 
 struct Ctx
 {
@@ -56,7 +46,7 @@ std::optional<int64_t> get_int(Ctx &ctx, const json &v, const std::string &path)
     if (v.is_number_float())
     {
         double d = v.get<double>();
-        if (d == double(int64_t(d)))
+        if (std::abs(d) < 9e18 && d == double(int64_t(d)))
             return int64_t(d);
     }
     if (v.is_string())
@@ -577,7 +567,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
         ctx.fail(path, "missing 'when'");
 
     if (r.contains("count"))
-        if (auto n = get_int_in(ctx, r["count"], path + ".count", 0, 0x20000))
+        if (auto n = get_int_in(ctx, r["count"], path + ".count", 0, kMaxCount))
             rule.count = uint32_t(*n);
 
     if (r.contains("pick"))
@@ -939,7 +929,7 @@ ojson when_json(const Trigger &t)
 std::string dump_compact(const ojson &doc)
 {
     static const std::regex short_array(R"(\[\n\s+((?:"[^"\n]*"|-?[0-9.]+))(?:,\n\s+((?:"[^"\n]*"|-?[0-9.]+)))\n\s+\])");
-    return std::regex_replace(doc.dump(2), short_array, "[ $1, $2 ]") + "\n";
+    return std::regex_replace(doc.dump(2, ' ', false, ojson::error_handler_t::replace), short_array, "[ $1, $2 ]") + "\n";
 }
 
 // Detection times are seconds in JSON (0 switches a signal off), frames inside.
@@ -1049,14 +1039,11 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
     ParseResult result;
     Ctx ctx;
 
-    json doc;
-    try
+    std::string why;
+    json doc = parse_json(json_text, &why);
+    if (doc.is_discarded())
     {
-        doc = json::parse(json_text);
-    }
-    catch (const json::parse_error &e)
-    {
-        result.errors.push_back(std::string("not valid JSON: ") + e.what());
+        result.errors.push_back("not valid JSON: " + why);
         return result;
     }
 
@@ -1124,6 +1111,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
         else
         {
             NominalMemory nominal;
+            std::array<std::vector<std::pair<uint32_t, uint8_t>>, kTargetCount> painted; // added once each: a photo is thousands of runs
             for (size_t i = 0; i < ps.size(); i++)
             {
                 std::string path = "patches[" + std::to_string(i) + "]";
@@ -1160,11 +1148,12 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     ctx.fail(path, *err);
                     continue;
                 }
-                std::vector<std::pair<uint32_t, uint8_t>> pairs;
                 for (uint32_t k = 0; k < bytes.size(); k++)
-                    pairs.push_back({ uint32_t(*at) + k, bytes[k] });
-                add_patch_bytes(recipe.patches, *t, pairs);
+                    painted[size_t(*t)].push_back({ uint32_t(*at) + k, bytes[k] });
             }
+            for (auto t : kAllTargets)
+                if (!painted[size_t(t)].empty())
+                    add_patch_bytes(recipe.patches, t, painted[size_t(t)]);
         }
     }
 
@@ -1499,6 +1488,11 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 if (!where)
                     continue;
                 get_only_bits(ctx, a, path, where->bits);
+                if (auto err = validate_region(*where, NominalMemory()))
+                {
+                    ctx.fail(path, *err);
+                    continue;
+                }
                 area.where = *where;
                 recipe.areas.push_back(area);
             }
@@ -1747,14 +1741,11 @@ RegionsResult parse_regions(std::string_view json_text)
     RegionsResult result;
     Ctx ctx;
 
-    json doc;
-    try
+    std::string why;
+    json doc = parse_json(json_text, &why);
+    if (doc.is_discarded())
     {
-        doc = json::parse(json_text);
-    }
-    catch (const json::parse_error &e)
-    {
-        result.errors.push_back(std::string("not valid JSON: ") + e.what());
+        result.errors.push_back("not valid JSON: " + why);
         return result;
     }
 
@@ -1825,14 +1816,11 @@ TriggersResult parse_triggers(std::string_view json_text, const Regions &regions
 {
     TriggersResult result;
     Ctx ctx;
-    json doc;
-    try
+    std::string why;
+    json doc = parse_json(json_text, &why);
+    if (doc.is_discarded())
     {
-        doc = json::parse(json_text);
-    }
-    catch (const json::parse_error &e)
-    {
-        result.errors.push_back(std::string("not valid JSON: ") + e.what());
+        result.errors.push_back("not valid JSON: " + why);
         return result;
     }
     if (!doc.is_object() || !doc.contains("triggers") || !doc["triggers"].is_object())

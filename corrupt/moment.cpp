@@ -1,6 +1,6 @@
 #include "moment.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #ifdef ZLIB
 #include <zlib.h>
@@ -507,6 +507,8 @@ std::string pack(const std::string &raw)
 std::optional<std::string> unpack(const std::string &packed, uint32_t raw_size)
 {
 #ifdef ZLIB
+    if (raw_size > uint64_t(packed.size()) * 1032 + 64) // more than zlib can pack that small: damaged
+        return std::nullopt;
     std::string out(raw_size, '\0');
     uLongf n = raw_size;
     if (uncompress(reinterpret_cast<Bytef *>(out.data()), &n, reinterpret_cast<const Bytef *>(packed.data()),
@@ -589,7 +591,7 @@ std::optional<Moment> decode_moment(const std::string &bytes, std::string &error
     }
     Moment m;
     std::string header = r.bytes(r.u32());
-    auto h = nlohmann::json::parse(header, nullptr, false);
+    auto h = parse_json(header);
     if (!r.ok || h.is_discarded() || !h.is_object())
     {
         error = "its header is damaged";
@@ -698,7 +700,7 @@ std::optional<MomentInfo> read_moment_info(const std::filesystem::path &path, st
     }
     std::string header(n, '\0');
     in.read(header.data(), std::streamsize(n));
-    auto h = nlohmann::json::parse(header, nullptr, false);
+    auto h = parse_json(header);
     if (!in || h.is_discarded() || !h.is_object())
     {
         error = "its header is damaged";

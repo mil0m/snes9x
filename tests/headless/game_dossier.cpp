@@ -8,6 +8,7 @@
 // Markdown to stdout or --out. No model involved. Plan: docs/corruption/2026-11-03-game-mapping-plan.md.
 #include "headless_core.h"
 
+#include "corrupt/library.h"
 #include "corrupt/calls.h"
 #include "corrupt/code_map.h"
 #include "corrupt/core_access.h"
@@ -79,7 +80,7 @@ int main(int argc, char **argv)
     }
     size_t size = Memory.CalculatedSize;
     std::vector<uint8_t> rom(Memory.ROM, Memory.ROM + size);
-    in.title = Memory.ROMName;
+    in.title = clean_title(Memory.ROMName);
     in.where = SnesCoreAccess::rom_addresses();
     in.offsets = SnesCoreAccess::rom_offsets();
 

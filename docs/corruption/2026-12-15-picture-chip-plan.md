@@ -67,7 +67,7 @@ Offsets are fixed: recipes name them. New settings go at the end.
 | 15 | Lean | each drawn line rolls a little more than the one above: 1..127 leans right, 255..129 left |
 | 16–18 | Wave: how far, length, phase | a sine sideways down the drawn picture, that many lines long (0: 32); adding to *phase* makes it travel |
 | 19 | Upside down | odd values turn the layers and the sprites' places upside down |
-| 20 | Stretch | 1..127 stretches the picture downward from the top, 255..129 squeezes it |
+| 20 | Stretch | 1..127 squeezes the picture up towards the top, 255..129 stretches it downward |
 | 21 | Mode | 1..8 draws in background mode 0..7 whatever the game chose |
 | 22, 23 | Layers shown, main and second screen | each bit turns one layer's showing around: 1, 2, 4, 8 for layers 1–4, 16 for sprites |
 | 24 | Colour mixing | flips bits of the colour math: 128 adds↔subtracts, 64 halves, 1..32 which layers take part |

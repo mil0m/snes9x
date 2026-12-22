@@ -196,6 +196,8 @@ class ExploredPage : public QWidget
     CorruptionControl &control;
     ExploreRunner &runner;
     std::vector<corrupt::Library::ExplorationEntry> list;
+    std::filesystem::path picked_dir; // the picked candidate: its exploration and its id
+    uint32_t picked_id = 0;
     QWidget *running_row;
     QLabel *running_label;
     QPushButton *stop_button;

@@ -501,9 +501,21 @@ void FunctionEditor::refresh()
 
 void FunctionEditor::update()
 {
+    bool here = false;
     for (auto &r : source.functions())
         if (r.f.entry == function.f.entry)
+        {
             function.changes = r.changes;
+            here = true;
+        }
+    // Another game was opened: these lines are the last one's code.
+    if (!here || std::any_of(options.begin(), options.end(),
+                             [&](auto &o) { return source.romClean(o.at, 1) != std::vector<uint8_t>{ o.opcode }; }))
+    {
+        options.clear();
+        close();
+        return;
+    }
     for (int row = 0; row < table->rowCount(); row++)
     {
         int i = optionAt(row);
@@ -662,10 +674,26 @@ void FunctionEditor::selectionChanged()
             if (callable.size() >= 200)
                 break;
         }
+        kept_call.clear();
         if (k && k->kind == ChangeKind::Redirect && k->value.size() >= 3)
+        {
             for (size_t i = 0; i < callable.size(); i++)
                 if (auto bytes = source.redirectBytes(o, callable[i].f.entry); bytes && *bytes == k->value)
                     call->setCurrentIndex(int(i) + 1);
+            if (call->currentIndex() <= 0) // a function not in the list here (someone else's recipe): it stays
+            {
+                kept_call = k->value;
+                call->addItem(tr("As the recipe has it: %1").arg(text_of(o, k->value)));
+                call->setCurrentIndex(call->count() - 1);
+            }
+        }
+        {
+            QStringList tips{ tr("Nothing is called from here") };
+            for (int i = 1; i < call->count(); i++)
+                tips << (size_t(i) <= callable.size() ? tr("This function runs from here instead of the game's")
+                                                      : tr("The function the recipe already calls here instead; it isn't in your list yet"));
+            ui::itemTips(call, tips);
+        }
         break;
     }
     }
@@ -707,6 +735,11 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
         {
             kind = ChangeKind::Skip;
             value = skip_bytes(o);
+        }
+        else if (size_t(call->currentIndex()) > callable.size())
+        {
+            kind = ChangeKind::Redirect;
+            value = kept_call;
         }
         else
         {

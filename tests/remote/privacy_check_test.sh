@@ -30,4 +30,9 @@ expect fail "tunnel credentials fail it" --staged
 git rm -q --cached creds.json; rm creds.json
 echo "the plan mentions \"TunnelSecret\" and cert.pem in words" > plan.md; git add plan.md
 expect pass "talking about them in prose is fine" --staged
+git commit -q -m start --author "t <t@example.invalid>" 2>/dev/null || git -c user.name=t -c user.email=t@example.invalid commit -q -m start
+git worktree add -q "$tmp/tree" -b side
+cd "$tmp/tree"
+echo "see https://example-private.test/x" > b.txt; git add b.txt
+expect fail "a worktree uses the main checkout's list" --staged
 exit $fail

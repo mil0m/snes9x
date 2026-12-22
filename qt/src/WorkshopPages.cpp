@@ -733,12 +733,14 @@ SafetyPage::SafetyPage(CorruptionControl &control, QWidget *parent) : QWidget(pa
             message->setMessage(tr("Pick a backup first"), ui::Tone::Error);
             return message->show();
         }
+        // Its own copy: the list is filled again every few seconds, also under the question.
+        auto path = item->data(Qt::UserRole).toString().toStdString();
         if (!confirm(tr("Restore this save"),
                      tr("Replace the game's save (your in-game progress) with the copy from %1, and restart the game? "
                         "Your current save is copied first, so you can come back to it.")
                          .arg(item->text())))
             return;
-        auto err = this->control.restoreBackup(item->data(Qt::UserRole).toString().toStdString());
+        auto err = this->control.restoreBackup(path);
         message->setMessage(err.empty() ? tr("Save restored and game reset. Your previous save was backed up first.")
                                         : tr("Couldn't restore: %1").arg(qs(err)),
                             err.empty() ? ui::Tone::Ok : ui::Tone::Error);
@@ -1437,12 +1439,13 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     });
     connect(delete_button, &QPushButton::clicked, this, [this, say] {
         auto e = exploration();
+        auto dir = e ? e->dir : std::filesystem::path(); // the list may be read again under the question
         if (!e || !confirm(tr("Delete this exploration"),
                            tr("Delete “%1” with its pictures, recipes and moments? It goes for everyone sharing "
                               "the library; recipes you kept from it stay.")
                                .arg(qs(e->exploration.name))))
             return;
-        say(this->control.deleteExploration(e->dir));
+        say(this->control.deleteExploration(dir));
         reload();
     });
     connect(good_button, &QPushButton::clicked, this, [this] { rate(true); });
@@ -1499,7 +1502,12 @@ void ExploredPage::reload()
 void ExploredPage::showExploration()
 {
     auto e = exploration();
-    int keep_row = table->selectionModel()->selectedRows().isEmpty() ? 0 : table->selectionModel()->selectedRows().front().row();
+    // The candidate that was picked stays picked, wherever a new find has moved it.
+    int keep_row = 0;
+    if (e && picked_dir == e->dir)
+        for (size_t i = 0; i < e->exploration.candidates.size(); i++)
+            if (e->exploration.candidates[i].id == picked_id)
+                keep_row = int(i);
     filling = true;
     table->setRowCount(e ? int(e->exploration.candidates.size()) : 0);
     if (e)
@@ -1568,6 +1576,11 @@ void ExploredPage::showSelected()
 {
     auto e = exploration();
     auto c = selected();
+    if (c && !filling)
+    {
+        picked_dir = e->dir;
+        picked_id = c->id;
+    }
     play_button->setEnabled(c && !c->moment_file.empty());
     keep_button->setEnabled(c != nullptr);
     // The rating buttons: the one you chose says so (text and icon), and takes it back.

@@ -55,6 +55,7 @@ struct EngineSnapshot
     std::vector<RuleRuntime> runtimes;
     std::vector<HeldFiring> held;
     uint64_t land_through = 0;
+    std::vector<RuleRuntime::PutBack> left_put_backs;
 };
 
 struct EngineTimeline;
@@ -314,6 +315,9 @@ class Engine
     void restart();
     // A rule's writes that landed: logged, put back when their time is up, and remembered for Revert.
     void landed(uint32_t rule_index, const std::vector<WriteEvent> &events);
+    std::vector<RuleRuntime::PutBack> left_put_backs; // of rules edited or removed before the time was up
+    void leave_put_backs(const RuleRuntime &rt);
+    void put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess &mem);
     std::optional<uint32_t> index_of(uint64_t rule_id) const;
     void forget_held(uint64_t rule_id);
     void rebuild_held_bytes();
@@ -400,6 +404,7 @@ struct EngineTimeline
     std::vector<HeldFiring> held;
     std::unordered_map<uint64_t, uint8_t> held_bytes;
     uint64_t land_through = 0;
+    std::vector<RuleRuntime::PutBack> left_put_backs;
 };
 
 } // namespace corrupt

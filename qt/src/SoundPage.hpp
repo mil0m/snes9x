@@ -86,6 +86,7 @@ class SoundPage : public QWidget
     SoundState shown;
     uint8_t before_only = 0; // the voices silenced before Only, to put back
     bool filling = false;
+    bool dragged = false; // the slider held now has moved
     bool paused = false, normal = false;
     int recipe_sets = 0;
     std::string problem;

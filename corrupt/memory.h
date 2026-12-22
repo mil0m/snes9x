@@ -83,4 +83,17 @@ std::optional<std::string> validate_range(const AddressRange &range, const Memor
 
 std::string hex(uint32_t value);
 
+// The most of a memory any game has (Snes9x's own buffers): past this an offset in a file is a
+// broken file, not data. SRAM and the ROM depend on the game; nominal_size is a usual one.
+size_t largest_size(Target t);
+
+// Those sizes and nothing in them, for checking a place without its game loaded; it is checked
+// against the real sizes when it's used.
+struct LargestMemory : MemoryAccess
+{
+    size_t size(Target t) const override { return largest_size(t); }
+    uint8_t read(Target, uint32_t) const override { return 0; }
+    void write(Target, uint32_t, uint8_t) override {}
+};
+
 } // namespace corrupt

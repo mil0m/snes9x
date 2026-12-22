@@ -66,6 +66,8 @@ void MemoryWatch::observe(const MemoryAccess &mem, const std::deque<LoggedEvent>
             snap.heat[i] = h;
             snap.bytes[i] = now;
         }
+    if (!have_baseline)
+        seen_frame = frame; // watching from here: what the log has from before isn't a hit
     have_baseline = true;
 
     // New hits: events after the last frame we looked at. After a rollback the

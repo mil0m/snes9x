@@ -164,7 +164,10 @@ std::string operand_words(Mode mode, std::string_view m, std::string_view operan
     case Mode::Direct: return op + " is one of the game's fast variables (the direct page).";
     case Mode::DirectX: return op + " is an entry in a small table of fast variables; X picks the entry.";
     case Mode::DirectY: return op + " is an entry in a small table of fast variables; Y picks the entry.";
-    case Mode::DirectInd: return op + " goes through a pointer: the address stored in a fast variable.";
+    case Mode::DirectInd:
+        if (m == "PEI")
+            return op + " is a pair of fast variables: the number they hold goes on the stack.";
+        return op + " goes through a pointer: the address stored in a fast variable.";
     case Mode::DirectIndX: return op + " goes through a pointer picked by X from a table of fast variables.";
     case Mode::DirectIndY: return op + " goes through a pointer stored in a fast variable, then Y steps along from it.";
     case Mode::DirectLong: return op + " goes through a long pointer (any bank) stored in fast variables.";
@@ -176,6 +179,8 @@ std::string operand_words(Mode mode, std::string_view m, std::string_view operan
             return op + " is the function it calls.";
         if (is_jump(m))
             return op + " is where it jumps to.";
+        if (m == "PEA")
+            return op + " is the number itself, put on the stack.";
         return op + " is a value in memory at that address.";
     case Mode::AbsoluteX: return op + " is an entry of a table at that address; X picks the entry.";
     case Mode::AbsoluteY: return op + " is an entry of a table at that address; Y picks the entry.";

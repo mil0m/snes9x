@@ -32,6 +32,8 @@ Between frames, `CorruptionSession::betweenFrames()` (`qt/src/CorruptionSession.
 12. `tryPending()` (#78): a change asked for with Change It's *Try 5 s Ahead*, played ahead with and without it.
 13. `keepPending()` and `startPending()` (#47), last: a Keep checked from here and saved; a moment to play back loads for the next frame.
 
+Between the threads: the emulation thread holds `CorruptionSession::gate` (`qt/src/FrameGate.hpp`) from `beforeFrame()` to `betweenFrames()`. A session method that reads or writes the core's memory from the UI thread takes a `FrameGate::Outside` first, before the mutex, and so happens between two frames. The tracer notes calls while a frame runs, without the mutex: `CallLog::reading()` is a reader's turn. What the bug sweep of 2026-12-22 found: `2026-12-22-bug-sweep.md`.
+
 ## Phases 1 and 4: recipes, panel, shaping while playing (#2-#5, #14-#17)
 
 **Recipes, rules, triggers, ops (#2)** - JSON recipes replace Lua. A recipe holds rules; a rule picks addresses in a memory target, a trigger says when, an op says what to write.

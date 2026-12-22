@@ -27,7 +27,29 @@ std::optional<std::string> read_file(const fs::path &path)
     return ss.str();
 }
 
+// This person's own file that doesn't load (cut short, a merge's conflict marks, a newer
+// version): the next save would write over it, so it is moved out of the way first, under a
+// name nothing loads. What to tell the player about it.
+std::string set_aside(const fs::path &path)
+{
+    std::string name = "damaged-" + path.filename().string();
+    std::error_code ec;
+    for (int n = 2; fs::exists(path.parent_path() / name, ec); n++)
+        name = "damaged-" + std::to_string(n) + "-" + path.filename().string();
+    fs::rename(path, path.parent_path() / name, ec);
+    return ec ? std::string() : " (kept as " + name + ")";
+}
+
 } // namespace
+
+std::string clean_title(const std::string &raw)
+{
+    std::string out = raw;
+    for (auto &c : out)
+        if (uint8_t(c) < 0x20 || uint8_t(c) >= 0x7F)
+            c = '_';
+    return out;
+}
 
 std::string game_folder_name(const std::string &title, const std::string &sha256_hex)
 {
@@ -133,6 +155,7 @@ fs::path Library::crash_map_path(const GameId &game, const std::string &user) co
 CrashMaps Library::load_crash_maps(const GameId &game, const std::string &user) const
 {
     CrashMaps out;
+    bool mended = false;
     std::error_code ec;
     auto mine = crash_map_path(game, user).filename().string();
     for (auto &entry : fs::directory_iterator(game_dir(game), ec))
@@ -140,17 +163,18 @@ CrashMaps Library::load_crash_maps(const GameId &game, const std::string &user) 
         auto name = entry.path().filename().string();
         if (name.rfind("crashmap.", 0) != 0 || entry.path().extension() != ".json" || is_sync_leftover(name))
             continue;
-        std::ifstream in(entry.path());
-        std::stringstream text;
-        text << in.rdbuf();
-        auto parsed = parse_crash_map(text.str());
+        auto text = read_file(entry.path());
+        auto parsed = text ? parse_crash_map(*text) : CrashMapParse{ {}, { "couldn't read it" } };
+        // What could be read still counts: one odd block doesn't lose the rest.
         if (!parsed.errors.empty())
         {
-            out.errors.push_back(name + ": " + parsed.errors.front());
-            continue;
+            out.errors.push_back(name + ": " + parsed.errors.front() + (name == mine ? set_aside(entry.path()) : ""));
+            mended |= name == mine && !parsed.map.empty();
         }
         (name == mine ? out.mine : out.others).merge(parsed.map);
     }
+    if (mended) // the file set aside is the whole; what could be read of it goes on
+        save_crash_map(game, user, out.mine);
     return out;
 }
 
@@ -187,7 +211,7 @@ CodeMaps Library::load_code_maps(const GameId &game, const std::string &user, si
             error = "made for a ROM of " + std::to_string(map->size()) + " bytes";
         if (!error.empty())
         {
-            out.errors.push_back(name + ": " + error);
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(entry.path()) : ""));
             continue;
         }
         (name == mine ? out.mine : out.others).merge(*map);
@@ -225,7 +249,7 @@ ScriptLogs Library::load_script_logs(const GameId &game, const std::string &user
             error = "couldn't read it";
         if (!log)
         {
-            out.errors.push_back(name + ": " + error);
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(entry.path()) : ""));
             continue;
         }
         (name == mine ? out.mine : out.others).merge(*log);
@@ -263,7 +287,7 @@ JumpLogs Library::load_jump_logs(const GameId &game, const std::string &user, si
             error = "couldn't read it";
         if (!log)
         {
-            out.errors.push_back(name + ": " + error);
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(entry.path()) : ""));
             continue;
         }
         (name == mine ? out.mine : out.others).merge(*log);
@@ -300,7 +324,7 @@ CallLogs Library::load_call_logs(const GameId &game, const std::string &user, si
             error = "couldn't read it";
         if (!log)
         {
-            out.errors.push_back(name + ": " + error);
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(entry.path()) : ""));
             continue;
         }
         (name == mine ? out.mine : out.others).merge(*log);
@@ -343,7 +367,7 @@ FunctionNames Library::load_names(const GameId &game, const std::string &user) c
             error = "couldn't read it";
         if (!names)
         {
-            out.errors.push_back(name + ": " + error);
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(path) : ""));
             continue;
         }
         if (name == mine)
@@ -446,7 +470,7 @@ std::vector<Library::Player> Library::players(const GameId &game) const
             p.who = who;
             p.files++;
             auto time = file.last_write_time(ec);
-            if (!ec && time > p.newest)
+            if (!ec && (p.files == 1 || time > p.newest))
                 p.newest = time;
             break;
         }
@@ -722,10 +746,47 @@ std::string Library::save_regions(const GameId &game, const Regions &regions) co
     return write_file_atomic(game_dir(game) / "regions.json", write_regions(regions));
 }
 
-RegionsResult Library::read_regions(const GameId &game) const
+namespace
 {
-    auto text = read_file(game_dir(game) / "regions.json");
-    return text ? parse_regions(*text) : RegionsResult{};
+// The file as it is, to change something in it and write it back. Everyone's, so it isn't written
+// back when part of it couldn't be read (a merge's conflict marks, a newer version's kind of
+// entry): that part would be gone for everyone. Empty: there is no file.
+struct SharedText
+{
+    std::optional<std::string> text;
+    std::string error;
+};
+SharedText shared_text(const fs::path &path)
+{
+    SharedText out{ read_file(path), {} };
+    std::error_code ec;
+    if (!out.text && fs::exists(path, ec))
+        out.error = path.filename().string() + " can't be read, so it isn't changed";
+    return out;
+}
+std::string unread_part(const char *file, const std::vector<std::string> &errors)
+{
+    return errors.empty() ? std::string()
+                          : std::string("part of ") + file + " can't be read (" + errors.front() +
+                                "), and saving would lose it: mend the file first";
+}
+} // namespace
+
+RegionsResult Library::read_regions(const GameId &game, std::string &error) const
+{
+    auto file = shared_text(game_dir(game) / "regions.json");
+    auto regions = file.text ? parse_regions(*file.text) : RegionsResult{};
+    error = file.error.empty() ? unread_part("regions.json", regions.errors) : file.error;
+    return regions;
+}
+
+TriggersResult Library::read_triggers(const GameId &game, std::string &error) const
+{
+    std::vector<std::string> ignored;
+    auto file = shared_text(game_dir(game) / "triggers.json");
+    auto triggers = file.text ? parse_triggers(*file.text, load_regions(game, ignored)) : TriggersResult{};
+    error = file.error.empty() ? unread_part("triggers.json", triggers.errors) : file.error;
+    return triggers;
 }
 
 std::string Library::write_regions_file(const GameId &game, const RegionsResult &regions) const
@@ -739,10 +800,13 @@ std::string Library::set_region(const GameId &game, const std::string &name, con
 {
     if (auto err = validate_region_name(name))
         return *err;
-    SizedMemory nominal;
+    LargestMemory nominal;
     if (auto err = validate_region(where, nominal))
         return *err;
-    auto regions = read_regions(game);
+    std::string error;
+    auto regions = read_regions(game, error);
+    if (!error.empty())
+        return error;
     regions.regions[name] = where;
     return write_regions_file(game, regions);
 }
@@ -761,23 +825,25 @@ std::string Library::set_trigger(const GameId &game, const std::string &name, co
 {
     if (auto err = validate_region_name(name))
         return "A trigger's name follows the rules of an area's: " + *err;
-    SizedMemory nominal;
+    LargestMemory nominal;
     if (auto err = validate_memory_trigger(trigger, nominal))
         return *err;
     if (auto err = ensure_game_dir(game); !err.empty())
         return err;
-    std::vector<std::string> ignored;
-    auto text = read_file(game_dir(game) / "triggers.json");
-    auto all = text ? parse_triggers(*text, load_regions(game, ignored)) : TriggersResult{};
+    std::string error;
+    auto all = read_triggers(game, error);
+    if (!error.empty())
+        return error;
     all.triggers[name] = trigger;
     return write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
 }
 
 std::string Library::delete_trigger(const GameId &game, const std::string &name) const
 {
-    std::vector<std::string> ignored;
-    auto text = read_file(game_dir(game) / "triggers.json");
-    auto all = text ? parse_triggers(*text, load_regions(game, ignored)) : TriggersResult{};
+    std::string error;
+    auto all = read_triggers(game, error);
+    if (!error.empty())
+        return error;
     if (!all.triggers.erase(name))
         return "there's no trigger called '" + name + "'";
     all.notes.erase(name);
@@ -803,7 +869,9 @@ std::vector<std::string> Library::recipes_using_region(const GameId &game, const
 RegionChange Library::rewrite_region(const GameId &game, const std::string &from, const std::string &to) const
 {
     RegionChange change;
-    auto regions = read_regions(game);
+    auto regions = read_regions(game, change.error);
+    if (!change.error.empty())
+        return change;
     auto it = regions.regions.find(from);
     if (it == regions.regions.end())
     {
@@ -829,7 +897,19 @@ RegionChange Library::rewrite_region(const GameId &game, const std::string &from
             rewrites.emplace_back(entry.path, std::move(recipe));
     }
 
-    AddressRange range = it->second;
+    // The triggers that read it, while the old name still resolves too (#90).
+    auto triggers = read_triggers(game, change.error);
+    if (!change.error.empty())
+        return change;
+    bool triggers_use = false;
+    for (auto &[name, t] : triggers.triggers)
+        if (t.region == from)
+        {
+            t.region = to;
+            triggers_use = true;
+        }
+
+    Region range = it->second; // a rectangle, a shape or a bit stays one
     regions.regions.erase(it);
     auto notes = regions.notes.find(from);
     std::string note = notes == regions.notes.end() ? std::string() : notes->second;
@@ -846,6 +926,10 @@ RegionChange Library::rewrite_region(const GameId &game, const std::string &from
         change.error = err;
         return change;
     }
+    if (triggers_use)
+        change.error = write_file_atomic(game_dir(game) / "triggers.json", write_triggers(triggers.triggers, triggers.notes));
+    if (!change.error.empty())
+        return change;
     for (auto &[path, recipe] : rewrites)
     {
         if (auto err = write_file_atomic(path, write_recipe(recipe)); !err.empty())
@@ -863,7 +947,7 @@ RegionChange Library::rename_region(const GameId &game, const std::string &from,
     RegionChange change;
     if (auto err = validate_region_name(to))
         change.error = *err;
-    else if (read_regions(game).regions.count(to))
+    else if (std::vector<std::string> ignored; load_regions(game, ignored).count(to))
         change.error = "there's already a region called '" + to + "'";
     if (!change.error.empty())
         return change;

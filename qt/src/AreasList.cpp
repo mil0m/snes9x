@@ -216,6 +216,10 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         RuleEditor editor(rule, this->source.regions(), sizes, this);
         editor.setAreas(this->source.areas());
         editor.setTriggers(this->source.triggers());
+        std::vector<std::pair<uint32_t, QString>> engines;
+        for (auto &[site, name] : this->source.scriptChoices())
+            engines.push_back({ site, qs(name) });
+        editor.setScriptEngines(engines);
         if (op)
             editor.setOp(*op);
         editor.setCompact(compact);
@@ -231,7 +235,11 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     });
     auto show = [this](QTreeWidgetItem *) {
         if (auto p = picked(); p && onShow)
+        {
+            clicked = true;
             onShow(p->where);
+            clicked = false;
+        }
     };
     connect(tree, &QTreeWidget::itemClicked, this, show);
     connect(tree, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem *item, int) {
@@ -414,7 +422,7 @@ QString AreasList::structure() const
 
 void AreasList::refresh()
 {
-    if (editing())
+    if (editing() || second_click_due)
         return; // a name is being typed: refilling would take the field away
     shown = source.areaRows(target);
     if (pending)
@@ -722,7 +730,17 @@ void AreasList::setSelection(const std::optional<Region> &where, const QString &
             continue;
         bool had = pending.has_value();
         pending.reset();
-        if (had)
+        if (had && clicked)
+        {
+            // The line above it goes when a second click can't be on its way: it would land on
+            // the next line.
+            second_click_due = true;
+            QTimer::singleShot(QApplication::doubleClickInterval(), this, [this] {
+                second_click_due = false;
+                refresh();
+            });
+        }
+        else if (had)
             rebuild();
         for (int t = 0; t < tree->topLevelItemCount(); t++)
             if (tree->topLevelItem(t)->data(0, RowRole).toInt() == int(i) && areaItem(tree->currentItem()) != tree->topLevelItem(t))

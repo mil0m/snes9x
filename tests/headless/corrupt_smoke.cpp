@@ -2408,7 +2408,7 @@ void keep_seed(const Recipe &recipe, int frames, const CodeMap &learned, const s
                 k.none++;
                 continue;
             }
-            m->game = { Memory.ROMName, "", "" };
+            m->game = { clean_title(Memory.ROMName), "", "" };
             k.kept++;
             k.seconds += m->seconds();
             bool across = std::any_of(rolled_back_at.begin(), rolled_back_at.end(),

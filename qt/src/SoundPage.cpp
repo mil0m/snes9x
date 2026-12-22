@@ -276,10 +276,16 @@ QSlider *SoundPage::slider(uint32_t offset, QWidget *parent)
     slider->setAccessibleName(s.name);
     slider->setToolTip(tr("%1.\n%2: as the game set it.").arg(tr(s.about), s.both_ways ? tr("In the middle") : tr("All the way left")));
     connect(slider, &QSlider::valueChanged, this, [this, slider, offset](int v) {
-        if (!filling)
-            set(offset, uint8_t(v), !slider->isSliderDown()); // a drag is one change, done when let go
+        if (filling)
+            return;
+        dragged = slider->isSliderDown();
+        set(offset, uint8_t(v), !dragged); // a drag is one change, done when let go
     });
-    connect(slider, &QSlider::sliderReleased, this, [this, slider, offset] { set(offset, uint8_t(slider->value()), true); });
+    connect(slider, &QSlider::sliderPressed, this, [this] { dragged = false; });
+    connect(slider, &QSlider::sliderReleased, this, [this, slider, offset] {
+        if (std::exchange(dragged, false)) // pressed and let go where it was: nothing was set
+            set(offset, uint8_t(slider->value()), true);
+    });
     return slider;
 }
 

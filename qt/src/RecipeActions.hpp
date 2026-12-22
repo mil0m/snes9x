@@ -61,6 +61,7 @@ class RecipeActions
     void removeRule(int row);
 
   private:
+    bool rulesMoved(const PanelStatus &then);
     CorruptionControl &control;
     QWidget *parent;
     std::vector<Starter> starter_list;

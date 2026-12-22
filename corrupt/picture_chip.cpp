@@ -33,7 +33,7 @@ constexpr PictureSetting kSettings[kPictureBytes] = {
     { "Wave: length", "How many lines one wave is; 0 is 32", 8, 120 },
     { "Wave: phase", "Where in the wave the top line is; adding to it every frame makes the wave travel", 0, 255 },
     { "Upside down", "Odd values turn the layers upside down, and the sprites with them", 1, 1 },
-    { "Stretch", "Above 0 stretches the picture downward from the top, below 0 squeezes it", -96, 96, true, 127 },
+    { "Stretch", "Above 0 squeezes the picture up towards the top, below 0 stretches it downward", -96, 96, true, 127 },
     { "Mode", "1 to 8 draws in background mode 0 to 7, whatever the game chose: other colours, depths and layers", 1, 8 },
     { "Layers shown, main screen", "Turns layers' showing around: 1, 2, 4, 8 for layers 1 to 4, 16 for sprites; add them up", 1, 31 },
     { "Layers shown, second screen", "The same for the second screen, the one colours are mixed with", 1, 31 },

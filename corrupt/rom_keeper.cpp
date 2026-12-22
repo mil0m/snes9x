@@ -1,5 +1,6 @@
 #include "rom_keeper.h"
 
+#include <algorithm>
 #include <cstring>
 #include <unordered_set>
 
@@ -93,9 +94,39 @@ void RomKeeper::write(Target t, uint32_t offset, uint8_t value)
         return;
     }
     journal.push_back({ clock ? clock() : 0, offset, before });
-    if (journal.size() > kJournalLimit)
-        journal.erase(journal.begin(), journal.begin() + std::ptrdiff_t(kJournalLimit / 2));
+    if (journal.size() > thin_at)
+        thin();
     put(offset, value);
+}
+
+void RomKeeper::thin()
+{
+    constexpr uint64_t every = CrashGuard::kCheckpointInterval;
+    constexpr uint64_t reach = every * (CrashGuard::kDefaultCheckpoints + 1);
+    uint64_t now = journal.back().frame;
+    // A rollback goes to a checkpoint, a multiple of `every`: of a byte's edits between two, only
+    // the first says what it goes back to. The stretch being played is left whole (a run ahead
+    // starts anywhere in it).
+    auto stretch = [](uint64_t frame) { return (frame + every - 1) / every; };
+    std::vector<uint64_t> had(clean_rom.size(), UINT64_MAX);
+    std::deque<Edit> kept;
+    for (auto &e : journal)
+    {
+        if (e.frame + reach < now)
+            continue;
+        uint64_t s = stretch(e.frame);
+        if (s < stretch(now))
+        {
+            if (had[e.offset] == s)
+                continue;
+            had[e.offset] = s;
+        }
+        kept.push_back(e);
+    }
+    journal = std::move(kept);
+    if (journal.size() > kJournalLimit)
+        journal.erase(journal.begin(), journal.begin() + std::ptrdiff_t(journal.size() - kJournalLimit));
+    thin_at = std::max(kThinAt, journal.size() + journal.size() / 2);
 }
 
 void RomKeeper::write_at_start(Target t, uint32_t offset, uint8_t value)

@@ -1,6 +1,6 @@
 #include "script_engines.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -443,8 +443,8 @@ std::string encode_script_log(const ScriptLog &log, size_t rom_size, uint32_t ro
 
 std::optional<ScriptLog> decode_script_log(std::string_view file, size_t rom_size, uint32_t rom_crc, std::string &error)
 {
-    json j = json::parse(file, nullptr, false);
-    if (j.is_discarded() || !j.is_object() || j.value("format", std::string()) != "snes9x-scripts")
+    json j = parse_json(file);
+    if (j.is_discarded() || !j.is_object() || json_text(j, "format") != "snes9x-scripts")
     {
         error = "not a script engine file";
         return std::nullopt;
@@ -482,7 +482,7 @@ std::optional<ScriptLog> decode_script_log(std::string_view file, size_t rom_siz
             return fail("site, dispatches or rules");
         ScriptSite s;
         s.dispatches = *dispatches;
-        s.through_pointer = js.value("through_pointer", false);
+        s.through_pointer = json_bool(js, "through_pointer");
         for (auto &jr : js["rules"])
         {
             if (!jr.is_object() || !jr.contains("stride") || !jr["stride"].is_number_unsigned())

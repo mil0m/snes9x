@@ -25,5 +25,17 @@ case "$msg" in "Session "*": GOOF TROOP") ;; *) fail "commit message: $msg" ;; e
 git --git-dir="$tmp/remote.git" ls-tree -r --name-only HEAD | grep -q sync-conflict && fail "conflict copy was pushed"
 out=$(tools/push.sh 2>&1)
 echo "$out" | grep -q "Nothing new" || fail "second run: $out"
+# The other one pushed first: this one's session still goes, on top of it.
+git clone -q "$tmp/remote.git" "$tmp/other" 2>/dev/null
+(cd "$tmp/other" && git config user.name other && git config user.email other@example.invalid &&
+    echo '{}' > theirs.json && git add -A && git commit -q -m theirs && git push -q)
+echo '{}' > ours.json
+out=$(tools/push.sh 2>&1) || fail "push after someone else's failed: $out"
+files=$(git --git-dir="$tmp/remote.git" ls-tree -r --name-only HEAD)
+case "$files" in *ours.json*theirs.json*) ;; *) fail "one side is missing: $files" ;; esac
+# A commit left over from a run that couldn't push isn't "nothing new".
+echo '{"a": 1}' > ours.json; git add -A; git commit -q -m "left over"
+out=$(tools/push.sh 2>&1)
+echo "$out" | grep -q "^Pushed:" || fail "a commit left over wasn't pushed: $out"
 [ $status -eq 0 ] && echo "push_test: ok"
 exit $status

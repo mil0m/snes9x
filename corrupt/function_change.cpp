@@ -28,10 +28,10 @@ bool is_number_op(uint8_t op)
 }
 
 // A JSL's CPU address as a ROM offset: the chunk the map shows it in, or a mirror of it
-// (LoROM's $80 banks mirror $00).
+// (LoROM's $80 banks mirror $00; HiROM's $00 and $80 upper halves are $C0's).
 std::optional<uint32_t> rom_offset_of(uint32_t cpu, const RomAddresses &where)
 {
-    for (uint32_t mirror : { cpu, cpu ^ 0x800000u })
+    for (uint32_t mirror : { cpu, cpu ^ 0x800000u, cpu & 0x8000 ? cpu | 0xC00000u : cpu })
         for (size_t c = 0; c < where.chunks.size(); c++)
             if (where.chunks[c] != RomAddresses::kNone && where.chunks[c] == (mirror & ~(RomAddresses::kChunk - 1)))
                 return uint32_t(c * RomAddresses::kChunk + (mirror & (RomAddresses::kChunk - 1)));
@@ -95,8 +95,11 @@ std::vector<ChangeOption> change_options(const FunctionBody &body, std::span<con
             o.value = rom[in.at + 1] | (o.width == 2 ? rom[in.at + 2] << 8 : 0);
             o.other = math_partner(op).value_or(0); // ADC #: its number, or SBC
         }
-        else if (is_conditional_branch(op))
+        else if (is_conditional_branch(op) && in.at + 1 < rom.size())
+        {
             o.kind = ChangeKind::Branch;
+            o.value = rom[in.at + 1];
+        }
         else if (auto other = math_partner(op))
         {
             o.kind = ChangeKind::Math;
@@ -129,12 +132,13 @@ std::vector<uint8_t> number_bytes(const ChangeOption &o, uint32_t value)
 
 std::vector<uint8_t> branch_bytes(const ChangeOption &o, BranchTo to)
 {
+    // The distance with it, the same: after Never, two NOPs, it isn't there any more.
     switch (to)
     {
     case BranchTo::Opposite:
-        return { flipped_branch(o.opcode) };
+        return { flipped_branch(o.opcode), uint8_t(o.value) };
     case BranchTo::Always:
-        return { 0x80 }; // BRA: the same distance follows
+        return { 0x80, uint8_t(o.value) }; // BRA
     case BranchTo::Never:
         return { 0xEA, 0xEA };
     }

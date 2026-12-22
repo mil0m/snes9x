@@ -1105,7 +1105,7 @@ void RuleEditor::buildForm()
     auto how = ui::form();
     how_form = how;
     column(how_box)->addLayout(how);
-    count_spin = spin(how_box, "count", 1, 1000000);
+    count_spin = spin(how_box, "count", 1, int(kMaxCount));
     count_spin->setToolTip(tr("How many bytes it changes each time it fires"));
     how->addRow(tr("Bytes each time"), count_spin);
     pick_combo = combo(how_box, "pick");
@@ -1345,6 +1345,7 @@ void RuleEditor::load(const Rule &r)
     case OpType::Levels:
         select(levels_curve, curve_name(op.curve));
         levels_amount->setValue(op.amount);
+        levels_shown = levels_amount->value();
         break;
     case OpType::Filter:
         select(filter_kernel, kernel_name(op.kernel));
@@ -1365,7 +1366,11 @@ void RuleEditor::load(const Rule &r)
         break;
     case OpType::Kill:
         kill_any->setChecked(op.any);
-        kill_back->setValue(op.put_back / 60.0);
+        if (op.put_back) // under a tenth isn't "never"
+            kill_back->setValue(std::max(0.1, op.put_back / 60.0));
+        else
+            kill_back->setValue(0);
+        kill_back_shown = kill_back->value();
         break;
     case OpType::ScriptNudge:
         nudge_min->setValue(op.min);
@@ -1410,7 +1415,7 @@ void RuleEditor::load(const Rule &r)
         check->setChecked(std::find(list.begin(), list.end(), c) != list.end());
     }
 
-    count_spin->setValue(int(std::min<uint32_t>(r.count, 1000000)));
+    count_spin->setValue(int(std::min(r.count, kMaxCount)));
     select(pick_combo, r.pick == Pick::Sticky ? "sticky" : "fresh");
     intensity_spin->setValue(r.intensity * 100.0);
     enabled_check->setChecked(r.enabled);
@@ -1701,7 +1706,9 @@ RuleEditor::Built RuleEditor::build() const
         break;
     case OpType::Levels:
         op.curve = parse_curve(levels_curve->currentData().toString().toStdString()).value_or(Curve::Invert);
-        op.amount = op.curve == Curve::Invert ? 0.0 : levels_amount->value();
+        op.amount = op.curve == Curve::Invert                  ? 0.0
+                    : levels_amount->value() == levels_shown ? original.op.amount // more decimals than the field shows
+                                                             : levels_amount->value();
         break;
     case OpType::Filter:
         op.kernel = parse_kernel(filter_kernel->currentData().toString().toStdString()).value_or(Kernel::Blur);
@@ -1723,7 +1730,8 @@ RuleEditor::Built RuleEditor::build() const
         break;
     case OpType::Kill:
         op.any = kill_any->isChecked();
-        op.put_back = uint32_t(std::lround(kill_back->value() * 60.0));
+        op.put_back = kill_back->value() == kill_back_shown ? original.op.put_back // as loaded, whatever the field can show
+                                                            : uint32_t(std::lround(kill_back->value() * 60.0));
         break;
     case OpType::ScriptSwap:
     case OpType::ScriptNudge:
@@ -1774,7 +1782,8 @@ RuleEditor::Built RuleEditor::build() const
     // The aim, for ROM rules only; code ops always aim at opcodes.
     r.aim = {};
     // A pointer swap aims at jump tables, a kill at functions, a script op at script commands.
-    if (r.range.target == Target::ROM && !is_jump_op(op.type) && !is_function_op(op.type) && !is_script_op(op.type))
+    if (r.range.target == Target::ROM && !is_jump_op(op.type) && !is_function_op(op.type) && !is_script_op(op.type) &&
+        !is_area_op(op.type)) // they fill a whole area: the section is hidden
     {
         if (!is_code_op(op.type))
             r.aim.role = parse_role(role_combo->currentData().toString().toStdString()).value_or(Role::Any);
@@ -1850,6 +1859,8 @@ void RuleEditor::setScriptEngines(const std::vector<std::pair<uint32_t, QString>
             c->removeItem(1);
         for (auto &[site, label] : engines)
             c->addItem(label, QVariant::fromValue(qulonglong(site)));
+        if (keep.isValid() && c->findData(keep) < 0) // someone else's rule: it keeps its engine
+            c->addItem(tr("The engine at ROM 0x%1 (not found in this game yet)").arg(keep.toULongLong(), 6, 16, QChar('0')), keep);
         int at = keep.isValid() ? c->findData(keep) : 0;
         c->setCurrentIndex(at < 0 ? 0 : at);
         c->setEnabled(!engines.empty());

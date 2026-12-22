@@ -290,7 +290,7 @@ to **Button 9** in the Functions page or in **Change It…**, or in the rule edi
 
 **The Recipe list** has your recipes for this game first, then the starters. Choosing one
 loads it. **New Recipe** starts an empty, Untitled one. If the recipe you have has unsaved changes, it asks first: **Save**, **Don't Save**, or **Cancel** (nothing happens). An Untitled recipe with nothing in it isn't asked about. **Save** keeps it in your library (an Untitled recipe or a starter
-asks for a name first: a starter becomes your own copy). The **⌄** beside Save has New Recipe, Save As,
+asks for a name first: a starter becomes your own copy; another recipe's name asks before replacing it). The **⌄** beside Save has New Recipe, Save As,
 Share and Import (so do the Workshop's **Recipe** page and the **Corruption** menu), and the library folder is on the
 **Sharing** page.
 

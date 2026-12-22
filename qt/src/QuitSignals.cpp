@@ -39,6 +39,7 @@ void installQuitSignals(std::initializer_list<int> sigs)
             char bytes[16];
             while (read(pipe_fds[0], bytes, sizeof(bytes)) > 0)
                 ;
+            qApp->setProperty("told_to_quit", true); // no questions on the way out
             QApplication::quit();
         });
     }

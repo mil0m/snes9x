@@ -106,6 +106,8 @@ class AreasList : public QWidget
     QString shown_structure = QStringLiteral("stale");
     std::optional<QString> typed_name; // a name just typed in the list, until its field closes
     bool filling = false;
+    bool second_click_due = false; // the lines stay where they are for a double-click
+    bool clicked = false; // showing the place of a line just clicked
     int settling = 0; // several steps of one change: the page hears what's picked once, at the end
 
     QLabel *heading;

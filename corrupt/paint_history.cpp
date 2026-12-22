@@ -76,6 +76,7 @@ void PaintHistory::dab(Target t, const PaintBytes &bytes)
         open->kind = drafted(t) ? PaintEntry::Draft : PaintEntry::Live;
         open->target = t;
         open->strokes.emplace_back();
+        open_at.clear();
     }
     auto &stroke = open->strokes.front();
     std::vector<std::pair<uint32_t, std::optional<uint8_t>>> patches;
@@ -87,12 +88,11 @@ void PaintHistory::dab(Target t, const PaintBytes &bytes)
         if (open->kind != PaintEntry::Live || store.skip(t, o))
             continue;
         // Live: written now; the first time a byte is touched in this stroke keeps what was there.
-        auto it = std::find_if(open->written.begin(), open->written.end(),
-                               [o](const PaintEntry::Written &w) { return w.offset == o; });
-        if (it == open->written.end())
+        auto [it, first] = open_at.try_emplace(o, open->written.size());
+        if (first)
             open->written.push_back({ o, store.read(t, o), v, store.patch(t, o) });
         else
-            it->new_byte = v;
+            open->written[it->second].new_byte = v;
         store.write(t, o, v);
         patches.push_back({ o, v });
     }

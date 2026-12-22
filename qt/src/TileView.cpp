@@ -287,7 +287,10 @@ void TileView::mouseMoveEvent(QMouseEvent *event)
 
 void TileView::mouseReleaseEvent(QMouseEvent *)
 {
+    bool selected = dragging;
     dragging = false;
+    if (selected && onSelectionDone)
+        onSelectionDone();
 }
 
 void TileView::wheelEvent(QWheelEvent *event)

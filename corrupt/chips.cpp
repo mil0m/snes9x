@@ -68,12 +68,12 @@ std::string picture_value_text(uint32_t offset, int value)
     case WaveTall: return count(v, "row") + " up and down";
     case UpsideDown: return v & 1 ? "upside down" : "the right way up";
     case Mirror: return v & 1 ? "right to left" : "the right way round";
-    case Stretch: return way("steps stretched", "steps squeezed");
+    case Stretch: return way("steps squeezed", "steps stretched");
     case Mode: return "mode " + std::to_string((v - 1) & 7);
     case MainLayers:
     case SubLayers: return "turned around for " + layers_text(v, true);
     case TileSize: return "turned around for " + layers_text(v, false);
-    case Mosaic: return "blocks of " + std::to_string((v & 15) + 1) + " pixels";
+    case Mosaic: return "blocks of " + std::to_string((v - 1) % 15 + 2) + " pixels";
     case SpriteSize: return "size pair " + std::to_string(((v - 1) & 7) + 1) + " of 8";
     case M7Zoom: return way("steps in", "steps out");
     case M7Turn: return "turned " + std::to_string(v * 360 / 256) + "°";

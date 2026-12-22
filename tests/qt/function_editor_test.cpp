@@ -176,7 +176,7 @@ TEST_CASE("ADC # can swap to SBC with its number; a branch becomes its opposite,
     REQUIRE(branch->count() == 3);
     branch->setCurrentIndex(0);
     child<QPushButton>(*e.editor, "apply")->click();
-    CHECK(e.src.applied.back().first.value == std::vector<uint8_t>{ 0xD0 });
+    CHECK(e.src.applied.back().first.value == std::vector<uint8_t>{ 0xD0, 0x02 });
     branch->setCurrentIndex(2);
     child<QPushButton>(*e.editor, "apply")->click();
     CHECK(e.src.applied.back().first.value == std::vector<uint8_t>{ 0xEA, 0xEA });
@@ -285,7 +285,7 @@ TEST_CASE("Try 5 s Ahead asks for this choice, waits, and shows what happened un
     button->click();
     REQUIRE(e.src.tries.size() == 1);
     CHECK(e.src.tries[0].at == 0x19F2);
-    CHECK(e.src.tries[0].value == std::vector<uint8_t>{ 0xD0 }); // the opposite: BNE
+    CHECK(e.src.tries[0].value == std::vector<uint8_t>{ 0xD0, 0x02 }); // the opposite: BNE
     CHECK(e.src.applied.empty());                                      // trying changes nothing
     CHECK(line->isVisible());
     CHECK(line->text().contains("Trying it 5 s ahead"));

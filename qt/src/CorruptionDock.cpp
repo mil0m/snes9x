@@ -63,6 +63,7 @@ struct SessionMemorySource : MemorySource
     std::array<size_t, kTargetCount> sizes() override { return s.status().sizes; }
     Regions regions() override { return s.regions(); }
     MemoryTriggers triggers() override { return s.triggers(); }
+    std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
     std::string addRule(const Rule &rule) override { return s.addRule(rule); }
     std::string paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value) override
     {

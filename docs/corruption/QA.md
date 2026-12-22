@@ -1297,3 +1297,19 @@ Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
    - [ ] The line at the top says each time why you hear nothing; without a game everything is greyed.
 13. Each **Sound:** starter for half a minute.
    - [ ] As its note says. No crash, no roar.
+
+## 77. After the bug sweep (2026-12-22)
+1. New Recipe, add a rule, then File > Open another ROM. Cancel; again with Don't Save. Then the same with quitting.
+   - [ ] It asks each time. Cancel stays, with the recipe as it was.
+2. Save an Untitled recipe as *My recipe*. New Recipe, add a rule, Save.
+   - [ ] It offers *My recipe 2*. Typing *My recipe* asks before it replaces the first.
+3. Corruption menu, **Start Games Paused** on. File > Open a game.
+   - [ ] It waits before its first frame, and Run in the panel starts it. Off again: a game opened while another was paused runs.
+4. Quit with the panel open, start again.
+   - [ ] The panel is there.
+5. Map a rule's strength to a key (*Add while held*), hold it, click in the Workshop, let go.
+   - [ ] The strength stops climbing. Hold a direction in the game and do the same: the character stops.
+6. While a game runs fast: paint on *cgram* and *vram* in long strokes, and drag sound sliders.
+   - [ ] Smooth, no torn picture, no hang.
+7. Workshop, Functions, on a game with no library data yet; leave it open and play.
+   - [ ] The functions show up by themselves. Open another game: the list is that game's, and an open Change It window closes.

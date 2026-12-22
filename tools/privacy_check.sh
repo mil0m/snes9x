@@ -13,6 +13,11 @@ cd "$root"
 cached=""
 [ "${1:-}" = "--staged" ] && cached="--cached"
 words="${SNES9X_PRIVATE_WORDS:-$root/.private-words}"
+# A worktree hasn't got the list (git ignores it): the main checkout's counts there too.
+if [ ! -f "$words" ] && [ -z "${SNES9X_PRIVATE_WORDS:-}" ]; then
+    main="$(cd "$(git rev-parse --git-common-dir)/.." && pwd)"
+    [ -f "$main/.private-words" ] && words="$main/.private-words"
+fi
 found=0
 
 if [ -f "$words" ]; then

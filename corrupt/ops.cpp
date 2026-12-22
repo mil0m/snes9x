@@ -216,10 +216,11 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
         for (auto p : addresses)
         {
             uint32_t src = uint32_t(rng.range(from.first, last_src));
+            uint32_t length = std::min<uint32_t>(op.length, range.last - p + 1); // not past the range
             std::vector<uint8_t> block;
-            for (uint32_t i = 0; i < op.length; i++)
+            for (uint32_t i = 0; i < length; i++)
                 block.push_back(mem.read(from.target, src + i));
-            for (uint32_t i = 0; i < op.length && p + i <= range.last; i++)
+            for (uint32_t i = 0; i < length; i++)
                 w.put(t, p + i, block[i]);
         }
         break;

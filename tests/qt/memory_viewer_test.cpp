@@ -2120,3 +2120,76 @@ TEST_CASE("nothing in it is unnamed for a screen reader")
     CAPTURE(issues.join("\n").toStdString());
     CHECK(issues.isEmpty());
 }
+
+namespace
+{
+void click(QTreeWidget *tree, QTreeWidgetItem *item, bool twice = false)
+{
+    QPointF at = tree->visualItemRect(item).center();
+    auto send = [&](QEvent::Type type) {
+        QMouseEvent e(type, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton,
+                      type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(tree->viewport(), &e);
+    };
+    send(QEvent::MouseButtonPress);
+    send(QEvent::MouseButtonRelease);
+    if (!twice)
+        return;
+    // The second click lands where the first one did, on whatever line is there by now.
+    send(QEvent::MouseButtonDblClick);
+    send(QEvent::MouseButtonRelease);
+}
+} // namespace
+
+TEST_CASE("clicking an area picks that area: one bit of a byte, or a place across two tiles")
+{
+    FakeSource src;
+    Region flag(Target::WRAM, 0x72, 0x72);
+    flag.bits = 8;
+    src.named["Airborne flag"] = flag;
+    src.named["Lives"] = Region(Target::WRAM, 0x2005, 0x2006);
+    MemoryViewer v(src);
+    v.resize(1000, 800);
+    v.show();
+    v.refresh();
+    auto tree = child<QTreeWidget>(v, "areas");
+    click(tree, tree->topLevelItem(0));
+    auto p = v.areasList()->picked();
+    REQUIRE(p);
+    CHECK_FALSE(p->pending);
+    CHECK(p->where.bits == 8);
+    choose(v, "mode", "tiles");
+    v.refresh();
+    auto lives = tree->findItems("Lives", Qt::MatchExactly);
+    REQUIRE(lives.size() == 1);
+    click(tree, lives[0]);
+    p = v.areasList()->picked();
+    REQUIRE(p);
+    CHECK_FALSE(p->pending);
+    CHECK(p->where.first == 0x2005u);
+}
+
+TEST_CASE("double-clicking a rule edits that rule, also when the selection's line above goes")
+{
+    FakeSource src;
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        Rule r = default_rule();
+        r.name = "rule " + std::to_string(i);
+        r.range = { Target::WRAM, 0x100 * i, 0x100 * i + 0xFF };
+        src.engine.add_rule(r);
+    }
+    MemoryViewer v(src);
+    v.resize(1000, 800);
+    v.show();
+    v.refresh();
+    std::string edited;
+    v.areasList()->edit = [&](const Rule &r, auto &, bool, auto) {
+        edited = r.name;
+        return std::optional<Rule>();
+    };
+    child<PixelView>(v, "pixels")->select(0x5000, 0x50FF); // listed first, as Area 1
+    auto tree = child<QTreeWidget>(v, "areas");
+    click(tree, tree->topLevelItem(2)->child(0), true);
+    CHECK(edited == "rule 1");
+}

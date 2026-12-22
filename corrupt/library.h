@@ -21,6 +21,10 @@ namespace corrupt
 
 // "SUPER MARIOWORLD [a1b2c3d4]": the ROM title made filesystem-safe, plus the
 // first 8 hex digits of its SHA-256 so different versions never share a folder.
+// A ROM header's title as text: Japanese games have half-width katakana there, which isn't
+// UTF-8 and can't go into a JSON file. Those bytes become _, as in the game's folder name.
+std::string clean_title(const std::string &raw);
+
 std::string game_folder_name(const std::string &title, const std::string &sha256_hex);
 
 // "Purple Link chaos" -> "purple-link-chaos"
@@ -177,7 +181,9 @@ class Library
 
   private:
     std::string ensure_game_dir(const GameId &game) const;
-    RegionsResult read_regions(const GameId &game) const;
+    // The shared files, to change and write back: `error` when part of one can't be read.
+    RegionsResult read_regions(const GameId &game, std::string &error) const;
+    TriggersResult read_triggers(const GameId &game, std::string &error) const;
     std::string write_regions_file(const GameId &game, const RegionsResult &regions) const;
     RegionChange rewrite_region(const GameId &game, const std::string &from, const std::string &to) const;
 

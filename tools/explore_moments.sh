@@ -14,9 +14,16 @@ if [ $# -lt 2 ]; then
 fi
 library=$1
 rom=$2
-minutes=${3:-30}
+shift 2
+minutes=30
 user=()
-if [ $# -ge 5 ] && [ "$4" = "--user" ]; then user=(--user "$5"); fi
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --user) [ $# -ge 2 ] || { echo "--user needs a name" >&2; exit 2; }; user=(--user "$2"); shift 2 ;;
+    *[!0-9.]*|'') echo "minutes per moment must be a number, not \"$1\"" >&2; exit 2 ;;
+    *) minutes=$1; shift ;;
+  esac
+done
 here=$(cd "$(dirname "$0")/.." && pwd)
 explore=${SNES9X_EXPLORE:-$here/build/qt/snes9x-explore}
 if [ ! -x "$explore" ]; then

@@ -1,5 +1,6 @@
 #include "RecipeActions.hpp"
 #include "RuleEditor.hpp"
+#include "corrupt/library.h"
 #include "corrupt/rule_text.h"
 
 #include <QApplication>
@@ -125,6 +126,10 @@ bool RecipeActions::choose(const QString &choice)
     size_t index = size_t(choice.section(':', 1).toInt());
     if ((!mine && !starter) || (mine && index >= entry_list.size()) || (starter && index >= starter_list.size()))
         return false;
+    // Its own copy: saving first reads the list again, and the same place in it is another recipe.
+    std::optional<RecipeEntry> picked;
+    if (mine)
+        picked = entry_list[index];
     if (!confirmDiscard(QObject::tr("Load recipe")))
         return false;
 
@@ -133,7 +138,7 @@ bool RecipeActions::choose(const QString &choice)
     bool other_version = false;
     if (mine)
     {
-        auto &entry = entry_list[index];
+        auto &entry = *picked;
         if (!entry.recipe)
         {
             tell(QObject::tr("Can't load %1:\n%2")
@@ -210,9 +215,30 @@ bool RecipeActions::saveAs()
         tell(QObject::tr("Load a recipe first"), true);
         return false;
     }
-    auto name = askText(QObject::tr("Save recipe"), QObject::tr("Name:"),
-                        status.untitled ? QObject::tr("My recipe") : qs(status.engine.recipe_name));
+    // Whose file a name would write over: another recipe's, not the one this came from. Names
+    // that differ only in signs and capitals share a file.
+    auto recipes = control.recipes();
+    auto taken_by = [&](const QString &name) -> const RecipeEntry * {
+        auto file = qs(recipe_file_stem(name.trimmed().toStdString()));
+        for (auto &e : recipes)
+            if (e.path != status.recipe_path && qs(e.path.stem().string()).compare(file, Qt::CaseInsensitive) == 0)
+                return &e;
+        return nullptr;
+    };
+    QString offer = qs(status.engine.recipe_name);
+    if (status.untitled)
+    {
+        QString base = offer = QObject::tr("My recipe");
+        for (int n = 2; taken_by(offer); n++)
+            offer = base + " " + QString::number(n);
+    }
+    auto name = askText(QObject::tr("Save recipe"), QObject::tr("Name:"), offer);
     if (!name || name->trimmed().isEmpty())
+        return false;
+    if (auto *other = taken_by(*name);
+        other && !confirm(QObject::tr("Replace recipe"),
+                          QObject::tr("There is already a recipe \"%1\" (%2). Replace it with this one?")
+                              .arg(qs(other->name), qs(other->path.filename().string()))))
         return false;
     auto result = control.saveAs(name->trimmed().toStdString(), status.notes);
     if (!result.error.empty())
@@ -280,6 +306,18 @@ bool RecipeActions::addRule(const Rule &from, const QString &title)
     return true;
 }
 
+// Whether that row is another rule by now: a friend on the remote page can load a recipe or
+// change its rules while a dialog is open here.
+bool RecipeActions::rulesMoved(const PanelStatus &then)
+{
+    auto now = control.status();
+    if (now.recipe_generation == then.recipe_generation && now.rules_generation == then.rules_generation &&
+        now.rules.size() == then.rules.size())
+        return false;
+    tell(QObject::tr("The recipe's rules changed while that was open, so nothing was changed. Try again."), true);
+    return true;
+}
+
 void RecipeActions::editRule(int row)
 {
     auto status = control.status();
@@ -288,6 +326,9 @@ void RecipeActions::editRule(int row)
     auto rule = editor(status.rules[size_t(row)], QObject::tr("Edit Rule"));
     if (!rule)
         return;
+    if (rulesMoved(status))
+        return;
+    rule->salt = control.status().rules[size_t(row)].salt; // the crash guard may have re-rolled it meanwhile
     if (auto err = control.replaceRule(size_t(row), *rule); !err.empty())
         tell(QObject::tr("Couldn't change the rule: %1").arg(qs(err)), true);
 }
@@ -310,6 +351,8 @@ void RecipeActions::removeRule(int row)
         return;
     auto name = qs(status.rules[size_t(row)].name);
     if (!confirm(QObject::tr("Remove rule"), QObject::tr("Remove the rule \"%1\"?").arg(name)))
+        return;
+    if (rulesMoved(status))
         return;
     if (auto err = control.removeRule(size_t(row)); !err.empty())
         tell(QObject::tr("Couldn't remove the rule: %1").arg(qs(err)), true);

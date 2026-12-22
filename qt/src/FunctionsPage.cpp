@@ -611,6 +611,9 @@ void FunctionsPage::updateRows()
     std::unordered_map<uint32_t, const FunctionRow *> by_entry;
     for (auto &r : now)
         by_entry[r.f.entry] = &r;
+    // The first ones turned up, or another game's are here: the rows are someone else's.
+    if (!now.empty() && std::none_of(shown.begin(), shown.end(), [&](auto &r) { return by_entry.count(r.f.entry); }))
+        return refresh();
     for (size_t i = 0; i < shown.size(); i++)
         if (auto it = by_entry.find(shown[i].f.entry); it != by_entry.end())
         {

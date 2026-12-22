@@ -103,7 +103,7 @@ struct FakeFunctions : FunctionSource
         std::vector<ChangeOption> os(5);
         os[0] = { .at = 0x19EE, .address = 0x8099EE, .length = 2, .opcode = 0xA9, .kind = ChangeKind::Number, .text = "LDA #$04", .width = 1, .value = 4 };
         os[1] = { .at = 0x19F0, .address = 0x8099F0, .length = 2, .opcode = 0x69, .kind = ChangeKind::Number, .text = "ADC #$01", .width = 1, .value = 1, .other = 0xE9 };
-        os[2] = { .at = 0x19F2, .address = 0x8099F2, .length = 2, .opcode = 0xF0, .kind = ChangeKind::Branch, .text = "BEQ $99F6" };
+        os[2] = { .at = 0x19F2, .address = 0x8099F2, .length = 2, .opcode = 0xF0, .kind = ChangeKind::Branch, .text = "BEQ $99F6", .value = 2 };
         os[3] = { .at = 0x19F4, .address = 0x8099F4, .length = 2, .opcode = 0xE6, .kind = ChangeKind::Math, .text = "INC $20", .other = 0xC6 };
         os[4] = { .at = 0x19F6, .address = 0x8099F6, .length = 3, .opcode = 0x20, .kind = ChangeKind::Skip, .text = "JSR $9D3C", .target = 0x1D3C, .call = CallType::Near };
         return os;

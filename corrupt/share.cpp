@@ -1,7 +1,7 @@
 #include "share.h"
 #include "recipe_json.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 namespace corrupt
 {
@@ -91,18 +91,18 @@ std::string write_shared(const Recipe &recipe, const std::vector<uint8_t> *momen
 
 std::optional<SharedRecipe> read_shared(const std::string &text, std::string &error)
 {
-    auto doc = nlohmann::json::parse(text, nullptr, false);
+    auto doc = parse_json(text);
     if (doc.is_discarded() || !doc.is_object())
     {
         error = "not a shared recipe (not JSON)";
         return std::nullopt;
     }
-    if (doc.value("format", "") != kFormat)
+    if (json_text(doc, "format") != kFormat)
     {
         error = "not a shared recipe";
         return std::nullopt;
     }
-    if (doc.value("version", 0) != 1)
+    if (json_number(doc, "version") != 1)
     {
         error = "made by a newer version of the app";
         return std::nullopt;

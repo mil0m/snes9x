@@ -50,6 +50,7 @@ class EmuMainWindow : public QMainWindow
   private:
     void idle();
     void createWidgets();
+    bool keepUnsaved(const QString &action);
     bool letGo(const EmuBinding &binding);
     void letGoOfKeys(); // the keyboard went to another window
 
@@ -63,6 +64,7 @@ class EmuMainWindow : public QMainWindow
 
     bool manual_pause = false;
     bool focus_pause = false;
+    bool closing = false;
     bool minimized_pause = false;
     bool mouse_grabbed = false;
     QMenu *load_state_menu;

@@ -1,7 +1,7 @@
 #include "jump_tables.h"
 #include "code_map.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -89,13 +89,13 @@ std::string encode_jump_log(const JumpLog &log, size_t rom_size)
 
 std::optional<JumpLog> decode_jump_log(std::string_view file, size_t rom_size, std::string &error)
 {
-    json j = json::parse(file, nullptr, false);
+    json j = parse_json(file);
     if (j.is_discarded() || !j.is_object())
     {
         error = "not a jump table file";
         return std::nullopt;
     }
-    if (j.value("format", std::string()) != "snes9x-jumps")
+    if (json_text(j, "format") != "snes9x-jumps")
     {
         error = "not a jump table file";
         return std::nullopt;
@@ -309,9 +309,12 @@ JumpFindings find_jump_tables(const JumpLog &log, std::span<const uint8_t> rom, 
             unsettled.push_back({ key, seen, use, stride });
     }
     // A value in several spots: the one spot in line with the site's other entries (the
-    // same stride, within a table's reach) is it.
-    for (auto &u : unsettled)
-    {
+    // same stride, within a table's reach) is it. One settled can settle the next, so in site
+    // and target order (the log's is a hash table's) until nothing more settles.
+    std::sort(unsettled.begin(), unsettled.end(), [](auto &a, auto &b) {
+        return std::tie(a.key.site, a.key.target) < std::tie(b.key.site, b.key.target);
+    });
+    auto settle = [&](auto &u) {
         std::optional<uint32_t> pick;
         int matches = 0;
         for (auto o : u.spots)
@@ -333,9 +336,11 @@ JumpFindings find_jump_tables(const JumpLog &log, std::span<const uint8_t> rom, 
         if (matches == 1)
             per_site[u.key.site].push_back(
                 { *pick, u.key.target, u.seen.hits, u.seen.opcode, JumpKind::ThroughRam, u.stride });
-        else
-            out.ambiguous++;
-    }
+        return matches == 1;
+    };
+    while (std::erase_if(unsettled, settle))
+        ;
+    out.ambiguous += unsettled.size();
 
     for (auto &[site, found] : per_site)
     {

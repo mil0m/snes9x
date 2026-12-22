@@ -115,8 +115,8 @@ TEST_SUITE("function changes")
         auto os = options_of(g, 0x100);
         CHECK(number_bytes(os[0], 0x01) == std::vector<uint8_t>{ 0xA9, 0x01 });
         CHECK(number_bytes(os[1], 0xBEEF) == std::vector<uint8_t>{ 0x69, 0xEF, 0xBE });
-        CHECK(branch_bytes(os[2], BranchTo::Opposite) == std::vector<uint8_t>{ 0xD0 });
-        CHECK(branch_bytes(os[2], BranchTo::Always) == std::vector<uint8_t>{ 0x80 });
+        CHECK(branch_bytes(os[2], BranchTo::Opposite) == std::vector<uint8_t>{ 0xD0, g.rom[0x109] }); // and its distance,
+        CHECK(branch_bytes(os[2], BranchTo::Always) == std::vector<uint8_t>{ 0x80, g.rom[0x109] });   // which Never wipes
         CHECK(branch_bytes(os[2], BranchTo::Never) == std::vector<uint8_t>{ 0xEA, 0xEA });
         CHECK(math_bytes(os[3]) == std::vector<uint8_t>{ 0xC6 });
         CHECK(skip_bytes(os[5]) == std::vector<uint8_t>(3, 0xEA));

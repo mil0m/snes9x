@@ -1,5 +1,5 @@
 #include "crash_map.h"
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <cstdio>
 
@@ -13,11 +13,6 @@ uint32_t block_of(uint32_t offset)
     return offset / CrashMap::kBlock * CrashMap::kBlock;
 }
 
-// Past this no game has the memory, so a block there is a broken file, not data.
-uint32_t largest_size(Target t)
-{
-    return t == Target::SRAM ? 0x80000 : uint32_t(nominal_size(t)); // Snes9x's SRAM buffer
-}
 } // namespace
 
 void CrashMap::add_crash(Target t, uint32_t offset, uint32_t n)
@@ -175,7 +170,7 @@ std::string crash_map_json(const CrashMap &map)
 CrashMapParse parse_crash_map(const std::string &text)
 {
     CrashMapParse out;
-    auto doc = nlohmann::json::parse(text, nullptr, false);
+    auto doc = parse_json(text);
     if (doc.is_discarded() || !doc.is_object())
     {
         out.errors.push_back("not a JSON object");

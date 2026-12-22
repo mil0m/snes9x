@@ -21,7 +21,11 @@ namespace corrupt
 class RomKeeper : public MemoryAccess
 {
   public:
-    static constexpr size_t kJournalLimit = size_t(1) << 20; // ~16 MB; rollbacks only reach back ~30 s
+    // The journal is thinned out when it has this many edits: what no rollback can reach goes,
+    // and so does all but the first edit of a byte between two of the guard's checkpoints.
+    static constexpr size_t kThinAt = size_t(1) << 20; // ~16 MB
+    // Past this the oldest go whatever they are: a rule rewriting megabytes all the time.
+    static constexpr size_t kJournalLimit = size_t(1) << 24;
 
     explicit RomKeeper(MemoryAccess &inner) : inner(inner) {}
 
@@ -81,6 +85,8 @@ class RomKeeper : public MemoryAccess
         uint8_t old_value;
     };
 
+    void thin();
+    size_t thin_at = kThinAt;
     void put(uint32_t offset, uint8_t value); // writes and keeps changed_bytes right
 
     MemoryAccess &inner;

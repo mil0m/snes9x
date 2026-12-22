@@ -125,6 +125,23 @@ std::vector<WriteEvent> tick_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
 
 namespace
 {
+// Shuffle, Copy and Swap reach on from the bytes they pick, along the range: over the edge of a
+// rectangle or a shape. What they write past it doesn't land; what is drawn stays the same.
+struct PlaceMemory : MemoryAccess
+{
+    MemoryAccess &inner;
+    const Region &place;
+    PlaceMemory(MemoryAccess &inner, const Region &place) : inner(inner), place(place) {}
+    size_t size(Target t) const override { return inner.size(t); }
+    uint8_t read(Target t, uint32_t offset) const override { return inner.read(t, offset); }
+    void write(Target t, uint32_t offset, uint8_t value) override
+    {
+        if (place.contains(offset))
+            inner.write(t, offset, value);
+    }
+    const uint8_t *data(Target t) const override { return inner.data(t); }
+};
+
 std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAccess &mem, uint64_t seed, uint32_t rule_index,
                                   uint64_t frame, uint16_t pressed_hotkeys, double scale, const HotMask *hot,
                                   const HotMask *locked, const AimedBytes *aimed)
@@ -204,7 +221,19 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     };
 
     std::vector<uint32_t> addresses;
-    if (rule.pick == Pick::Sticky)
+    if (rule.pick == Pick::Sticky && killing)
+    {
+        // Kept as the functions' entries: the list grows and changes while the game is learned (#61).
+        auto &functions = *aimed->functions;
+        if (rt.sticky.empty())
+            for (uint32_t i : pick(rule.count))
+                rt.sticky.push_back(functions[i].entry);
+        for (size_t k = 0; k < rt.sticky.size() && k < count; k++)
+            for (uint32_t i = 0; i < functions.size(); i++)
+                if (functions[i].entry == rt.sticky[k])
+                    addresses.push_back(i);
+    }
+    else if (rule.pick == Pick::Sticky)
     {
         if (rt.sticky.empty())
             rt.sticky = pick(rule.count);
@@ -241,6 +270,16 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
         }
         return events;
     }
+    bool reaches = rule.op.type == OpType::Shuffle || rule.op.type == OpType::Copy ||
+                   (rule.op.type == OpType::Swap && !rule.op.a);
+    if (reaches && (rule.rect || rule.shape))
+    {
+        Region place = place_of(rule);
+        PlaceMemory inside(mem, place);
+        auto events = apply_op(scaled_op(rule.op, intensity), rt.op_state, inside, rule.range, addresses, rng, skip);
+        std::erase_if(events, [&](const WriteEvent &e) { return !place.contains(e.offset); });
+        return events;
+    }
     return apply_op(scaled_op(rule.op, intensity), rt.op_state, mem, rule.range, addresses, rng, skip);
 }
 } // namespace
@@ -273,8 +312,7 @@ std::vector<uint32_t> aim_rule(const Rule &rule, std::span<const uint8_t> rom, s
         std::erase_if(out, [&](uint32_t o) { return !busy || !busy->is_hot(Target::ROM, o); });
     if (rule.aim.low_risk)
         std::erase_if(out, [&](uint32_t o) { return !low_risk || !low_risk->is_hot(Target::ROM, o); });
-    if (rule.shape) // its range is only the shape's ends
-        std::erase_if(out, [&](uint32_t o) { return !rule.shape->contains(o); });
+    keep_inside(rule, out, [](uint32_t o) { return o; });
     return out;
 }
 
@@ -322,6 +360,10 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return "when: " + *err;
     if (rule.count < 1)
         return "count must be at least 1";
+    if (rule.count > kMaxCount)
+        return "count must be at most " + std::to_string(kMaxCount);
+    if (rule.op.type == OpType::Copy && uint64_t(rule.count) * rule.op.length > kMaxCopied)
+        return "count: that many copies of that length is more than 4 MB at a time, which would stop the game";
     if (rule.intensity < 0.0 || rule.intensity > 1.0)
         return "intensity must be within 0..1";
     if (auto err = validate_strength_map(rule.strength_map))

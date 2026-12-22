@@ -70,6 +70,7 @@ class StrengthMapDialog : public QDialog
     QSpinBox *reset_value;
     QTableWidget *table;
     QLabel *empty;
+    void stopHearing();
     int listening = -1;
     corrupt::Target target;
     corrupt::MemoryTriggers game_triggers;

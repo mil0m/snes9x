@@ -150,11 +150,12 @@ void SurvivorsPanel::refresh()
 {
     auto survivors = source.survivors();
     auto pins = source.pins();
-    auto same = [](auto &a, auto &b) {
-        return a.size() == b.size() &&
-               std::equal(a.begin(), a.end(), b.begin(), [](auto &x, auto &y) { return x.offset == y.offset; });
+    auto same = [](auto &a, auto &b, auto value) {
+        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [&](auto &x, auto &y) {
+                   return x.offset == y.offset && value(x) == value(y);
+               });
     };
-    if (filled && same(survivors, shown) && same(pins, shown_pins))
+    if (filled && same(survivors, shown, [](auto &s) { return s.now; }) && same(pins, shown_pins, [](auto &p) { return p.value; }))
     {
         // The same bytes: only how often they were used moves. Selection and scroll stay put.
         shown = std::move(survivors);

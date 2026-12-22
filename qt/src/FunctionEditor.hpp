@@ -71,6 +71,7 @@ class FunctionEditor : public QDialog
     QPushButton *try_button;
     QLabel *math_label;
     QComboBox *call;
+    std::vector<uint8_t> kept_call; // a kept redirect to a function that isn't in the list: its bytes
     QComboBox *hotkey;
     QCheckBox *start_on;
     QCheckBox *timer_check;

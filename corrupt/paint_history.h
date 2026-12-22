@@ -6,6 +6,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -139,6 +140,7 @@ class PaintHistory
     std::vector<PaintEntry> entries;
     size_t active = 0; // entries[0, active) are in effect
     std::optional<PaintEntry> open;
+    std::unordered_map<uint32_t, size_t> open_at; // where in open->written a byte is (a dab's)
 };
 
 } // namespace corrupt

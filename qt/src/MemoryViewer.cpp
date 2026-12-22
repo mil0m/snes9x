@@ -1156,7 +1156,7 @@ std::optional<Region> MemoryViewer::selectedPlace() const
 
 void MemoryViewer::selectionChanged()
 {
-    auto place = selectedPlace();
+    auto place = showing ? showing : selectedPlace(); // an area shown is that area: its bits, its shape
     // What the console or the game keeps exactly there gives the new area its name.
     QString suggested;
     if (place && !place->rect)
@@ -1175,6 +1175,12 @@ void MemoryViewer::showArea(const Region &where)
 {
     if (where.target != target())
         return;
+    showing = where;
+    struct Done
+    {
+        std::optional<Region> &showing;
+        ~Done() { showing.reset(); }
+    } done{ showing };
     if (!where.rect)
         return pane()->select(where.first, where.last);
     // A rectangle is one only at the row width it was drawn in: the picture takes that width.

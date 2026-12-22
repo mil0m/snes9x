@@ -1,6 +1,6 @@
 #include "ratings.h"
 
-#include "nlohmann/json.hpp"
+#include "safe_json.h"
 
 #include <algorithm>
 #include <bit>
@@ -24,13 +24,13 @@ std::string encode_ratings(const Ratings &r)
 
 std::optional<Ratings> decode_ratings(const std::string &json, std::string &error)
 {
-    auto j = nlohmann::json::parse(json, nullptr, false);
+    auto j = parse_json(json);
     if (j.is_discarded() || !j.is_object() || !j.contains("ratings") || !j["ratings"].is_array())
     {
         error = "not a ratings file";
         return std::nullopt;
     }
-    if (j.value("version", 0) != 1)
+    if (json_number(j, "version") != 1)
     {
         error = "made by another version";
         return std::nullopt;
@@ -44,9 +44,9 @@ std::optional<Ratings> decode_ratings(const std::string &json, std::string &erro
         Rating r;
         r.id = x["id"].get<uint32_t>();
         r.good = x["good"].get<bool>();
-        r.at = x.value("at", std::string());
-        r.find = x.value("find", 0.0);
-        r.score = x.value("score", 0.0);
+        r.at = json_text(x, "at");
+        r.find = json_number(x, "find");
+        r.score = json_number(x, "score");
         if (!rating_of(out, r.id))
             out.push_back(std::move(r));
     }
