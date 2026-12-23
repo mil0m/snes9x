@@ -71,6 +71,8 @@ uint8 *flags = nullptr;     // the map being recorded into, sized like the ROM
 JumpLog *jumps = nullptr;   // where indirect jumps are noted, if anywhere
 CallLog *calls = nullptr;   // where calls are noted, if anywhere (#26)
 ScriptLog *scripts = nullptr; // where indirect jumps and the ROM reads before them go, if anywhere (#43)
+StateLog *states = nullptr;   // the same jumps and the work RAM reads before them, if anywhere (#28)
+std::vector<uint8_t> written; // what of work RAM the game wrote since the frame began; while states are noted
 std::span<const uint8_t> clean_rom; // what script bytes and table entries hold, for the script log
 DerailWatch *derails = nullptr; // fed every instruction, for the instant revert, if anyone listens
 // After a landing (#57): mark nothing at all, as before, instead of the changed bytes run.
@@ -121,6 +123,27 @@ uint32_t rom_offset_of(uint32 address)
     return p && o < Memory.CalculatedSize ? uint32_t(o) : kNoEntry;
 }
 
+// The same dispatch, with the work RAM reads before it instead of the ROM's (#28).
+void note_state(uint32_t site, const ScriptObservation &o)
+{
+    StateObservation s;
+    s.index = o.index;
+    s.through_pointer = o.through_pointer;
+    s.target = o.target;
+    uint32 n = std::min<uint32>(S9xWramRecentCount, uint32(kStateReads));
+    for (uint32 i = 0; i < n; i++)
+    {
+        uint32 at = (S9xWramRecentCount - 1 - i) & (kStateReads - 1);
+        auto &r = s.read[i];
+        r.address = S9xWramRecent[at] & 0x1FFFF;
+        r.wide = (S9xWramRecent[at] & 0x1000000) != 0;
+        r.value = S9xWramRecentValue[at];
+        r.steady = r.address + 1 < written.size() && !written[r.address] && !(r.wide && written[r.address + 1]);
+    }
+    s.reads = uint8_t(n);
+    states->note(site, s);
+}
+
 // An indirect jump is about to run (PC is past its opcode): note where it is, where its
 // pointer is and where it goes. Jumps from code in RAM, or through I/O, aren't noted.
 void note_jump(uint8 op)
@@ -147,7 +170,7 @@ void note_jump(uint8 op)
                 note_changed(o, 1);
     uint32_t bank = op == jumpop::JmlPointer ? uint32_t(*p2) << 16 : pb;
     uint32_t target = bank | uint32_t(*p1 << 8) | *p0;
-    if (scripts && clean_rom.size() == Memory.CalculatedSize)
+    if ((scripts || states) && clean_rom.size() == Memory.CalculatedSize)
     {
         // Values from the clean ROM: a byte a rule changed isn't a command, and a swapped table
         // entry isn't the game's own.
@@ -187,7 +210,10 @@ void note_jump(uint8 op)
                 }
             }
         }
-        scripts->note(site, o);
+        if (scripts)
+            scripts->note(site, o);
+        if (states && o.has_index)
+            note_state(site, o);
     }
     if (calls && op == callop::JsrIndexed)
         if (uint32_t entry = rom_offset_of(target); entry != kNoEntry)
@@ -241,7 +267,7 @@ void see_changed_slow(uint8 op)
 
 void trace_slow(uint8 op)
 {
-    if ((jumps || derails || calls || scripts) && jumpop::noted(op))
+    if ((jumps || derails || calls || scripts || states) && jumpop::noted(op))
         note_jump(op);
     if (calls && (op == callop::Jsr || op == callop::Jsl))
         note_call(op);
@@ -317,7 +343,7 @@ void traced()
         return;
     }
     if constexpr (T != kSlow && jumpop::noted(uint8_t(Op)))
-        if (jumps || derails || calls || scripts)
+        if (jumps || derails || calls || scripts || states)
             note_jump(uint8(Op));
     if constexpr (T != kSlow && (Op == callop::Jsr || Op == callop::Jsl))
         if (calls)
@@ -862,6 +888,8 @@ bool SnesCoreAccess::picture(Picture &out, bool thumbnail)
 
 void SnesCoreAccess::note_frame_start()
 {
+    if (S9xWramWritten)
+        std::fill(rom_trace::written.begin(), rom_trace::written.end(), uint8_t(0));
     drawing = IPPU.RenderThisFrame;
 }
 
@@ -900,7 +928,7 @@ bool RomTracer::start(CodeMap &map, JumpLog *jumps, CallLog *calls)
     rom_trace::blind_after_landing = false;
     rom_trace::seen_after_landing = 0;
     S9xRomFetchFrom = S9xRomFetchTo = 0;
-    S9xRomReadCount = 0;
+    S9xRomReadCount = S9xWramRecentCount = 0;
     S9xRomFlags = map.data();
     rom_trace::wrap();
     mine = true;
@@ -917,8 +945,12 @@ void RomTracer::stop()
     rom_trace::jumps = nullptr;
     rom_trace::calls = nullptr;
     rom_trace::scripts = nullptr;
+    rom_trace::states = nullptr;
+    S9xWramWritten = nullptr;
+    rom_trace::written.clear();
     rom_trace::clean_rom = {};
     paused_scripts = nullptr;
+    paused_states = nullptr;
     rom_trace::derails = nullptr;
     paused_jumps = nullptr;
     paused_calls = nullptr;
@@ -930,8 +962,21 @@ void RomTracer::note_scripts(ScriptLog *log, std::span<const uint8_t> clean)
     if (!mine)
         return;
     rom_trace::scripts = log;
-    rom_trace::clean_rom = log ? clean : std::span<const uint8_t>();
+    if (log || !rom_trace::states)
+        rom_trace::clean_rom = log ? clean : std::span<const uint8_t>();
     paused_scripts = nullptr;
+}
+
+void RomTracer::note_states(StateLog *log, std::span<const uint8_t> clean)
+{
+    if (!mine)
+        return;
+    rom_trace::states = log;
+    if (log || !rom_trace::scripts)
+        rom_trace::clean_rom = log ? clean : std::span<const uint8_t>();
+    rom_trace::written.assign(log ? sizeof(Memory.RAM) : 0, 0);
+    S9xWramWritten = log ? rom_trace::written.data() : nullptr;
+    paused_states = nullptr;
 }
 
 void RomTracer::note_jumps(bool on)
@@ -946,6 +991,8 @@ void RomTracer::note_jumps(bool on)
             paused_calls = std::exchange(rom_trace::calls, nullptr);
         if (rom_trace::scripts)
             paused_scripts = std::exchange(rom_trace::scripts, nullptr);
+        if (rom_trace::states)
+            paused_states = std::exchange(rom_trace::states, nullptr);
     }
     else
     {
@@ -955,6 +1002,8 @@ void RomTracer::note_jumps(bool on)
             rom_trace::calls = std::exchange(paused_calls, nullptr);
         if (paused_scripts)
             rom_trace::scripts = std::exchange(paused_scripts, nullptr);
+        if (paused_states)
+            rom_trace::states = std::exchange(paused_states, nullptr);
     }
 }
 

@@ -68,9 +68,33 @@ extern uint32	S9xRomFetchFrom, S9xRomFetchTo;
 // The last 16 ROM data reads (offsets of their first byte), newest at (S9xRomReadCount - 1) & 15,
 // while the code map records: what a script engine read just before it dispatched (#43).
 extern uint32	S9xRomReads[16], S9xRomReadCount;
+// The last 32 work RAM reads, likewise: where (bit 24 set when two bytes were read) and the
+// value, for finding what picks a jump's target (#28).
+extern uint32	S9xWramRecent[32], S9xWramRecentCount;
+extern uint16	S9xWramRecentValue[32];
+// One byte per work RAM byte while state variables are looked for (null otherwise), set to 1
+// when the CPU writes there; the tracer clears it as each frame begins.
+extern uint8	*S9xWramWritten;
+
+static inline void S9xMarkWramWrite (const uint8 *p, int bytes)
+{
+	uintptr_t	o = (uintptr_t) p - (uintptr_t) Memory.RAM;
+	for (int i = 0; i < bytes; i++, o++)
+		if (o < sizeof(Memory.RAM))
+			S9xWramWritten[o] = 1;
+}
 
 static inline void S9xMarkRom (const uint8 *p, int bytes, uint8 flag)
 {
+	uintptr_t	r = (uintptr_t) p - (uintptr_t) Memory.RAM;
+	if (flag == S9X_ROM_DATA && r < sizeof(Memory.RAM))
+	{
+		uint32	n = S9xWramRecentCount++ & 31;
+		bool	two = bytes == 2 && r + 1 < sizeof(Memory.RAM);
+		S9xWramRecent[n] = (uint32) r | (two ? 0x1000000 : 0);
+		S9xWramRecentValue[n] = p[0] | (two ? p[1] << 8 : 0);
+		return;
+	}
 	uintptr_t	o = (uintptr_t) p - (uintptr_t) Memory.ROM; // wraps to huge below the ROM
 	if (flag == S9X_ROM_DATA && o < Memory.CalculatedSize && (o < S9xRomFetchFrom || o >= S9xRomFetchTo))
 		S9xRomReads[S9xRomReadCount++ & 15] = (uint32) o;
@@ -380,6 +404,8 @@ inline void S9xSetByte (uint8 Byte, uint32 Address)
 		*(SetAddress + (Address & 0xffff)) = Byte;
 		if (S9X_WRAM_COUNTING(S9xWramWrites))
 			S9xCountWram(S9xWramWrites, SetAddress + (Address & 0xffff), 1);
+		if (S9X_WRAM_COUNTING(S9xWramWritten))
+			S9xMarkWramWrite(SetAddress + (Address & 0xffff), 1);
 		addCyclesInMemoryAccess;
 		return;
 	}
@@ -522,6 +548,8 @@ inline void S9xSetWord (uint16 Word, uint32 Address, enum s9xwrap_t w = WRAP_NON
 		WRITE_WORD(SetAddress + (Address & 0xffff), Word);
 		if (S9X_WRAM_COUNTING(S9xWramWrites))
 			S9xCountWram(S9xWramWrites, SetAddress + (Address & 0xffff), 2);
+		if (S9X_WRAM_COUNTING(S9xWramWritten))
+			S9xMarkWramWrite(SetAddress + (Address & 0xffff), 2);
 		addCyclesInMemoryAccess_x2;
 		return;
 	}

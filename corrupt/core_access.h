@@ -7,6 +7,7 @@
 #include "memory_map.h"
 #include "memory_watch.h"
 #include "script_engines.h"
+#include "state_vars.h"
 
 namespace corrupt
 {
@@ -143,6 +144,9 @@ class RomTracer
     // other size notes nothing), never the live ROM a rule may have changed. note_jumps(false)
     // pauses it too. Only while tracing; stop() forgets it.
     void note_scripts(ScriptLog *log, std::span<const uint8_t> clean);
+    // Indirect jumps and the work RAM reads just before each, for finding state variables
+    // (#28); null stops. `clean` as in note_scripts. note_jumps(false) pauses it too.
+    void note_states(StateLog *log, std::span<const uint8_t> clean);
     std::optional<DerailWatch::Note> take_derail();
 
     // Every entry of the CPU's six opcode tables, for tests: what the tracer and the reset
@@ -154,6 +158,7 @@ class RomTracer
     JumpLog *paused_jumps = nullptr;
     CallLog *paused_calls = nullptr;
     ScriptLog *paused_scripts = nullptr;
+    StateLog *paused_states = nullptr;
 };
 
 } // namespace corrupt

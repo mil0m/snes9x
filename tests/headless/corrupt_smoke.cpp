@@ -65,6 +65,9 @@
 // --eyes [seeds=5] has both of those in both arms, the first blind after a landing as
 // before #57. (--first-use and --prove measured #55 and #56, both removed.)
 //
+// --states lists the state variables found (#28); --state-jumps [seeds] [moments] measures
+// writing values they have held (#33). Both explained at run_states and run_state_jumps.
+//
 // With --learn [held] it plays the recipe guarded for five seeds while learning a crash
 // map, then plays `held` other seeds three ways: plain, avoiding the learned hot blocks,
 // and avoiding as many random blocks the rules wrote (the control). `from` skips that many
@@ -103,6 +106,7 @@
 #include "corrupt/explore.h"
 #include "corrupt/script_engines.h"
 #include "corrupt/script_swap.h"
+#include "corrupt/state_vars.h"
 #include "corrupt/envelope.h"
 #include "corrupt/exploration.h"
 #include "corrupt/function_body.h"
@@ -3577,6 +3581,274 @@ int run_scripts(int frames)
     return 0;
 }
 
+// --states: state variables (#28). The pseudo-player plays `frames` frames after the warmup
+// (Start and Select in the first half only) while the tracer notes every indirect jump with the
+// work RAM reads just before it; then prints the variables found: the jump, the rule, the slots
+// and every value held, and what noting costs over the tracer alone.
+int run_states(int frames)
+{
+    S9xCorruptFrameHook = [] { access.note_frame_start(); }; // what the frame began with
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    auto start = headless::save_state();
+    StateLog log;
+    JumpLog jumps;
+    auto play = [&](StateLog *states, JumpLog &into) {
+        CodeMap map(Memory.CalculatedSize);
+        RomTracer tracer;
+        tracer.start(map, &into);
+        tracer.note_states(states, clean);
+        PseudoPlayer p(100);
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < frames; i++)
+        {
+            p.menus = i < frames / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+        tracer.stop();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    };
+    double with_s = play(&log, jumps);
+    headless::load_state(start);
+    JumpLog again;
+    double without_s = play(nullptr, again);
+    printf("time     %.2f s with the state log, %.2f s without (the tracer and jumps both times)\n", with_s, without_s);
+
+    std::set<uint32_t> jump_sites;
+    size_t jump_hits = 0, noted = 0, pairs = 0;
+    for (auto &[k, seen] : jumps.all())
+        jump_sites.insert(k.site), jump_hits += seen.hits;
+    for (auto &[site, s] : log.all())
+    {
+        pairs += s.seen.size();
+        for (auto &[index, seen] : s.indexes)
+            noted += seen.count;
+    }
+    auto vars = find_state_variables(log);
+    size_t explained = 0;
+    std::set<uint32_t> sites, slots;
+    for (auto &v : vars)
+    {
+        sites.insert(v.site);
+        for (auto &s : v.slots)
+            slots.insert(s.address);
+    }
+    for (auto &v : vars)
+        explained += v.runs;
+    printf("states   %zu jump sites (%zu jumps), %zu with an index (%zu jumps); %zu variables at %zu sites, %zu places, "
+           "%zu pairs kept\n", jump_sites.size(), jump_hits, log.all().size(), noted, vars.size(), sites.size(), slots.size(), pairs);
+    auto where = SnesCoreAccess::rom_addresses();
+    for (auto &v : vars)
+    {
+        printf("STATE $%s%s index = %d x value + %X: %u jumps, %zu slots, %zu values\n        ",
+               hex(where.cpu_address(v.site).value_or(0)).c_str(), v.through_pointer ? " (through RAM)" : "", v.stride, v.bias, v.runs,
+               v.slots.size(), v.values.size());
+        for (size_t i = 0; i < v.slots.size() && i < 12; i++)
+            printf(" $%s%s", hex(0x7E0000 + v.slots[i].address).c_str(), v.slots[i].wide ? "w" : "");
+        printf("%s\n        ", v.slots.size() > 12 ? " ..." : "");
+        size_t shown = 0;
+        for (auto &[value, held] : v.values)
+            if (shown++ < 24)
+                printf(" %X:%u", value, held.runs);
+        printf("\n");
+    }
+    return 0;
+}
+
+// --state-jumps [seeds=10] [moments=4]: is a value a state variable has held (#33) a better thing
+// to write there than another byte? The pseudo-player plays CORRUPT_CLIP_LEAD frames (default
+// 5000) while the tracer learns, and what follows is a moment; `moments` of them, each by another
+// player, none where the game stands still. From each,
+// `frames` are played clean, learning on; the slots the game dispatched on within the first two
+// seconds are the ones to write. Per seed one of them gets, once, on the first frame: another
+// held value (one that picks another routine), any other byte, the value plus one, or nothing;
+// the same buttons, unguarded. Per arm: still running, moving, ended on another picture than
+// clean, ran code the clean run never did, and both moving and acting, with a sign test of the
+// first two arms over the paired runs.
+int run_state_jumps(int frames, int seeds, int moments)
+{
+    S9xCorruptFrameHook = [] { access.note_frame_start(); }; // what the frame began with
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    struct Run
+    {
+        bool running = false, moving = false;
+        uint64_t last_picture = 0;
+        std::vector<uint8_t> code;
+    };
+    auto play = [&](const std::vector<Pads> &pads, StateLog *learn, StateLog *early) {
+        Run r;
+        CodeMap seen(Memory.CalculatedSize);
+        RomTracer tracer;
+        tracer.start(seen);
+        int moving_late = 0, nmi_late = 0, n = int(pads.size());
+        uint32_t reboots = access.sample().reboots;
+        uint64_t picture = 0;
+        tracer.note_states(early ? early : learn, clean);
+        for (int i = 0; i < n; i++)
+        {
+            if (early && i == 120)
+                tracer.note_states(learn, clean);
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            auto signals = access.sample();
+            if (i >= n - 300)
+            {
+                moving_late += signals.picture_valid && signals.picture_hash != picture;
+                nmi_late += signals.nmi_enabled;
+            }
+            if (signals.picture_valid)
+                picture = signals.picture_hash;
+        }
+        tracer.stop();
+        auto end = access.sample();
+        r.running = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && (nmi_late || moving_late);
+        r.moving = r.running && moving_late >= 3;
+        r.last_picture = picture;
+        r.code = seen.flags();
+        return r;
+    };
+    auto buttons = [&](uint32_t seed, int count, int menus_until) {
+        PseudoPlayer p(seed);
+        std::vector<Pads> pads;
+        for (int i = 0; i < count; i++)
+        {
+            p.menus = i < menus_until;
+            pads.push_back(p.next());
+        }
+        return pads;
+    };
+
+    // Everything learned first, so a slot's held values don't depend on which moment is tried.
+    StateLog log;
+    struct Moment
+    {
+        std::vector<uint8_t> state;
+        std::vector<Pads> pads;
+        Run base;
+        StateLog early;
+    };
+    std::vector<Moment> kept;
+    uint32_t player_seed = getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100;
+    auto beginning = headless::save_state();
+    int players = 0;
+    for (; players < 5 * moments && int(kept.size()) < moments; players++)
+    {
+        // A new player each time, so the moments are different scenes; one that ends up paused,
+        // or where no jump picks anything, says nothing.
+        headless::load_state(beginning);
+        play(buttons(player_seed + uint32_t(players), lead, lead * 7 / 10), &log, nullptr);
+        Moment k;
+        k.state = headless::save_state();
+        k.pads = buttons(4242 + uint32_t(players), frames, 0);
+        k.base = play(k.pads, &log, &k.early);
+        log.merge(k.early);
+        if (k.base.moving && !k.early.empty())
+            kept.push_back(std::move(k));
+    }
+    printf("moments  %zu kept from %d players\n", kept.size(), players);
+    auto vars = find_state_variables(log);
+
+    struct Arm
+    {
+        const char *name;
+        int runs = 0, running = 0, moving = 0, differed = 0, new_code = 0, acting = 0;
+    };
+    Arm arms[4] = { { "held" }, { "random" }, { "plus-one" }, { "clean" } };
+    int held_only = 0, random_only = 0;
+    std::set<uint32_t> tried;
+    for (int m = 0; m < int(kept.size()); m++)
+    {
+        auto &k = kept[size_t(m)];
+        // The slots in play: read before a jump they explain in the first two seconds.
+        std::vector<std::pair<const StateVariable *, const StateSlot *>> live;
+        for (auto &v : vars)
+        {
+            auto s = k.early.all().find(v.site);
+            if (s == k.early.all().end())
+                continue;
+            for (auto &slot : v.slots)
+                for (auto &[key, seen] : s->second.seen)
+                    if (auto r = StateLog::read_of(key); r.address == slot.address && r.wide == slot.wide)
+                    {
+                        live.push_back({ &v, &slot });
+                        break;
+                    }
+        }
+        printf("moment %d %s: %zu slots in play\n", m + 1, k.base.moving ? "moving" : "STILL", live.size());
+        if (live.empty() || !k.base.moving)
+            continue;
+        for (int seed = 1; seed <= seeds; seed++)
+        {
+            Rng rng(uint64_t(seed + 1000 * m) * 0x9E3779B97F4A7C15ULL);
+            // A variable first, then a slot of it: sixteen enemies don't drown the game mode.
+            std::vector<const StateVariable *> which;
+            for (auto &[v, s] : live)
+                if (std::find(which.begin(), which.end(), v) == which.end())
+                    which.push_back(v);
+            auto *v = which[size_t(rng.range(0, int64_t(which.size()) - 1))];
+            std::vector<const StateSlot *> of;
+            for (auto &[w, s] : live)
+                if (w == v)
+                    of.push_back(s);
+            auto *slot = of[size_t(rng.range(0, int64_t(of.size()) - 1))];
+            headless::load_state(k.state);
+            // Two bytes only when the variable's values need them.
+            bool two = slot->wide && v->values.rbegin()->first > 255;
+            int top = two ? 0xFFFF : 0xFF;
+            auto put = [&](int value) {
+                memory.write(Target::WRAM, slot->address, uint8_t(value));
+                if (two)
+                    memory.write(Target::WRAM, slot->address + 1, uint8_t(value >> 8));
+            };
+            int now = memory.read(Target::WRAM, slot->address) | (two ? memory.read(Target::WRAM, slot->address + 1) << 8 : 0);
+            auto at = v->values.find(uint16_t(now));
+            std::vector<int> others;
+            for (auto &[value, held] : v->values)
+                if (value != now && (at == v->values.end() || held.target != at->second.target))
+                    others.push_back(value);
+            if (others.empty())
+                continue;
+            tried.insert(slot->address);
+            int any;
+            do
+                any = int(rng.range(0, top));
+            while (any == now);
+            int writes[4] = { others[size_t(rng.range(0, int64_t(others.size()) - 1))], any, (now + 1) & top, now };
+            bool acting[4];
+            for (int a = 0; a < 4; a++)
+            {
+                headless::load_state(k.state);
+                put(writes[a]);
+                Run r = play(k.pads, nullptr, nullptr);
+                bool acts = false;
+                for (size_t o = 0; o < r.code.size() && !acts; o++)
+                    acts = (r.code[o] & codeflag::Opcode) && !(k.base.code[o] & codeflag::Opcode);
+                auto &arm = arms[a];
+                arm.runs++;
+                arm.running += r.running;
+                arm.moving += r.moving;
+                arm.differed += r.last_picture != k.base.last_picture;
+                arm.new_code += acts;
+                acting[a] = r.moving && acts;
+                arm.acting += acting[a];
+                if (getenv("CORRUPT_STATE_VERBOSE"))
+                    printf("  %d/%02d $%s %02X->%02X %-8s %s%s%s\n", m + 1, seed, hex(0x7E0000 + slot->address).c_str(), now, writes[a], arm.name,
+                           r.moving ? "moving" : r.running ? "still" : "stopped", acts ? ", new code" : "",
+                           r.last_picture != k.base.last_picture ? ", other picture" : "");
+            }
+            held_only += acting[0] && !acting[1];
+            random_only += acting[1] && !acting[0];
+        }
+    }
+    printf("jumps    %zu variables learned, %zu places tried\n", vars.size(), tried.size());
+    for (auto &a : arms)
+        printf("%-8s of %3d: %3d running, %3d moving, %3d on another picture, %3d ran new code, %3d MOVING AND ACTING\n", a.name,
+               a.runs, a.running, a.moving, a.differed, a.new_code, a.acting);
+    printf("paired   only held moves and acts %d, only random %d\n", held_only, random_only);
+    return 0;
+}
+
 // --find [every=120] [targets=200]: find a value (#89) on a real game: how many answers does
 // a search take? The pseudo-player plays CORRUPT_CLIP_LEAD frames (default 1800, menus in the
 // first half), then `frames` frames while work RAM is looked at every `every` frames. Bytes are
@@ -4531,6 +4803,10 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--states")
+        return run_states(frames);
+    if (argc > 5 && std::string(argv[5]) == "--state-jumps")
+        return run_state_jumps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
     if (argc > 5 && std::string(argv[5]) == "--find")
