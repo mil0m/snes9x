@@ -9,6 +9,7 @@
 
 #include <filesystem>
 #include <set>
+#include <unistd.h>
 
 using namespace corrupt;
 
@@ -189,7 +190,7 @@ TEST_CASE("the library keeps one state file per person, refuses another ROM's, a
         }
     }
 
-    auto root = std::filesystem::temp_directory_path() / "state-library-test";
+    auto root = std::filesystem::temp_directory_path() / ("state-library-test-" + std::to_string(::getpid()));
     std::filesystem::remove_all(root);
     Library lib(root);
     GameId id{ "GAME", "12345678" };

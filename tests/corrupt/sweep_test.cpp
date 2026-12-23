@@ -3,6 +3,7 @@
 #include "doctest/doctest.h"
 #include "fake_memory.h"
 #include "tester_fixture.h"
+#include "corrupt/safe_json.h"
 #include "corrupt/crash_learner.h"
 #include "corrupt/exploration.h"
 #include "corrupt/library.h"
@@ -130,6 +131,22 @@ TEST_SUITE("bug sweep")
         }
     }
 
+    TEST_CASE("nested too deep is refused, brackets in strings aren't nesting")
+    {
+        auto lists = [](int n) { return std::string(size_t(n), '[') + std::string(size_t(n), ']'); };
+        CHECK_FALSE(parse_json(lists(kDeepestJson)).is_discarded());
+        std::string why;
+        CHECK(parse_json(lists(kDeepestJson + 1), &why).is_discarded());
+        CHECK(why == "nested too deep");
+        CHECK(parse_json(std::string(1000000, '[')).is_discarded());
+        CHECK(parse_json(std::string(1000000, '{')).is_discarded());
+        std::string many(200, '[');
+        CHECK_FALSE(parse_json("[\"" + many + "\", \"a\\\"" + many + "\", \"b\\\\\"]").is_discarded());
+        // Side by side isn't nested, and a string that never ends is an error, not a hang.
+        CHECK_FALSE(parse_json("[[],[],{},{}]").is_discarded());
+        CHECK(parse_json("[\"abc\\").is_discarded());
+    }
+
     TEST_CASE("thousands of painted runs load in no time")
     {
         Recipe r;
@@ -143,7 +160,7 @@ TEST_SUITE("bug sweep")
         double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
         REQUIRE(back.recipe);
         CHECK(back.recipe->patches.size() == 20000);
-        CHECK(s < 30); // it was minutes in a debug build
+        CHECK(s < 10); // about 2 in a debug build, 4 with ASan; it was minutes, then 12 and 29
     }
 
     TEST_CASE("a rule in a rectangle stays in it: aimed, turning functions off, and the ops that reach on")

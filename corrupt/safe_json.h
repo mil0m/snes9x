@@ -12,20 +12,48 @@ namespace corrupt
 // a file nested so deep that writing it out again would overflow the stack.
 constexpr int kDeepestJson = 64; // a recipe is about 8 deep
 
+// Whether the text opens more than `most` lists and objects inside each other. Brackets in
+// strings don't count. Done before parsing, not with the parser's callback: with one, the parser
+// goes through the whole list again after each entry, and a photo's thousands of runs took seconds.
+inline bool nested_deeper(std::string_view text, int most)
+{
+    int depth = 0;
+    bool in_string = false;
+    for (size_t i = 0; i < text.size(); i++)
+    {
+        char c = text[i];
+        if (in_string)
+        {
+            if (c == '\\')
+                i++;
+            else if (c == '"')
+                in_string = false;
+        }
+        else if (c == '"')
+            in_string = true;
+        else if (c == '[' || c == '{')
+        {
+            if (++depth > most)
+                return true;
+        }
+        else if (c == ']' || c == '}')
+            depth--;
+    }
+    return false;
+}
+
 // Discarded (is_discarded()) when it isn't JSON we take; `why` says what was wrong.
 inline nlohmann::json parse_json(std::string_view text, std::string *why = nullptr)
 {
-    bool deep = false;
-    try
+    if (nested_deeper(text, kDeepestJson))
     {
-        auto doc = nlohmann::json::parse(text, [&](int depth, nlohmann::json::parse_event_t, nlohmann::json &) {
-            deep |= depth > kDeepestJson;
-            return depth <= kDeepestJson;
-        });
-        if (!deep)
-            return doc;
         if (why)
             *why = "nested too deep";
+        return nlohmann::json(nlohmann::json::value_t::discarded);
+    }
+    try
+    {
+        return nlohmann::json::parse(text);
     }
     catch (const nlohmann::json::exception &e) // not JSON, or a number no double holds (1e999)
     {
