@@ -160,6 +160,12 @@ std::string describe_op(const Rule &rule)
         if (is_chip(rule.range.target) && rule.range.length() == 1)
             return "set to " + chip_value_text(rule.range.target, rule.range.first, op.value.value_or(0));
         return "fill " + hex2(op.value.value_or(0));
+    case OpType::Echo:
+    {
+        char buf[48];
+        snprintf(buf, sizeof(buf), "back to %.3g s ago", op.frames_ago / 60.0);
+        return buf;
+    }
     case OpType::OpcodeSwap: text = "swap opcodes"; break;
     case OpType::BranchFlip: text = "flip branches"; break;
     case OpType::NopOut: text = "NOP out"; break;

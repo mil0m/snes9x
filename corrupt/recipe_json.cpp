@@ -253,12 +253,12 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         return;
     check_keys(ctx, o, path, { "type", "min", "max", "mode", "bits", "mask", "width", "a", "b", "from", "length", "value",
                                "window", "dx", "dy", "wrap", "axis", "curve", "amount", "kernel", "reach", "mutual", "pick",
-                               "put_back", "engine" });
+                               "put_back", "engine", "frames_ago" });
 
     if (!o.contains("type") || !o["type"].is_string() || !parse_op(o["type"].get<std::string>()))
     {
         ctx.fail(path + ".type", "expected one of add, random, bitflip, swap, copy, freeze, shuffle, shift, flip, "
-                                 "levels, filter, stamp, fill, opcode_swap, branch_flip, nop_out, pointer_swap, kill, script_swap, "
+                                 "levels, filter, stamp, fill, echo, opcode_swap, branch_flip, nop_out, pointer_swap, kill, script_swap, "
                                  "script_nudge, state_jump");
         return;
     }
@@ -290,6 +290,7 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
     int_field("width", op.width, -1000, 1000);
     int_field("window", op.window, -1000, 1000);
     int_field("length", op.length, 0, 0x20000);
+    int_field("frames_ago", op.frames_ago, 0, 1000000); // its limits: validate_op
     opt_field("mask", op.mask, 0, 255);
     opt_field("value", op.value, 0, 255);
     opt_field("a", op.a, 0, 0xFFFFFF);
@@ -873,6 +874,9 @@ ojson op_json(const Op &op)
         break;
     case OpType::Fill:
         o["value"] = hex_byte(op.value.value_or(0));
+        break;
+    case OpType::Echo:
+        o["frames_ago"] = op.frames_ago;
         break;
     case OpType::OpcodeSwap:
     case OpType::BranchFlip:

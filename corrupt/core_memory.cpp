@@ -108,6 +108,9 @@ const uint8_t *CoreMemory::data(Target t) const
     switch (t)
     {
     case Target::WRAM: return Memory.RAM;
+    case Target::SRAM: return Memory.SRAM;
+    case Target::VRAM: return Memory.VRAM;
+    case Target::ARAM: return S9xAPUGetRAM();
     case Target::ROM: return Memory.ROM;
     case Target::PICTURE: return picture_lens().data();
     case Target::SOUND: return sound_changes().data();

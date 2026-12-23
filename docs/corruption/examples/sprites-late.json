@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "name": "Sprites late",
+  "notes": "Every sprite is drawn where it was half a second ago, while the game itself plays on in time: you jump, and see it later. The game never reads the sprite table back, so it can't crash from this. Change How long ago to make it worse.",
+  "seed": 1094,
+  "rules": [
+    {
+      "name": "half a second late",
+      "target": "oam",
+      "range": [ "0x0000", "0x021F" ],
+      "op": { "type": "echo", "frames_ago": 30 },
+      "when": { "every_frames": 1 }
+    }
+  ]
+}

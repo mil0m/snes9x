@@ -3,6 +3,7 @@
 #include "calls.h"
 #include "code_aim.h"
 #include "crash_map.h"
+#include "echo.h"
 #include "memory_trigger.h"
 #include "memory.h"
 #include "ops.h"
@@ -79,6 +80,7 @@ struct RuleRuntime
     std::vector<PutBack> put_backs;
     MapState map;      // the strength map's (UX-19)
     RevertLog revert;  // what it changed, while its map has a Revert entry (UX-21)
+    EchoLog echo;      // an echo's place as the last frames started (#94)
 };
 
 // Whether the rule picks from what the game was seen doing: the code map (an aim, or a code

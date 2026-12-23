@@ -3147,6 +3147,53 @@ TEST_SUITE("memory triggers and bits (#90)")
     }
 }
 
+TEST_SUITE("time echo (#94)")
+{
+    TEST_CASE("the game's frame counter goes back to what it was, and the game counts on from there")
+    {
+        Recipe recipe;
+        recipe.name = "echo";
+        recipe.seed = 1;
+        Rule rule;
+        rule.name = "back 20";
+        rule.range = { Target::WRAM, testrom::kFrameCounterAddr, testrom::kFrameCounterAddr };
+        rule.op.type = OpType::Echo;
+        rule.op.frames_ago = 20;
+        rule.when.type = TriggerType::EveryFrames;
+        rule.when.every = 50;
+        recipe.rules.push_back(rule);
+        Harness h(testrom::build(testrom::Crash::None), recipe, PolicyKind::Skip);
+        headless::run_frames(1);
+        uint8_t last = Memory.RAM[testrom::kFrameCounterAddr];
+        int jumps = 0;
+        for (int i = 0; i < 160; i++)
+        {
+            headless::run_frames(1);
+            uint8_t now = Memory.RAM[testrom::kFrameCounterAddr];
+            if (now != uint8_t(last + 1))
+            {
+                jumps++;
+                CHECK(now == uint8_t(last + 1 - 20));
+            }
+            last = now;
+        }
+        CHECK(jumps == 3); // frames 50, 100 and 150
+    }
+
+    TEST_CASE("every memory it works on can be read in one piece as it reads byte by byte")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build(testrom::Crash::None)));
+        headless::run_frames(30);
+        CoreMemory memory;
+        for (auto t : kAllTargets)
+            if (auto raw = memory.data(t))
+                for (uint32_t i = 0; i < memory.size(t); i++)
+                    if (raw[i] != memory.read(t, i))
+                        FAIL(target_name(t) << " differs at " << i);
+    }
+}
+
 TEST_SUITE("triggers in strength maps (#91)")
 {
     TEST_CASE("a map on a bit of the game's frame counter: the strength goes up while it is set and down while it isn't")

@@ -186,6 +186,13 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     const HotMask *skip = rule.avoid_hot && hot && !hot->empty() ? hot
                           : locked && !locked->empty()              ? locked
                                                                     : nullptr;
+    if (rule.op.type == OpType::Echo)
+    {
+        if (frame <= rule.op.frames_ago)
+            return {}; // the run isn't that old yet
+        Area area = rule.shape ? rule.shape->bounds(rule.range.target) : area_of(rule.range, rule.rect);
+        return apply_echo(rt.echo, frame - rule.op.frames_ago, area, mem, skip, rule.shape ? &*rule.shape : nullptr);
+    }
     if (is_area_op(rule.op.type))
         return rule.shape ? apply_area_op(rule.op, rule.shape->bounds(rule.range.target), mem, rng, skip, &*rule.shape)
                           : apply_area_op(rule.op, area_of(rule.range, rule.rect), mem, rng, skip);
@@ -365,6 +372,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
     }
     if (auto err = validate_trigger(rule.when))
         return "when: " + *err;
+    if (rule.op.type == OpType::Echo && rule.when.type == TriggerType::AtLoad)
+        return "when: an echo can't fire as the run starts, there is nothing to go back to yet";
     if (rule.count < 1)
         return "count must be at least 1";
     if (rule.count > kMaxCount)

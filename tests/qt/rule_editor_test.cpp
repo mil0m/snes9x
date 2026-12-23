@@ -158,6 +158,10 @@ std::vector<Rule> sample_rules()
     r.op = { .type = OpType::Fill, .value = uint8_t(0xEA) };
     rules.push_back(r);
 
+    r = base();
+    r.op = { .type = OpType::Echo, .frames_ago = 47 }; // not a whole number of the field's steps
+    rules.push_back(r);
+
     // Aimed ROM rules and code ops.
     r = base();
     r.range = { Target::ROM, 0, 0xFFFF };
@@ -1058,6 +1062,32 @@ TEST_CASE("Jump to another state: only for wram, any variable or one jump's, and
     QApplication::processEvents();
     CHECK(e.rule().op.type == OpType::Random);
     CHECK(child<QLabel>(e, "op_note")->text().contains("wram"));
+}
+
+TEST_CASE("a time echo is set in seconds, and leaves where only corruption changes things (#94)")
+{
+    SizedMemory sizes;
+    Rule sprites = default_rule();
+    sprites.range = { Target::OAM, 0, 0x21F };
+    RuleEditor e(sprites, {}, sizes);
+    e.show();
+    choose(e, "op", "echo");
+    QApplication::processEvents();
+    CHECK(ok_enabled(e));
+    CHECK(e.rule().op.frames_ago == 60);
+    child<QDoubleSpinBox>(e, "echo_ago")->setValue(0.5);
+    CHECK(e.rule().op.frames_ago == 30);
+    CHECK_FALSE(child<QSpinBox>(e, "count")->isEnabled()); // the whole area
+    CHECK(child<QLabel>(e, "summary")->text().contains("back to 0.5 s ago"));
+    maybe_shot(e, "rule-editor-echo");
+
+    choose(e, "target", "rom");
+    QApplication::processEvents();
+    CHECK(e.rule().op.type == OpType::Random);
+    CHECK(child<QLabel>(e, "op_note")->text().contains("Time echo"));
+    CHECK(opWorksOn(OpType::Echo, Target::VRAM));
+    CHECK_FALSE(opWorksOn(OpType::Echo, Target::PICTURE));
+    CHECK_FALSE(opWorksOn(OpType::StateJump, Target::VRAM));
 }
 
 TEST_SUITE("the rule editor: bits and triggers (#90)")

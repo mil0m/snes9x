@@ -332,6 +332,8 @@ void AreasList::setMemory(Target t)
         title->setFont(bold);
         for (auto op : group.ops)
         {
+            if (!opWorksOn(op, t))
+                continue;
             auto action = add_rule_menu->addAction(opLabel(op));
             action->setObjectName(QString("add_%1").arg(op_name(op)));
             action->setToolTip(opTip(op));

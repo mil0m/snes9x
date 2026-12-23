@@ -842,6 +842,10 @@ void Engine::on_frame(MemoryAccess &real)
         return;
 
     frame++;
+    // Echoes (#94) remember the frame as it starts, also while they're switched off or muted.
+    for (size_t i = 0; i < current.rules.size(); i++)
+        if (auto &rule = current.rules[i]; rule.op.type == OpType::Echo)
+            runtimes[i].echo.observe(real, rule.range, frame, rule.op.frames_ago);
     // The triggers the rules are gated on (#90) and the maps' trigger inputs (#91), as the
     // frame before left the memory: read once, so every rule and map sees the same answer
     // whatever an earlier rule writes this frame.

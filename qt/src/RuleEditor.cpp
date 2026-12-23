@@ -68,7 +68,7 @@ namespace
 
 constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpType::Swap,   OpType::Copy,
                             OpType::Freeze, OpType::Shuffle, OpType::Shift,  OpType::Flip,   OpType::Levels,
-                            OpType::Filter, OpType::Stamp,   OpType::Fill,    OpType::OpcodeSwap,
+                            OpType::Filter, OpType::Stamp,   OpType::Fill,    OpType::Echo,    OpType::OpcodeSwap,
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                             OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
@@ -107,6 +107,7 @@ QString op_label(OpType t)
     case OpType::Filter: return QObject::tr("Filter (blur, sharpen…)");
     case OpType::Stamp: return QObject::tr("Stamp another area onto it");
     case OpType::Fill: return QObject::tr("Fill with a value");
+    case OpType::Echo: return QObject::tr("Time echo: back to a moment ago");
     case OpType::OpcodeSwap: return QObject::tr("Swap opcodes (same length)");
     case OpType::BranchFlip: return QObject::tr("Flip branches");
     case OpType::NopOut: return QObject::tr("NOP out instructions");
@@ -166,6 +167,10 @@ QString op_tip(OpType t)
         return tip(QObject::tr("Copies another area of the same size on top of this one."), area);
     case OpType::Fill:
         return tip(QObject::tr("Sets every byte of the area to one value."), area);
+    case OpType::Echo:
+        return tip(QObject::tr("Sets the whole area back to what it held a moment ago: sprites lag behind,\n"
+                               "colours of the last room come back, a position rubber-bands."),
+                   QObject::tr("Works on memory the game itself changes: not rom, picture or sound."));
     case OpType::OpcodeSwap:
         return tip(QObject::tr("An instruction becomes another of the same size,\n"
                                "like add into subtract or store into clear."),
@@ -212,6 +217,19 @@ constexpr bool rom_only(OpType t)
 constexpr std::optional<Target> only_memory(OpType t)
 {
     return rom_only(t) ? std::optional(Target::ROM) : is_state_op(t) ? std::optional(Target::WRAM) : std::nullopt;
+}
+
+constexpr bool works_anywhere(OpType t)
+{
+    return !only_memory(t) && t != OpType::Echo;
+}
+
+bool works_on(OpType t, Target target)
+{
+    if (t == OpType::Echo)
+        return echo_suits(target);
+    auto only = only_memory(t);
+    return !only || *only == target;
 }
 
 // Each op's page in op_pages: kOps order (the combo has headings between them).
@@ -351,6 +369,11 @@ QString opTip(OpType op)
 std::optional<Target> opMemory(OpType op)
 {
     return only_memory(op);
+}
+
+bool opWorksOn(OpType op, Target target)
+{
+    return works_on(op, target);
 }
 
 static QString wholePlaceText(const Region &where)
@@ -883,6 +906,22 @@ void RuleEditor::buildForm()
     f->addRow(tr("Value"), fill_value);
     fill_words = words(fill_page, "fill_words");
 
+    auto echo_page = page(f);
+    echo_ago = new CompactSpinBox(echo_page);
+    echo_ago->setObjectName("echo_ago");
+    echo_ago->setRange(0.02, kMaxEchoFrames / 60.0); // from one frame
+    echo_ago->setDecimals(2);
+    echo_ago->setSingleStep(0.25);
+    echo_ago->setSuffix(tr(" s"));
+    echo_ago->setAccessibleName(tr("How long ago"));
+    echo_ago->setToolTip(tr("How far back the area goes each time the rule fires, up to 10 s. A run has to be that "
+                            "old before the first one."));
+    f->addRow(tr("How long ago"), echo_ago);
+    f->addRow(hint_label(tr("Every frame shows the area always that late. Now and then, it jumps back and the game "
+                            "goes on from there. In work RAM, a small area is safer: the game may not survive a "
+                            "large one."),
+                         echo_page));
+
     for (auto text : { tr("Each picked instruction becomes another of the same length and addressing mode: "
                           "ADC becomes SBC or AND, BNE becomes BEQ, INC becomes DEC."),
                        tr("Each picked conditional branch goes the other way: BEQ becomes BNE, BCC becomes BCS."),
@@ -1334,6 +1373,7 @@ void RuleEditor::load(const Rule &r)
     levels_amount->setValue(4);
     stamp_from->setText(hexa(r.range.first, r.range.target));
     fill_value->setText("0x00");
+    echo_ago->setValue(1);
 
     const Op &op = r.op;
     select(op_combo, op_name(op.type));
@@ -1405,6 +1445,10 @@ void RuleEditor::load(const Rule &r)
         break;
     case OpType::Fill:
         fill_value->setText(hex2(op.value.value_or(0)));
+        break;
+    case OpType::Echo:
+        echo_ago->setValue(op.frames_ago / 60.0);
+        echo_ago_shown = echo_ago->value();
         break;
     case OpType::OpcodeSwap:
     case OpType::BranchFlip:
@@ -1775,6 +1819,10 @@ RuleEditor::Built RuleEditor::build() const
         if (auto v = number(fill_value, "value", 0, 255, err))
             op.value = uint8_t(*v);
         break;
+    case OpType::Echo:
+        op.frames_ago = echo_ago->value() == echo_ago_shown ? original.op.frames_ago // as loaded, whatever the field can show
+                                                            : uint32_t(std::max(1L, std::lround(echo_ago->value() * 60.0)));
+        break;
     case OpType::OpcodeSwap:
     case OpType::BranchFlip:
     case OpType::NopOut:
@@ -1959,14 +2007,16 @@ void RuleEditor::refresh()
         auto view = qobject_cast<QListView *>(op_combo->view());
         if (auto model = qobject_cast<QStandardItemModel *>(op_combo->model()))
             for (auto t : kOps)
-                if (auto only = only_memory(t))
+                if (!works_anywhere(t))
                 {
-                    bool fits = on == *only;
+                    bool fits = works_on(t, on);
                     int row = op_combo->findData(QString(op_name(t)));
                     auto item = model->item(row);
                     item->setEnabled(fits);
                     item->setToolTip(fits ? op_tip(t)
-                                     : *only == Target::ROM
+                                     : t == OpType::Echo
+                                         ? op_tip(t) + "\n\n" + tr("Greyed: only corruption changes %1, so there is no past to go back to.").arg(target_name(on))
+                                     : rom_only(t)
                                          ? op_tip(t) + "\n\n" + tr("Greyed: it works on the game's code. To use it, choose rom under Where.")
                                          : op_tip(t) + "\n\n" + tr("Greyed: it works on work RAM. To use it, choose wram under Where."));
                     if (view)
@@ -1976,11 +2026,13 @@ void RuleEditor::refresh()
             if (view)
                 view->setRowHidden(row, on != only);
         auto picked = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
-        if (auto only = only_memory(picked); only && on != *only)
+        if (!works_on(picked, on))
         {
             QSignalBlocker quiet(op_combo);
             op_combo->setCurrentIndex(op_combo->findData(QString(op_name(OpType::Random))));
-            op_note->setText((*only == Target::ROM
+            op_note->setText((picked == OpType::Echo
+                                  ? tr("%1 works on memory the game itself changes: switched to Random value.")
+                              : rom_only(picked)
                                   ? tr("%1 works on the game's code, which only the rom has: switched to Random value.")
                                   : tr("%1 works on what the game keeps in wram only: switched to Random value."))
                                  .arg(op_label(picked)));

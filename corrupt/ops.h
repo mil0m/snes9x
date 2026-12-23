@@ -39,6 +39,7 @@ enum class OpType
     Filter, // a 3x3 `kernel` over the 2D layout
     Stamp,  // copy the same-sized region at `source` onto it
     Fill,   // set every byte to `value`
+    Echo,   // set it back to what it held `frames_ago` frames ago (echo.h, #94)
 
     // Code ops: ROM only, on opcodes the code map knows (code_aim.h).
     OpcodeSwap, // another opcode of the same length and addressing mode
@@ -126,6 +127,7 @@ struct Op
     double amount = 0.0;
     Kernel kernel = Kernel::Blur;
     uint32_t source = 0; // stamp: the top-left of the region copied from
+    uint32_t frames_ago = 60; // echo: 1..kMaxEchoFrames
     // Pointer swap.
     bool likely = false; // also take targets from entries nobody jumped through yet
     bool mutual = false; // both ways: the donor's entry gets this entry's target

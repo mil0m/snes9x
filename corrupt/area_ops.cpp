@@ -117,7 +117,8 @@ bool is_area_op(OpType t)
     case OpType::Levels:
     case OpType::Filter:
     case OpType::Stamp:
-    case OpType::Fill: return true;
+    case OpType::Fill:
+    case OpType::Echo: return true;
     default: return false;
     }
 }

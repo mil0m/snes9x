@@ -1,5 +1,6 @@
 #include "ops.h"
 #include "crash_map.h"
+#include "echo.h"
 
 #include <algorithm>
 
@@ -67,6 +68,7 @@ const char *op_name(OpType t)
     case OpType::Filter: return "filter";
     case OpType::Stamp: return "stamp";
     case OpType::Fill: return "fill";
+    case OpType::Echo: return "echo";
     case OpType::OpcodeSwap: return "opcode_swap";
     case OpType::BranchFlip: return "branch_flip";
     case OpType::NopOut: return "nop_out";
@@ -146,7 +148,7 @@ std::optional<OpType> parse_op(std::string_view name)
 {
     for (auto t : { OpType::Add, OpType::Random, OpType::Bitflip, OpType::Swap, OpType::Copy, OpType::Freeze,
                     OpType::Shuffle, OpType::Shift, OpType::Flip, OpType::Levels, OpType::Filter, OpType::Stamp,
-                    OpType::Fill, OpType::OpcodeSwap, OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
+                    OpType::Fill, OpType::Echo, OpType::OpcodeSwap, OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                     OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump })
         if (name == op_name(t))
             return t;
@@ -263,6 +265,8 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
     case OpType::Stamp:
     case OpType::Fill:
         break; // area ops: apply_area_op
+    case OpType::Echo:
+        break; // apply_echo
     case OpType::OpcodeSwap:
     case OpType::BranchFlip:
     case OpType::NopOut:
@@ -344,6 +348,13 @@ std::optional<std::string> validate_op(const Op &op, const AddressRange &range, 
     case OpType::Stamp:
     case OpType::Fill:
         break; // area ops: validate_area_op, which knows the rectangle
+
+    case OpType::Echo:
+        if (!echo_suits(range.target))
+            return "echo works on memory the game itself changes, not on " + std::string(target_name(range.target));
+        if (op.frames_ago < 1 || op.frames_ago > kMaxEchoFrames)
+            return "frames_ago must be within 1.." + std::to_string(kMaxEchoFrames);
+        break;
 
     case OpType::OpcodeSwap:
     case OpType::BranchFlip:

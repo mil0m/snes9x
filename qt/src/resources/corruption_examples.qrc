@@ -29,6 +29,7 @@
     <file alias="sound-wrong-instruments.json">../../../docs/corruption/examples/sound-wrong-instruments.json</file>
     <file alias="sprite-jitter.json">../../../docs/corruption/examples/sprite-jitter.json</file>
     <file alias="stat-swap-hotkey.json">../../../docs/corruption/examples/stat-swap-hotkey.json</file>
+    <file alias="sprites-late.json">../../../docs/corruption/examples/sprites-late.json</file>
     <file alias="tile-rot.json">../../../docs/corruption/examples/tile-rot.json</file>
   </qresource>
   <qresource prefix="/corruption-guide">

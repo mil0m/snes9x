@@ -35,6 +35,8 @@ QString opLabel(corrupt::OpType op);
 QString opTip(corrupt::OpType op);
 // The one memory it works on: the ROM for what changes code, work RAM for state jumps; none: any.
 std::optional<corrupt::Target> opMemory(corrupt::OpType op);
+// Whether it does anything there.
+bool opWorksOn(corrupt::OpType op, corrupt::Target target);
 
 // "64 × 32 at 0x12000, in rows of 64" or "0x12000 to 0x12FFF (4,096 bytes)".
 QString placeText(const corrupt::Region &where);
@@ -99,7 +101,7 @@ class RuleEditor : public QDialog
     corrupt::Rule original; // keeps what the form doesn't show (salt)
     // What these fields showed when the rule was filled in: left alone, the rule keeps its own
     // value, which can be finer or further than the field's.
-    double kill_back_shown = -1000, levels_shown = -1000;
+    double kill_back_shown = -1000, levels_shown = -1000, echo_ago_shown = -1000;
     corrupt::Regions regions;
     std::vector<corrupt::RecipeArea> areas;
     QWidget *where_box = nullptr;
@@ -162,6 +164,7 @@ class RuleEditor : public QDialog
     QComboBox *filter_kernel;
     QLineEdit *stamp_from;
     QLineEdit *fill_value;
+    QDoubleSpinBox *echo_ago;
 
     QComboBox *when_combo;
     PageStack *when_pages;
