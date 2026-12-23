@@ -1103,6 +1103,34 @@ void RuleEditor::buildForm()
                               "XCE) and stack instructions almost always crash at once."),
                            aim_group));
     layout->addWidget(aim_group);
+
+    // Aim in work RAM (#96): which bytes, by what the game does with them.
+    ram_box = section(tr("Aim (work RAM, by what the game does)"));
+    auto kind_grid = new QGridLayout;
+    auto kind = [&](RamKind k, const QString &about) {
+        auto check = new QCheckBox(ram_box);
+        check->setObjectName(QString("kind_") + ram_kind_name(k));
+        check->setToolTip(about);
+        int i = int(kind_checks.size());
+        kind_grid->addWidget(check, i / 3, i % 3);
+        kind_checks.push_back({ k, check });
+    };
+    kind(RamKind::Still, tr("Bytes the game hasn't changed in the last 5 to 10 seconds: settings, the level's layout, or nothing at all"));
+    kind(RamKind::Flag, tr("Bytes the game switches between two values: on or off, left or right"));
+    kind(RamKind::Counter, tr("Bytes that change by the same step nearly every time: timers, frame counters, steady scrolling"));
+    kind(RamKind::Smooth, tr("Bytes that move in small steps, by 8 at most: positions, speeds, fading"));
+    kind(RamKind::Jumpy, tr("Bytes that change in any other way: pointers, lists, scratch space the game computes in"));
+    column(ram_box)->addLayout(kind_grid);
+    kinds_none = hint_label(tr("The game hasn't been watched long enough: let it play for 5 seconds. Until then the rule "
+                               "waits."),
+                            ram_box);
+    kinds_none->setObjectName("kinds_none");
+    ui::setTone(kinds_none, ui::Tone::Warning);
+    column(ram_box)->addWidget(kinds_none);
+    column(ram_box)->addWidget(hint_label(tr("None ticked: any byte. The number is how many there are in this place now; "
+                                             "the rule looks again every 5 seconds."),
+                                          ram_box));
+    layout->addWidget(ram_box);
     // Leaving instructions out starts from the ones that almost always crash.
     connect(class_mode, &QComboBox::currentIndexChanged, this, [this] {
         if (class_mode->currentData() != "except")
@@ -1501,6 +1529,8 @@ void RuleEditor::load(const Rule &r)
     window_end->setValue(t.window ? int(std::min<uint64_t>(t.window->end, INT_MAX)) : 3600);
     fillTriggers(t);
 
+    for (auto [k, check] : kind_checks)
+        check->setChecked(r.behaviour & kind_bit(k));
     select(role_combo, role_name(r.aim.role));
     in_functions->setChecked(r.aim.in_busy_functions);
     low_risk->setChecked(r.aim.low_risk);
@@ -1886,6 +1916,12 @@ RuleEditor::Built RuleEditor::build() const
         if (auto choice = test_first_combo->currentData().toString(); !choice.isEmpty())
             r.test_first = choice == "always";
 
+    r.behaviour = 0;
+    if (r.range.target == Target::WRAM && !is_area_op(op.type) && !is_state_op(op.type)) // else it's hidden
+        for (auto [k, check] : kind_checks)
+            if (check->isChecked())
+                r.behaviour |= kind_bit(k);
+
     // The aim, for ROM rules only; code ops always aim at opcodes.
     r.aim = {};
     // A pointer swap aims at jump tables, a kill at functions, a script op at script commands.
@@ -1995,6 +2031,26 @@ void RuleEditor::setStateJumps(const std::vector<std::pair<uint32_t, QString>> &
     state_site->setEnabled(!jumps.empty());
     if (auto form = qobject_cast<QFormLayout *>(state_none->parentWidget()->layout()))
         form->setRowVisible(state_none, jumps.empty());
+}
+
+void RuleEditor::setRamKinds(std::vector<uint8_t> kinds)
+{
+    ram_kinds = std::move(kinds);
+    refresh();
+}
+
+void RuleEditor::countKinds(const Region &place)
+{
+    std::array<size_t, kRamKinds> many{};
+    bool plain = !place.rect && !place.shape;
+    for (size_t o = place.first; o <= place.last && o < ram_kinds.size(); o++)
+        if (plain || place.contains(uint32_t(o)))
+            many[ram_kinds[o]]++;
+    const QString names[] = { tr("Still"), tr("Flag"), tr("Counter"), tr("Smooth"), tr("Jumpy") };
+    for (auto [k, check] : kind_checks)
+        check->setText(ram_kinds.empty() ? names[int(k)]
+                                         : tr("%1 (%2)").arg(names[int(k)], QLocale().toString(qulonglong(many[size_t(k)]))));
+    kinds_none->setVisible(ram_kinds.empty());
 }
 
 void RuleEditor::refresh()
@@ -2163,11 +2219,13 @@ void RuleEditor::refresh()
     // Sections that don't apply are hidden, and the pages take only the room they need;
     // the dialog fits itself again when that changes.
     bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = rect;
-    bool layout_changed = aim_box->isVisibleTo(this) != show_aim ||
+    bool show_ram = target_of(target_combo) == Target::WRAM && !area_op && !state_op;
+    bool layout_changed = aim_box->isVisibleTo(this) != show_aim || ram_box->isVisibleTo(this) != show_ram ||
                           shown_chip != (setting ? 2 : chip) ||
                           shown_page != op_pages->currentIndex() || shown_when_page != when_pages->currentIndex() ||
                           rect_fields->isVisibleTo(this) != show_rect;
     aim_box->setVisible(show_aim);
+    ram_box->setVisible(show_ram);
     where_form->setRowVisible(rect_fields, show_rect);
     shown_chip = setting ? 2 : chip;
     shown_page = op_pages->currentIndex();
@@ -2191,6 +2249,8 @@ void RuleEditor::refresh()
     window_end->setEnabled(window_enabled->isChecked());
 
     auto b = build();
+    if (show_ram)
+        countKinds(place_of(b.rule));
     {
         // Compact: one line for the place, since it was picked on the picture.
         QString name = qs(!b.rule.area.empty() ? b.rule.area : b.rule.region);

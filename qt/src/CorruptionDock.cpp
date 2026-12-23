@@ -62,6 +62,7 @@ struct SessionMemorySource : MemorySource
     std::vector<uint8_t> palette() override { return s.palette(); }
     std::array<size_t, kTargetCount> sizes() override { return s.status().sizes; }
     Regions regions() override { return s.regions(); }
+    std::vector<uint8_t> ramKinds() override { return s.ramKinds(); }
     MemoryTriggers triggers() override { return s.triggers(); }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
     std::vector<std::pair<uint32_t, std::string>> stateChoices() override { return s.status().state_choices; }

@@ -34,6 +34,7 @@ class SessionControl : public CorruptionControl
     std::string importRecipe(const std::filesystem::path &path, std::string &name) override;
     void setSavedMoments(bool on) override;
     corrupt::Regions regions() override;
+    std::vector<uint8_t> ramKinds() override;
     std::vector<corrupt::RecipeArea> areas() override;
     std::string addRule(const corrupt::Rule &rule) override;
     std::string replaceRule(size_t index, const corrupt::Rule &rule) override;

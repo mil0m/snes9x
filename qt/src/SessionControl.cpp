@@ -69,6 +69,7 @@ void SessionControl::setSavedMoments(bool on)
     session().setSavedMoments(on);
 }
 Regions SessionControl::regions() { return session().regions(); }
+std::vector<uint8_t> SessionControl::ramKinds() { return session().ramKinds(); }
 std::vector<RecipeArea> SessionControl::areas() { return session().recipeAreas(); }
 std::string SessionControl::addRule(const Rule &rule) { return session().addRule(rule); }
 std::string SessionControl::replaceRule(size_t index, const Rule &rule) { return session().replaceRule(index, rule); }

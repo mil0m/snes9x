@@ -308,6 +308,16 @@ std::string describe_aim(const Aim &aim)
 std::string describe_rule(const Rule &rule)
 {
     std::string aim = describe_aim(rule.aim);
+    if (rule.behaviour)
+    {
+        std::vector<std::string> kinds;
+        for (int i = 0; i < kRamKinds; i++)
+            if (rule.behaviour >> i & 1)
+                kinds.push_back(ram_kind_name(RamKind(i)));
+        for (size_t i = 0; i < kinds.size(); i++)
+            aim += (!i ? "only " : i + 1 == kinds.size() ? " or " : ", ") + kinds[i];
+        aim += " bytes";
+    }
     return describe_range(rule) + ": " + describe_op(rule) + ", " + describe_trigger(rule.when) +
            (aim.empty() ? "" : ", " + aim) + (rule.avoid_hot ? ", avoiding danger" : "") +
            (!rule.test_first ? "" : *rule.test_first ? ", always tested first" : ", never tested first");

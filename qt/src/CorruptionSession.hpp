@@ -243,6 +243,8 @@ class CorruptionSession
     std::vector<FunctionRow> functions();
     bool corruptionOn();
     std::string flipFunction(uint32_t entry);
+    // What the game does with each byte of work RAM (#96), a RamKind each; empty until it's known.
+    std::vector<uint8_t> ramKinds();
     // Function audition (#95): that function is off until another is asked for, or none. Only what
     // was on is turned off, and only that is put back. Error or empty.
     std::string holdFunctionOff(std::optional<uint32_t> entry);
@@ -333,6 +335,7 @@ class CorruptionSession
     corrupt::RecipePaintStore paint_store{ rom, engine };
     corrupt::PaintHistory paint_history{ paint_store };
     corrupt::PaintWatch paint_watch;
+    corrupt::RamBehaviour ram_watch; // what the game does with each byte of work RAM (#96)
     bool apply_pending = false;
     std::string paint_news;
     corrupt::WramAccessCounter wram_access; // counting only while the viewer watches WRAM

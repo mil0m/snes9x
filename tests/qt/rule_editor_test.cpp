@@ -726,6 +726,48 @@ TEST_CASE("an empty name is not allowed")
     CHECK(child<QLabel>(e, "error")->text().contains("name"));
 }
 
+TEST_CASE("work RAM by behaviour: ticks with how many there are in the place, kept both ways (#96)")
+{
+    SizedMemory sizes;
+    Rule r = default_rule();
+    r.range = { Target::WRAM, 0x100, 0x1FF };
+    r.op = {};
+    r.op.type = OpType::Random;
+    r.op.max = 255;
+    RuleEditor e(r, sample_regions(), sizes);
+    e.show();
+    auto smooth = child<QCheckBox>(e, "kind_smooth"), flag = child<QCheckBox>(e, "kind_flag");
+    CHECK(smooth->isVisible());
+    CHECK(child<QLabel>(e, "kinds_none")->isVisible()); // nothing watched yet
+    std::vector<uint8_t> kinds(0x20000, uint8_t(RamKind::Still));
+    kinds[0x100] = kinds[0x1FF] = kinds[0x200] = uint8_t(RamKind::Smooth);
+    e.setRamKinds(kinds);
+    CHECK_FALSE(child<QLabel>(e, "kinds_none")->isVisible());
+    CHECK(smooth->text() == "Smooth (2)");
+    CHECK(flag->text() == "Flag (0)");
+    CHECK(e.rule().behaviour == 0);
+    smooth->setChecked(true);
+    flag->setChecked(true);
+    CHECK(e.rule().behaviour == (kind_bit(RamKind::Smooth) | kind_bit(RamKind::Flag)));
+    CHECK(ok_enabled(e));
+    if (qEnvironmentVariableIsSet("CORRUPT_SHOTS_DIR"))
+    {
+        for (int i = 0; i < 5; i++)
+            QApplication::processEvents(); // it fits itself to what it shows
+        e.grab().save(QDir(qEnvironmentVariable("CORRUPT_SHOTS_DIR")).filePath("rule-editor-behaviour.png"));
+    }
+    RuleEditor again(e.rule(), sample_regions(), sizes);
+    CHECK(as_json(again.rule()) == as_json(e.rule()));
+    choose(e, "op", "fill"); // the whole area: nothing to pick among
+    CHECK_FALSE(smooth->isVisible());
+    CHECK(e.rule().behaviour == 0);
+    choose(e, "op", "random");
+    CHECK(smooth->isVisible());
+    choose(e, "target", "vram");
+    CHECK_FALSE(smooth->isVisible());
+    CHECK(e.rule().behaviour == 0);
+}
+
 TEST_CASE("low-risk changes only: a ROM aim, explained in view, kept both ways (#77)")
 {
     SizedMemory sizes;

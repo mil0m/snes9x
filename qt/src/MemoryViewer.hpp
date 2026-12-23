@@ -44,6 +44,7 @@ struct MemorySource
     virtual corrupt::MemoryTriggers triggers() { return {}; } // the game's memory triggers (#90)
     virtual std::vector<std::pair<uint32_t, std::string>> scriptChoices() { return {}; } // the script engines found (#44)
     virtual std::vector<std::pair<uint32_t, std::string>> stateChoices() { return {}; }  // the jumps state variables pick for (#33)
+    virtual std::vector<uint8_t> ramKinds() { return {}; } // each byte's RamKind (#96); empty: not known yet
     virtual std::string addRule(const corrupt::Rule &rule) = 0; // error or empty
     // Sets those bytes to `value` now and keeps them in the recipe as patches. Error or empty.
     virtual std::string paint(corrupt::Target target, const std::vector<uint32_t> &offsets, uint8_t value) = 0;

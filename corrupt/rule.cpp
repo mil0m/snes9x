@@ -370,6 +370,15 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
             (!rule.aim.classes.empty() || !rule.aim.except.empty()))
             return "classes only pick code, not data";
     }
+    if (rule.behaviour)
+    {
+        if (rule.behaviour >> kRamKinds)
+            return "behaviour: an unknown kind";
+        if (rule.range.target != Target::WRAM)
+            return "behaviour works on the wram target only";
+        if (is_area_op(rule.op.type) || is_state_op(rule.op.type))
+            return std::string("behaviour doesn't go with ") + op_name(rule.op.type);
+    }
     if (auto err = validate_trigger(rule.when))
         return "when: " + *err;
     if (rule.op.type == OpType::Echo && rule.when.type == TriggerType::AtLoad)

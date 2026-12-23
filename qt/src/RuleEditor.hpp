@@ -65,6 +65,8 @@ class RuleEditor : public QDialog
     void setScriptEngines(const std::vector<std::pair<uint32_t, QString>> &engines);
     // The same for Jump to another state (#33): each jump a state variable picks for.
     void setStateJumps(const std::vector<std::pair<uint32_t, QString>> &jumps);
+    // What the game does with each byte of work RAM (#96), a RamKind each; empty: not known yet.
+    void setRamKinds(std::vector<uint8_t> kinds);
 
     // The recipe's own areas (UX-14), offered under Where beside the game's named areas. A
     // rule on one is where the area is, and moves when it does.
@@ -189,6 +191,11 @@ class RuleEditor : public QDialog
     class QScrollArea *scroll;
     QWidget *sections;
     QWidget *aim_box;
+    QWidget *ram_box; // the aim for work RAM (#96)
+    std::vector<std::pair<corrupt::RamKind, QCheckBox *>> kind_checks;
+    QLabel *kinds_none;
+    std::vector<uint8_t> ram_kinds;
+    void countKinds(const corrupt::Region &place);
     class QFormLayout *where_form;
     class QFormLayout *how_form = nullptr;
     std::vector<std::pair<int, corrupt::Target>> op_headings; // What's headings for one memory only: row, memory

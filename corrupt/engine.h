@@ -140,6 +140,10 @@ class Engine
         state_variables = std::move(variables);
         state_in_play = std::move(in_play);
     }
+    // What the game does with each byte of work RAM (#96), a RamKind each; empty while that isn't
+    // known. Asked when a rule that aims by it fires, and again every 5 s: the next room has
+    // other bytes in play.
+    void set_ram_kinds(std::function<std::vector<uint8_t>()> kinds) { ram_kinds = std::move(kinds); }
     // Where function ops learn the game's functions (the call graph, everyone's). Called when
     // one first fires in a run, and again while it returns none.
     void set_functions(std::function<std::vector<Function>()> functions) { learned_functions = std::move(functions); }
@@ -384,6 +388,16 @@ class Engine
     std::function<bool(uint32_t)> state_in_play;
     std::vector<StateVariable> run_states;
     std::unordered_map<uint64_t, std::vector<StateTarget>> state_aims; // by rule id, for this run
+    std::function<std::vector<uint8_t>()> ram_kinds;
+    static constexpr uint64_t kRamKindFrames = 300;
+    struct RamAim
+    {
+        uint64_t taken = 0; // which 5 s of the run it's from
+        std::vector<uint32_t> bytes;
+    };
+    std::unordered_map<uint64_t, RamAim> ram_aims; // by rule id, for this run
+    std::vector<uint8_t> run_kinds;                // shared by the rules that ask in the same 5 s
+    uint64_t run_kinds_taken = 0;
     std::function<std::vector<Function>()> learned_functions;
     std::function<HotMask()> busy_code;
     HotMask run_busy;      // the busy functions' bodies this run aims inside

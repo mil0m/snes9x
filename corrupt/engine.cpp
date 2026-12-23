@@ -30,6 +30,7 @@ void Engine::replace_rule(size_t index, Rule rule)
     kills.erase(ids[index]);
     script_aims.erase(ids[index]);
     state_aims.erase(ids[index]);
+    ram_aims.erase(ids[index]);
     run_flags = {}; // an edited rule aims with the map as it is now
     ids[index] = next_id++;
     leave_put_backs(runtimes[index]);
@@ -60,6 +61,7 @@ void Engine::remove_rule(size_t index)
     kills.erase(ids[index]);
     script_aims.erase(ids[index]);
     state_aims.erase(ids[index]);
+    ram_aims.erase(ids[index]);
     ids.erase(ids.begin() + std::ptrdiff_t(index));
     leave_put_backs(runtimes[index]);
     runtimes.erase(runtimes.begin() + std::ptrdiff_t(index));
@@ -330,6 +332,8 @@ void Engine::restart()
     script_aims.clear();
     run_scripts.clear();
     state_aims.clear();
+    ram_aims.clear();
+    run_kinds.clear();
     run_states.clear();
     kills.clear();
     run_functions.clear();
@@ -1124,6 +1128,35 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
         aimed_now = { nullptr, {}, &found->second };
         return &aimed_now;
     }
+    if (rule.behaviour)
+    {
+        // Later only, never back: a test ahead takes the list the game itself then uses, and a
+        // rollback keeps the one it had.
+        uint64_t part = frame / kRamKindFrames;
+        auto found = ram_aims.find(ids[index]);
+        if (found == ram_aims.end() || part > found->second.taken)
+        {
+            if (ram_kinds && (run_kinds.empty() || part != run_kinds_taken))
+            {
+                run_kinds = ram_kinds();
+                run_kinds_taken = part;
+            }
+            if (!run_kinds.empty()) // not known yet: try again next time
+            {
+                RamAim aim;
+                aim.taken = part;
+                for (size_t o = rule.range.first; o <= rule.range.last && o < run_kinds.size(); o++)
+                    if (rule.behaviour >> run_kinds[o] & 1)
+                        aim.bytes.push_back(uint32_t(o));
+                keep_inside(rule, aim.bytes, [](uint32_t o) { return o; });
+                found = ram_aims.insert_or_assign(ids[index], std::move(aim)).first;
+            }
+        }
+        aimed_now = {};
+        if (found != ram_aims.end())
+            aimed_now.bytes = &found->second.bytes;
+        return &aimed_now;
+    }
     if (run_flags.empty() && code_flags)
         run_flags = code_flags();
     std::span<const uint8_t> flags = run_flags;
@@ -1182,6 +1215,8 @@ size_t Engine::aimed_count(size_t index) const
         return sc->second.size();
     if (auto st = state_aims.find(ids[index]); st != state_aims.end())
         return st->second.size();
+    if (auto r = ram_aims.find(ids[index]); r != ram_aims.end())
+        return r->second.bytes.size();
     auto it = aimed.find(ids[index]);
     return it == aimed.end() ? 0 : it->second.size();
 }

@@ -4336,6 +4336,190 @@ int run_state_rules(const Recipe &recipe, int frames, int seeds, int moments)
     return 0;
 }
 
+// --ram-kinds [seeds=6] [moments=4]: does aiming at work RAM by behaviour (#96) help? From the
+// same moments, buttons and seeds, `frames` frames with the guard on: 3 random bytes in all of
+// work RAM every 30 frames, any byte against only one kind. Prints per kind the rollbacks, the
+// runs still moving at the end, and in how many frames the picture differs from the untouched
+// run; and against any byte, in how many pairs it had fewer or more rollbacks (two-sided sign
+// test). The recipe file isn't used. Also what the watch costs a frame.
+int run_ram_kinds(int frames, int seeds, int moments)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
+    static RamBehaviour watch;
+    static double spent;
+    static size_t looks;
+    struct Run
+    {
+        int rollbacks = 0;
+        bool gave_up = false, moving = false;
+        std::vector<uint64_t> pictures;
+    };
+    auto play = [&](const std::vector<Pads> &pads, const Recipe *r) {
+        Run out;
+        CrashGuard guard;
+        static bool corrupting;
+        corrupting = r;
+        if (r)
+        {
+            guard.set_policy(PolicyKind::Reroll);
+            guard.set_detector_config(DetectorConfig{});
+            engine.set_recipe(*r);
+            start_run();
+            guard.between_frames(engine, access);
+        }
+        S9xCorruptFrameHook = [] {
+            std::span<const uint8_t> ram(memory.data(Target::WRAM), memory.size(Target::WRAM));
+            auto t0 = std::chrono::steady_clock::now();
+            watch.look(ram);
+            auto t1 = std::chrono::steady_clock::now();
+            if (corrupting)
+                engine.on_frame(memory);
+            auto t2 = std::chrono::steady_clock::now();
+            watch.wrote(ram);
+            spent += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t2 + (t1 - t0)).count();
+            looks++;
+            access.note_frame_start();
+        };
+        int moving_late = 0;
+        uint64_t picture = 0;
+        for (size_t i = 0; i < pads.size(); i++)
+        {
+            access.set_pads(pads[i]);
+            headless::run_frames(1);
+            auto signals = access.sample();
+            if (signals.picture_valid)
+            {
+                moving_late += i + 300 >= pads.size() && signals.picture_hash != picture;
+                picture = signals.picture_hash;
+            }
+            out.pictures.push_back(picture);
+            if (!r)
+                continue;
+            auto what = guard.between_frames(engine, access);
+            if (what.kind == GuardOutcome::Nothing)
+                continue;
+            out.rollbacks++;
+            watch.skip();
+            if (what.kind == GuardOutcome::GaveUp)
+            {
+                out.gave_up = true;
+                break;
+            }
+        }
+        S9xCorruptFrameHook = nullptr;
+        if (r)
+            engine.set_active(false);
+        out.moving = !out.gave_up && moving_late >= 3;
+        return out;
+    };
+    auto buttons = [](uint32_t seed, int count, int menus_until) {
+        PseudoPlayer p(seed);
+        std::vector<Pads> pads;
+        for (int i = 0; i < count; i++)
+        {
+            p.menus = i < menus_until;
+            pads.push_back(p.next());
+        }
+        return pads;
+    };
+    struct Moment
+    {
+        std::vector<uint8_t> state;
+        std::vector<Pads> pads;
+        RamBehaviour watched;
+        Run base;
+    };
+    std::vector<Moment> kept;
+    auto beginning = headless::save_state();
+    for (int n = 0; n < 5 * moments && int(kept.size()) < moments; n++)
+    {
+        headless::load_state(beginning);
+        watch.forget();
+        play(buttons(100 + uint32_t(n), lead, lead * 7 / 10), nullptr);
+        Moment k;
+        k.state = headless::save_state();
+        k.watched = watch;
+        k.pads = buttons(4242 + uint32_t(n), frames, 0);
+        k.base = play(k.pads, nullptr);
+        if (!k.base.moving)
+            continue;
+        std::array<size_t, kRamKinds> many{};
+        for (auto kind : k.watched.kinds())
+            many[kind]++;
+        printf("moment   %zu:", kept.size() + 1);
+        for (int i = 0; i < kRamKinds; i++)
+            printf(" %zu %s%s", many[size_t(i)], ram_kind_name(RamKind(i)), i + 1 < kRamKinds ? "," : " bytes\n");
+        kept.push_back(std::move(k));
+    }
+    engine.set_ram_kinds([] { return watch.kinds(); });
+    struct Arm
+    {
+        std::string name;
+        RamKindSet kinds;
+        int runs = 0, rollbacks = 0, gave_up = 0, moving = 0, differs = 0, fewer = 0, more = 0;
+        size_t frames = 0;
+    };
+    std::vector<Arm> arms = { { "any", 0 } };
+    for (int i = 0; i < kRamKinds; i++)
+        arms.push_back({ ram_kind_name(RamKind(i)), kind_bit(RamKind(i)) });
+    for (auto &k : kept)
+        for (int seed = 1; seed <= seeds; seed++)
+        {
+            int any = 0;
+            for (auto &arm : arms)
+            {
+                Recipe r;
+                r.name = arm.name;
+                r.seed = 1000 + uint64_t(seed);
+                Rule rule;
+                rule.name = arm.name;
+                rule.range = { Target::WRAM, 0, 0x1FFFF };
+                rule.op.type = OpType::Random;
+                rule.op.min = 0;
+                rule.op.max = 255;
+                rule.when.type = TriggerType::EveryFrames;
+                rule.when.every = 30;
+                rule.count = 3;
+                rule.behaviour = arm.kinds;
+                r.rules = { rule };
+                headless::load_state(k.state);
+                watch = k.watched;
+                watch.skip();
+                Run got = play(k.pads, &r);
+                size_t other = 0;
+                for (size_t i = 0; i < k.base.pictures.size(); i++)
+                    other += i >= got.pictures.size() || got.pictures[i] != k.base.pictures[i];
+                arm.runs++;
+                arm.rollbacks += got.rollbacks;
+                arm.gave_up += got.gave_up;
+                arm.moving += got.moving;
+                arm.differs += other > 0;
+                arm.frames += other;
+                if (!arm.kinds)
+                    any = got.rollbacks;
+                arm.fewer += got.rollbacks < any;
+                arm.more += got.rollbacks > any;
+            }
+        }
+    for (auto &a : arms)
+    {
+        int n = a.fewer + a.more, least = std::min(a.fewer, a.more);
+        double p = 0, c = std::pow(0.5, n);
+        for (int i = 0; i <= least; i++)
+        {
+            p += c;
+            c = c * (n - i) / (i + 1);
+        }
+        printf("%-8s of %3d: %3d rollbacks, %2d gave up, %3d moving, picture differs in %3d runs, %3.0f%% of frames; "
+               "fewer %d, more %d, p %.3f\n",
+               a.name.c_str(), a.runs, a.rollbacks, a.gave_up, a.moving, a.differs,
+               100.0 * double(a.frames) / double(std::max(1, a.runs * frames)), a.fewer, a.more, std::min(1.0, 2 * p));
+    }
+    printf("watch    %.1f us a frame\n", spent / double(std::max<size_t>(1, looks)));
+    engine.set_ram_kinds({});
+    return 0;
+}
+
 // --find [every=120] [targets=200]: find a value (#89) on a real game: how many answers does
 // a search take? The pseudo-player plays CORRUPT_CLIP_LEAD frames (default 1800, menus in the
 // first half), then `frames` frames while work RAM is looked at every `every` frames. Bytes are
@@ -5319,6 +5503,8 @@ int main(int argc, char **argv)
         return run_state_rules(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
+    if (argc > 5 && std::string(argv[5]) == "--ram-kinds")
+        return run_ram_kinds(frames, argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--find")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--find-bits")
