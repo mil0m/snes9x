@@ -4,6 +4,7 @@
 #include "FunctionSource.hpp"
 
 #include <functional>
+#include <optional>
 
 class QCheckBox;
 class QComboBox;
@@ -28,6 +29,7 @@ class FunctionsPage : public QWidget
 {
   public:
     explicit FunctionsPage(FunctionSource &source, QWidget *parent = nullptr);
+    ~FunctionsPage() override;
     void refresh();    // reload, busiest now first
     void updateRows(); // the same rows, their numbers and states now (the timer, twice a second)
     void rename(int row, const QString &name); // your name for that row's function; empty removes it
@@ -38,7 +40,7 @@ class FunctionsPage : public QWidget
   protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
-
+    bool eventFilter(QObject *watched, QEvent *event) override; // the audition's key, in the table
 
   private:
     void fill(int row, const FunctionRow &r);
@@ -52,6 +54,10 @@ class FunctionsPage : public QWidget
     void nameSelected();
     void protectChanged();
     void showSelected();
+    // Audition (#95): hold H, or the button, and the selected function is off; let go and it's back.
+    void auditionSelected();
+    void endAudition();
+    void showHeld(uint32_t entry, bool off);
     void changeSelected();
     int selectedRow() const;
     void say(const QString &text, int tone = 0); // ui::Tone as int, to keep UiKit out of here
@@ -59,6 +65,8 @@ class FunctionsPage : public QWidget
     FunctionSource &source;
     std::vector<FunctionRow> shown;
     bool in_play_grew = false; // an In play cell outgrew its column
+    std::optional<uint32_t> held; // off while the key or the button is down
+    bool holding = false;         // one of them is down (the selected one may not be possible)
     bool filling = false;
     bool selecting = false; // the controls are being set from the selected row
     QTimer *timer;
@@ -81,6 +89,7 @@ class FunctionsPage : public QWidget
     QPushButton *keep_button;
     QPushButton *forget_button;
     QPushButton *show_button;
+    QPushButton *hold_button;
     QPushButton *change_button;
     ui::StatusLine *message;
 };

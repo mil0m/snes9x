@@ -6,6 +6,7 @@
 #include "corrupt/crash_guard.h"
 #include "corrupt/crash_map_keeper.h"
 #include "corrupt/engine.h"
+#include "corrupt/function_audition.h"
 #include "corrupt/library.h"
 #include "corrupt/memory_watch.h"
 #include "corrupt/moment.h"
@@ -242,6 +243,9 @@ class CorruptionSession
     std::vector<FunctionRow> functions();
     bool corruptionOn();
     std::string flipFunction(uint32_t entry);
+    // Function audition (#95): that function is off until another is asked for, or none. Only what
+    // was on is turned off, and only that is put back. Error or empty.
+    std::string holdFunctionOff(std::optional<uint32_t> entry);
     std::string keepSwitch(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
                            uint32_t for_frames = 0);
     void forgetSwitch(uint32_t entry);
@@ -376,6 +380,7 @@ class CorruptionSession
     corrupt::FunctionBodies bodies;         // each function's code (#58), from everyone's map, every few seconds
     uint64_t bodies_print = ~uint64_t(0);
     corrupt::FunctionNames names;           // everyone's names for the functions (#59)
+    corrupt::FunctionAudition audition;              // held off from the Functions page (#95)
     std::vector<uint32_t> window_off;       // switched off from the Functions window: in play while off
     std::vector<corrupt::Change> window_changes; // applied from Change It…, not kept: in play while on
     bool guard_dirty = false;               // rebuild the guard between frames

@@ -128,6 +128,8 @@ struct SessionFunctions : FunctionSource
     std::vector<FunctionRow> functions() override { return s.functions(); }
     bool running() override { return s.corruptionOn(); }
     std::string flip(uint32_t entry) override { return s.flipFunction(entry); }
+    std::string holdOff(std::optional<uint32_t> entry) override { return s.holdFunctionOff(entry); }
+    bool paused() override { return s.is_paused && s.is_paused(); }
     std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every,
                      uint32_t for_frames) override
     {

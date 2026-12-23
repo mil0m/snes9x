@@ -6,6 +6,7 @@
 #include "test_rom.h"
 
 #include "corrupt/code_map.h"
+#include "corrupt/function_audition.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
 #include "corrupt/crash_guard.h"
@@ -1844,6 +1845,29 @@ TEST_SUITE("kill switches")
         CHECK(s.h.reverts.empty());
         CHECK(s.h.outcomes.empty());
         CHECK(s.h.engine.event_log().empty()); // not a rule's write
+    }
+
+    TEST_CASE("audition (#95): held off it stops, let go it runs again, one after the other")
+    {
+        Switching s;
+        FunctionAudition audition;
+        CHECK(audition.hold(s.h.engine, s.h.rom, cl::kNear, kRts).empty());
+        s.h.run(1);
+        uint8_t near = s.runs(0), others = s.runs(1);
+        s.h.run(20);
+        CHECK(s.runs(0) == near);
+        CHECK(s.runs(1) == uint8_t(others + 20));
+        CHECK(audition.hold(s.h.engine, s.h.rom, cl::kLong, kRtl).empty()); // the arrow down
+        s.h.run(3);
+        CHECK(s.rom(cl::kNear) == 0xE6);
+        CHECK(s.rom(cl::kLong) == kRtl);
+        CHECK(s.runs(0) != near);
+        audition.end(s.h.engine, s.h.rom);
+        s.h.run(3);
+        CHECK(s.rom(cl::kLong) == 0xE6);
+        CHECK(s.h.rom.changed() == 0);
+        CHECK(alive(s.h));
+        CHECK(s.h.outcomes.empty());
     }
 
     TEST_CASE("a long function switched off with RTL, from a recipe switch on its hotkey")

@@ -74,6 +74,17 @@ struct FakeFunctions : FunctionSource
         flipped.push_back(entry);
         return {};
     }
+    std::vector<std::optional<uint32_t>> held; // each holdOff
+    bool is_paused = false;
+    std::string holdOff(std::optional<uint32_t> entry) override
+    {
+        held.push_back(entry);
+        for (auto &r : rows)
+            if (entry && r.f.entry == *entry && r.f.type == CallType::Mixed)
+                return "it's called both near and long";
+        return {};
+    }
+    bool paused() override { return is_paused; }
     std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every,
                      uint32_t for_frames) override
     {

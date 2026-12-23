@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <optional>
 #include <QTableWidget>
 
 using namespace corrupt;
@@ -437,4 +438,111 @@ TEST_CASE("a tick that waits for the next frame stays ticked (a paused game), an
     d.updateRows();
     CHECK(table->item(0, Off)->checkState() == Qt::Checked);
     CHECK_FALSE(table->item(0, Off)->toolTip().contains("next frame"));
+}
+
+TEST_SUITE("function audition (#95)")
+{
+    void key(QWidget *w, QEvent::Type type, int k, bool repeat = false)
+    {
+        QKeyEvent e(type, k, Qt::NoModifier, k == Qt::Key_H ? "h" : QString(), repeat);
+        QApplication::sendEvent(w, &e);
+    }
+    using Held = std::vector<std::optional<uint32_t>>;
+
+    TEST_CASE("H turns the selected function off while it's down; the arrow goes on to the next; let go and it's back")
+    {
+        FakeFunctions src;
+        src.add_busy(0x002400);
+        FunctionsPage d(src);
+        d.show();
+        auto table = child<QTableWidget>(d, "functions");
+        table->selectRow(0);
+        key(table, QEvent::KeyPress, Qt::Key_H);
+        CHECK(src.held == Held{ 0x002400 });
+        CHECK(table->item(0, Off)->checkState() == Qt::Checked);
+        CHECK(child<QWidget>(d, "message")->isVisible());
+        key(table, QEvent::KeyRelease, Qt::Key_H, true); // holding a key repeats it
+        key(table, QEvent::KeyPress, Qt::Key_H, true);
+        CHECK(src.held.size() == 1);
+        key(table, QEvent::KeyPress, Qt::Key_Down);
+        CHECK(src.held == Held{ 0x002400, std::nullopt, 0x0019EE });
+        CHECK(table->item(0, Off)->checkState() == Qt::Unchecked);
+        CHECK(table->item(1, Off)->checkState() == Qt::Checked);
+        key(table, QEvent::KeyRelease, Qt::Key_H);
+        CHECK(src.held.size() == 4);
+        CHECK_FALSE(src.held.back());
+        CHECK(table->item(1, Off)->checkState() == Qt::Unchecked);
+        table->selectRow(0); // not held any more
+        CHECK(src.held.size() == 4);
+        CHECK(src.flipped.empty()); // nothing was switched
+        CHECK(src.kept.empty());
+    }
+
+    TEST_CASE("the button does the same, and one that can't be turned off says why")
+    {
+        FakeFunctions src;
+        FunctionsPage d(src);
+        d.show();
+        auto table = child<QTableWidget>(d, "functions");
+        auto hold = child<QPushButton>(d, "hold");
+        CHECK(!hold->toolTip().isEmpty());
+        table->selectRow(0);
+        hold->setDown(true);
+        emit hold->pressed();
+        CHECK(src.held == Held{ 0x0019EE });
+        emit hold->released();
+        CHECK(src.held == Held{ 0x0019EE, std::nullopt });
+        table->selectRow(2); // called both ways
+        CHECK_FALSE(hold->isEnabled());
+        key(table, QEvent::KeyPress, Qt::Key_H);
+        CHECK(child<QWidget>(d, "message")->isVisible());
+        CHECK_FALSE(table->item(2, Off)->data(Qt::CheckStateRole).isValid());
+        key(table, QEvent::KeyRelease, Qt::Key_H);
+    }
+
+    TEST_CASE("it never stays off: leaving the table, hiding the page and closing it all let go")
+    {
+        FakeFunctions src;
+        {
+            FunctionsPage d(src);
+            d.show();
+            auto table = child<QTableWidget>(d, "functions");
+            table->selectRow(0);
+            key(table, QEvent::KeyPress, Qt::Key_H);
+            QFocusEvent out(QEvent::FocusOut, Qt::ActiveWindowFocusReason);
+            QApplication::sendEvent(table, &out);
+            CHECK(src.held == Held{ 0x0019EE, std::nullopt });
+            key(table, QEvent::KeyPress, Qt::Key_H);
+            d.hide();
+            CHECK(src.held.size() == 4);
+            CHECK_FALSE(src.held.back());
+            d.show();
+            table->selectRow(0);
+            key(table, QEvent::KeyPress, Qt::Key_H);
+            CHECK(src.held.back());
+        }
+        CHECK_FALSE(src.held.back());
+    }
+
+    TEST_CASE("with corruption off, or the game paused, it says so")
+    {
+        FakeFunctions src;
+        src.on = false;
+        FunctionsPage d(src);
+        d.show();
+        auto table = child<QTableWidget>(d, "functions");
+        table->selectRow(0);
+        key(table, QEvent::KeyPress, Qt::Key_H);
+        CHECK(src.held.empty());
+        CHECK(child<QWidget>(d, "not_running")->isVisible());
+        key(table, QEvent::KeyRelease, Qt::Key_H);
+        src.on = src.is_paused = true;
+        key(table, QEvent::KeyPress, Qt::Key_H);
+        CHECK(src.held.size() == 1);
+        bool says = false;
+        for (auto label : child<QWidget>(d, "message")->findChildren<QLabel *>())
+            says |= label->text().contains("paused");
+        CHECK(says);
+        key(table, QEvent::KeyRelease, Qt::Key_H);
+    }
 }

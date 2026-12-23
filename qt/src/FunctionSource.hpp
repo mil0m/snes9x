@@ -44,6 +44,9 @@ struct FunctionSource
     virtual std::vector<FunctionRow> functions() = 0; // busiest now first
     virtual bool running() = 0;                       // corruption is on: flips happen
     virtual std::string flip(uint32_t entry) = 0;     // off <-> on at the next frame; error or empty
+    // Audition (#95): that function off until another is held or none is; error or empty.
+    virtual std::string holdOff(std::optional<uint32_t> /*entry*/) { return "it can't be turned off here"; }
+    virtual bool paused() { return false; } // the game stands still: nothing to see
     // Into the recipe as a switch (replacing one on the same entry); error or empty.
     // A timer (#61): off for `for_frames` of every `every` frames (0, 0: none).
     virtual std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,

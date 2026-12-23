@@ -179,6 +179,7 @@ void CorruptionSession::betweenFrames()
     if (started != RunControl::Started::Nothing)
     {
         recorder.cut("the run started");
+        audition.forget(); // the ROM is as this run starts it
         RomTracer::forget_state_reads(); // the same run aims its state jumps the same (#33)
         touched_at_start = ram_touched && started != RunControl::Started::FromAnchor;
         sound_sets.clear(); // frames count from here again, and the recipe's own are in
@@ -492,6 +493,7 @@ void CorruptionSession::gameLoaded()
     play_pending.reset();
     pending_try.reset(); // asked for in the game before, as this is
     last_try.reset();
+    audition.forget(); // a function of the game before (#95)
     back_to_normal = at_normal = stay_here = false;
     keep_pending = false;
     keep_news.clear();
@@ -2397,6 +2399,30 @@ std::string CorruptionSession::flipFunction(uint32_t entry)
             guard_dirty = true;
             return {};
         }
+    return "no such function";
+}
+
+std::string CorruptionSession::holdFunctionOff(std::optional<uint32_t> entry)
+{
+    FrameGate::Outside between(gate); // putting one back writes the ROM
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game is loaded";
+    guard_dirty = true;
+    if (!entry || !engine.active())
+    {
+        audition.end(engine, rom);
+        return entry ? "corruption is off" : "";
+    }
+    for (auto &f : call_log.functions())
+        if (f.entry == *entry)
+        {
+            auto err = audition.hold(engine, rom, *entry, return_byte(f.type));
+            if (err.empty() && std::find(window_off.begin(), window_off.end(), *entry) == window_off.end())
+                window_off.push_back(*entry); // in play while it's off (#58)
+            return err;
+        }
+    audition.end(engine, rom);
     return "no such function";
 }
 

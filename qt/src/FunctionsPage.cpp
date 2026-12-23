@@ -17,6 +17,7 @@
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QStyledItemDelegate>
+#include <QKeyEvent>
 #include <QPainter>
 #include <QTableWidget>
 #include <QTimer>
@@ -419,6 +420,12 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     change_button->setAutoDefault(false);
     change_button->setToolTip(tr("Change how it works instead of turning it off: its numbers, its decisions, its "
                                  "sums, the functions it calls"));
+    hold_button = new QPushButton(ui::icon("power"), tr("Hold to Turn Off (H)"), details);
+    hold_button->setObjectName("hold");
+    hold_button->setAutoDefault(false);
+    hold_button->setToolTip(tr("The game skips the function while you hold this, and has it back when you let go. In the "
+                               "table, hold H and press the arrow down to go through them one by one."));
+    actions->addWidget(hold_button);
     actions->addWidget(change_button);
     actions->addWidget(show_button);
     actions->addStretch(1);
@@ -449,6 +456,12 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     connect(deep, &QCheckBox::toggled, this, &FunctionsPage::protectChanged);
     connect(show_button, &QPushButton::clicked, this, &FunctionsPage::showSelected);
     connect(change_button, &QPushButton::clicked, this, &FunctionsPage::changeSelected);
+    connect(hold_button, &QPushButton::pressed, this, [this] {
+        holding = true;
+        auditionSelected();
+    });
+    connect(hold_button, &QPushButton::released, this, &FunctionsPage::endAudition); // also when the mouse leaves it
+    table->installEventFilter(this);
     message->hide();
     refresh();
 }
@@ -464,7 +477,102 @@ void FunctionsPage::showEvent(QShowEvent *event)
 void FunctionsPage::hideEvent(QHideEvent *event)
 {
     timer->stop();
+    endAudition();
     QWidget::hideEvent(event);
+}
+
+FunctionsPage::~FunctionsPage()
+{
+    if (held)
+        source.holdOff(std::nullopt);
+}
+
+bool FunctionsPage::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type())
+    {
+    case QEvent::KeyPress:
+    case QEvent::KeyRelease:
+    {
+        auto key = static_cast<QKeyEvent *>(event);
+        if (key->key() != Qt::Key_H || (event->type() == QEvent::KeyPress && (key->modifiers() & ~Qt::ShiftModifier)))
+            break;
+        if (key->isAutoRepeat())
+            return true;
+        if (event->type() == QEvent::KeyRelease)
+            endAudition();
+        else
+        {
+            holding = true;
+            auditionSelected();
+        }
+        return true; // the table would look for a row starting with it
+    }
+    case QEvent::FocusOut: // another window or field: the key's release goes there
+        endAudition();
+        break;
+    default:
+        break;
+    }
+    return QWidget::eventFilter(watched, event);
+}
+
+void FunctionsPage::showHeld(uint32_t entry, bool off)
+{
+    for (size_t i = 0; i < shown.size(); i++)
+        if (shown[i].f.entry == entry)
+        {
+            shown[i].off = off;
+            fill(int(i), shown[i]);
+        }
+}
+
+void FunctionsPage::auditionSelected()
+{
+    int row = selectedRow();
+    std::optional<uint32_t> want;
+    if (row >= 0)
+        want = shown[size_t(row)].f.entry;
+    if (want == held && held)
+        return;
+    if (held) // the last one comes back whatever happens with this one
+    {
+        source.holdOff(std::nullopt);
+        showHeld(*held, false);
+        held.reset();
+    }
+    if (!want)
+        return;
+    if (!source.running())
+    {
+        not_running->show();
+        return;
+    }
+    QString name = cpu(shown[size_t(row)]);
+    if (auto err = source.holdOff(want); !err.empty())
+        return say(tr("%1 isn't turned off: %2.").arg(name, QString::fromStdString(err)), int(ui::Tone::Warning));
+    held = want;
+    showHeld(*held, true);
+    if (source.paused())
+        say(tr("%1 is off while you hold, but the game is paused, so nothing shows. To play on beside this window, untick "
+               "Pause emulation when window is not focused in the settings (General).").arg(name),
+            int(ui::Tone::Warning));
+    else
+        say(tr("%1 is off while you hold. Arrow down goes on to the next one.").arg(name));
+}
+
+void FunctionsPage::endAudition()
+{
+    holding = false;
+    if (!held)
+        return;
+    uint32_t entry = *held;
+    held.reset();
+    source.holdOff(std::nullopt);
+    showHeld(entry, false);
+    for (auto &r : shown)
+        if (r.f.entry == entry)
+            say(tr("%1 is back on. Was that the one? Name it, or tick Off to keep it off.").arg(cpu(r)));
 }
 
 void FunctionsPage::say(const QString &text, int tone)
@@ -698,6 +806,8 @@ void FunctionsPage::offChanged(QTableWidgetItem *item)
 void FunctionsPage::selectionChanged()
 {
     int row = selectedRow();
+    if (holding)
+        auditionSelected(); // the arrows go on to the next one
     details->setVisible(row >= 0);
     if (row < 0)
         return;
@@ -712,6 +822,7 @@ void FunctionsPage::selectionChanged()
     protect->setEnabled(r.body_bytes > 0);
     bool can_switch = r.f.type != CallType::Mixed;
     keep_button->setEnabled(can_switch);
+    hold_button->setEnabled(can_switch || holding);
     forget_button->setEnabled(r.kept.has_value());
     hotkey->setCurrentIndex(r.kept ? r.kept->hotkey : 0);
     start_off->setChecked(r.kept && r.kept->start_off);
