@@ -153,17 +153,64 @@ TEST_CASE("a frozen picture while the player presses buttons is a heuristic cras
 TEST_CASE("a black screen uses its own, longer threshold")
 {
     CrashDetector d;
-    auto black = [](uint64_t f) { FrameSignals s; s.forced_blank = true; s.picture_hash = 0; s.input = mashing(f); return s; };
+    auto black = [](uint64_t f) { FrameSignals s; s.forced_blank = true; s.picture_black = true; s.input = mashing(f); return s; };
     auto v = feed(d, 1, 1000, black);
     REQUIRE(v);
     CHECK(v->signal == CrashSignal::BlackScreen);
     CHECK(v->frame == 480);
 
     CrashDetector dim;
-    auto zero_brightness = [](uint64_t f) { FrameSignals s; s.brightness = 0; s.picture_hash = 0; s.input = mashing(f); return s; };
+    auto zero_brightness = [](uint64_t f) { FrameSignals s; s.brightness = 0; s.picture_black = true; s.input = mashing(f); return s; };
     auto v2 = feed(dim, 1, 1000, zero_brightness);
     REQUIRE(v2);
     CHECK(v2->signal == CrashSignal::BlackScreen);
+}
+
+TEST_CASE("a screen switched off only as the frame ends is not a black screen")
+{
+    // Star Wing and Chrono Trigger end nearly every frame like this, with a picture above it.
+    CrashDetector d;
+    auto late = [](uint64_t f) { auto s = healthy(f); s.forced_blank = true; s.input = mashing(f); return s; };
+    CHECK_FALSE(feed(d, 1, 3000, late));
+    // When the picture really goes black, the count starts there.
+    auto black = [](uint64_t f) { FrameSignals s; s.forced_blank = true; s.picture_black = true; s.input = mashing(f); return s; };
+    auto v = feed(d, 3001, 1000, black);
+    REQUIRE(v);
+    CHECK(v->signal == CrashSignal::BlackScreen);
+    CHECK(v->since_frame == 3001);
+    CHECK(v->frame == 3480);
+}
+
+TEST_CASE("such a game with a still picture is frozen, like any other")
+{
+    CrashDetector d;
+    auto still = [](uint64_t f) { FrameSignals s; s.forced_blank = true; s.picture_hash = 42; s.input = mashing(f); return s; };
+    auto v = feed(d, 1, 1000, still);
+    REQUIRE(v);
+    CHECK(v->signal == CrashSignal::FrozenPicture);
+    CHECK(v->frame == 301);
+}
+
+TEST_CASE("frames that weren't drawn neither end a black stretch nor start one")
+{
+    // Fast-forward draws every other frame; the others say nothing about the picture.
+    CrashDetector d;
+    auto skipping = [](uint64_t f) {
+        FrameSignals s;
+        s.forced_blank = true;
+        s.picture_valid = f % 2 == 1;
+        s.picture_black = s.picture_valid;
+        s.input = mashing(f);
+        return s;
+    };
+    auto v = feed(d, 1, 1000, skipping);
+    REQUIRE(v);
+    CHECK(v->signal == CrashSignal::BlackScreen);
+    CHECK(v->frame == 480);
+
+    CrashDetector blind;
+    auto none = [](uint64_t f) { FrameSignals s; s.forced_blank = true; s.picture_valid = false; s.input = mashing(f); return s; };
+    CHECK_FALSE(feed(blind, 1, 3000, none));
 }
 
 TEST_CASE("signals can be switched off")
@@ -225,7 +272,7 @@ TEST_CASE("a still screen with nobody pressing anything is not a crash")
     auto calm = [](uint64_t) { FrameSignals s; s.picture_hash = 42; return s; };
     CHECK_FALSE(feed(d, 1, 5000, calm));
     CrashDetector dark;
-    auto black = [](uint64_t) { FrameSignals s; s.forced_blank = true; return s; };
+    auto black = [](uint64_t) { FrameSignals s; s.forced_blank = true; s.picture_black = true; return s; };
     CHECK_FALSE(feed(dark, 1, 5000, black));
 }
 

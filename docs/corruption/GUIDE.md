@@ -380,7 +380,7 @@ second. When the game stops, freezes, goes black, stops drawing new frames for 5
 or reboots itself, it goes back to before the corruption that caused it, changes what
 caused it, and plays on. You lose a second or two. A still screen nobody is touching (a
 menu, a text box) is never a crash: frozen and black screens only count while you press
-buttons.
+buttons. Black means that nothing at all is drawn; a dark scene with something in it isn't.
 
 The *stops drawing new frames* check watches the console's frame clock (its frame
 interrupt), so it waits until the game has used that clock. Some games never do: Star Wing

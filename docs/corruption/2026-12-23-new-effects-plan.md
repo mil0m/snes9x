@@ -133,4 +133,4 @@ was picked, always at the same frames. Those games switch the screen off at the 
 (1,800 of 1,800 on Star Wing, 1,284 to 1,800 on Chrono) while the picture keeps changing, and
 `CrashDetector` takes *off as the frame ends* for a black screen: with corruption on, 8 seconds of
 play with button presses is "a crash". The numbers above are from a second measurement with that
-check off (`black_frames = 0`) for every game. Not fixed here.
+check off (`black_frames = 0`) for every game. Fixed the same day: `2026-12-23-black-screen-plan.md`.

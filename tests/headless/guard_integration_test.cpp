@@ -272,6 +272,62 @@ TEST_CASE("a game that never turns the frame interrupt on isn't taken for a cras
     CHECK(uint8_t(h.wram(testrom::kFrameCounterAddr) - before) == 10); // it counts frames by polling
 }
 
+namespace
+{
+// Frames with a player pressing buttons: B down and up every 20 frames.
+void run_mashing(Harness &h, int frames)
+{
+    for (int i = 0; i < frames; i++)
+    {
+        Pads pads{};
+        pads[0] = (i / 20) % 2 ? 0x8000 : 0;
+        h.access.set_pads(pads);
+        h.run(1);
+    }
+    h.access.set_pads({});
+}
+
+Recipe harmless_noise()
+{
+    Rule poke;
+    poke.name = "poke";
+    poke.range = { Target::WRAM, 0x20, 0x2F }; // bytes the program never reads
+    poke.op = { .type = OpType::Random, .min = 0, .max = 255 };
+    poke.when = { .type = TriggerType::EveryFrames, .every = 30 };
+    Recipe r;
+    r.name = "harmless";
+    r.seed = 1;
+    r.rules.push_back(poke);
+    return r;
+}
+} // namespace
+
+TEST_CASE("a game that ends every frame with the screen off isn't taken for a black screen")
+{
+    // Star Wing and Chrono Trigger do: before 2026-12-23, 8 s of corrupted play with button
+    // presses was a crash there (plan: 2026-12-23-black-screen-plan).
+    Harness h(testrom::build_blank_late(), harmless_noise(), PolicyKind::Skip);
+    h.run(10);
+    auto s = h.access.sample();
+    CHECK(s.forced_blank); // off as the frame ends
+    CHECK(s.picture_valid);
+    CHECK_FALSE(s.picture_black); // but there is a picture
+    run_mashing(h, 1200);
+    CHECK(h.outcomes.empty());
+    CHECK(alive(h));
+}
+
+TEST_CASE("the same game with a screen that stays black is caught")
+{
+    auto r = trigger_at(100); // $7E:0010 = $42: the screen never comes on again
+    Harness h(testrom::build_blank_late(), r, PolicyKind::Skip);
+    run_mashing(h, 110);
+    CHECK(h.access.sample().picture_black);
+    run_mashing(h, 600);
+    REQUIRE_FALSE(h.outcomes.empty());
+    CHECK(h.outcomes[0].summary.find("black screen") != std::string::npos);
+}
+
 TEST_CASE("a crash that keeps happening: gives up, corruption off, game alive")
 {
     // Re-rolling can't help when the only value crashes.

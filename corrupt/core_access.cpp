@@ -37,9 +37,11 @@ PcClass classify(uint32_t pc)
     return PcClass::Ok;
 }
 
-uint64_t picture_hash()
+// The drawn picture's hash, and whether every pixel of it is black.
+uint64_t picture_hash(bool &black)
 {
     uint64_t h = 0xcbf29ce484222325ULL;
+    uint16 lit = 0;
     for (int y = 0; y < IPPU.RenderedScreenHeight; y++)
     {
         const uint16 *row = GFX.Screen + y * GFX.RealPPL;
@@ -47,8 +49,10 @@ uint64_t picture_hash()
         {
             h ^= row[x];
             h *= 0x100000001b3ULL;
+            lit |= row[x];
         }
     }
+    black = !lit;
     return h;
 }
 
@@ -860,7 +864,7 @@ FrameSignals SnesCoreAccess::sample()
     s.brightness = PPU.Brightness;
     s.input = MovieGetJoypad(0);
     s.picture_valid = drawing;
-    s.picture_hash = drawing ? picture_hash() : 0;
+    s.picture_hash = drawing ? picture_hash(s.picture_black) : 0;
     s.reboots = reset_watch::count;
     return s;
 }

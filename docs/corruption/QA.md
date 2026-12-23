@@ -1369,3 +1369,10 @@ Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
    - [ ] They feel different from each other.
 5. Pick *Fill* under What; then *vram* under Memory.
    - [ ] The boxes go away both times.
+
+## 82. No false black screens (Star Wing, Chrono Trigger)
+Plan: `2026-12-23-black-screen-plan.md`. Needs one of the two games.
+1. Play with a mild recipe (3 random *wram* bytes every 30 frames), **Catch crashes and go back a few seconds** ticked, and keep pressing buttons for a minute.
+   - [ ] No *Crash caught (black screen for 8.0 s…)* while there's a picture, and no jump back every 8 seconds.
+2. Corrupt harder until the screen goes black for good, and keep pressing buttons.
+   - [ ] After about 8 seconds the guard goes back.

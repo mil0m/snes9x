@@ -4342,7 +4342,7 @@ int run_state_rules(const Recipe &recipe, int frames, int seeds, int moments)
 // runs still moving at the end, and in how many frames the picture differs from the untouched
 // run; and against any byte, in how many pairs it had fewer or more rollbacks (two-sided sign
 // test); "none" writes nothing, so its rollbacks are the guard's own. CORRUPT_ARMS=any,none plays
-// only those. The recipe file isn't used. Also what the watch costs a frame.
+// only those. "alarm" lines are what the crash detector says of the untouched run: false alarms. The recipe file isn't used. Also what the watch costs a frame.
 int run_ram_kinds(int frames, int seeds, int moments)
 {
     int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
@@ -4355,6 +4355,7 @@ int run_ram_kinds(int frames, int seeds, int moments)
         bool gave_up = false, moving = false;
         int blanked = 0; // frames that ended with the screen off
         std::vector<uint64_t> pictures;
+        std::vector<std::string> alarms; // untouched play only: what the crash detector says of it
     };
     auto play = [&](const std::vector<Pads> &pads, const Recipe *r) {
         Run out;
@@ -4364,9 +4365,6 @@ int run_ram_kinds(int frames, int seeds, int moments)
         if (r)
         {
             guard.set_policy(PolicyKind::Reroll);
-            DetectorConfig detect;
-            detect.black_frames = 0; // it takes games that end each frame with the screen off for black
-            guard.set_detector_config(detect);
             engine.set_recipe(*r);
             start_run();
             guard.between_frames(engine, access);
@@ -4386,11 +4384,15 @@ int run_ram_kinds(int frames, int seeds, int moments)
         };
         int moving_late = 0;
         uint64_t picture = 0;
+        CrashDetector untouched;
         for (size_t i = 0; i < pads.size(); i++)
         {
             access.set_pads(pads[i]);
             headless::run_frames(1);
             auto signals = access.sample();
+            if (!r)
+                if (auto v = untouched.observe(i + 1, signals))
+                    out.alarms.push_back(v->text);
             if (signals.picture_valid)
             {
                 moving_late += i + 300 >= pads.size() && signals.picture_hash != picture;
@@ -4460,6 +4462,8 @@ int run_ram_kinds(int frames, int seeds, int moments)
                kept.size() + 1, changes, frames, k.base.blanked);
         for (int i = 0; i < kRamKinds; i++)
             printf(" %zu %s%s", many[size_t(i)], ram_kind_name(RamKind(i)), i + 1 < kRamKinds ? "," : " bytes\n");
+        for (auto &text : k.base.alarms)
+            printf("alarm    moment %zu, untouched play: %s\n", kept.size() + 1, text.c_str());
         kept.push_back(std::move(k));
     }
     engine.set_ram_kinds([] { return watch.kinds(); });

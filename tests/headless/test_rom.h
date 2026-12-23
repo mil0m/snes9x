@@ -82,6 +82,12 @@ std::vector<uint8_t> build_derail();
 // Crash::None, but it never turns the frame interrupt on, like Star Wing (SuperFX): its main
 // loop polls RDNMI ($4210) for the start of VBlank and counts frames in $7E:0011 itself.
 std::vector<uint8_t> build_no_nmi();
+
+// Crash::None with a moving picture (the backdrop's colour is the frame counter), whose main
+// loop switches the screen off ($2100 = $80) from line 208 to the end of the frame, like Star
+// Wing and Chrono Trigger; the NMI handler switches it on again. While $7E:0010 is $42 the
+// handler doesn't: the game runs on behind a black screen.
+std::vector<uint8_t> build_blank_late();
 namespace derail
 {
 constexpr uint32_t kRoutine = 0x0060;   // INC $14 (E6 14)

@@ -25,7 +25,8 @@ struct FrameSignals
     bool forced_blank = false;
     uint8_t brightness = 15;
     uint64_t picture_hash = 0;
-    bool picture_valid = true; // false when the frame wasn't drawn (frameskip): the hash is stale
+    bool picture_black = false; // every pixel of the drawn picture is black
+    bool picture_valid = true; // false when the frame wasn't drawn (frameskip): the two above are stale
     uint16_t input = 0;        // controller 1 buttons
     uint32_t reboots = 0;      // running count of times the game re-entered its reset code
 };
@@ -58,6 +59,8 @@ struct DetectorConfig
     // Plan: docs/corruption/2026-12-21-frame-interrupt-plan.md.
     uint32_t nmi_off_frames = 300;
     uint32_t frozen_frames = 300;
+    // The screen off as the frame ends *and* an all-black picture: some games end every
+    // frame with it off. Plan: docs/corruption/2026-12-23-black-screen-plan.md.
     uint32_t black_frames = 480;
     // Frozen and black screens only count while the player presses buttons and nothing
     // reacts; a still screen nobody is touching (a text box, a menu) is not a crash.
@@ -97,6 +100,7 @@ class CrashDetector
     std::optional<uint64_t> nmi_off_since;
     bool nmi_seen_on = false; // NMI was on in a frame since the last reset: the check is armed
     std::optional<uint64_t> black_since;
+    bool picture_black = false; // the last drawn frame since the reset was all black
     std::optional<uint64_t> frozen_since;
     std::optional<uint64_t> last_hash;
     std::optional<uint16_t> last_input;

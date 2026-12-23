@@ -98,6 +98,12 @@ Between the threads: the emulation thread holds `CorruptionSession::gate` (`qt/s
 - Tests: `tests/corrupt/crash_detector_test.cpp` ("a game that never turns the frame interrupt on…", "one frame with the frame interrupt on arms the check", "reset forgets…"), `tests/headless/guard_integration_test.cpp` ("a game that never turns the frame interrupt on isn't taken for a crash", test ROM `testrom::build_no_nmi`).
 - Measure: `--guard` with `CORRUPT_STATE=<gunzipped .000>` to start from a moment of real play.
 - Docs: `frame-interrupt-plan` (the evidence, the choices, *How it went*); QA 75; GUIDE "When the game crashes"; README `crash_detection`.
+
+**Games that end their frames with the screen off (2026-12-23)** - a black screen is the screen off (or dark) as the frame ends *and* an all-black picture. Star Wing and Chrono Trigger switch the screen off below their picture in nearly every frame, so before this 8 s of corrupted play with button presses was a crash there. A still picture in such a game now counts as frozen (5 s), as elsewhere.
+- Code: `FrameSignals::picture_black` (`picture_hash` in `corrupt/core_access.cpp`), `CrashDetector::observe`.
+- Tests: `tests/corrupt/crash_detector_test.cpp` ("a screen switched off only as the frame ends…", "such a game with a still picture…", "frames that weren't drawn neither end…"), `tests/headless/guard_integration_test.cpp` (test ROM `testrom::build_blank_late`).
+- Measure: `--ram-kinds` prints an `alarm` line for each thing the detector says of untouched play.
+- Docs: `black-screen-plan`; QA 82; GUIDE "When the game crashes"; README `crash_detection`.
 - Gotchas: a run that starts with NMI off and is broken before the game ever turns it on is no longer caught by this signal (frozen, black, CPU stopped and *It Crashed* still are). The tracer follows the main CPU only: bytes the SuperFX reads from ROM never count as used, so blame by use can't single them out.
 
 **Keep Game on Top (UX-7)** - *View > Keep Game on Top* keeps the game window above other apps; the windows it owns (Workshop, guide, dialogs) get the same so none is left behind it. Remembered as `KeepGameOnTop` (Operational).

@@ -59,6 +59,7 @@ void CrashDetector::reset()
     nmi_off_since.reset();
     nmi_seen_on = false;
     black_since.reset();
+    picture_black = false;
     frozen_since.reset();
     last_hash.reset();
     last_input.reset();
@@ -112,7 +113,13 @@ std::optional<CrashVerdict> CrashDetector::observe(uint64_t frame, const FrameSi
         return CrashVerdict{ CrashSignal::NmiOff, frame, *since, true, "frame interrupt off for " + seconds(frame - *since + 1) };
     }
 
-    bool black = s.forced_blank || s.brightness == 0;
+    // Black: the screen is off (or dark) as the frame ends, and nothing was drawn before that.
+    // The registers alone aren't enough: Star Wing and Chrono Trigger switch the screen off
+    // below the picture in nearly every frame. A frame that wasn't drawn says nothing about
+    // the picture, so the last drawn one stands.
+    if (s.picture_valid)
+        picture_black = s.picture_black;
+    bool black = picture_black && (s.forced_blank || s.brightness == 0);
     bool was_black = black_since.has_value();
     if (auto since = track(black_since, config.black_frames && black, frame))
     {

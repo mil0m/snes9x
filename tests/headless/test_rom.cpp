@@ -563,6 +563,40 @@ std::vector<uint8_t> build_no_nmi()
     return rom;
 }
 
+std::vector<uint8_t> build_blank_late()
+{
+    auto rom = build(Crash::None);
+    put(rom, 0x8012, { 0x4C, 0x90, 0x80 }); // after main's WAI: JMP $8090
+    put(rom, 0x8030, { 0x4C, 0x40, 0x80 }); // nmi: JMP $8040
+    put(rom, 0x8040, {
+        0xA5, 0x10,       // LDA $10
+        0xC9, 0x42,       // CMP #$42
+        0xF0, 0x05,       // BEQ +5       leave the screen off
+        0xA9, 0x0F,       // LDA #$0F
+        0x8D, 0x00, 0x21, // STA $2100    screen on
+        0x9C, 0x21, 0x21, // STZ $2121    CGRAM colour 0, the backdrop
+        0xA5, 0x11,       // LDA $11
+        0x8D, 0x22, 0x21, // STA $2122
+        0x8D, 0x22, 0x21, // STA $2122
+        0xE6, 0x11,       // INC $11
+        0x40,             // RTI
+    });
+    put(rom, 0x8090, {
+        0xAD, 0x12, 0x42, // LDA $4212    wait out VBlank
+        0x30, 0xFB,       // BMI -5
+        0xAD, 0x3F, 0x21, // LDA $213F    ($8095) the line counter's low byte first
+        0xAD, 0x37, 0x21, // LDA $2137    latch it
+        0xAD, 0x3D, 0x21, // LDA $213D
+        0xC9, 0xD0,       // CMP #208
+        0x90, 0xF3,       // BCC $8095
+        0xA9, 0x80,       // LDA #$80
+        0x8D, 0x00, 0x21, // STA $2100    screen off
+        0x4C, 0x11, 0x80, // JMP main
+    });
+    fix_checksum(rom);
+    return rom;
+}
+
 std::vector<uint8_t> build_sound()
 {
     auto rom = build(Crash::None);
