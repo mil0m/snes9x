@@ -72,6 +72,10 @@ JumpLog *jumps = nullptr;   // where indirect jumps are noted, if anywhere
 CallLog *calls = nullptr;   // where calls are noted, if anywhere (#26)
 ScriptLog *scripts = nullptr; // where indirect jumps and the ROM reads before them go, if anywhere (#43)
 StateLog *states = nullptr;   // the same jumps and the work RAM reads before them, if anywhere (#28)
+bool learning_states = true;
+std::vector<uint32_t> state_read_at; // per work RAM byte, the frame it was last read before a jump (0: never)
+uint32_t state_frame = 1;
+constexpr uint32_t kStateInPlay = 120;
 std::vector<uint8_t> written; // what of work RAM the game wrote since the frame began; while states are noted
 std::span<const uint8_t> clean_rom; // what script bytes and table entries hold, for the script log
 DerailWatch *derails = nullptr; // fed every instruction, for the instant revert, if anyone listens
@@ -138,10 +142,12 @@ void note_state(uint32_t site, const ScriptObservation &o)
         r.address = S9xWramRecent[at] & 0x1FFFF;
         r.wide = (S9xWramRecent[at] & 0x1000000) != 0;
         r.value = S9xWramRecentValue[at];
+        state_read_at[r.address] = state_frame;
         r.steady = r.address + 1 < written.size() && !written[r.address] && !(r.wide && written[r.address + 1]);
     }
     s.reads = uint8_t(n);
-    states->note(site, s);
+    if (learning_states)
+        states->note(site, s);
 }
 
 // An indirect jump is about to run (PC is past its opcode): note where it is, where its
@@ -890,6 +896,8 @@ void SnesCoreAccess::note_frame_start()
 {
     if (S9xWramWritten)
         std::fill(rom_trace::written.begin(), rom_trace::written.end(), uint8_t(0));
+    if (!unseen_now)
+        rom_trace::state_frame++;
     drawing = IPPU.RenderThisFrame;
 }
 
@@ -948,6 +956,7 @@ void RomTracer::stop()
     rom_trace::states = nullptr;
     S9xWramWritten = nullptr;
     rom_trace::written.clear();
+    rom_trace::state_read_at.clear();
     rom_trace::clean_rom = {};
     paused_scripts = nullptr;
     paused_states = nullptr;
@@ -976,7 +985,29 @@ void RomTracer::note_states(StateLog *log, std::span<const uint8_t> clean)
         rom_trace::clean_rom = log ? clean : std::span<const uint8_t>();
     rom_trace::written.assign(log ? sizeof(Memory.RAM) : 0, 0);
     S9xWramWritten = log ? rom_trace::written.data() : nullptr;
+    rom_trace::state_read_at.assign(log ? sizeof(Memory.RAM) : 0, 0);
+    rom_trace::state_frame = 1;
+    rom_trace::learning_states = true;
     paused_states = nullptr;
+}
+
+void RomTracer::learn_states(bool on)
+{
+    if (mine)
+        rom_trace::learning_states = on;
+}
+
+bool RomTracer::state_in_play(uint32_t address)
+{
+    if (address >= rom_trace::state_read_at.size())
+        return false;
+    uint32_t at = rom_trace::state_read_at[address];
+    return at && rom_trace::state_frame - at <= rom_trace::kStateInPlay;
+}
+
+void RomTracer::forget_state_reads()
+{
+    std::fill(rom_trace::state_read_at.begin(), rom_trace::state_read_at.end(), 0u);
 }
 
 void RomTracer::note_jumps(bool on)

@@ -29,6 +29,14 @@ acting in clearly more runs than a random byte (a sign test over the paired runs
 and isn't behind it by more than noise on any one game. Survival alone isn't enough: a write
 nobody notices survives too.
 
+### The bar for bounded RAM (#37)
+
+A RAM rule set to it may give a state variable only values it has held: the nearest one, or
+nothing. Built if, over the four games with *Low WRAM roulette* and the guard on
+(`corrupt-smoke --state-rules`: same moments, same seeds, with and without), it has fewer
+rollbacks in clearly more pairs than it has more in (sign test, p < 0.05). Set before any
+numbers; the worry is that a random byte hits a state variable too seldom for it to matter.
+
 ## How a state variable is found
 
 The same idea as the script engines (#43), one memory over. At every indirect jump the tracer
@@ -57,6 +65,18 @@ save RAM. Compare chains are common, so games may have states this misses.
 **Corruption must not teach it.** A value a rule wrote isn't one the game has held. Unlike the
 ROM there is no clean copy of RAM to read instead, so the log only listens while no corruption
 runs.
+
+## State jump as a rule (#33)
+
+- **The op**: `state_jump`, work RAM only. `count` variables a firing: a variable at random
+  first, then one of its slots, among those the game read before a jump in the last two
+  seconds. The new value is one the variable has held and picks another routine.
+- **Learning only from the game's own play.** RAM has no clean copy, so once a rule, a poke, a
+  changed ROM or a playback has had a hand in it the log stops, until a reset, a loaded state,
+  or Back to Normal to before the run.
+- **The same run aims the same**: what was read lately is forgotten at every jump in time.
+- **Finding runs between frames**, so it looks at one jump a frame, and only at those with news.
+- **No new guard rules.** A state jump is a RAM write like any other: the guard rolls it back.
 
 ## How it went
 
@@ -99,3 +119,48 @@ nothing in play there and is from a longer lead (25,000 frames), 5 runs on one p
   held values beat it clearly on one game of three and tie on the others.
 - About four in ten held values changed nothing the measure sees: the game was about to set the
   state itself, or it goes back at once.
+
+### Step 3: state jump as a rule (#33, 23 Dec)
+
+Built as planned. **Through the engine with the guard on** (`--state-rules 6 4`: 24 runs of 30 s
+a game, four new moments; one state jump every 5 s, beside *Low WRAM roulette*, three random
+bytes every 1.5 s):
+
+| | rollbacks | moving at the end | moving and new code | roulette: rollbacks | roulette: new code |
+|---|---|---|---|---|---|
+| Goof Troop | 1 | 24 of 24 | **24** | 15 | 13 |
+| FE4 | 16 | 24 | **24** | 20 | 18 |
+| Pocky & Rocky | 19 | 23 | **23** | 40 | 19 |
+| FF6 | 0 | 24 | 0 (no variable found) | 46 | 15 |
+
+Wherever variables are known, nearly every run does something the game never did there, with
+far fewer writes (4 to 6 a run against 22 to 50) and fewer rollbacks. (The two rules write at different
+rates, so this compares what a player gets, not byte for byte; the paired experiment above does.)
+It isn't crash-free: 0.7 to 0.8 rollbacks a run on FE4 and Pocky.
+
+**Finding was too slow at first**: 88 ms for FE4's log, five frames. Flat sorted rows instead of
+maps, rules counted while voting, and one jump a frame: 4 ms for a whole log, 1.1 ms at most in
+one frame.
+
+**The UI tour caught a crash no test did.** A member named `slots`: Qt defines that as nothing,
+so the struct was 48 bytes in files that include Qt first and 72 in the rest. The boundary check
+now fails such a name. The tour's pictures also showed that a new rule's range leaves out low
+work RAM, where most states are; choosing the op widens the usual range.
+
+### Bounded RAM (#37): measured, not built (23 Dec)
+
+The same runs with *Low WRAM roulette* as it is and with every write on a state variable held to
+values it has held:
+
+| | runs that hit a state at all | fewer rollbacks | more |
+|---|---|---|---|
+| Goof Troop | 0 of 24 | 0 | 0 |
+| FE4 | 4 | 0 | 0 |
+| Pocky & Rocky | 12 | 0 | 0 |
+| FF6 | 0 | 0 | 0 |
+
+Not one pair differs, so the bar isn't met. A game's states are a few dozen bytes: three random
+bytes in 8 KB seldom land on one, and when they did it wasn't what crashed. What crashes there
+is the stack and pointers, which have no list of values they have held. Whoever wants a RAM rule
+that respects states uses the state jump. It only makes sense again if the tracer learns
+*pointers* and index variables in general, not just the ones that pick routines.

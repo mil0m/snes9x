@@ -144,6 +144,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     overlay_combo->addItem(tr("Live: what the game runs and reads right now (ROM)"), QString("live"));
     overlay_combo->addItem(tr("Functions: the game's functions, guarded ones stronger (ROM)"), QString("functions"));
     overlay_combo->addItem(tr("Scripts: the commands of the game's scripts, for script changes (ROM)"), QString("scripts"));
+    overlay_combo->addItem(tr("States: what picks the routine the game runs, for state jumps (WRAM)"), QString("states"));
     overlay_combo->addItem(tr("Plain"), QString("none"));
     ui::itemTips(overlay_combo, {
         tr("Bytes the game changes light up and fade: what's alive in this memory right now"),
@@ -160,6 +161,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         tr("What the game runs and reads in the ROM this frame, fading after"),
         tr("The game's functions, as the tracer found them; guarded ones are stronger"),
         tr("The commands of the game's scripts, for script swaps and nudges"),
+        tr("The bytes of work RAM that say what the game is doing now: its mode, an enemy's behaviour"),
         tr("No colours: just the bytes") });
     goto_edit = new QLineEdit(this);
     goto_edit->setObjectName("goto");
@@ -777,6 +779,29 @@ void MemoryViewer::hovered(std::optional<uint32_t> offset)
         else if (at.site_tables)
             text += tr(" · jumps through a table of routines: %1 entries known (Jumps shows them)").arg(at.site_entries);
     }
+    // What the game picks by it (work RAM only, #28).
+    if (snap.target == Target::WRAM)
+        for (auto &at : states_at(snap.state_variables, *offset))
+        {
+            auto &v = *at.variable;
+            auto site = snap.rom_where.cpu_address(v.site);
+            QString jump = site ? QString("$%1:%2").arg((*site >> 16) & 0xFF, 2, 16, QChar('0')).arg(*site & 0xFFFF, 4, 16, QChar('0')).toUpper()
+                                : hexa(v.site, Target::ROM);
+            QStringList held;
+            for (auto &[value, seen] : v.values)
+            {
+                if (held.size() == 12)
+                {
+                    held << tr("…");
+                    break;
+                }
+                held << QString::number(value);
+            }
+            text += tr(" · picks which routine the jump at %1 runs, one of %2 (values seen: %3)")
+                        .arg(jump)
+                        .arg(v.values.size())
+                        .arg(held.join(", "));
+        }
     // Which script command or argument it is (ROM only, #43).
     if (snap.target == Target::ROM)
     {
@@ -912,6 +937,7 @@ MemoryPane::Overlay MemoryViewer::overlayNamed(const QString &o)
            : o == "live"    ? MemoryPane::Overlay::Live
            : o == "functions" ? MemoryPane::Overlay::Functions
            : o == "scripts" ? MemoryPane::Overlay::Scripts
+           : o == "states"  ? MemoryPane::Overlay::States
            : o == "none"    ? MemoryPane::Overlay::None
                             : MemoryPane::Overlay::Activity;
 }
@@ -927,8 +953,8 @@ void MemoryViewer::filterOverlays()
         QString o = overlay_combo->itemData(i).toString();
         bool rom_only = o == "code" || o == "data" || o == "dma" || o == "changes" || o == "jumps" || o == "live" ||
                         o == "functions" || o == "scripts";
-        bool fits = (o != "reads" && o != "writes" && !rom_only) ||
-                    ((o == "reads" || o == "writes") && t == "wram") || (t == "rom" && o != "reads" && o != "writes");
+        bool wram_only = o == "reads" || o == "writes" || o == "states";
+        bool fits = rom_only ? t == "rom" : !wram_only || t == "wram";
         if (view)
             view->setRowHidden(i, !fits);
         // Off as well (UX-10), or the arrow keys and the wheel still step onto a hidden one.
@@ -942,7 +968,7 @@ void MemoryViewer::filterOverlays()
             item->setToolTip(fits ? tip
                                   : tip + "\n\n" +
                                         (rom_only ? tr("Greyed: only the rom has this. Choose rom under Memory.")
-                                                  : tr("Greyed: only wram is counted. Choose wram under Memory.")));
+                                                  : tr("Greyed: only wram has this. Choose wram under Memory.")));
         }
         if (!fits && overlay_combo->currentIndex() == i)
             overlay_combo->setCurrentIndex(overlay_combo->findData(QString("activity")));
@@ -976,6 +1002,8 @@ void MemoryViewer::showLegend()
                                            "strongest")
                    : o == "scripts"  ? tr("the game's scripts: commands a script change may swap strong, their "
                                           "arguments lighter, other commands seen run in between")
+                   : o == "states"   ? tr("state variables: bytes that pick which of its routines the game runs. Jump to "
+                                          "another state changes these")
                                      : tr("no colours: just the bytes");
     auto overlay = overlayNamed(o);
     QString base = mode() == "pixels" ? tr(" Under it, each dot's grey is the byte's value.")
@@ -1003,7 +1031,10 @@ void MemoryViewer::refreshView()
     auto snap = source.snapshot();
     if (snap.target != target() && !snap.bytes.empty())
         return; // the switch hasn't reached the emulation thread yet
+    bool other = pane()->snapshot().target != snap.target;
     pane()->setSnapshot(snap);
+    if (other)
+        selectionChanged(); // it went with the memory it was in: the line below says so
     if (mode() == "tiles")
         tiles->setCgram(source.palette()); // live, so palette corruption shows at once
     refreshMap();

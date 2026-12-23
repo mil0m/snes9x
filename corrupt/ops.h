@@ -54,11 +54,16 @@ enum class OpType
     // Script ops: ROM only, on script commands the tracer found (script_swap.h, #44).
     ScriptSwap,  // a command becomes another of the same engine and length
     ScriptNudge, // one of a command's arguments gets a delta in [min, max]
+
+    // State op: work RAM only, on state variables the tracer found (state_jump.h, #33).
+    StateJump, // a state variable gets another value it has held
 };
 
 constexpr bool is_jump_op(OpType t) { return t == OpType::PointerSwap; }
 constexpr bool is_function_op(OpType t) { return t == OpType::Kill; }
 constexpr bool is_script_op(OpType t) { return t == OpType::ScriptSwap || t == OpType::ScriptNudge; }
+
+constexpr bool is_state_op(OpType t) { return t == OpType::StateJump; }
 
 enum class Axis
 {
@@ -129,6 +134,7 @@ struct Op
     // Kill: put each function back on after this many frames (#61); 0: it stays off.
     uint32_t put_back = 0;
     // Script ops: only the engine dispatched from this ROM offset (#44); empty: any engine.
+    // State jump: only the variables of the jump at this ROM offset; empty: any.
     std::optional<uint32_t> engine;
 };
 

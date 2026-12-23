@@ -70,7 +70,7 @@ constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpTy
                             OpType::Freeze, OpType::Shuffle, OpType::Shift,  OpType::Flip,   OpType::Levels,
                             OpType::Filter, OpType::Stamp,   OpType::Fill,    OpType::OpcodeSwap,
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
-                            OpType::ScriptSwap, OpType::ScriptNudge };
+                            OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
                                       TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::AtLoad };
 
@@ -114,6 +114,7 @@ QString op_label(OpType t)
     case OpType::Kill: return QObject::tr("Turn functions off");
     case OpType::ScriptSwap: return QObject::tr("Swap script commands");
     case OpType::ScriptNudge: return QObject::tr("Nudge script arguments");
+    case OpType::StateJump: return QObject::tr("Jump to another state");
     }
     return {};
 }
@@ -193,6 +194,10 @@ QString op_tip(OpType t)
         return tip(QObject::tr("A script command stays, one of its numbers changes a little:\n"
                                "another dialogue, map, character or position."),
                    code);
+    case OpType::StateJump:
+        return tip(QObject::tr("The game does another of its own things at the wrong time:\n"
+                               "a byte that picks its routine gets another value it has held."),
+                   QObject::tr("Works on work RAM only, in the places the game was seen picking by."));
     }
     return {};
 }
@@ -203,6 +208,12 @@ constexpr bool rom_only(OpType t)
     return is_code_op(t) || is_jump_op(t) || is_function_op(t) || is_script_op(t);
 }
 
+// The one memory an op works on, if only one.
+constexpr std::optional<Target> only_memory(OpType t)
+{
+    return rom_only(t) ? std::optional(Target::ROM) : is_state_op(t) ? std::optional(Target::WRAM) : std::nullopt;
+}
+
 // Each op's page in op_pages: kOps order (the combo has headings between them).
 int page_index(OpType t)
 {
@@ -210,6 +221,11 @@ int page_index(OpType t)
         if (kOps[i] == t)
             return i;
     return 0;
+}
+
+QString jumpNotFound(uint32_t site)
+{
+    return QObject::tr("The jump at ROM 0x%1 (not found in this game yet)").arg(site, 6, 16, QChar('0'));
 }
 
 QString trigger_label(TriggerType t)
@@ -312,6 +328,11 @@ std::vector<OpGroup> opGroups()
                                QObject::tr("Change the game's code so it does the wrong thing with its own parts.\n"
                                            "Only the ROM has code: choose rom under Where."),
                                {} });
+        else if (t == OpType::StateJump)
+            groups.push_back({ QObject::tr("States: work RAM only"),
+                               QObject::tr("Change what the game is doing: its mode, an enemy's behaviour, a menu's screen.\n"
+                                           "Only work RAM has these: choose wram under Where."),
+                               {} });
         groups.back().ops.push_back(t);
     }
     return groups;
@@ -327,9 +348,9 @@ QString opTip(OpType op)
     return op_tip(op);
 }
 
-bool opRomOnly(OpType op)
+std::optional<Target> opMemory(OpType op)
 {
-    return rom_only(op);
+    return only_memory(op);
 }
 
 static QString wholePlaceText(const Region &where)
@@ -491,6 +512,14 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
     setWindowTitle(tr("Edit Rule"));
     buildForm();
     load(rule);
+    // A new rule's range leaves out low work RAM, where a random byte crashes games; it is also
+    // where most state variables are (#33).
+    connect(op_combo, &QComboBox::currentIndexChanged, this, [this] {
+        auto usual = default_rule().range;
+        if (op_combo->currentData() == QString(op_name(OpType::StateJump)) && region_combo->currentData().toString().isEmpty() &&
+            first_edit->text() == hexa(usual.first, usual.target) && last_edit->text() == hexa(usual.last, usual.target))
+            first_edit->setText(hexa(0, usual.target));
+    });
     hide_missing_targets(target_combo, sizes);
     hide_missing_targets(copy_target, sizes);
     refresh();
@@ -655,8 +684,8 @@ void RuleEditor::buildForm()
     for (auto &group : opGroups())
     {
         add_heading(op_combo, group.heading, group.tip);
-        if (!group.ops.empty() && rom_only(group.ops.front()))
-            code_heading = op_combo->count() - 1;
+        if (auto only = group.ops.empty() ? std::nullopt : only_memory(group.ops.front()))
+            op_headings.push_back({ op_combo->count() - 1, *only });
         for (auto t : group.ops)
         {
             op_combo->addItem(op_label(t), QString(op_name(t)));
@@ -916,6 +945,7 @@ void RuleEditor::buildForm()
         ui::setTone(l, ui::Tone::Warning);
         return l;
     };
+    // The pages must come in kOps' order: State Jump's is made last.
     auto script_page = page(f);
     f->addRow(hint_label(tr("Each picked command in the game's scripts becomes another command of the same length: "
                             "an event shows another dialogue, a character does another move, the script's shape stays. "
@@ -942,6 +972,26 @@ void RuleEditor::buildForm()
     nudge_engine = engine_combo(nudge_page, "nudge_engine");
     f->addRow(tr("Engine"), nudge_engine);
     setScriptEngines({});
+
+    // Jump to another state (#33).
+    auto state_page = page(f);
+    f->addRow(hint_label(tr("Games keep bytes that say what they are doing now: the screen or mode, what an enemy is up to, a "
+                            "door's state. Each picked one gets another value it has held before, so the game runs another "
+                            "of its own routines at the wrong time. Only bytes the game goes by at the moment."),
+                         state_page));
+    state_none = hint_label(tr("No state variable found in this game yet. Play a while without corrupting anything: it's "
+                               "learned from the game's own play. The ROM page says when some are found."),
+                            state_page);
+    ui::setTone(state_none, ui::Tone::Warning);
+    f->addRow(state_none);
+    state_site = new QComboBox(state_page);
+    state_site->setObjectName("state_site");
+    state_site->addItem(tr("Any of the game's state variables"), QVariant());
+    state_site->setItemData(0, tr("One is picked at random each time, among those the game goes by at the moment"), Qt::ToolTipRole);
+    state_site->setToolTip(tr("Which jump of the game picks its routine by them. Which is which shows when you try: one with "
+                              "many places is often enemies or objects, one with a single place the game's mode."));
+    f->addRow(tr("Variable"), state_site);
+    setStateJumps({});
     layout->addWidget(what_box);
 
     // Aim (ROM only): which bytes, by what the code map knows about them.
@@ -1389,6 +1439,11 @@ void RuleEditor::load(const Rule &r)
             c->setCurrentIndex(at);
         }
         break;
+    case OpType::StateJump:
+        if (op.engine && state_site->findData(QVariant::fromValue(qulonglong(*op.engine))) < 0)
+            state_site->addItem(jumpNotFound(*op.engine), QVariant::fromValue(qulonglong(*op.engine)));
+        state_site->setCurrentIndex(op.engine ? state_site->findData(QVariant::fromValue(qulonglong(*op.engine))) : 0);
+        break;
     }
 
     const Trigger &t = r.when;
@@ -1747,6 +1802,10 @@ RuleEditor::Built RuleEditor::build() const
         }
         break;
     }
+    case OpType::StateJump:
+        if (auto data = state_site->currentData(); data.isValid())
+            op.engine = uint32_t(data.toULongLong());
+        break;
     }
     r.op = op;
 
@@ -1870,34 +1929,60 @@ void RuleEditor::setScriptEngines(const std::vector<std::pair<uint32_t, QString>
             form->setRowVisible(note, engines.empty()); // the whole row, so no gap is left
 }
 
+void RuleEditor::setStateJumps(const std::vector<std::pair<uint32_t, QString>> &jumps)
+{
+    auto keep = state_site->currentData();
+    QSignalBlocker quiet(state_site);
+    while (state_site->count() > 1)
+        state_site->removeItem(1);
+    for (auto &[site, label] : jumps)
+    {
+        state_site->addItem(label, QVariant::fromValue(qulonglong(site)));
+        state_site->setItemData(state_site->count() - 1,
+                                tr("Only the variables this jump of the game picks its routine by"), Qt::ToolTipRole);
+    }
+    if (keep.isValid() && state_site->findData(keep) < 0) // someone else's rule: it keeps its jump
+        state_site->addItem(jumpNotFound(uint32_t(keep.toULongLong())), keep);
+    state_site->setCurrentIndex(keep.isValid() ? state_site->findData(keep) : 0);
+    state_site->setEnabled(!jumps.empty());
+    if (auto form = qobject_cast<QFormLayout *>(state_none->parentWidget()->layout()))
+        form->setRowVisible(state_none, jumps.empty());
+}
+
 void RuleEditor::refresh()
 {
     // What follows Where (#69): code ops only for the ROM; leaving the ROM with one picked
     // moves to Random value and says why. Off the ROM they aren't listed at all (UX-4), and
     // are off as well, so the arrow keys and the wheel pass them by.
     {
-        bool on_rom = target_of(target_combo) == Target::ROM;
+        auto on = target_of(target_combo);
         auto view = qobject_cast<QListView *>(op_combo->view());
         if (auto model = qobject_cast<QStandardItemModel *>(op_combo->model()))
             for (auto t : kOps)
-                if (rom_only(t))
+                if (auto only = only_memory(t))
                 {
+                    bool fits = on == *only;
                     int row = op_combo->findData(QString(op_name(t)));
                     auto item = model->item(row);
-                    item->setEnabled(on_rom);
-                    item->setToolTip(on_rom ? op_tip(t)
-                                            : op_tip(t) + "\n\n" + tr("Greyed: it works on the game's code. To use it, choose rom under Where."));
+                    item->setEnabled(fits);
+                    item->setToolTip(fits ? op_tip(t)
+                                     : *only == Target::ROM
+                                         ? op_tip(t) + "\n\n" + tr("Greyed: it works on the game's code. To use it, choose rom under Where.")
+                                         : op_tip(t) + "\n\n" + tr("Greyed: it works on work RAM. To use it, choose wram under Where."));
                     if (view)
-                        view->setRowHidden(row, !on_rom);
+                        view->setRowHidden(row, !fits);
                 }
-        if (view && code_heading >= 0)
-            view->setRowHidden(code_heading, !on_rom);
+        for (auto [row, only] : op_headings)
+            if (view)
+                view->setRowHidden(row, on != only);
         auto picked = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
-        if (!on_rom && rom_only(picked))
+        if (auto only = only_memory(picked); only && on != *only)
         {
             QSignalBlocker quiet(op_combo);
             op_combo->setCurrentIndex(op_combo->findData(QString(op_name(OpType::Random))));
-            op_note->setText(tr("%1 works on the game's code, which only the rom has: switched to Random value.")
+            op_note->setText((*only == Target::ROM
+                                  ? tr("%1 works on the game's code, which only the rom has: switched to Random value.")
+                                  : tr("%1 works on what the game keeps in wram only: switched to Random value."))
                                  .arg(op_label(picked)));
             op_note->show();
         }
@@ -1995,19 +2080,21 @@ void RuleEditor::refresh()
     bool rom = target_of(target_combo) == Target::ROM;
     auto op_type = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
     bool code_op = is_code_op(op_type), jump_op = is_jump_op(op_type), function_op = is_function_op(op_type),
-         script_op = is_script_op(op_type);
+         script_op = is_script_op(op_type), state_op = is_state_op(op_type);
     aim_box->setEnabled(rom && !area_op);
     role_combo->setEnabled(!code_op);
     if (auto label = qobject_cast<QLabel *>(how_form->labelForField(count_spin)))
         label->setText(jump_op       ? tr("Entries each time")
                        : function_op ? tr("Functions each time")
                        : script_op   ? tr("Commands each time")
+                       : state_op    ? tr("Variables each time")
                        : chip        ? tr("Settings each time")
                                      : tr("Bytes each time"));
     if (auto label = qobject_cast<QLabel *>(how_form->labelForField(pick_combo)))
         label->setText(jump_op       ? tr("Which entries")
                        : function_op ? tr("Which functions")
                        : script_op   ? tr("Which commands")
+                       : state_op    ? tr("Which variables")
                        : chip        ? tr("Which settings")
                                      : tr("Which bytes"));
     // One setting: how many and which are settled. And no change to a chip is dangerous or tested.
@@ -2018,6 +2105,7 @@ void RuleEditor::refresh()
     count_spin->setToolTip(jump_op       ? tr("How many jump table entries it changes each time it fires")
                            : function_op ? tr("How many functions it turns off each time it fires")
                            : script_op   ? tr("How many script commands it changes each time it fires")
+                           : state_op    ? tr("How many state variables it changes each time it fires")
                            : chip        ? tr("How many of the settings it changes each time it fires")
                                          : tr("How many bytes it changes each time it fires"));
     // Sections that don't apply are hidden, and the pages take only the room they need;

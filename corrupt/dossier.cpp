@@ -567,6 +567,32 @@ std::string make_dossier(const DossierInput &in)
         line("");
     }
 
+    // State variables (#28).
+    line("## State variables");
+    line("");
+    line(in.states.empty() ? "None found yet." : "Work RAM the game picks a routine by, busiest first, and the routine each value picks.");
+    line("");
+    for (auto &v : in.states)
+    {
+        auto o = owner.find(v.site);
+        auto site = in.where.cpu_address(v.site);
+        std::string places;
+        for (size_t i = 0; i < v.places.size() && i < 32; i++)
+            places += std::string(i ? ", " : "") + "$" + hex(0x7E0000 + v.places[i].address, 6) + (v.places[i].wide ? " (2 bytes)" : "");
+        if (v.places.size() > 32)
+            places += " and " + std::to_string(v.places.size() - 32) + " more";
+        line("### " + places + ", for the jump at " + (site ? cpu(*site) : "?") +
+             (o != owner.end() ? " in " + label(o->second) : std::string()));
+        line("");
+        for (auto &[value, seen] : v.values)
+        {
+            auto routine = in.offsets.offset(seen.target);
+            line("- " + std::to_string(value) + ": " + (routine ? label(*routine) : cpu(seen.target)) + ", picked " +
+                 thousands(seen.runs) + (seen.runs == 1 ? " time" : " times"));
+        }
+        line("");
+    }
+
     // Script engines (#43).
     line("## Script engines");
     line("");

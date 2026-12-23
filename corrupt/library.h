@@ -4,6 +4,7 @@
 #include "function_names.h"
 #include "jump_tables.h"
 #include "script_engines.h"
+#include "state_vars.h"
 #include "moment.h"
 #include "crash_map.h"
 #include "exploration.h"
@@ -99,6 +100,12 @@ class Library
     std::filesystem::path script_log_path(const GameId &game, const std::string &user) const;
     ScriptLogs load_script_logs(const GameId &game, const std::string &user, size_t rom_size, uint32_t rom_crc) const;
     std::string save_script_log(const GameId &game, const std::string &user, const ScriptLog &log, size_t rom_size,
+                                uint32_t rom_crc) const;
+    // State logs (state_vars.h, #28): states.<user>.json, one per person, for the clean ROM
+    // with this size and CRC.
+    std::filesystem::path state_log_path(const GameId &game, const std::string &user) const;
+    StateLogs load_state_logs(const GameId &game, const std::string &user, size_t rom_size, uint32_t rom_crc) const;
+    std::string save_state_log(const GameId &game, const std::string &user, const StateLog &log, size_t rom_size,
                                 uint32_t rom_crc) const;
     // Jump logs (jump_tables.h): jumps.<user>.json beside the code maps, one per person.
     std::filesystem::path jump_log_path(const GameId &game, const std::string &user) const;

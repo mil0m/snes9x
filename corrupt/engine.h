@@ -133,6 +133,13 @@ class Engine
     // The script engines found so far (#43), which script ops pick from (#44); asked when a run
     // starts, like the jump tables.
     void set_script_engines(std::function<std::vector<ScriptEngine>()> engines) { script_engines = std::move(engines); }
+    // The state variables found so far (#28), which state jumps pick from (#33); asked when a run
+    // starts, and again while there are none. `in_play` says whether the game is using a slot now.
+    void set_state_variables(std::function<std::vector<StateVariable>()> variables, std::function<bool(uint32_t)> in_play)
+    {
+        state_variables = std::move(variables);
+        state_in_play = std::move(in_play);
+    }
     // Where function ops learn the game's functions (the call graph, everyone's). Called when
     // one first fires in a run, and again while it returns none.
     void set_functions(std::function<std::vector<Function>()> functions) { learned_functions = std::move(functions); }
@@ -373,6 +380,10 @@ class Engine
     std::function<std::vector<ScriptEngine>()> script_engines;
     std::vector<ScriptEngine> run_scripts;                                // the engines this run's script ops pick from
     std::unordered_map<uint64_t, std::vector<ScriptSlot>> script_aims;    // by rule id, for this run
+    std::function<std::vector<StateVariable>()> state_variables;
+    std::function<bool(uint32_t)> state_in_play;
+    std::vector<StateVariable> run_states;
+    std::unordered_map<uint64_t, std::vector<StateTarget>> state_aims; // by rule id, for this run
     std::function<std::vector<Function>()> learned_functions;
     std::function<HotMask()> busy_code;
     HotMask run_busy;      // the busy functions' bodies this run aims inside

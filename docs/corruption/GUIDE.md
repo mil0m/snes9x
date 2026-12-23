@@ -669,6 +669,26 @@ again: a script that loops, an event you go back to, a battle, or a kept moment 
 Or the classic way, *Once, when the run starts*: the game boots with its scripts changed.
 Starter: **Script swap** (one every 5 seconds).
 
+**States.** A game keeps small notes in its work RAM about what it is doing: which screen or
+mode it's in, what each enemy is up to, whether a door is opening. It reads the note and jumps
+to the routine that goes with it. While you play, the app sees which bytes the game picks its
+routines by, and remembers every value each one has held. It calls them **state variables**.
+The ROM page says how many it found; on the Memory page, *wram* coloured by **States** shows
+where they are, and hovering one says which jump goes by it and the values seen.
+
+**Jump to another state** (*What*, for work RAM) gives one of them another value it has held
+before, so the game does another of its own things at the wrong time: an enemy starts dying
+while it walks, a menu opens in the middle of a fight, the level thinks it's over. The value is
+always one the game knows, so it seldom stops the game, where a random byte in the same place
+often does. It only picks variables the game went by in the last two seconds. **Variable** keeps
+it to one of the game's jumps; try them to find out which is which.
+
+The app learns states only from **the game's own play**: not once anything has been corrupted,
+until the game is reset, you load a saved state, or Back to Normal takes you to before the run.
+So on a new game, play a few minutes first, through as many screens and enemies as you can. Not
+every game picks its routines this way, and the ROM page has no such line if none were found.
+Starter: **State jump** (one every 5 seconds).
+
 **When the ROM crashes the game**, the crash guard looks at which changed bytes the game
 actually ran or read just before, and puts back only those, keeping the rest. That's what
 lets a classic run with hundreds of changes keep playing. The **Changes** overlay shows

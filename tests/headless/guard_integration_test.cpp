@@ -1111,6 +1111,62 @@ TEST_SUITE("jump tables in the real core")
         CHECK(found.ambiguous == 0);
     }
 
+    TEST_CASE("the tracer finds the state variable behind both dispatches, and state jumps aim at it (#28, #33)")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_dispatch()));
+        std::vector<uint8_t> clean(Memory.ROM, Memory.ROM + Memory.CalculatedSize);
+        S9xCorruptFrameHook = [] { SnesCoreAccess().note_frame_start(); };
+        CodeMap map(Memory.CalculatedSize);
+        JumpLog jumps;
+        StateLog log;
+        RomTracer tracer;
+        REQUIRE(tracer.start(map, &jumps));
+        tracer.note_states(&log, clean);
+
+        // Neither a run ahead nor corrupted play teaches it.
+        tracer.note_jumps(false);
+        headless::run_frames(10);
+        CHECK(log.empty());
+        CHECK_FALSE(RomTracer::state_in_play(0x11));
+        tracer.note_jumps(true);
+        tracer.learn_states(false);
+        headless::run_frames(10);
+        CHECK(log.empty());
+        CHECK(RomTracer::state_in_play(0x11)); // still knows what the game is using now
+        RomTracer::forget_state_reads();
+        CHECK_FALSE(RomTracer::state_in_play(0x11));
+        tracer.learn_states(true);
+        headless::run_frames(100);
+        CHECK(RomTracer::state_in_play(0x11));
+        CHECK_FALSE(RomTracer::state_in_play(0x400));
+
+        // The counter's low two bits pick, so past 3 the byte is no rule's: held to 0..3 here.
+        CHECK_FALSE(log.empty());
+        StateLog low;
+        tracer.note_states(&low, clean);
+        for (int i = 0; i < 120; i++)
+        {
+            Memory.RAM[0x11] &= 3;
+            headless::run_frames(1);
+        }
+        tracer.stop();
+        S9xCorruptFrameHook = nullptr;
+        CHECK_FALSE(RomTracer::state_in_play(0x11));
+        auto found = find_state_variables(low);
+        REQUIRE(found.size() == 2); // both jumps go by it
+        for (auto &v : found)
+        {
+            CHECK((v.site == dp::kSite || v.site == dp::kRamSite));
+            CHECK(v.through_pointer == (v.site == dp::kRamSite));
+            CHECK(v.stride == 2);
+            CHECK(v.bias == (v.through_pointer ? dp::kRamTable : 0));
+            REQUIRE(v.places.size() == 1);
+            CHECK(v.places[0].address == 0x11);
+            CHECK(v.values.size() == size_t(dp::kEntries));
+        }
+    }
+
     TEST_CASE("the tracer finds both script engines, their commands and lengths (#43)")
     {
         namespace sc = testrom::script;

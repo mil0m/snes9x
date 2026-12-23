@@ -220,6 +220,10 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         for (auto &[site, name] : this->source.scriptChoices())
             engines.push_back({ site, qs(name) });
         editor.setScriptEngines(engines);
+        std::vector<std::pair<uint32_t, QString>> states;
+        for (auto &[site, name] : this->source.stateChoices())
+            states.push_back({ site, qs(name) });
+        editor.setStateJumps(states);
         if (op)
             editor.setOp(*op);
         editor.setCompact(compact);
@@ -314,12 +318,11 @@ void AreasList::setMemory(Target t)
     pending.reset();
     suggested_name.clear();
 
-    // What a rule can do, as the rule editor's What has it; the code ones only for the ROM.
+    // What a rule can do, as the rule editor's What has it; the code ones only for the ROM, the states only for work RAM.
     add_rule_menu->clear();
     for (auto &group : opGroups())
     {
-        bool code = !group.ops.empty() && opRomOnly(group.ops.front());
-        if (code && t != Target::ROM)
+        if (auto only = group.ops.empty() ? std::nullopt : opMemory(group.ops.front()); only && t != *only)
             continue;
         auto title = add_rule_menu->addAction(group.heading);
         title->setEnabled(false);

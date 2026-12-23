@@ -25,7 +25,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$out" ] || { echo "usage: $0 <out dir> [rom] [--dark] [--scale N]"; exit 2; }
 [ -n "$rom" ] || rom="$HOME/Library/Application Support/OpenEmu/Game Library/roms/Super Nintendo (SNES)/Final Fantasy 6 T-Edition.sfc"
-app="$here/build/qt/snes9x-qt"
+app="${TOUR_APP:-$here/build/qt/snes9x-qt}"
 [ -x "$app" ] || { echo "build the app first: ./build-mac.sh qt"; exit 2; }
 
 mkdir -p "$out"

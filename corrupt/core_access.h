@@ -147,6 +147,14 @@ class RomTracer
     // Indirect jumps and the work RAM reads just before each, for finding state variables
     // (#28); null stops. `clean` as in note_scripts. note_jumps(false) pauses it too.
     void note_states(StateLog *log, std::span<const uint8_t> clean);
+    // Whether the log learns (true after note_states). While corruption runs it shouldn't: a value
+    // a rule wrote isn't one the game has held, and RAM has no clean copy to read instead.
+    void learn_states(bool on);
+    // Whether the game read this work RAM byte just before a jump in the last two seconds, for
+    // aiming state jumps (#33). forget_state_reads() when it is another moment of the game (a
+    // run's start, a rollback, a state loaded), so the same run always aims the same.
+    static bool state_in_play(uint32_t address);
+    static void forget_state_reads();
     std::optional<DerailWatch::Note> take_derail();
 
     // Every entry of the CPU's six opcode tables, for tests: what the tracer and the reset

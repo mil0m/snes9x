@@ -137,7 +137,12 @@ void CorruptionSession::betweenFrames()
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
         clear_chips(recorded); // normal has no lens (#88), also when it stays here or nothing loaded
         if (moment)
+        {
             recorder.cut("you went back to normal");
+            RomTracer::forget_state_reads();
+            ram_touched = touched_at_start;
+            ram_writes_seen = recorded.work_ram_writes();
+        }
         player.stop();
         guard.reset();
         instant.drop();
@@ -174,6 +179,8 @@ void CorruptionSession::betweenFrames()
     if (started != RunControl::Started::Nothing)
     {
         recorder.cut("the run started");
+        RomTracer::forget_state_reads(); // the same run aims its state jumps the same (#33)
+        touched_at_start = ram_touched && started != RunControl::Started::FromAnchor;
         sound_sets.clear(); // frames count from here again, and the recipe's own are in
         at_normal = false;
         moment_on_disk = started == RunControl::Started::FromAnchor;
@@ -207,11 +214,13 @@ void CorruptionSession::betweenFrames()
     if (guard.took_checkpoint())
         recorder.mark(engine.current_frame());
     if (out.kind != GuardOutcome::Nothing)
+    {
         recorder.back_to(out.restored_frame, access.timeline(), "the crash guard rolled back");
-    if (out.kind != GuardOutcome::Nothing) // a slider moved since isn't what crashed the game (#93)
-        for (auto &[at, set] : sound_sets)
+        RomTracer::forget_state_reads();
+        for (auto &[at, set] : sound_sets) // a slider moved since isn't what crashed the game (#93)
             if (set.first >= out.restored_frame)
                 recorded.write(Target::SOUND, at, set.second);
+    }
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -264,6 +273,8 @@ void CorruptionSession::betweenFrames()
             saveJumpLog();
         if (script_log.unsaved())
             saveScriptLog();
+        if (state_log.unsaved())
+            saveStateLog();
         if (call_log.unsaved())
             saveCallLog();
         loadCodeMap(true);
@@ -277,6 +288,11 @@ void CorruptionSession::betweenFrames()
     script_log.tick();
     if (script_log.save_due())
         saveScriptLog();
+    state_log.tick();
+    if (state_log.save_due())
+        saveStateLog();
+    if (state_log.look()) // a jump a frame
+        state_shown = state_marks(state_log.variables(), memory.size(Target::WRAM));
     call_log.end_frame(); // the frame's calls count towards each function's frames (#26)
     if (call_log.save_due())
         saveCallLog();
@@ -382,6 +398,9 @@ void CorruptionSession::stateLoaded()
     guard.reset();
     instant.drop();
     call_log.forget_now(); // what ran a moment ago is from another moment of the game
+    RomTracer::forget_state_reads();
+    ram_touched = false; // the game's own again, as far as anyone can tell
+    ram_writes_seen = recorded.work_ram_writes();
 }
 
 void CorruptionSession::markCrash()
@@ -516,6 +535,7 @@ void CorruptionSession::gameLoaded()
     // Pointer swaps pick from the jump tables found so far (everyone's), as a run starts.
     engine.set_jump_tables([this] { return jump_tables; });
     engine.set_script_engines([this] { return script_engines; }); // script ops pick from them (#44)
+    engine.set_state_variables([this] { return state_log.variables(); }, &RomTracer::state_in_play); // state jumps (#33)
     engine.set_functions([this] { return call_log.functions(); }); // what kill ops pick from (#34)
     // What rules aimed inside busy functions pick from (#60): the busiest functions' bodies.
     engine.set_busy_code([this] {
@@ -532,6 +552,7 @@ void CorruptionSession::gameLoaded()
     loadCrashMap();
     rom_where = SnesCoreAccess::rom_addresses();
     rom_offsets = SnesCoreAccess::rom_offsets();
+    ram_touched = touched_at_start = false;
     loadCodeMap(); // after the reset watch: the tracer goes on top of it
     newRecipeLocked({}); // always a recipe (#74): Untitled until it's saved
 }
@@ -544,6 +565,7 @@ void CorruptionSession::loadCodeMap(bool same_game)
     auto learned_map = unkept ? code_map.mine() : CodeMap{};
     auto learned_jumps = unkept ? jump_log.mine() : JumpLog{};
     auto learned_scripts = unkept ? script_log.mine() : ScriptLog{};
+    auto learned_states = unkept ? state_log.mine() : StateLog{};
     auto learned_calls = unkept ? call_log.mine() : CallLog{};
     auto learned_names = unkept ? names.mine : NameList{};
     code_map_reload = false;
@@ -569,6 +591,12 @@ void CorruptionSession::loadCodeMap(bool same_game)
         note("Script log skipped: " + e);
     script_log.reset(std::move(scripts));
     scripts_found_print = ~uint64_t(0);
+    StateLogs states;
+    if (!library_root.empty())
+        states = Library(library_root).load_state_logs(game, user_name(), size, romCrc());
+    for (auto &e : states.errors)
+        note("State log skipped: " + e);
+    state_log.reset(std::move(states));
     CallLogs calls;
     if (!library_root.empty())
         calls = Library(library_root).load_call_logs(game, user_name(), size);
@@ -580,6 +608,7 @@ void CorruptionSession::loadCodeMap(bool same_game)
         code_map.mine().merge(learned_map);
         jump_log.mine().merge(learned_jumps);
         script_log.mine().merge(learned_scripts);
+        state_log.mine().merge(learned_states);
         call_log.mine().merge(learned_calls);
     }
     auto all = code_map.combined();
@@ -590,6 +619,7 @@ void CorruptionSession::loadCodeMap(bool same_game)
     bodies_print = ~uint64_t(0);
     findBodies(all);
     findScriptEngines();
+    state_shown = state_marks(state_log.variables(), memory.size(Target::WRAM));
     loadNames();
     names.mine.insert(learned_names.begin(), learned_names.end()); // saved with the next name
     loadTriggers();
@@ -600,6 +630,8 @@ void CorruptionSession::loadCodeMap(bool same_game)
     else
     {
         tracer.note_scripts(&script_log.mine(), rom.clean());
+        tracer.note_states(&state_log.mine(), rom.clean());
+        tracer.learn_states(!ram_touched);
         rom_blame.attach(code_map.mine().data(), code_map.mine().size());
         if (watching_derails)
             tracer.watch_derails(&derails); // a new tracer: watch again
@@ -652,6 +684,34 @@ void CorruptionSession::saveScriptLog()
         note("Couldn't save the script log: " + err);
     else
         script_log.saved();
+}
+
+void CorruptionSession::saveStateLog()
+{
+    if (code_map_root.empty())
+        return;
+    if (auto err = Library(code_map_root)
+                       .save_state_log(game, user_name(), state_log.mine(), memory.size(Target::ROM), romCrc());
+        !err.empty())
+        note("Couldn't save the state log: " + err);
+    else
+        state_log.saved();
+}
+
+std::optional<uint32_t> CorruptionSession::firstStatePlace()
+{
+    std::lock_guard lock(mutex);
+    if (state_log.variables().empty())
+        return std::nullopt;
+    return state_log.variables().front().places.front().address;
+}
+
+// After the frame hook's writes, before the game runs on them.
+void CorruptionSession::watchTouched()
+{
+    ram_touched |= recorded.work_ram_writes() != ram_writes_seen || rom.changed() > 0 || player.playing();
+    ram_writes_seen = recorded.work_ram_writes();
+    tracer.learn_states(!ram_touched);
 }
 
 void CorruptionSession::findScriptEngines()
@@ -723,6 +783,8 @@ void CorruptionSession::gameClosing()
         saveJumpLog();
     if (script_log.unsaved())
         saveScriptLog();
+    if (state_log.unsaved())
+        saveStateLog();
     if (call_log.unsaved())
         saveCallLog();
     rom_blame.attach(nullptr, 0);
@@ -855,6 +917,12 @@ MemorySnapshot CorruptionSession::memorySnapshot()
     snap.danger = crash_map.danger(snap.target, snap.bytes.size());
     snap.crash_blocks = crash_map.counts_per_block(snap.target, snap.bytes.size());
     snap.hot_blocks = crash_map.hot_per_block(snap.target, snap.bytes.size());
+    if (snap.target == Target::WRAM)
+    {
+        snap.state_variables = state_log.variables();
+        snap.states = state_shown;
+        snap.rom_where = rom_where; // for where their jumps are
+    }
     if (snap.target == Target::ROM)
     {
         snap.code = code_shown;
@@ -1686,6 +1754,26 @@ CorruptionSession::Status CorruptionSession::status()
             s.script_usable += c.usable();
         s.script_places += e.usable_places().size();
     }
+    s.state_variables = state_log.variables().size();
+    std::map<uint32_t, std::pair<size_t, size_t>> state_sites; // jump -> places, states
+    for (auto &v : state_log.variables())
+    {
+        auto &[places, states] = state_sites[v.site];
+        places += v.places.size();
+        states = std::max(states, v.values.size());
+        s.state_places += v.places.size();
+    }
+    for (auto &v : state_log.variables()) // busiest first
+        if (auto at = state_sites.find(v.site); at != state_sites.end())
+        {
+            auto [places, states] = at->second;
+            state_sites.erase(at);
+            char where[32];
+            auto site = rom_where.cpu_address(v.site);
+            std::snprintf(where, sizeof where, "$%02X:%04X", site ? (*site >> 16) & 0xFF : 0, site ? *site & 0xFFFF : 0);
+            s.state_choices.push_back({ v.site, std::string(where) + ": " + std::to_string(places) +
+                                                    (places == 1 ? " place, " : " places, ") + std::to_string(states) + " states" });
+        }
     s.message = message;
     s.message_detail = message_detail;
     s.rom_name = rom_name;
@@ -2133,6 +2221,7 @@ bool CorruptionSession::watchPaint()
     }
     access.load_state(out.state);
     recorder.cut("Paint's crash watch rolled back");
+    RomTracer::forget_state_reads();
     paint_history.take_back(out.entry);
     guard.reset(); // its checkpoints may be from after the restore point
     instant.drop();
@@ -2470,13 +2559,19 @@ std::string short_stamp()
 }
 } // namespace
 
-void CorruptionSession::timeJumped(const std::string &why)
+void CorruptionSession::timeJumped(const std::string &why, bool reset)
 {
     std::lock_guard lock(mutex);
     recorder.cut(why);
     player.stop();
     ahead->cancel(rom); // a test of the moment before; what it held is tested from here
     instant.drop();     // the frame start it kept is from before, too
+    RomTracer::forget_state_reads();
+    if (reset)
+    {
+        ram_touched = false;
+        ram_writes_seen = recorded.work_ram_writes();
+    }
 }
 
 void CorruptionSession::beforeFrame()
@@ -2597,6 +2692,7 @@ void CorruptionSession::startPending()
     instant.drop();
     std::string name = m.name;
     recorder.cut("a kept moment started playing");
+    RomTracer::forget_state_reads();
     if (!player.start(std::move(m), access, rom, rom.clean()))
     {
         note("\u201c" + name + "\u201d didn't play: its saved state didn't load");
@@ -3041,6 +3137,7 @@ void CorruptionSession::onFrame()
         engine.on_frame(rom);
     }
     recorder.hook_end();
+    watchTouched();
     access.note_frame_start();
     if (++frames_since_check >= kBackupCheckFrames)
     {

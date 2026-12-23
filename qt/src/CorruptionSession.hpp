@@ -53,6 +53,8 @@ class CorruptionSession
 
     // The first place of the busiest script engine found (#43), for the UI tour; none if none.
     std::optional<uint32_t> firstScriptPlace();
+    // The first place of the busiest state variable (#28), for the same.
+    std::optional<uint32_t> firstStatePlace();
 
     // Called by Snes9xController around ROM loading (emulation thread suspended).
     void gameLoaded();
@@ -61,7 +63,7 @@ class CorruptionSession
     void stateLoaded();
     // The front end moved the game elsewhere some other way (a reset, a rewind): a kept
     // moment can't reach back past it.
-    void timeJumped(const std::string &why);
+    void timeJumped(const std::string &why, bool reset = false); // reset: the game started over
 
     // Kept moments (#47). beforeFrame() runs right before each frame (emulation thread): the
     // recorder notes the pads and takes its keyframes, and a moment playing back sets its
@@ -361,6 +363,15 @@ class CorruptionSession
     corrupt::RomHeat rom_heat;              // the viewer's Live overlay, while it shows the ROM
     corrupt::JumpLogKeeper jump_log;        // the tracer notes indirect jumps into it, kept like the code map
     corrupt::ScriptLogKeeper script_log;    // ...and the ROM reads before them, for script engines (#43)
+    corrupt::StateLogKeeper state_log;      // ...and the work RAM reads before them, for state variables (#28)
+    std::vector<uint8_t> state_shown;       // the viewer's marks for them
+    // The state log learns only from the game's own work RAM: not once a rule, a poke, a changed
+    // ROM or a playback has had a hand in it, until the game starts over or a state is loaded.
+    bool ram_touched = false;
+    bool touched_at_start = false; // ...as it was when the run started, for Back to Normal
+    uint64_t ram_writes_seen = 0;
+    void watchTouched();
+    void saveStateLog();
     corrupt::CallKeeper call_log;           // ...and calls (#26): the functions kill switches turn off
     corrupt::FunctionBodies bodies;         // each function's code (#58), from everyone's map, every few seconds
     uint64_t bodies_print = ~uint64_t(0);

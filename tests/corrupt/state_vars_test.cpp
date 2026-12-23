@@ -39,8 +39,8 @@ TEST_CASE("a game mode is found with the values it held (#28)")
     CHECK(vars[0].stride == 2);
     CHECK(vars[0].bias == 0);
     CHECK(vars[0].runs == 200);
-    REQUIRE(vars[0].slots.size() == 1);
-    CHECK(vars[0].slots[0].address == 0x0100);
+    REQUIRE(vars[0].places.size() == 1);
+    CHECK(vars[0].places[0].address == 0x0100);
     REQUIRE(vars[0].values.size() == 4);
     CHECK(vars[0].values.at(7).runs == 50);
     CHECK(vars[0].values.at(7).target == 0x808000 + 14 * 0x10);
@@ -59,8 +59,8 @@ TEST_CASE("the slots of many objects are one variable, and share what they held"
     auto vars = find_state_variables(log);
     REQUIRE(vars.size() == 1);
     CHECK(vars[0].bias == 0x20);
-    CHECK(vars[0].slots.size() == 8);
-    CHECK(vars[0].slots[3].held.size() == 2);
+    CHECK(vars[0].places.size() == 8);
+    CHECK(vars[0].places[3].held.size() == 2);
     CHECK(vars[0].values.size() == 5);
 }
 
@@ -75,7 +75,7 @@ TEST_CASE("a copy made just before the jump isn't a state variable")
     }
     auto vars = find_state_variables(log);
     REQUIRE(vars.size() == 1);
-    CHECK(vars[0].slots[0].address == 0x0100);
+    CHECK(vars[0].places[0].address == 0x0100);
 }
 
 TEST_CASE("two dispatchers through one trampoline are two variables")
@@ -93,8 +93,8 @@ TEST_CASE("two dispatchers through one trampoline are two variables")
     for (auto &v : vars)
     {
         CHECK(v.through_pointer);
-        REQUIRE(v.slots.size() == 1);
-        CHECK(v.slots[0].address == (v.bias == 0x8000 ? 0x0010u : 0x0011u));
+        REQUIRE(v.places.size() == 1);
+        CHECK(v.places[0].address == (v.bias == 0x8000 ? 0x0010u : 0x0011u));
         CHECK(v.stride == (v.bias == 0x8000 ? 2 : 3));
     }
 }
@@ -110,7 +110,7 @@ TEST_CASE("an index counted down from the end wraps at 64 K, and a wide read is 
     auto vars = find_state_variables(log);
     REQUIRE(vars.size() == 1);
     CHECK(vars[0].bias == 0xFFF8);
-    CHECK(vars[0].slots[0].wide);
+    CHECK(vars[0].places[0].wide);
 }
 
 TEST_CASE("only the newest read of a place counts")
@@ -148,5 +148,5 @@ TEST_CASE("two state logs merged say what one fed both would, and a busy site st
     CHECK(a.all().at(0x1000).seen.size() <= StateLog::kPrune);
     auto z = find_state_variables(a);
     REQUIRE_FALSE(z.empty());
-    CHECK(z[0].slots[0].address == 0x0200);
+    CHECK(z[0].places[0].address == 0x0200);
 }

@@ -3,6 +3,7 @@
 #include "code_map.h"
 #include "jump_tables.h"
 #include "script_engines.h"
+#include "state_vars.h"
 #include "crash_map.h"
 #include "engine.h"
 #include "memory.h"
@@ -48,6 +49,9 @@ struct MemorySnapshot
     // ROM only: the script engines found so far (#43), and a scriptmark per byte.
     std::vector<ScriptEngine> script_engines;
     std::vector<uint8_t> scripts;
+    // WRAM only: the state variables found so far (#28), and 1 per byte of one.
+    std::vector<StateVariable> state_variables;
+    std::vector<uint8_t> states;
     // ROM only: what the game runs and reads right now, 255 this frame fading to 0 (RomHeat).
     std::vector<uint8_t> live;
     // ROM only: the functions' bodies (#58), a funcmark per byte, and the functions for hover.

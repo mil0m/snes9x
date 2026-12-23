@@ -30,6 +30,7 @@ class MemoryPane
         Live,    // what the game runs and reads in the ROM right now, fading
         Functions, // the functions' code (#58): guarded stronger, an entry that's off strongest
         Scripts,   // the script engines' commands (#43): usable strong, arguments lighter
+        States,    // work RAM's state variables (#28)
         None,
     };
 
@@ -49,6 +50,7 @@ class MemoryPane
                : overlay == Overlay::Live    ? QColor(255, 225, 60)
                : overlay == Overlay::Functions ? QColor(60, 190, 120)
                : overlay == Overlay::Scripts ? QColor(185, 125, 55)
+               : overlay == Overlay::States  ? QColor(170, 85, 215)
                                             : QColor(235, 110, 40);
     }
 
@@ -149,6 +151,8 @@ class MemoryPane
                    : m                                 ? 0.3f
                                                        : 0.0f;
         }
+        case Overlay::States:
+            return offset < snap.states.size() && snap.states[offset] ? 1.0f : 0.0f;
         case Overlay::None:
             return 0.0f;
         }

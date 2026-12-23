@@ -570,6 +570,10 @@ void RomPage::refresh(const PanelStatus &status)
                            .arg(plural(status.script_engines, tr("1 script engine found"), tr("%1 script engines found")))
                            .arg(plural(status.script_commands, tr("1 command"), tr("%1 commands")))
                            .arg(QLocale().toString(qulonglong(status.script_usable)));
+        if (status.state_variables)
+            learned << tr("%1, in %2 of work RAM: what the game is doing now (the Memory page's States shows them).")
+                           .arg(plural(status.state_variables, tr("1 state variable found"), tr("%1 state variables found")))
+                           .arg(plural(status.state_places, tr("1 place"), tr("%1 places")));
     }
     learned_label->setText(learned.join(" "));
     learned_label->setVisible(!learned.isEmpty());

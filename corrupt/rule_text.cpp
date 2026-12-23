@@ -56,12 +56,15 @@ std::string describe_strength(const Rule &rule, double all_rules)
     const char *verb = op.type == OpType::Kill ? "turns off" : whole && op.type == OpType::Swap ? "swaps"
                        : op.type == OpType::PointerSwap || op.type == OpType::ScriptSwap   ? "swaps"
                        : op.type == OpType::ScriptNudge                                    ? "nudges an argument of"
+                       : op.type == OpType::StateJump                                      ? "sets"
                                                                                            : "changes";
     auto things = [&](long n) {
         if (op.type == OpType::PointerSwap)
             return std::to_string(n) + (n == 1 ? " jump table entry" : " jump table entries");
         if (is_script_op(op.type))
             return std::to_string(n) + (n == 1 ? " script command" : " script commands");
+        if (op.type == OpType::StateJump)
+            return std::to_string(n) + (n == 1 ? " state variable" : " state variables");
         return plural(n, is_code_op(op.type) ? "instruction" : op.type == OpType::Kill ? "function" : is_chip(rule.range.target) ? "setting" : "byte");
     };
     // Add and Flip bits also hit softer (scaled_op); the rest only do less of it.
@@ -176,6 +179,15 @@ std::string describe_op(const Rule &rule)
         }
         break;
     }
+    case OpType::StateJump:
+        text = "jump to another state";
+        if (op.engine)
+        {
+            char site[32];
+            std::snprintf(site, sizeof site, " (the jump at 0x%06X)", *op.engine);
+            text += site;
+        }
+        break;
     case OpType::Kill:
         text = op.any ? "turn functions off (any)" : "turn busy functions off";
         if (op.put_back)

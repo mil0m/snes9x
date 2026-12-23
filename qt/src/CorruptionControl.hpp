@@ -87,6 +87,9 @@ struct PanelStatus
     size_t script_usable = 0;   // ...of which have a known length and don't branch
     size_t script_places = 0;   // places a script change may touch
     std::vector<std::pair<uint32_t, std::string>> script_choices; // each engine's site and its name, for the rule editor
+    size_t state_variables = 0; // state variables found (everyone's, #28)
+    size_t state_places = 0;    // places in work RAM that are one
+    std::vector<std::pair<uint32_t, std::string>> state_choices; // each jump they pick for, and its name (#33)
 
     // Kept moments (#47).
     double keep_seconds = 0;  // how far back Keep reaches now

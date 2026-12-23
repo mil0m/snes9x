@@ -1,6 +1,9 @@
 #pragma once
 #include <cstdint>
 #include <map>
+#include <optional>
+#include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -54,6 +57,7 @@ struct StateSite
     bool through_pointer = false;
     std::map<uint32_t, StateIndexSeen> indexes;    // what picked the routine -> how often, where to
     std::unordered_map<uint64_t, StateSeen> seen;   // key(read, index) -> how often together
+    uint64_t news = 0; // grows when it goes somewhere new, and as an index's count doubles
 };
 
 // Everything the tracer saw at indirect jumps: which reads came with which index. Nothing is
@@ -76,12 +80,16 @@ class StateLog
     void merge(const StateLog &other);
     const std::map<uint32_t, StateSite> &all() const { return sites; }
     bool empty() const { return sites.empty(); }
-    void clear() { sites.clear(); }
+    // Grows when a jump goes somewhere new, and as each jump's count doubles, so a caller can
+    // tell when it's worth looking again.
+    uint64_t fingerprint() const { return news; }
+    void clear() { *this = {}; }
     void put(uint32_t site, StateSite s) { sites[site] = std::move(s); }
 
   private:
     static void make_room(StateSite &s);
     std::map<uint32_t, StateSite> sites;
+    uint64_t news = 0;
 };
 
 struct StateValue
@@ -108,7 +116,7 @@ struct StateVariable
     int stride = 2;
     uint32_t bias = 0; // of X (mod 64 K), or the table's ROM offset
     uint32_t runs = 0;
-    std::vector<StateSlot> slots;         // by address
+    std::vector<StateSlot> places;        // by address
     std::map<uint16_t, StateValue> values; // every value a slot has held
 };
 
@@ -124,5 +132,65 @@ struct StateRules
 
 // Busiest first.
 std::vector<StateVariable> find_state_variables(const StateLog &log, const StateRules &rules = {});
+// One jump's, from two logs' notes about it (either may be null).
+std::vector<StateVariable> find_site_variables(uint32_t site, const StateSite *a, const StateSite *b, const StateRules &rules = {});
+
+// The viewer's States overlay on work RAM: 1 for a byte of a slot, 0 for the rest.
+std::vector<uint8_t> state_marks(const std::vector<StateVariable> &variables, size_t ram_size);
+// The slots a byte belongs to, busiest variable first.
+struct StateAt
+{
+    const StateVariable *variable = nullptr;
+    const StateSlot *slot = nullptr;
+};
+std::vector<StateAt> states_at(const std::vector<StateVariable> &variables, uint32_t address);
+
+// What the library holds for a game: this person's log and everyone else's, merged.
+struct StateLogs
+{
+    StateLog mine;
+    StateLog others;
+    std::vector<std::string> errors; // files that couldn't be read or are for another ROM
+};
+
+// The session's state log, kept like the script log: saved once a minute when it learned more.
+// It finds the variables too, a jump a frame: a whole log takes several frames' time at once.
+class StateLogKeeper
+{
+  public:
+    static constexpr uint64_t kSaveEveryFrames = 3600;
+    static constexpr uint64_t kLookEveryFrames = 300;
+    void reset(StateLogs loaded = {}); // finds what the loaded logs hold at once
+    void tick() { frames++; }
+    // Once a frame: every five seconds lists the jumps with news, then looks at one a call.
+    // True when variables() changed.
+    bool look();
+    const std::vector<StateVariable> &variables() const { return found; }
+    StateLog &mine() { return own; }
+    const StateLog &mine() const { return own; }
+    bool save_due();
+    bool unsaved() const { return own.fingerprint() != saved_print; }
+    void saved() { saved_print = own.fingerprint(); }
+
+  private:
+    void look_at(uint32_t site);
+    void gather();
+    StateLog own, others;
+    std::map<uint32_t, std::vector<StateVariable>> by_site;
+    std::map<uint32_t, uint64_t> looked; // each jump's news when last looked at
+    std::vector<uint32_t> to_look;
+    std::vector<StateVariable> found;
+    uint64_t since_look = 0;
+    uint64_t saved_print = 0;
+    uint64_t frames = 0;
+};
+
+// The file: JSON, {"format": "snes9x-states", "version": 1, "rom_size": N, "rom_crc": "0x...",
+// "sites": [{"site": "0x01000E", "through_pointer": false, "indexes": [["0x0002", "0x829012",
+// count]...], "places": [["0x00160", wide, [[value, "0x0002", count, steady]...]]...]}]}. Only
+// places that at least half follow one rule over two values are written: the rest is what
+// happened to be read. A file for another ROM (size or CRC) is refused.
+std::string encode_state_log(const StateLog &log, size_t rom_size, uint32_t rom_crc);
+std::optional<StateLog> decode_state_log(std::string_view file, size_t rom_size, uint32_t rom_crc, std::string &error);
 
 } // namespace corrupt

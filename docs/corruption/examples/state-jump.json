@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "State jump",
+  "notes": "Every 5 seconds one of the bytes the game goes by (its mode, an enemy's behaviour, a menu's screen) gets another value it has held, so the game runs another of its own routines at the wrong time. Needs state variables found first: play a while without corrupting; the ROM page says when some are found, and the Memory page's States shows where.",
+  "seed": 3301,
+  "rules": [
+    {
+      "name": "state jump",
+      "target": "wram",
+      "range": [ "0x0", "0x1FFFF" ],
+      "op": { "type": "state_jump" },
+      "when": { "every_frames": 300 },
+      "count": 1
+    }
+  ]
+}

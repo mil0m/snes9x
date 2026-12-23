@@ -265,6 +265,45 @@ std::string Library::save_script_log(const GameId &game, const std::string &user
     return write_file_atomic(script_log_path(game, user), encode_script_log(log, rom_size, rom_crc));
 }
 
+fs::path Library::state_log_path(const GameId &game, const std::string &user) const
+{
+    return game_dir(game) / ("states." + recipe_file_stem(user) + ".json");
+}
+
+StateLogs Library::load_state_logs(const GameId &game, const std::string &user, size_t rom_size,
+                                     uint32_t rom_crc) const
+{
+    StateLogs out;
+    std::error_code ec;
+    auto mine = state_log_path(game, user).filename().string();
+    for (auto &entry : fs::directory_iterator(game_dir(game), ec))
+    {
+        auto name = entry.path().filename().string();
+        if (name.rfind("states.", 0) != 0 || entry.path().extension() != ".json" || is_sync_leftover(name))
+            continue;
+        auto text = read_file(entry.path());
+        std::string error;
+        auto log = text ? decode_state_log(*text, rom_size, rom_crc, error) : std::nullopt;
+        if (!text)
+            error = "couldn't read it";
+        if (!log)
+        {
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(entry.path()) : ""));
+            continue;
+        }
+        (name == mine ? out.mine : out.others).merge(*log);
+    }
+    return out;
+}
+
+std::string Library::save_state_log(const GameId &game, const std::string &user, const StateLog &log,
+                                     size_t rom_size, uint32_t rom_crc) const
+{
+    if (auto err = ensure_game_dir(game); !err.empty())
+        return err;
+    return write_file_atomic(state_log_path(game, user), encode_state_log(log, rom_size, rom_crc));
+}
+
 fs::path Library::jump_log_path(const GameId &game, const std::string &user) const
 {
     return game_dir(game) / ("jumps." + recipe_file_stem(user) + ".json");
@@ -434,7 +473,7 @@ std::string Library::others_stamp(const GameId &game, const std::string &user) c
 {
     std::string me = "." + recipe_file_stem(user) + ".";
     return stamp_of(game_dir(game), [&](const std::string &name) {
-        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "names." })
+        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "states.", "names." })
             if (name.rfind(prefix, 0) == 0)
                 return name.find(me) != std::string(prefix).size() - 1;
         return false;
@@ -459,7 +498,7 @@ std::vector<Library::Player> Library::players(const GameId &game) const
         auto name = file.path().filename().string();
         if (is_sync_leftover(name))
             continue;
-        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "names.", "journal." })
+        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "states.", "names.", "journal." })
         {
             std::string pre = prefix;
             auto last_dot = name.rfind('.');

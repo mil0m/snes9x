@@ -827,13 +827,13 @@ bool Snes9xController::isAbnormalSpeed()
 void Snes9xController::reset()
 {
     S9xReset();
-    CorruptionSession::get().timeJumped("the game was reset");
+    CorruptionSession::get().timeJumped("the game was reset", true);
 }
 
 void Snes9xController::softReset()
 {
     S9xSoftReset();
-    CorruptionSession::get().timeJumped("the game was reset");
+    CorruptionSession::get().timeJumped("the game was reset", true);
 }
 
 bool Snes9xController::saveState(int slot)

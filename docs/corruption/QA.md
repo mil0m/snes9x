@@ -1313,3 +1313,19 @@ Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
    - [ ] Smooth, no torn picture, no hang.
 7. Workshop, Functions, on a game with no library data yet; leave it open and play.
    - [ ] The functions show up by themselves. Open another game: the list is that game's, and an open Change It window closes.
+
+## 78. State variables and state jumps (#28, #33)
+1. A game with no `states.<you>.json` yet (Goof Troop is good): play five minutes without corrupting: title, a menu, a level, some enemies.
+   - [ ] The ROM page says *N state variables found, in N places of work RAM*. The library's game folder has `states.<you>.json` after a minute.
+2. Memory page, *wram*, Colour by **States**.
+   - [ ] A few bytes are lit. Hover one: *picks which routine the jump at $82:… runs, one of N (values seen: 0, 2, 4…)*. For another memory, States is greyed and says why.
+3. New Recipe, Add Rule…, *wram*, What **Jump to another state**.
+   - [ ] It is under *States: work RAM only*. **Variable** lists each jump with places and states; *How* says *Variables each time*. Choose *vram* under Where: it goes back to Random value and says why.
+4. Same on a game never played before.
+   - [ ] The page says *No state variable found in this game yet…* and Variable is greyed. Corrupt does nothing until some are found, and then starts by itself.
+5. Load the **State jump** starter, Corrupt, play for some minutes.
+   - [ ] Things happen that belong to the game but at the wrong time. Few crashes; the guard catches those.
+6. A rule on one Variable after the other, every 2 s.
+   - [ ] You can tell some apart: enemies, the player, the game's mode.
+7. While it runs, note the number on the ROM page; stop with Back to Normal and play on.
+   - [ ] The number doesn't grow while corrupted; after Back to Normal it can again.

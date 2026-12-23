@@ -409,6 +409,42 @@ Corrupt scripts in their own vocabulary. Plan `2026-11-23-script-engines-plan.md
   `--script-swaps [seeds] [count]` (swap, nudge, any command, random byte and clean on the
   same upcoming places); `--clip` learns scripts too (the docs page's FF6 clip).
 
+### State variables (#28) and state jump (#33)
+
+The work RAM bytes that pick which routine a dispatcher runs (game mode, an enemy's
+behaviour, a menu's screen), every value each has held, and an op that gives one another of
+them. Plan and numbers `2026-12-23-game-data-plan.md`; GUIDE "States"; QA 78.
+
+- The core (`getset.h`, `cpuexec.cpp`): `S9xWramRecent` (the last 32 work RAM reads and what
+  they read, from `S9xMarkRom`) and `S9xWramWritten` (what the game wrote since the frame
+  began). Only filled while the tracer records.
+- `corrupt/state_vars.{h,cpp}`: `StateLog` (per jump: how often each place, value and index
+  came together; logs add up), `find_site_variables`/`find_state_variables` (`index = stride x
+  value + bias`; slots that share a rule are one variable; a place the game itself writes
+  before the jump is a copy and is out), `state_marks`/`states_at` for the viewer,
+  `StateLogKeeper` (`look()` finds one jump's a frame, 1 ms at most; a whole log takes several),
+  `encode_state_log` (`states.<user>.json`, tens of KB: only places that follow a rule).
+- `corrupt/state_jump.{h,cpp}`: `state_targets`, `pick_states` (a variable first, then a slot,
+  so sixteen enemies don't drown the game mode; only slots in play), `apply_state_jump` (never
+  the value it has, nor one picking the same routine; both bytes or neither).
+- Op `state_jump` (`is_state_op`, work RAM only; `Op::engine`, JSON `"engine"`, is the jump's
+  ROM offset). The engine asks `set_state_variables` when a run starts, and again while none
+  are known.
+- `RomTracer::note_states`, `learn_states(false)` (corruption must not teach it values),
+  `state_in_play` (read before a jump in the last 120 frames), `forget_state_reads()` at every
+  jump in time, so the same run aims the same.
+- App: `CorruptionSession::watchTouched` (after the frame hook's writes: work RAM written
+  through `RecordedMemory`, a changed ROM or a playback stops the learning until a reset, a
+  loaded state or Back to Normal), the ROM page's line, the Memory page's *States* overlay and
+  hover, the rule editor's *Jump to another state* with *Variable*
+  (`PanelStatus::state_choices`), the dossier's *State variables*; starter `state-jump.json`.
+- Tests: `tests/corrupt/state_vars_test.cpp`, `state_jump_test.cpp`; the real core
+  (`build_dispatch`) in `guard_integration_test.cpp`; `rule_editor_test.cpp`. Smoke: `--states`,
+  `--state-jumps [seeds] [moments]` (a held value against a random byte, plus one and nothing),
+  `--state-rules [seeds] [moments]` (the op through the engine with the guard on).
+- Not seen: states tested with compares (`CMP`/`BEQ`), `RTS` through a pushed address, states
+  in save RAM.
+
 ### The picture chip as a memory (#88)
 
 An eighth memory, **picture**: 47 one-byte settings of what the game tells the picture chip
@@ -612,6 +648,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `--eyes [seeds]`: the guard, #51 and #52 in both arms; the first blind after a landing, as before #57.
 - `--learn [held=3] [from=0]`: crash-map learning, then held-out seeds plain vs avoid vs random control.
 - `--dump <dir>`: write raw `.bin` per target (needs a recipe and frames; used for viewer pictures).
+- `--states`: state variables (#28): the same with the work RAM reads before each jump; prints the variables, their places and values, and what finding costs (`CORRUPT_STATES_OUT=<file>` writes the library's file). `--state-jumps [seeds] [moments]` and `--state-rules [seeds] [moments]` measure state jumps (#33): see the plan.
 - `--scripts`: script engines (#43): the pseudo-player plays `frames` frames while the tracer notes every indirect jump with the ROM reads before it; prints the engines found (rule, commands with lengths, places, how much is read forwards), the candidates kept, and what the log costs against the tracer alone. Plan `2026-11-23-script-engines-plan.md`.
 - `--clip <dir> [seeds=3]`: pictures for the docs page (#87). The pseudo-player plays `CORRUPT_CLIP_LEAD` frames (learning the code map, jump tables and functions), then the same buttons clean and per seed with the recipe; writes `frames` PNGs each, from a second before the first visible difference. Prints how far each seed goes from clean. `CORRUPT_CLIP_MENUS`, `CORRUPT_CLIP_SKIP`, `CORRUPT_CLIP_ONLY`.
 - Env: `CORRUPT_CODEMAP`, `CORRUPT_LEARN_VERBOSE`, `CORRUPT_INSTANT_VERBOSE`, `CORRUPT_KILL_VERBOSE`, `CORRUPT_WATCH_BYTE` (one ROM byte's flags, value and PC each frame, the first 400), `CORRUPT_DUMP_DIR`, `CORRUPT_SHOTS_DIR`.
@@ -630,6 +667,12 @@ byte and put it back if only the run with it crashed.
 - Why it fails: a corrupted byte rarely crashes the game within a second of its first use.
   The crashes come seconds later (NMI off, a fuse lit earlier), or from several bytes
   together, or from damage already in RAM. A short run from the first use can't see them.
+
+**Bounded RAM (#37)**, measured and never built, 2026-12-23: RAM rules that give a state variable
+(#28) only values it has held.
+- Result: no pair of 96 differed in rollbacks (*Low WRAM roulette*, four games, guard on).
+- Why it fails: a game's states are a few dozen bytes, so a random byte seldom lands on one, and
+  what crashes is the stack and pointers. `corrupt-smoke --state-rules` measures it.
 
 **Proven blame (#56)**, removed 2026-11-01 (built in `fd33b13b`, `2b256adb`; narrowing fixed
 in `1f8b1bd6`). A crash that came back after a rollback was replayed unseen from the guard's

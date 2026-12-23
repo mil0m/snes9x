@@ -1302,7 +1302,7 @@ TEST_SUITE("the memory map")
         };
         choose(v, "target", "wram");
         choose(v, "overlay", "activity");
-        CHECK(walk(Qt::Key_Down) == QStringList{ "activity", "hits", "danger", "crashes", "reads", "writes", "none" });
+        CHECK(walk(Qt::Key_Down) == QStringList{ "activity", "hits", "danger", "crashes", "reads", "writes", "states", "none" });
         CHECK_FALSE(item("code")->isEnabled());
         CHECK(item("code")->toolTip().contains("only the rom"));
         CHECK(item("code")->toolTip().contains("instructions")); // and still what it is

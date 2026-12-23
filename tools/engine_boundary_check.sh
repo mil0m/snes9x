@@ -31,5 +31,12 @@ for f in "$dir"/*.cpp "$dir"/*.h; do
     failed=1
   fi
 done
+# Qt defines slots, signals, emit, foreach and forever as macros (slots as nothing), so a member
+# of that name is gone, or another thing, in files that include Qt first: the same struct with
+# two sizes, and a crash far away (#28).
+if grep -nE '^[^/(]*[[:space:]>*&](slots|signals|emit|foreach|forever)[[:space:]]*(;|=|\{)' "$dir"/*.h; then
+  echo "FAIL a member in $dir has a name that Qt defines as a macro: call it something else"
+  failed=1
+fi
 [ $failed -eq 0 ] && echo "ok   engine boundary: only the glue files reach the Snes9x core"
 exit $failed

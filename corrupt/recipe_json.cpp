@@ -259,7 +259,7 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
     {
         ctx.fail(path + ".type", "expected one of add, random, bitflip, swap, copy, freeze, shuffle, shift, flip, "
                                  "levels, filter, stamp, fill, opcode_swap, branch_flip, nop_out, pointer_swap, kill, script_swap, "
-                                 "script_nudge");
+                                 "script_nudge, state_jump");
         return;
     }
     op.type = *parse_op(o["type"].get<std::string>());
@@ -331,7 +331,7 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         if (site)
             op.engine = site;
         else
-            ctx.fail(path + ".engine", "expected a script engine's ROM offset, like \"0x009A8E\"");
+            ctx.fail(path + ".engine", "expected the ROM offset of a script engine or a jump, like \"0x009A8E\"");
     }
     if (o.contains("mutual"))
     {
@@ -895,6 +895,7 @@ ojson op_json(const Op &op)
         o["max"] = op.max;
         [[fallthrough]];
     case OpType::ScriptSwap:
+    case OpType::StateJump:
         if (op.engine)
         {
             char site[16];

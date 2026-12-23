@@ -1012,6 +1012,54 @@ TEST_CASE("script ops pick an engine of the game's, or any; without one the page
     CHECK_FALSE(ok_enabled(e)); // a nudge by nothing
 }
 
+TEST_CASE("Jump to another state: only for wram, any variable or one jump's, and what to do when none is known (#33)")
+{
+    SizedMemory sizes;
+    RuleEditor e(default_rule(), {}, sizes);
+    e.show();
+    choose(e, "target", "wram");
+    choose(e, "op", "state_jump");
+    QApplication::processEvents();
+    CHECK(ok_enabled(e));
+    auto which = child<QComboBox>(e, "state_site");
+    CHECK_FALSE(which->isEnabled());
+    CHECK(e.rule().range.first == 0); // all of work RAM: most states are in its low part
+    CHECK(e.rule().range.last == 0x1FFFF);
+    auto says_none = [&] {
+        for (auto label : e.findChildren<QLabel *>())
+            if (label->isVisible() && label->text().startsWith("No state variable found in this game yet"))
+                return true;
+        return false;
+    };
+    CHECK(says_none());
+    CHECK_FALSE(e.rule().op.engine);
+
+    e.setStateJumps({ { 0x01100E, "$82:900E: 16 places, 5 states" }, { 0x000123, "$80:8123: 1 place, 12 states" } });
+    QApplication::processEvents();
+    CHECK_FALSE(says_none());
+    CHECK(which->isEnabled());
+    which->setCurrentIndex(2);
+    CHECK(e.rule().op.engine == std::optional<uint32_t>(0x000123));
+    CHECK(child<QLabel>(e, "summary")->text().contains("jump to another state"));
+    QApplication::processEvents();
+    maybe_shot(e, "rule-editor-state-jump");
+
+    // Someone else's rule keeps a jump this game hasn't found.
+    auto rule = e.rule();
+    rule.range = default_rule().range; // and a range chosen on purpose
+    CHECK(RuleEditor(rule, {}, sizes).rule().range.first == default_rule().range.first);
+    rule.op.engine = 0x004567;
+    RuleEditor theirs(rule, {}, sizes);
+    CHECK(theirs.rule().op.engine == std::optional<uint32_t>(0x004567));
+    theirs.setStateJumps({ { 0x000123, "$80:8123" } });
+    CHECK(theirs.rule().op.engine == std::optional<uint32_t>(0x004567));
+
+    choose(e, "target", "vram"); // it leaves with work RAM, and says so
+    QApplication::processEvents();
+    CHECK(e.rule().op.type == OpType::Random);
+    CHECK(child<QLabel>(e, "op_note")->text().contains("wram"));
+}
+
 TEST_SUITE("the rule editor: bits and triggers (#90)")
 {
     MemoryTriggers game_triggers()

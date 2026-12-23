@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --picture [seeds] [dir] | --sound [seeds] [dir] | --find [every] [targets]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --states | --state-jumps [seeds] [moments] | --state-rules [seeds] [moments] | --picture [seeds] [dir] | --sound [seeds] [dir] | --find [every] [targets]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -66,7 +66,8 @@
 // before #57. (--first-use and --prove measured #55 and #56, both removed.)
 //
 // --states lists the state variables found (#28); --state-jumps [seeds] [moments] measures
-// writing values they have held (#33). Both explained at run_states and run_state_jumps.
+// writing values they have held (#33), --state-rules [seeds] [moments] the same as a rule, with
+// the guard on. Explained at run_states, run_state_jumps and run_state_rules.
 //
 // With --learn [held] it plays the recipe guarded for five seeds while learning a crash
 // map, then plays `held` other seeds three ways: plain, avoiding the learned hot blocks,
@@ -3584,7 +3585,8 @@ int run_scripts(int frames)
 // --states: state variables (#28). The pseudo-player plays `frames` frames after the warmup
 // (Start and Select in the first half only) while the tracer notes every indirect jump with the
 // work RAM reads just before it; then prints the variables found: the jump, the rule, the slots
-// and every value held, and what noting costs over the tracer alone.
+// and every value held, and what noting costs over the tracer alone. CORRUPT_STATES_OUT=<file> also
+// writes the log in the library's format (states.<user>.json).
 int run_states(int frames)
 {
     S9xCorruptFrameHook = [] { access.note_frame_start(); }; // what the frame began with
@@ -3624,17 +3626,28 @@ int run_states(int frames)
         for (auto &[index, seen] : s.indexes)
             noted += seen.count;
     }
+    auto t0 = std::chrono::steady_clock::now();
     auto vars = find_state_variables(log);
-    size_t explained = 0;
+    auto took = [](auto from) { return 1000 * std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count(); };
+    double find_ms = took(t0), worst_ms = 0; // the app looks at one jump a frame
+    for (auto &[site, seen] : log.all())
+    {
+        t0 = std::chrono::steady_clock::now();
+        find_site_variables(site, &seen, nullptr);
+        worst_ms = std::max(worst_ms, took(t0));
+    }
+    auto file = encode_state_log(log, Memory.CalculatedSize, Memory.ROMCRC32);
+    std::string error;
+    auto back = decode_state_log(file, Memory.CalculatedSize, Memory.ROMCRC32, error);
+    printf("file     %zu KB; finding took %.1f ms, %.1f at most for one jump; read back, %zu variables %s\n", file.size() / 1024, find_ms, worst_ms,
+           back ? find_state_variables(*back).size() : 0, error.c_str());
     std::set<uint32_t> sites, slots;
     for (auto &v : vars)
     {
         sites.insert(v.site);
-        for (auto &s : v.slots)
+        for (auto &s : v.places)
             slots.insert(s.address);
     }
-    for (auto &v : vars)
-        explained += v.runs;
     printf("states   %zu jump sites (%zu jumps), %zu with an index (%zu jumps); %zu variables at %zu sites, %zu places, "
            "%zu pairs kept\n", jump_sites.size(), jump_hits, log.all().size(), noted, vars.size(), sites.size(), slots.size(), pairs);
     auto where = SnesCoreAccess::rom_addresses();
@@ -3642,15 +3655,20 @@ int run_states(int frames)
     {
         printf("STATE $%s%s index = %d x value + %X: %u jumps, %zu slots, %zu values\n        ",
                hex(where.cpu_address(v.site).value_or(0)).c_str(), v.through_pointer ? " (through RAM)" : "", v.stride, v.bias, v.runs,
-               v.slots.size(), v.values.size());
-        for (size_t i = 0; i < v.slots.size() && i < 12; i++)
-            printf(" $%s%s", hex(0x7E0000 + v.slots[i].address).c_str(), v.slots[i].wide ? "w" : "");
-        printf("%s\n        ", v.slots.size() > 12 ? " ..." : "");
+               v.places.size(), v.values.size());
+        for (size_t i = 0; i < v.places.size() && i < 12; i++)
+            printf(" $%s%s", hex(0x7E0000 + v.places[i].address).c_str(), v.places[i].wide ? "w" : "");
+        printf("%s\n        ", v.places.size() > 12 ? " ..." : "");
         size_t shown = 0;
         for (auto &[value, held] : v.values)
             if (shown++ < 24)
                 printf(" %X:%u", value, held.runs);
         printf("\n");
+    }
+    if (const char *out = getenv("CORRUPT_STATES_OUT"))
+    {
+        std::ofstream(out, std::ios::binary) << file;
+        printf("file     %s\n", out);
     }
     return 0;
 }
@@ -3767,7 +3785,7 @@ int run_state_jumps(int frames, int seeds, int moments)
             auto s = k.early.all().find(v.site);
             if (s == k.early.all().end())
                 continue;
-            for (auto &slot : v.slots)
+            for (auto &slot : v.places)
                 for (auto &[key, seen] : s->second.seen)
                     if (auto r = StateLog::read_of(key); r.address == slot.address && r.wide == slot.wide)
                     {
@@ -3846,6 +3864,225 @@ int run_state_jumps(int frames, int seeds, int moments)
         printf("%-8s of %3d: %3d running, %3d moving, %3d on another picture, %3d ran new code, %3d MOVING AND ACTING\n", a.name,
                a.runs, a.running, a.moving, a.differed, a.new_code, a.acting);
     printf("paired   only held moves and acts %d, only random %d\n", held_only, random_only);
+    return 0;
+}
+
+// Writes a state variable only values it has held (#37's experiment): the nearest, or none.
+class HeldOnly : public MemoryAccess
+{
+  public:
+    HeldOnly(MemoryAccess &inner, const std::vector<StateVariable> &vars) : inner(inner)
+    {
+        for (auto &v : vars)
+            for (auto &s : v.places)
+            {
+                bool two = s.wide && v.values.rbegin()->first > 255;
+                for (auto &[value, seen] : v.values)
+                    if (!two)
+                        allowed[s.address].insert(uint8_t(value));
+                if (two)
+                    allowed[s.address];
+                if (s.wide)
+                    allowed[s.address + 1]; // nothing: the high byte stays
+            }
+    }
+    size_t size(Target t) const override { return inner.size(t); }
+    uint8_t read(Target t, uint32_t o) const override { return inner.read(t, o); }
+    const uint8_t *data(Target t) const override { return inner.data(t); }
+    void write(Target t, uint32_t o, uint8_t value) override
+    {
+        auto at = t == Target::WRAM ? allowed.find(o) : allowed.end();
+        if (at != allowed.end())
+        {
+            hits++;
+            if (!bounding)
+                return inner.write(t, o, value);
+            if (at->second.empty())
+                return;
+            uint8_t best = *at->second.begin();
+            for (uint8_t v : at->second)
+                if (std::abs(int(v) - value) < std::abs(int(best) - value))
+                    best = v;
+            value = best;
+        }
+        inner.write(t, o, value);
+    }
+    bool bounding = false;
+    size_t hits = 0;
+
+  private:
+    MemoryAccess &inner;
+    std::map<uint32_t, std::set<uint8_t>> allowed;
+};
+MemoryAccess *through = nullptr; // what run_state_rules' frame hook has the engine write to
+
+// --state-rules [seeds=5] [moments=3]: rules played from moments of pseudo-play with the guard
+// on, as the app plays them: a state jump every 5 s through the engine (#33), then the given
+// recipe as it is, and with the state variables held to values they have held (#37). Counts
+// rollbacks, and whether the game still moves and ran code the clean run didn't.
+int run_state_rules(const Recipe &recipe, int frames, int seeds, int moments)
+{
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
+    uint32_t player_seed = getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100;
+    struct Run
+    {
+        int rollbacks = 0;
+        bool gave_up = false, moving = false, acting = false;
+        size_t writes = 0, hits = 0;
+        std::vector<uint8_t> code;
+    };
+    StateLog log;
+    auto play = [&](const std::vector<Pads> &pads, const Recipe *r, StateLog *learn, HeldOnly *mem) {
+        Run out;
+        CodeMap seen(Memory.CalculatedSize);
+        StateLog unused;
+        RomTracer tracer;
+        tracer.start(seen);
+        tracer.note_states(learn ? learn : &unused, clean);
+        tracer.learn_states(learn != nullptr);
+        CrashGuard guard;
+        S9xCorruptFrameHook = [] { access.note_frame_start(); };
+        if (r)
+        {
+            guard.set_policy(r->crash_policy.value_or(PolicyKind::Reroll));
+            guard.set_detector_config(r->crash_detection.value_or(DetectorConfig{}));
+            engine.set_recipe(*r);
+            start_run();
+            guard.between_frames(engine, access);
+            through = mem;
+            mem->hits = 0;
+            S9xCorruptFrameHook = [] {
+                engine.on_frame(*through);
+                access.note_frame_start();
+            };
+        }
+        int moving_late = 0;
+        uint64_t picture = 0;
+        for (size_t i = 0; i < pads.size(); i++)
+        {
+            access.set_pads(pads[i]);
+            headless::run_frames(1);
+            auto signals = access.sample();
+            if (signals.picture_valid)
+            {
+                moving_late += i + 300 >= pads.size() && signals.picture_hash != picture;
+                picture = signals.picture_hash;
+            }
+            if (!r)
+                continue;
+            auto what = guard.between_frames(engine, access);
+            if (what.kind == GuardOutcome::Nothing)
+                continue;
+            out.rollbacks++;
+            RomTracer::forget_state_reads();
+            if (what.kind == GuardOutcome::GaveUp)
+            {
+                out.gave_up = true;
+                break;
+            }
+        }
+        tracer.stop();
+        S9xCorruptFrameHook = nullptr;
+        if (r)
+        {
+            out.writes = engine.event_log().size();
+            out.hits = mem->hits;
+            engine.set_active(false);
+        }
+        out.moving = !out.gave_up && moving_late >= 3;
+        out.code = seen.flags();
+        return out;
+    };
+    auto buttons = [](uint32_t seed, int count, int menus_until) {
+        PseudoPlayer p(seed);
+        std::vector<Pads> pads;
+        for (int i = 0; i < count; i++)
+        {
+            p.menus = i < menus_until;
+            pads.push_back(p.next());
+        }
+        return pads;
+    };
+    struct Moment
+    {
+        std::vector<uint8_t> state;
+        std::vector<Pads> pads;
+        Run base;
+    };
+    std::vector<Moment> kept;
+    auto beginning = headless::save_state();
+    for (int n = 0; n < 5 * moments && int(kept.size()) < moments; n++)
+    {
+        headless::load_state(beginning);
+        play(buttons(player_seed + uint32_t(n), lead, lead * 7 / 10), nullptr, &log, nullptr);
+        Moment k;
+        k.state = headless::save_state();
+        k.pads = buttons(4242 + uint32_t(n), frames, 0);
+        k.base = play(k.pads, nullptr, &log, nullptr);
+        if (k.base.moving)
+            kept.push_back(std::move(k));
+    }
+    auto vars = find_state_variables(log);
+    size_t places = 0;
+    for (auto &v : vars)
+        places += v.places.size();
+    printf("moments  %zu; %zu state variables, %zu places\n", kept.size(), vars.size(), places);
+    engine.set_state_variables([&] { return vars; }, &RomTracer::state_in_play);
+    Recipe jumps;
+    jumps.name = "state jump";
+    Rule jump;
+    jump.range = { Target::WRAM, 0, 0x1FFFF };
+    jump.op.type = OpType::StateJump;
+    jump.when.type = TriggerType::EveryFrames;
+    jump.when.every = 300;
+    jumps.rules = { jump };
+    HeldOnly mem(memory, vars);
+    struct Arm
+    {
+        const char *name;
+        const Recipe *recipe;
+        bool bounded;
+        int runs = 0, rollbacks = 0, gave_up = 0, moving = 0, acting = 0;
+        size_t writes = 0, hits = 0;
+    };
+    Arm arms[3] = { { "jump", &jumps, false }, { "recipe", &recipe, false }, { "bounded", &recipe, true } };
+    int fewer = 0, more = 0, differ = 0;
+    for (auto &k : kept)
+        for (int seed = 1; seed <= seeds; seed++)
+        {
+            int rollbacks[3];
+            size_t hits[3];
+            for (int a = 0; a < 3; a++)
+            {
+                Recipe r = *arms[a].recipe;
+                r.seed = 1000 + uint64_t(seed);
+                headless::load_state(k.state);
+                mem.bounding = arms[a].bounded;
+                Run got = play(k.pads, &r, nullptr, &mem);
+                bool acts = false;
+                for (size_t o = 0; o < got.code.size() && !acts; o++)
+                    acts = (got.code[o] & codeflag::Opcode) && !(k.base.code[o] & codeflag::Opcode);
+                rollbacks[a] = got.rollbacks;
+                hits[a] = got.hits;
+                arms[a].runs++;
+                arms[a].rollbacks += got.rollbacks;
+                arms[a].gave_up += got.gave_up;
+                arms[a].moving += got.moving;
+                arms[a].acting += got.moving && acts;
+                arms[a].writes += got.writes;
+                arms[a].hits += got.hits;
+            }
+            fewer += rollbacks[2] < rollbacks[1];
+            more += rollbacks[2] > rollbacks[1];
+            differ += hits[1] > 0;
+        }
+    for (auto &a : arms)
+        printf("%-8s of %3d: %3d rollbacks, %2d gave up, %3d moving, %3d moving and acting; %zu writes, %zu on a state\n",
+               a.name, a.runs, a.rollbacks, a.gave_up, a.moving, a.acting, a.writes, a.hits);
+    printf("paired   bounded has fewer rollbacks in %d, more in %d; %d of %d runs hit a state at all\n", fewer, more, differ,
+           arms[1].runs);
+    engine.set_state_variables({}, {});
     return 0;
 }
 
@@ -4565,12 +4802,17 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
     JumpLog jumps;
     CallKeeper calls;
     ScriptLog scripts; // and the clean window below: script ops change what's about to run (#44)
+    StateLog states;   // the same, for state jumps (#33)
     std::span<const uint8_t> clean_rom(rom.clean().data(), rom.clean().size());
     {
         RomTracer tracer;
         bool tracing = tracer.start(map, &jumps, &calls.mine());
         if (tracing)
+        {
             tracer.note_scripts(&scripts, clean_rom);
+            tracer.note_states(&states, clean_rom);
+            S9xCorruptFrameHook = [] { access.note_frame_start(); };
+        }
         PseudoPlayer p(100);
         for (int i = 0; i < lead; i++)
         {
@@ -4647,9 +4889,15 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         RomTracer tracer;
         bool tracing = tracer.start(window);
         if (tracing)
+        {
             tracer.note_scripts(&scripts, clean_rom);
+            tracer.note_states(&states, clean_rom);
+        }
         play(clean);
+        S9xCorruptFrameHook = nullptr;
     }
+    auto variables = find_state_variables(states);
+    engine.set_state_variables([&] { return variables; }, &RomTracer::state_in_play);
     std::vector<ScriptEngine> engines = find_script_engines(scripts);
     engine.set_script_engines([&] { return engines; });
     printf("clip     %d frames from %d of pseudo-play%s; %zu code bytes, %zu jump tables, %zu functions, %zu script "
@@ -4664,6 +4912,11 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         Recipe r = recipe;
         r.seed = recipe.seed + uint64_t(seed) - 1;
         engine.set_recipe(r);
+        CodeMap unused(Memory.CalculatedSize);
+        StateLog unlearned;
+        RomTracer tracer; // so a state jump picks what the game is using now, as in the app
+        if (tracer.start(unused))
+            tracer.note_states(&unlearned, clean_rom);
         start_run();
         S9xCorruptFrameHook = &frame_hook;
         std::vector<Picture> got;
@@ -4695,6 +4948,7 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
     engine.set_functions({});
     engine.set_busy_code({});
     engine.set_script_engines({});
+    engine.set_state_variables({}, {});
     return 0;
 }
 
@@ -4807,6 +5061,8 @@ int main(int argc, char **argv)
         return run_states(frames);
     if (argc > 5 && std::string(argv[5]) == "--state-jumps")
         return run_state_jumps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 4);
+    if (argc > 5 && std::string(argv[5]) == "--state-rules")
+        return run_state_rules(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
     if (argc > 5 && std::string(argv[5]) == "--find")

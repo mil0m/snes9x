@@ -64,6 +64,7 @@ struct SessionMemorySource : MemorySource
     Regions regions() override { return s.regions(); }
     MemoryTriggers triggers() override { return s.triggers(); }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
+    std::vector<std::pair<uint32_t, std::string>> stateChoices() override { return s.status().state_choices; }
     std::string addRule(const Rule &rule) override { return s.addRule(rule); }
     std::string paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value) override
     {
@@ -718,6 +719,19 @@ void CorruptionDock::tour(const QString &dir)
     });
     steps->push_back([=, this] {
         shot(workshop, "15a-workshop-memory-scripts");
+        // Work RAM's state variables (#28), at the busiest one's first place.
+        choose(workshop->memoryPage(), "target", "wram");
+        choose(workshop->memoryPage(), "overlay", "states");
+        if (auto first = CorruptionSession::get().firstStatePlace())
+            if (auto go = workshop->memoryPage()->findChild<QLineEdit *>("goto"))
+            {
+                go->setText(QString("0x%1").arg(*first, 5, 16, QChar('0')));
+                emit go->returnPressed();
+            }
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "15b-workshop-memory-states");
+        choose(workshop->memoryPage(), "target", "rom");
         openWorkshop(WorkshopPage::Safety);
     });
     steps->push_back([=, this] {

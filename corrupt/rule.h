@@ -9,6 +9,7 @@
 #include "pointer_swap.h"
 #include "revert_log.h"
 #include "script_swap.h"
+#include "state_jump.h"
 #include "strength_map.h"
 #include "trigger.h"
 
@@ -85,7 +86,7 @@ struct RuleRuntime
 inline bool needs_aim(const Rule &rule)
 {
     return rule.aim.active() || is_code_op(rule.op.type) || is_jump_op(rule.op.type) || is_function_op(rule.op.type) ||
-           is_script_op(rule.op.type);
+           is_script_op(rule.op.type) || is_state_op(rule.op.type);
 }
 
 // For a rule that needs aim: the ROM offsets it may pick (worked out once per run), and
@@ -98,6 +99,8 @@ struct AimedBytes
     const std::vector<SwapSlot> *swaps = nullptr; // not "slots": a Qt macro
     const std::vector<Function> *functions = nullptr;
     const std::vector<ScriptSlot> *script_slots = nullptr; // a script op's places (#44)
+    const std::vector<StateTarget> *states = nullptr;      // a state jump's slots (#33)
+    const std::function<bool(uint32_t)> *state_in_play = nullptr; // ...and whether the game is reading one
 };
 
 // The offsets the rule may pick from the ROM and code map as they are now. With

@@ -69,6 +69,7 @@ build/tests/game-dossier <rom> <library game folder> --out f.md   # what the tra
 build/qt/snes9x-explore <rom> <moment.s9xmoment> --out <dir> --variants N   # the headless explorer (#45)
 build/tests/explore-ratings <library or game folder>   # what people's 👍/👎 say about the explorer's measures (#83)
 tools/explore_moments.sh <library> <rom> [minutes]   # explore every kept moment of that ROM overnight (#85)
+TOUR_APP=<binary> tests/qt/ui_tour.sh ...    # another build of the app, such as an ASan one
 tools/privacy_check.sh [--staged]            # nothing private in tracked files
 ```
 
@@ -110,6 +111,9 @@ tools/privacy_check.sh [--staged]            # nothing private in tracked files
   file back when part of it didn't parse.
 - A question box runs the event loop: timers refill lists under it. Copy what you need from a list
   item before asking, never after.
+- **No struct member in `corrupt/` named `slots`, `signals`, `emit`, `foreach` or `forever`**: Qt
+  defines them as macros (`slots` as nothing), so the member vanishes in files that include Qt
+  first, and one struct has two sizes. `tools/engine_boundary_check.sh` fails it.
 - `pint` in the core is signed: use `uintptr_t` for pointer arithmetic on ROM offsets.
 - `QHttpServer::bind()` owns the `QTcpServer` it's given; don't delete it yourself.
 - After a landing (#51's watch) the tracer teaches the map nothing for the rest of that

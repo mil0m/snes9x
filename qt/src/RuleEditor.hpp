@@ -1,6 +1,7 @@
 #pragma once
 #include <QDialog>
 
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -21,7 +22,7 @@ class PageStack;
 QString targetLabel(corrupt::Target target);
 
 // What a rule can do, as the editor's What list has it: each op's name and tooltip, in
-// groups under headings (Bytes; Areas, like a picture; Code: the ROM only). The Memory
+// groups under headings (Bytes; Areas, like a picture; Code: the ROM only; States: work RAM only). The Memory
 // page's + Rule menu offers the same (UX-13).
 struct OpGroup
 {
@@ -32,7 +33,8 @@ struct OpGroup
 std::vector<OpGroup> opGroups();
 QString opLabel(corrupt::OpType op);
 QString opTip(corrupt::OpType op);
-bool opRomOnly(corrupt::OpType op); // works on the game's code, which only the ROM has
+// The one memory it works on: the ROM for what changes code, work RAM for state jumps; none: any.
+std::optional<corrupt::Target> opMemory(corrupt::OpType op);
 
 // "64 × 32 at 0x12000, in rows of 64" or "0x12000 to 0x12FFF (4,096 bytes)".
 QString placeText(const corrupt::Region &where);
@@ -59,6 +61,8 @@ class RuleEditor : public QDialog
     // The script engines found in this game (#43), for the script ops' engine choice (#44):
     // each engine's dispatch site (a ROM offset) and how to name it.
     void setScriptEngines(const std::vector<std::pair<uint32_t, QString>> &engines);
+    // The same for Jump to another state (#33): each jump a state variable picks for.
+    void setStateJumps(const std::vector<std::pair<uint32_t, QString>> &jumps);
 
     // The recipe's own areas (UX-14), offered under Where beside the game's named areas. A
     // rule on one is where the area is, and moves when it does.
@@ -147,6 +151,8 @@ class RuleEditor : public QDialog
     QLabel *nudge_none;
     QComboBox *script_engine; // Swap script commands: which engine
     QComboBox *nudge_engine;  // Nudge script arguments: which engine
+    QLabel *state_none;       // "no state variable found yet"
+    QComboBox *state_site;    // Jump to another state: which jump's
     QSpinBox *nudge_min;
     QSpinBox *nudge_max;
     QLineEdit *shift_fill;
@@ -182,7 +188,7 @@ class RuleEditor : public QDialog
     QWidget *aim_box;
     class QFormLayout *where_form;
     class QFormLayout *how_form = nullptr;
-    int code_heading = -1; // What's "Code: the ROM only" heading: its row
+    std::vector<std::pair<int, corrupt::Target>> op_headings; // What's headings for one memory only: row, memory
     int shown_chip = -1; // 1: on a chip, 2: on one of its settings
     int shown_page = -1, shown_when_page = -1;
     QComboBox *role_combo;

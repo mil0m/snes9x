@@ -148,11 +148,16 @@ class RecordedMemory : public MemoryAccess
     {
         inner.write(t, offset, value);
         recorder.wrote(t, offset, value);
+        if (t == Target::WRAM && !recorder.holding())
+            work_ram++;
     }
+    // Bytes of work RAM written through here, but for runs ahead, which take theirs back.
+    uint64_t work_ram_writes() const { return work_ram; }
 
   private:
     MemoryAccess &inner;
     MomentRecorder &recorder;
+    uint64_t work_ram = 0;
 };
 
 // Plays a moment back. The front end calls before_frame() right before each frame and

@@ -39,6 +39,7 @@ ROM title and the first 8 hex digits of its SHA-256, like `FF6 T-Edition 2016 [6
 | `regions.json` | Named areas |
 | `triggers.json` | Memory triggers (#90): names for conditions on the game's memory |
 | `crashmap.<you>.json`, `codemap.<you>.bin` | What the crash guard and the code map learned; one file per person, everyone's added up when the game loads |
+| `states.<you>.json` | The state variables' raw notes: which bytes of work RAM the game picked its routines by, and the values they held; one file per person, merged like the others |
 | `jumps.<you>.json`, `calls.<you>.json` | The jump tables and the functions (call graph) the tracer learned; one file per person, everyone's merged when the game loads |
 | `names.<you>.json` | Your names for the game's functions (*gravity*); everyone's shown, with who named it |
 | `journal.<you>.jsonl` | Every crash, recovery and give-up, one JSON line each |
@@ -151,6 +152,7 @@ tied to an area in the file: the painted bytes inside an area's place are its pa
 | `branch_flip` | | `rom`: a conditional branch goes the other way |
 | `nop_out` | | `rom`: the whole instruction becomes NOPs |
 | `pointer_swap` | `reach` (`seen`, default, or `likely`), `mutual` (default false) | `rom`: a jump table entry gets another routine its dispatcher went to; `count` is entries |
+| `state_jump` | `engine` (optional: the ROM offset of one jump, `"0x01100E"`; else any) | `wram`: a state variable gets another value it has held, picking another routine; `count` is variables |
 
 `shift` to `fill` act on the whole area at once and ignore `count` and `pick`.
 `opcode_swap`, `branch_flip` and `nop_out` only pick instructions the code map knows;

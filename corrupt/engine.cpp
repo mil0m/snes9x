@@ -29,6 +29,7 @@ void Engine::replace_rule(size_t index, Rule rule)
     swaps.erase(ids[index]);
     kills.erase(ids[index]);
     script_aims.erase(ids[index]);
+    state_aims.erase(ids[index]);
     run_flags = {}; // an edited rule aims with the map as it is now
     ids[index] = next_id++;
     leave_put_backs(runtimes[index]);
@@ -58,6 +59,7 @@ void Engine::remove_rule(size_t index)
     swaps.erase(ids[index]);
     kills.erase(ids[index]);
     script_aims.erase(ids[index]);
+    state_aims.erase(ids[index]);
     ids.erase(ids.begin() + std::ptrdiff_t(index));
     leave_put_backs(runtimes[index]);
     runtimes.erase(runtimes.begin() + std::ptrdiff_t(index));
@@ -327,6 +329,8 @@ void Engine::restart()
     run_jumps.clear();
     script_aims.clear();
     run_scripts.clear();
+    state_aims.clear();
+    run_states.clear();
     kills.clear();
     run_functions.clear();
     run_busy = {};
@@ -1076,6 +1080,28 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
         aimed_now.script_slots = &found->second;
         return &aimed_now;
     }
+    if (is_state_op(rule.op.type))
+    {
+        auto found = state_aims.find(ids[index]);
+        if (found == state_aims.end())
+        {
+            if (run_states.empty() && state_variables)
+                run_states = state_variables();
+            if (run_states.empty())
+            {
+                aimed_now = {}; // nothing found yet: try again next time
+                return &aimed_now;
+            }
+            found = state_aims
+                        .emplace(ids[index], state_targets(run_states, rule.range.first, rule.range.last, rule.op.engine))
+                        .first;
+            keep_inside(rule, found->second, [](const StateTarget &t) { return t.address; });
+        }
+        aimed_now = {};
+        aimed_now.states = &found->second;
+        aimed_now.state_in_play = state_in_play ? &state_in_play : nullptr;
+        return &aimed_now;
+    }
     if (is_jump_op(rule.op.type))
     {
         auto found = swaps.find(ids[index]);
@@ -1150,6 +1176,8 @@ size_t Engine::aimed_count(size_t index) const
         return k->second.size();
     if (auto sc = script_aims.find(ids[index]); sc != script_aims.end())
         return sc->second.size();
+    if (auto st = state_aims.find(ids[index]); st != state_aims.end())
+        return st->second.size();
     auto it = aimed.find(ids[index]);
     return it == aimed.end() ? 0 : it->second.size();
 }

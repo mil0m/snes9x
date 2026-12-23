@@ -169,7 +169,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     bool swapping = is_jump_op(rule.op.type);
     bool killing = is_function_op(rule.op.type);
     bool scripting = is_script_op(rule.op.type);
-    bool aiming = needs_aim(rule) && !swapping && !killing && !scripting;
+    bool jumping = is_state_op(rule.op.type);
+    bool aiming = needs_aim(rule) && !swapping && !killing && !scripting && !jumping;
     if (aiming && (!aimed || !aimed->bytes || aimed->bytes->empty()))
         return {};
     if (swapping && (!aimed || !aimed->swaps || aimed->swaps->empty()))
@@ -177,6 +178,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     if (killing && (!aimed || !aimed->functions || aimed->functions->empty()))
         return {};
     if (scripting && (!aimed || !aimed->script_slots || aimed->script_slots->empty()))
+        return {};
+    if (jumping && (!aimed || !aimed->states || aimed->states->empty()))
         return {};
 
     Rng rng = Rng::for_firing(seed, rule_index, rt.firings++);
@@ -196,6 +199,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
             return pick_distinct({ rule.range.target, 0, uint32_t(aimed->functions->size() - 1) }, n, rng);
         if (scripting) // slot numbers
             return pick_distinct({ rule.range.target, 0, uint32_t(aimed->script_slots->size() - 1) }, n, rng);
+        if (jumping) // slot numbers, of variables the game is using now
+            return pick_states(*aimed->states, n, rng, aimed->state_in_play ? *aimed->state_in_play : nullptr);
         if (aiming)
         {
             auto &bytes = *aimed->bytes;
@@ -253,6 +258,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
         Op scaled = scaled_op(rule.op, intensity); // gentler at lower strength, like Add
         return apply_script_nudge(*aimed->script_slots, addresses, scaled.min, scaled.max, mem, rng, skip);
     }
+    if (jumping)
+        return apply_state_jump(*aimed->states, addresses, mem, rng, skip);
     if (killing)
     {
         std::vector<WriteEvent> events;
@@ -304,7 +311,7 @@ std::vector<uint32_t> aim_rule(const Rule &rule, std::span<const uint8_t> rom, s
                                const HotMask *busy, const HotMask *low_risk)
 {
     if (rule.range.target != Target::ROM || flags.empty() || is_jump_op(rule.op.type) || is_function_op(rule.op.type) ||
-        is_script_op(rule.op.type))
+        is_script_op(rule.op.type) || is_state_op(rule.op.type))
         return {};
     auto out = is_code_op(rule.op.type) ? code_op_targets(rule.op.type, rom, flags, rule.range.first, rule.range.last, rule.aim)
                                         : aimed_bytes(rom, flags, rule.range.first, rule.range.last, rule.aim);

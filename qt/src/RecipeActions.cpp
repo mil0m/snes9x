@@ -64,6 +64,10 @@ RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::v
         for (auto &[site, name] : status.script_choices)
             engines.push_back({ site, QString::fromStdString(name) });
         dialog.setScriptEngines(engines);
+        std::vector<std::pair<uint32_t, QString>> states;
+        for (auto &[site, name] : status.state_choices)
+            states.push_back({ site, QString::fromStdString(name) });
+        dialog.setStateJumps(states);
         dialog.setWindowTitle(title);
         if (dialog.exec() != QDialog::Accepted)
             return std::nullopt;
