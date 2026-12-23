@@ -1376,3 +1376,13 @@ Plan: `2026-12-23-black-screen-plan.md`. Needs one of the two games.
    - [ ] No *Crash caught (black screen for 8.0 s…)* while there's a picture, and no jump back every 8 seconds.
 2. Corrupt harder until the screen goes black for good, and keep pressing buttons.
    - [ ] After about 8 seconds the guard goes back.
+
+## 83. Still screens aren't crashes
+Plan: `2026-12-23-still-screens-plan.md`.
+1. Play Super Mario World with a mild recipe (3 random *wram* bytes every 30 frames) and **Catch crashes and go back a few seconds** ticked. Pause with Start, then press the arrows and other buttons for 20 seconds, but not Start.
+   - [ ] No *Crash caught (picture frozen…)*, and the game is still paused. Start goes on with the level.
+   - [ ] No sound or picture from the buttons the app tried.
+2. The same at a text box in an RPG (Chrono Trigger, Lufia), without pressing A.
+   - [ ] The same text stays, and nothing jumps back.
+3. Corrupt hard until the game really hangs, and press buttons.
+   - [ ] After about 5 seconds it goes back, as before.

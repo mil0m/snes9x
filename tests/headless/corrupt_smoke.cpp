@@ -114,6 +114,7 @@
 #include "corrupt/exploration.h"
 #include "corrupt/function_body.h"
 #include "png_out.h"
+#include "corrupt/button_probe.h"
 #include "state_diag.h"
 
 #include "snes9x.h"
@@ -4538,6 +4539,142 @@ int run_ram_kinds(int frames, int seeds, int moments)
     return 0;
 }
 
+// --freezes [seeds=6] [moments=4] [dir]: is a frozen picture a dead game? Plays `frames` frames from
+// each moment with a pseudo-player, untouched ("clean") and with random bytes in low work RAM
+// ("ram") or the ROM ("rom"), until the crash detector says *picture frozen*. Then plays on from
+// there 20 s more, with no buttons and with three other players who also press Start and Select: a
+// game whose picture never changes again in any of them is dead, else the alarm was false. Prints
+// per alarm which it was and what the game did during the still stretch: how many work RAM bytes
+// changed, and in how many frames any did; and what the button probe (corrupt/button_probe.h) says
+// of it (CORRUPT_PROBE_HOLD, _GAP, _TAIL change its timing). With `dir`, saves each alarm's picture there.
+int run_freezes(int frames, int seeds, int moments, const char *dir)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 3000;
+    constexpr int kOn = 1200;
+    std::vector<uint8_t> rom(Memory.ROM, Memory.ROM + Memory.CalculatedSize);
+    auto beginning = headless::save_state();
+    struct Tally { int runs = 0, alarms = 0, dead = 0, let_go = 0, missed = 0; };
+    auto env = [](const char *name, uint32_t fallback) { return getenv(name) ? uint32_t(atoi(getenv(name))) : fallback; };
+    ProbeConfig probing;
+    probing.hold = env("CORRUPT_PROBE_HOLD", probing.hold);
+    probing.gap = env("CORRUPT_PROBE_GAP", probing.gap);
+    probing.tail = env("CORRUPT_PROBE_TAIL", probing.tail);
+    std::map<std::string, Tally> tally;
+    for (int n = 0; n < moments; n++)
+    {
+        headless::load_state(beginning);
+        PseudoPlayer into(100 + uint32_t(n));
+        for (int i = 0; i < lead; i++)
+        {
+            into.menus = i < lead * 7 / 10;
+            access.set_pads(into.next());
+            headless::run_frames(1);
+        }
+        auto start = headless::save_state();
+        for (std::string arm : { "clean", "ram", "rom" })
+            for (int seed = 1; seed <= seeds; seed++)
+            {
+                headless::load_state(start);
+                Recipe r;
+                r.name = arm;
+                r.seed = uint64_t(seed);
+                Rule rule;
+                rule.name = arm;
+                rule.range = arm == "rom" ? AddressRange{ Target::ROM, 0, uint32_t(rom.size() - 1) } : AddressRange{ Target::WRAM, 0, 0x1FFF };
+                rule.op = { .type = OpType::Random, .min = 0, .max = 255 };
+                rule.when = { .type = TriggerType::EveryFrames, .every = 30 };
+                rule.count = arm == "rom" ? 60 : 3;
+                r.rules = { rule };
+                engine.set_recipe(r);
+                engine.set_active(arm != "clean");
+                S9xCorruptFrameHook = [] { if (engine.active()) engine.on_frame(memory); };
+                DetectorConfig only;
+                only.nmi_off_frames = only.black_frames = 0;
+                only.reboot = false;
+                CrashDetector detect(only);
+                PseudoPlayer player(4000 + uint32_t(n * 100 + seed));
+                player.menus = false;
+                std::vector<uint8_t> was(memory.data(Target::WRAM), memory.data(Target::WRAM) + 0x20000);
+                std::vector<std::vector<uint32_t>> changed; // per frame
+                std::optional<CrashVerdict> verdict;
+                int at = 0;
+                for (; at < frames && !verdict; at++)
+                {
+                    access.set_pads(player.next());
+                    headless::run_frames(1);
+                    verdict = detect.observe(uint64_t(at) + 1, access.sample());
+                    const uint8_t *now = memory.data(Target::WRAM);
+                    std::vector<uint32_t> c;
+                    for (uint32_t a = 0; a < 0x20000; a += 8)
+                        if (std::memcmp(now + a, &was[a], 8))
+                            for (uint32_t b = a; b < a + 8; b++)
+                                if (now[b] != was[b])
+                                {
+                                    c.push_back(b);
+                                    was[b] = now[b];
+                                }
+                    changed.push_back(std::move(c));
+                }
+                engine.set_active(false);
+                auto &t = tally[arm];
+                t.runs++;
+                if (verdict && verdict->signal == CrashSignal::FrozenPicture)
+                {
+                    t.alarms++;
+                    std::set<uint32_t> bytes;
+                    size_t busy = 0, from = changed.size() > 300 ? changed.size() - 300 : 0;
+                    for (size_t i = from; i < changed.size(); i++)
+                    {
+                        busy += !changed[i].empty();
+                        bytes.insert(changed[i].begin(), changed[i].end());
+                    }
+                    auto here = headless::save_state();
+                    auto s = access.sample();
+                    Picture shot;
+                    if (dir && access.picture(shot, false))
+                        headless::write_png(std::string(dir) + "/" + arm + "-" + std::to_string(n + 1) + "-" + std::to_string(seed) + ".png", shot);
+                    std::string when;
+                    bool dead = true;
+                    for (int who = 0; who < 4; who++)
+                    {
+                        headless::load_state(here);
+                        PseudoPlayer other(9000 + uint32_t(who));
+                        int i = 0;
+                        for (; i < kOn; i++)
+                        {
+                            access.set_pads(who ? other.next() : Pads{});
+                            headless::run_frames(1);
+                            auto o = access.sample();
+                            if (o.picture_valid && o.picture_hash != s.picture_hash && i > 1)
+                                break;
+                        }
+                        dead = dead && i == kOn;
+                        when += (who ? " " : "") + (i == kOn ? std::string("-") : std::to_string(i));
+                    }
+                    t.dead += dead;
+                    headless::load_state(here);
+                    ButtonProbe probe(probing);
+                    auto t0 = std::chrono::steady_clock::now();
+                    auto answer = probe.press(access);
+                    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+                    t.let_go += answer.reacted;
+                    t.missed += answer.reacted == dead;
+                    printf("probe    %-5s moment %d seed %2d: %s after %u frames, button %04X, %.0f ms%s\n", arm.c_str(), n + 1, seed,
+                           answer.reacted ? "reacts" : "nothing", answer.frames, answer.button, ms, answer.reacted == dead ? "  WRONG" : "");
+                    printf("frozen   %-5s moment %d seed %2d frame %4d: %-5s next change (no buttons, 3 players) %s; %zu bytes changed, busy %zu/300, nmi %d\n",
+                           arm.c_str(), n + 1, seed, at, dead ? "DEAD" : "alive", when.c_str(), bytes.size(), busy, s.nmi_enabled);
+                }
+                else if (verdict)
+                    printf("other    %-5s moment %d seed %2d frame %4d: %s\n", arm.c_str(), n + 1, seed, at, verdict->text.c_str());
+                std::copy(rom.begin(), rom.end(), Memory.ROM);
+            }
+    }
+    S9xCorruptFrameHook = nullptr;
+    for (auto &[arm, t] : tally)
+        printf("%-8s %3d runs: %d frozen alarms, %d of them dead games; the button probe lets %d go, wrong %d times\n", arm.c_str(), t.runs, t.alarms, t.dead, t.let_go, t.missed);
+    return 0;
+}
+
 // --find [every=120] [targets=200]: find a value (#89) on a real game: how many answers does
 // a search take? The pseudo-player plays CORRUPT_CLIP_LEAD frames (default 1800, menus in the
 // first half), then `frames` frames while work RAM is looked at every `every` frames. Bytes are
@@ -5523,6 +5660,8 @@ int main(int argc, char **argv)
         return run_script_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 2);
     if (argc > 5 && std::string(argv[5]) == "--ram-kinds")
         return run_ram_kinds(frames, argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4);
+    if (argc > 5 && std::string(argv[5]) == "--freezes")
+        return run_freezes(frames, argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4, argc > 8 ? argv[8] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--find")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--find-bits")

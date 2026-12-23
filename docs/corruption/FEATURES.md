@@ -104,6 +104,13 @@ Between the threads: the emulation thread holds `CorruptionSession::gate` (`qt/s
 - Tests: `tests/corrupt/crash_detector_test.cpp` ("a screen switched off only as the frame ends…", "such a game with a still picture…", "frames that weren't drawn neither end…"), `tests/headless/guard_integration_test.cpp` (test ROM `testrom::build_blank_late`).
 - Measure: `--ram-kinds` prints an `alarm` line for each thing the detector says of untouched play.
 - Docs: `black-screen-plan`; QA 82; GUIDE "When the game crashes"; README `crash_detection`.
+
+**Still screens that wait for a button (2026-12-23)** - before the guard (or Paint's crash watch) takes a frozen picture for a crash, it presses each button once, ahead and unseen. If the picture changes, it's a text box, a pause or a menu, and nothing happens.
+- Code: `corrupt/button_probe.{h,cpp}` (`ButtonProbe::press`, `ProbeConfig`), `CrashGuard::set_still_check`, `PaintWatch::set_still_check`, `CorruptionSession::stillScreenAnswers` (the frame hook leaves the engine out while `probing`).
+- Tests: `tests/corrupt/button_probe_test.cpp`; `crash_guard_test.cpp` ("a still picture that answers to a button…"); `paint_watch_test.cpp`; `guard_integration_test.cpp` ("a text box isn't a crash…", test ROM `testrom::build_text_box`).
+- Measure: `--freezes [seeds] [moments] [dir]` (false alarms and dead games, with the truth from playing on; `CORRUPT_PROBE_HOLD/_GAP/_TAIL`).
+- Gotcha: compare pictures with one from the frames played ahead, never with the screen: the first picture after a state load can differ by itself.
+- Docs: `still-screens-plan`; QA 83; GUIDE "When the game crashes"; README `crash_detection`.
 - Gotchas: a run that starts with NMI off and is broken before the game ever turns it on is no longer caught by this signal (frozen, black, CPU stopped and *It Crashed* still are). The tracer follows the main CPU only: bytes the SuperFX reads from ROM never count as used, so blame by use can't single them out.
 
 **Keep Game on Top (UX-7)** - *View > Keep Game on Top* keeps the game window above other apps; the windows it owns (Workshop, guide, dialogs) get the same so none is left behind it. Remembered as `KeepGameOnTop` (Operational).

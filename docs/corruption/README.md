@@ -232,7 +232,9 @@ frame interrupt on since the run started or last rolled back: a game that never 
 (Star Wing and other SuperFX games) is never judged by it, so it needs no setting
 (`2026-12-21-frame-interrupt-plan.md`). `black_seconds` counts while the screen is off or dark
 *and* the whole picture is black, so games that switch the screen off below their picture (Star
-Wing, Chrono Trigger) need no setting either (`2026-12-23-black-screen-plan.md`).
+Wing, Chrono Trigger) need no setting either (`2026-12-23-black-screen-plan.md`). After
+`frozen_seconds` of the same picture the game is first asked: each button is pressed once, ahead and
+unseen, and if the picture changes it isn't a crash (`2026-12-23-still-screens-plan.md`).
 `rom_policy` is what happens to changed ROM bytes blamed for a crash: `revert` (back to
 clean, the default) or `reroll` (a fresh random value). `instant_revert` (on by default) fixes
 a changed ROM byte the moment it sends the CPU into non-code (the middle of an instruction,

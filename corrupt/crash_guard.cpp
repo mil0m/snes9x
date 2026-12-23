@@ -202,6 +202,11 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
                 suspects.push_back(i);
     }
 
+    // Last, since it plays the game ahead: a text box or a pause screen isn't a crash. The
+    // detector looks again after another full stretch of the same picture.
+    if (verdict.signal == CrashSignal::FrozenPicture && still_check && still_check())
+        return {};
+
     consecutive++;
     // Putting changed bytes back for good is progress: there are only so many of them.
     if (!(byte_suspects && bytes->fixes_for_good()))

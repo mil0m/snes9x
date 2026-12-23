@@ -278,6 +278,46 @@ TEST_CASE("a frozen picture after corruption is rolled back")
     CHECK(rig.outcomes[0].restored_frame < 200);
 }
 
+TEST_CASE("a still picture that answers to a button isn't a crash, and is asked about again")
+{
+    Rig rig(recipe_of({ harmless_noise() }));
+    int asked = 0;
+    bool answers = true;
+    rig.guard.set_still_check([&] { asked++; return answers; });
+    rig.frames(200);
+    CHECK(asked == 0); // a moving picture is never asked about
+    rig.core.frozen = true;
+    rig.core.pressing = true;
+    rig.frames(1000);
+    CHECK(rig.outcomes.empty());
+    CHECK(rig.core.loads == 0);
+    CHECK(rig.guard.total_crashes() == 0);
+    CHECK(asked == 3); // once per 5 s of the same picture
+    answers = false; // now the game is dead
+    rig.frames(400);
+    REQUIRE_FALSE(rig.outcomes.empty());
+    CHECK(rig.outcomes[0].verdict.signal == CrashSignal::FrozenPicture);
+}
+
+TEST_CASE("only a frozen picture with something to blame is asked about")
+{
+    int asked = 0;
+    auto check = [&] { asked++; return true; };
+    Rig stopped(recipe_of({ poke_crash_byte(130, kCrashValue, kCrashValue) }), PolicyKind::Skip);
+    stopped.guard.set_still_check(check);
+    stopped.frames(400);
+    CHECK_FALSE(stopped.outcomes.empty()); // a stopped CPU is a crash whatever the buttons do
+    CHECK(asked == 0);
+
+    Recipe quiet = recipe_of({ poke_crash_byte(1, 0, 0) });
+    quiet.rules[0].when = { .type = TriggerType::Hotkey, .hotkey = 1 }; // never pressed
+    Rig calm(quiet);
+    calm.guard.set_still_check(check);
+    calm.core.frozen = calm.core.pressing = true;
+    calm.frames(1200);
+    CHECK(asked == 0);
+}
+
 TEST_CASE("per-rule crash counts and journal entries")
 {
     Rig rig(recipe_of({ harmless_noise(), poke_crash_byte(130, kCrashValue, kCrashValue) }), PolicyKind::Skip);

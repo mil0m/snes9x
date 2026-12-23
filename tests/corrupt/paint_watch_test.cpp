@@ -87,4 +87,19 @@ TEST_SUITE("paint watch")
         w.disarm();
         CHECK(w.observe(stopped(0)).result == PaintWatch::Result::Nothing);
     }
+
+    TEST_CASE("a still picture that answers to a button is a screen waiting, not the paint's crash")
+    {
+        auto still = [](uint64_t f) { auto s = healthy(f); s.picture_hash = 42; return s; };
+        for (bool answers : { true, false })
+        {
+            PaintWatch w;
+            w.set_still_check([&] { return answers; });
+            w.arm({ 1 }, 1);
+            auto result = PaintWatch::Result::Nothing;
+            for (uint64_t f = 0; f < PaintWatch::kFrames && result == PaintWatch::Result::Nothing; f++)
+                result = w.observe(still(f)).result;
+            CHECK(result == (answers ? PaintWatch::Result::Kept : PaintWatch::Result::Crashed));
+        }
+    }
 }

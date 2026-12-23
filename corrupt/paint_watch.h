@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -26,6 +27,8 @@ class PaintWatch
     void disarm();
     bool armed() const { return watching; }
     void set_config(const DetectorConfig &c) { detector.set_config(c); }
+    // As CrashGuard::set_still_check: true when a still picture answers to a button.
+    void set_still_check(std::function<bool()> check) { still_check = std::move(check); }
 
     enum class Result
     {
@@ -44,6 +47,7 @@ class PaintWatch
 
   private:
     CrashDetector detector;
+    std::function<bool()> still_check;
     bool watching = false;
     uint64_t frames = 0;
     size_t entry = 0;

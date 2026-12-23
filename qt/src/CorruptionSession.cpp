@@ -87,6 +87,11 @@ void CorruptionSession::frameHook()
         s.access.note_frame_start();
         return;
     }
+    if (s.probing)
+    {
+        s.access.note_frame_start();
+        return;
+    }
     if (s.running_ahead)
     {
         // A frame of a run ahead (#52): betweenFrames already holds the lock, and only the
@@ -108,6 +113,8 @@ void CorruptionSession::configureGuard()
     guard.set_detector_config(cfg);
     guard.on_journal = [this](const JournalEntry &e) { writeJournal(e); };
     guard.set_byte_blame(&rom_blame);
+    guard.set_still_check([this] { return stillScreenAnswers(); });
+    paint_watch.set_still_check([this] { return stillScreenAnswers(); });
     rom_blame.set_policy(recipe.rom_policy.value_or(RomPolicy::Revert), recipe.seed);
     instant.set_enabled(recipe.instant_revert.value_or(true) && instant_enabled);
     ahead->set_config(ahead_config(recipe, test_first_enabled));
@@ -366,6 +373,24 @@ void CorruptionSession::tryPending()
     recorder.accept(access.timeline()); // the try put everything back
     ahead->accept(access.timeline());
     last_try = TriedChange{ ++tries_made, std::move(c), std::move(result) };
+}
+
+bool CorruptionSession::stillScreenAnswers()
+{
+    bool tracing = tracer.tracing();
+    if (tracing)
+        tracer.note_jumps(false);
+    probing = true;
+    recorder.hold(true);
+    auto answer = button_probe.press(access, { code_map.mine().data(), code_map.mine().size() });
+    probing = false;
+    recorder.hold(false);
+    recorder.accept(access.timeline()); // everything is as it was
+    ahead->accept(access.timeline());
+    if (tracing)
+        tracer.note_jumps(true);
+    tracer.take_derail(); // one from the frames played ahead never happened
+    return answer.reacted;
 }
 
 void CorruptionSession::testAhead()

@@ -88,6 +88,11 @@ std::vector<uint8_t> build_no_nmi();
 // Wing and Chrono Trigger; the NMI handler switches it on again. While $7E:0010 is $42 the
 // handler doesn't: the game runs on behind a black screen.
 std::vector<uint8_t> build_blank_late();
+
+// Crash::None showing a still picture that waits for A, like a text box: the backdrop's colour
+// ($7E:0013) moves on when A goes down or up, and nothing else does. While $7E:0010 is $42 it
+// doesn't look at the buttons any more: the frame counter runs on, the picture is dead.
+std::vector<uint8_t> build_text_box();
 namespace derail
 {
 constexpr uint32_t kRoutine = 0x0060;   // INC $14 (E6 14)

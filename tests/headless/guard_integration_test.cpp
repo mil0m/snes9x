@@ -5,6 +5,7 @@
 #include "state_diag.h"
 #include "test_rom.h"
 
+#include "corrupt/button_probe.h"
 #include "corrupt/code_map.h"
 #include "corrupt/function_audition.h"
 #include "corrupt/core_access.h"
@@ -78,6 +79,19 @@ struct Harness
     CodeMap *map = nullptr;
     DerailWatch *watch = nullptr;
     std::vector<AheadResult> tests;
+    // The button probe (is a still picture a dead game?), wired like the app by ask_buttons().
+    ButtonProbe buttons;
+    std::vector<ProbeResult> probes;
+    bool probing = false;
+    void ask_buttons()
+    {
+        guard.set_still_check([this] {
+            probing = true;
+            probes.push_back(buttons.press(access));
+            probing = false;
+            return probes.back().reacted;
+        });
+    }
 
     Harness(testrom::Crash crash, Recipe recipe, PolicyKind policy)
         : Harness(testrom::build(crash), std::move(recipe), policy)
@@ -97,7 +111,8 @@ struct Harness
         guard.set_policy(policy);
         current = this;
         S9xCorruptFrameHook = [] {
-            current->engine.on_frame(current->rom);
+            if (!current->probing)
+                current->engine.on_frame(current->rom);
             current->access.note_frame_start();
         };
     }
@@ -326,6 +341,48 @@ TEST_CASE("the same game with a screen that stays black is caught")
     run_mashing(h, 600);
     REQUIRE_FALSE(h.outcomes.empty());
     CHECK(h.outcomes[0].summary.find("black screen") != std::string::npos);
+}
+
+TEST_CASE("a text box isn't a crash while it still answers to A")
+{
+    // The player presses B, which the text box ignores (run_mashing).
+    SUBCASE("without the button probe it is taken for one")
+    {
+        Harness h(testrom::build_text_box(), harmless_noise(), PolicyKind::Skip);
+        run_mashing(h, 700);
+        REQUIRE_FALSE(h.outcomes.empty());
+        CHECK(h.outcomes[0].verdict.signal == CrashSignal::FrozenPicture);
+    }
+    SUBCASE("with it nothing happens, and the game never notices")
+    {
+        Harness h(testrom::build_text_box(), harmless_noise(), PolicyKind::Skip);
+        h.ask_buttons();
+        run_mashing(h, 100);
+        uint8_t page = h.wram(0x13), count = h.wram(testrom::kFrameCounterAddr);
+        uint64_t frame = h.engine.current_frame();
+        run_mashing(h, 1200);
+        CHECK(h.outcomes.empty());
+        REQUIRE(h.probes.size() >= 3);
+        for (auto &p : h.probes)
+        {
+            CHECK(p.reacted);
+            CHECK(p.button == 0x0080);
+        }
+        CHECK(h.wram(0x13) == page);
+        CHECK(uint8_t(h.wram(testrom::kFrameCounterAddr) - count) == uint8_t(1200));
+        CHECK(h.engine.current_frame() == frame + 1200);
+        CHECK_FALSE(SnesCoreAccess::unseen());
+    }
+    SUBCASE("a text box that died is still caught")
+    {
+        Harness h(testrom::build_text_box(), trigger_at(100), PolicyKind::Skip);
+        h.ask_buttons();
+        run_mashing(h, 900);
+        REQUIRE_FALSE(h.outcomes.empty());
+        CHECK(h.outcomes[0].verdict.signal == CrashSignal::FrozenPicture);
+        REQUIRE_FALSE(h.probes.empty());
+        CHECK_FALSE(h.probes[0].reacted);
+    }
 }
 
 TEST_CASE("a crash that keeps happening: gives up, corruption off, game alive")

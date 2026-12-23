@@ -597,6 +597,35 @@ std::vector<uint8_t> build_blank_late()
     return rom;
 }
 
+std::vector<uint8_t> build_text_box()
+{
+    auto rom = build(Crash::None);
+    put(rom, 0x800C, { 0xA9, 0x81 });       // LDA #$81 before STA $4200: NMI and the automatic pad read
+    put(rom, 0x8030, { 0x4C, 0x40, 0x80 }); // nmi: JMP $8040
+    put(rom, 0x8040, {
+        0xE6, 0x11,       // INC $11      frame counter
+        0x9C, 0x21, 0x21, // STZ $2121    CGRAM colour 0, the backdrop
+        0xA5, 0x13,       // LDA $13
+        0x8D, 0x22, 0x21, // STA $2122
+        0x9C, 0x22, 0x21, // STZ $2122
+        0xA5, 0x10,       // LDA $10
+        0xC9, 0x42,       // CMP #$42
+        0xF0, 0x13,       // BEQ out
+        0xAD, 0x12, 0x42, // LDA $4212    wait for the pad read
+        0x4A,             // LSR A
+        0xB0, 0xFA,       // BCS -6
+        0xAD, 0x18, 0x42, // LDA $4218    A is bit 7
+        0x29, 0x80,       // AND #$80
+        0xC5, 0x12,       // CMP $12
+        0xF0, 0x04,       // BEQ out
+        0x85, 0x12,       // STA $12
+        0xE6, 0x13,       // INC $13      the next page
+        0x40,             // RTI          out ($8066)
+    });
+    fix_checksum(rom);
+    return rom;
+}
+
 std::vector<uint8_t> build_sound()
 {
     auto rom = build(Crash::None);

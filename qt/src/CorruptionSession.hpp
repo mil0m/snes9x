@@ -1,6 +1,7 @@
 #pragma once
 #include "CorruptionControl.hpp"
 #include "FrameGate.hpp"
+#include "corrupt/button_probe.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
 #include "corrupt/crash_guard.h"
@@ -352,6 +353,9 @@ class CorruptionSession
     std::optional<TriedChange> last_try;
     uint64_t tries_made = 0;
     corrupt::RunAhead try_runner;
+    corrupt::ButtonProbe button_probe;
+    bool probing = false; // the frame hook leaves the engine out: only the game plays
+    bool stillScreenAnswers();
     void tryPending();
     corrupt::MomentPlayer player;  // a kept moment playing back (#47)
     corrupt::MomentPlayer checker; // a kept moment checked unseen, as it's kept

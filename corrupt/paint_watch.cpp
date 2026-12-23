@@ -24,7 +24,10 @@ PaintWatch::Outcome PaintWatch::observe(const FrameSignals &frame)
     if (!watching)
         return out;
     out.entry = entry;
-    if (auto verdict = detector.observe(frames, frame))
+    auto verdict = detector.observe(frames, frame);
+    if (verdict && verdict->signal == CrashSignal::FrozenPicture && still_check && still_check())
+        verdict.reset(); // a screen waiting for a button
+    if (verdict)
     {
         out.result = Result::Crashed;
         out.verdict = verdict;

@@ -381,6 +381,8 @@ or reboots itself, it goes back to before the corruption that caused it, changes
 caused it, and plays on. You lose a second or two. A still screen nobody is touching (a
 menu, a text box) is never a crash: frozen and black screens only count while you press
 buttons. Black means that nothing at all is drawn; a dark scene with something in it isn't.
+A still picture gets one more chance: the app quietly tries every button for you, a couple of
+seconds ahead, and leaves the game alone if one of them makes something happen.
 
 The *stops drawing new frames* check watches the console's frame clock (its frame
 interrupt), so it waits until the game has used that clock. Some games never do: Star Wing

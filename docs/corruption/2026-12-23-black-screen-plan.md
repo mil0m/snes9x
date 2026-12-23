@@ -50,4 +50,5 @@ alarms* is what the detector says of the three untouched runs; *rollbacks* is ov
   test ROM that ends its frames with the screen off is caught when its picture goes black.
 - **Left: the frozen check's own false alarms.** A still screen that ignores the buttons for 5
   seconds is "frozen" (Lufia, and now Chrono Trigger, where the black check used to hide it; all 4
-  of Chrono's rollbacks are at that one place). Not new and not part of this.
+  of Chrono's rollbacks are at that one place). Not new and not part of this; fixed the same day in
+  `2026-12-23-still-screens-plan.md`.
