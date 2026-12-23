@@ -223,6 +223,12 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Tests: `tests/corrupt/{area_ops,patches}_test.cpp`, `tests/qt/area_image_test.cpp`.
 - Docs: `rom-corruption-plan` Phase 2; QA 21; starter `rom-region-shift`.
 
+**Time echo (#94)** - a rule sets its whole place back to what it held 1 to 600 frames ago.
+- Code: `corrupt/echo.{h,cpp}` (`EchoLog`: the place as each frame starts, before any rule writes, in shared 256-byte pages; `apply_echo`), op `echo` (an area op; `Op::frames_ago`), `RuleRuntime::echo`, so snapshots, rollbacks and tests ahead carry the past along; `Engine::on_frame` observes every echo rule, switched on or not. Rule editor page *Time echo* (seconds), `opWorksOn`. Starter `sprites-late.json`.
+- Tests: `tests/corrupt/echo_test.cpp`; `guard_integration_test.cpp` suite "time echo"; `tests/qt/rule_editor_test.cpp`.
+- Docs: `new-effects-plan` (2026-12-23); GUIDE "Time echo"; QA 79.
+- Gotchas: not the ROM, picture or sound: only corruption changes those. What an echo wrote is part of the past the next one reads. The first `frames_ago` frames of a run do nothing.
+
 **Code map and tracer (phase 3)** - learns which ROM bytes are opcode, operand, data or DMA by watching the game run.
 - Code: `corrupt/opcodes.cpp` (256-entry table, disassembler), `corrupt/code_map.cpp` (flags, RLE file `S9XCMAP1`, CodeMapKeeper, Library `codemap.<user>.bin`), `RomTracer` in `core_access.cpp` (wraps all 6x256 opcode entries). Core: `S9xRomFlags`, `S9xRomFetchFrom/To` (`cpuexec.cpp`), `S9xMarkRom` (`getset.h`), `dma.cpp` loop.
 - Tests: `tests/corrupt/{opcodes,code_map}_test.cpp`; `guard_integration_test.cpp` (lengths match core tables, marks byte for byte, chains with reset watch).
@@ -325,6 +331,12 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Measure: `--kill [seeds] [count]` (busiest functions off vs random opcodes vs clean, unguarded): 6 off in a minute left the game running and moving in 31 of 35 runs (Goof, Pocky, FE4, FF6), against 7 of 35 for random code bytes.
 - Docs: `functions-plan`; GUIDE "Turning the game's functions off"; QA 33.
 - Gotchas: switches only flip while corruption is on (the engine is the only writer during a run). The Functions page keeps its row order while shown and re-sorts when it's shown again, so nothing moves under the mouse. Off means `function_off()` (calls.h): the first byte is the return and the clean ROM's isn't, so a one-byte stub that only returns isn't counted as switched off.
+
+**Function audition (#95)** - on the Functions page, hold H (or *Hold to Turn Off*) and the selected function is off; let go and it's back; the arrow down goes on to the next.
+- Code: `corrupt/function_audition.{h,cpp}` (`FunctionAudition`: a kill switch's flip on, and `RomKeeper::settle` to put it back, which takes the byte out of the ROM's journal so no rollback turns it off again), session `holdFunctionOff`, `FunctionSource::holdOff`, `FunctionsPage::eventFilter`.
+- Tests: `tests/corrupt/function_audition_test.cpp`; `guard_integration_test.cpp` suite "kill switches"; `tests/qt/functions_page_test.cpp`.
+- Docs: `new-effects-plan`; GUIDE "Turning the game's functions off"; QA 80.
+- Gotchas: focus leaving the table, hiding the page and closing it all let go: a key's release goes to whoever has the focus. A paused game shows nothing, and the page says so.
 
 **Function bodies and guards (#58)** - where each function's code ends, walked from its entry over the code map (no tracer cost), and guards: the bodies of functions in play (a switch, a protect, or switched off from the window) are skipped by every rule and by paint.
 - Code: `corrupt/function_body.cpp` (`function_body`/`function_bodies`: opcodes the map knows only, branches both ways, `BRA`/`BRL`, `JMP $abs` in its bank via `RomAddresses`, past calls when what follows ran, stops at returns, indirect and long jumps, 4 KB cap); `corrupt/function_guard.cpp` (`functions_in_play`, `guard_mask` with deep = callees through the call log, `guard_cleanup`, `own_bytes`, overlay `function_marks`/`function_at`); `Protect` and `Recipe::protects` (`"protect"`: entry, deep); `Engine::set_guarded` (rules and patches skip it via `rules_locked`; switches, pins don't); `HotMask::add`/`count`. Session: `findBodies` (every 5 s when the call log or map grew, on the clean ROM), `rebuildGuard` (when dirty and every 5 s; cleans guarded bytes with `rom.settle`), paint's "Kept N bytes as they were: guarded by …", `window_off`; Functions window *Size* column, *Protect* / *And what it calls*, *Show in ROM*; viewer overlay *Functions* (`MemoryPane::Overlay::Functions`, `snap.functions`, `snap.function_list`) and hover "in function …"; `MemoryViewer::showRange`; the ROM line's "(N off, M guarded)".
@@ -444,6 +456,28 @@ them. Plan and numbers `2026-12-23-game-data-plan.md`; GUIDE "States"; QA 78.
   `--state-rules [seeds] [moments]` (the op through the engine with the guard on).
 - Not seen: states tested with compares (`CMP`/`BEQ`), `RTS` through a pushed address, states
   in save RAM.
+
+### Work RAM by behaviour (#96)
+
+A rule on work RAM can pick only bytes of some kinds, by what the game does with them: still,
+flag, counter, smooth, jumpy. Plan and numbers `2026-12-23-new-effects-plan.md`; GUIDE "Picking
+bytes by what the game does with them"; QA 81.
+- `corrupt/ram_behaviour.{h,cpp}`: `RamBehaviour` compares work RAM as a frame starts (`look`)
+  with how the frame hook left it (`wrote`), so it sees the game's changes and not a rule's; two
+  windows of 300 frames, judged together; about 20 us a frame. `skip()` wherever RAM jumps (a
+  state loaded, a rollback, an instant revert). Always on in the app, never saved.
+- `Rule::behaviour` (`RamKindSet`; JSON `"behaviour"`), `Engine::set_ram_kinds`; the list is taken
+  when the rule first fires and again in each 300 frames of the run, only ever forwards (a test
+  ahead takes the one the game then uses). Sticky picks stay.
+- App: `CorruptionSession::ramKinds`, the rule editor's *Aim (work RAM, by what the game does)*
+  with counts for the rule's place.
+- Tests: `tests/corrupt/ram_behaviour_test.cpp`, `tests/qt/rule_editor_test.cpp`. Smoke:
+  `--ram-kinds [seeds] [moments]` (each kind against any byte, from the same moments and seeds).
+- Measured (96 runs a kind, four games): not a safety option. Rollbacks: any byte 9, still 6,
+  counter 3, smooth 73, jumpy 75, flag 91; the picture differs in 44% of frames for any byte, 78
+  to 89% for the kinds in use.
+- Not repeatable from the seed alone: which bytes are of a kind depends on the seconds played
+  before. A kept moment is (it keeps the writes).
 
 ### The picture chip as a memory (#88)
 
@@ -649,6 +683,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `--learn [held=3] [from=0]`: crash-map learning, then held-out seeds plain vs avoid vs random control.
 - `--dump <dir>`: write raw `.bin` per target (needs a recipe and frames; used for viewer pictures).
 - `--states`: state variables (#28): the same with the work RAM reads before each jump; prints the variables, their places and values, and what finding costs (`CORRUPT_STATES_OUT=<file>` writes the library's file). `--state-jumps [seeds] [moments]` and `--state-rules [seeds] [moments]` measure state jumps (#33): see the plan.
+- `--ram-kinds [seeds=6] [moments=4]`: does aiming at work RAM by behaviour (#96) help? Rollbacks and changed pictures per kind against any byte, with a sign test, and the watch's cost.
 - `--tables`: ROM tables (#27): columns, records and stride, from indexed reads. `--records [seeds] [moments]` measures record ops (#36, not built); `CORRUPT_ARMS=shuffle,scatter` plays only those arms.
 - `--scripts`: script engines (#43): the pseudo-player plays `frames` frames while the tracer notes every indirect jump with the ROM reads before it; prints the engines found (rule, commands with lengths, places, how much is read forwards), the candidates kept, and what the log costs against the tracer alone. Plan `2026-11-23-script-engines-plan.md`.
 - `--clip <dir> [seeds=3]`: pictures for the docs page (#87). The pseudo-player plays `CORRUPT_CLIP_LEAD` frames (learning the code map, jump tables and functions), then the same buttons clean and per seed with the recipe; writes `frames` PNGs each, from a second before the first visible difference. Prints how far each seed goes from clean. `CORRUPT_CLIP_MENUS`, `CORRUPT_CLIP_SKIP`, `CORRUPT_CLIP_ONLY`.

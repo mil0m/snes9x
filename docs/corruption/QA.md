@@ -1329,3 +1329,43 @@ Needs Star Wing (Starwing or Star Fox) or another SuperFX game. Plan:
    - [ ] You can tell some apart: enemies, the player, the game's mode.
 7. While it runs, note the number on the ROM page; stop with Back to Normal and play on.
    - [ ] The number doesn't grow while corrupted; after Back to Normal it can again.
+
+## 79. Time echo (#94)
+1. Load the **Sprites late** starter in a game with a character you steer, Corrupt.
+   - [ ] After half a second every sprite trails half a second behind; the background and the game don't.
+2. Edit its rule. Set **How long ago** to 2 s.
+   - [ ] The line at the bottom says *back to 2 s ago*, and the sprites trail by 2 s.
+3. In the same rule, pick **rom** under Memory.
+   - [ ] What goes back to Random value and a line says why. In the list, *Time echo* is greyed for the ROM and its tooltip says why.
+4. Memory page, *vram*: draw a rectangle on some tiles, **+ Rule**, *Time echo*, 3 s, every 180 frames. Walk into another room.
+   - [ ] Every 3 seconds, tiles of a moment ago come back there.
+5. A crash with an echo on *wram*: press **It Crashed**.
+   - [ ] It goes back and plays on, and the echo goes on.
+
+## 80. Hold a function off (#95)
+1. Settings, General: untick **Pause emulation when window is not focused**. Corrupt with an empty recipe, Workshop, Functions. Select a busy function and hold **H**.
+   - [ ] It goes off at once, its Off box is ticked while you hold, and the line says so. Let go: it's back.
+2. Hold H and press the arrow down a few times.
+   - [ ] One at a time: each comes back when the next goes off.
+3. Hold **Hold to Turn Off (H)** with the mouse, then drag off the button and let go.
+   - [ ] The same, and it's back.
+4. Hold H and switch to another window (Cmd+Tab); again and close the Workshop.
+   - [ ] The function is back both times.
+5. Hold H on one that stops the game for good, let go, press **It Crashed**.
+   - [ ] The game goes back and plays on, and the function is on.
+6. Tick the setting again and hold H.
+   - [ ] The line says the game is paused and which setting to change.
+7. The recipe after all this.
+   - [ ] Not edited: no switch in it.
+
+## 81. Work RAM by behaviour (#96)
+1. Open a game and at once Add Rule…, *wram*, Random value.
+   - [ ] **Aim (work RAM, by what the game does)** has five boxes without numbers, and says to let the game play for 5 seconds.
+2. Cancel, play 10 seconds, open it again.
+   - [ ] Each box has a number; together they are the size of the place. Change From and to: the numbers follow.
+3. Tick **Smooth** only, 1 byte every 30 frames, OK, Corrupt, and play.
+   - [ ] Things that move or fade go wrong. The rule's line says *only smooth bytes*.
+4. The same with only **Counter**, then only **Flag**.
+   - [ ] They feel different from each other.
+5. Pick *Fill* under What; then *vram* under Memory.
+   - [ ] The boxes go away both times.

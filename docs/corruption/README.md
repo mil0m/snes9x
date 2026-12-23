@@ -152,6 +152,7 @@ tied to an area in the file: the painted bytes inside an area's place are its pa
 | `branch_flip` | | `rom`: a conditional branch goes the other way |
 | `nop_out` | | `rom`: the whole instruction becomes NOPs |
 | `pointer_swap` | `reach` (`seen`, default, or `likely`), `mutual` (default false) | `rom`: a jump table entry gets another routine its dispatcher went to; `count` is entries |
+| `echo` | `frames_ago` (1–600, default 60) | wram, sram, vram, oam, cgram, aram: the whole place gets what it held that many frames ago; `intensity` below 1 is the chance that it happens; not with `at_load` |
 | `state_jump` | `engine` (optional: the ROM offset of one jump, `"0x01100E"`; else any) | `wram`: a state variable gets another value it has held, picking another routine; `count` is variables |
 
 `shift` to `fill` act on the whole area at once and ignore `count` and `pick`.
@@ -180,7 +181,9 @@ tested before it lands, also in a recipe with `"test_first": 0`; `false`: never,
 the rule fires; left out: as the recipe says), and for `rom` rules, aiming by the code map: `role`
 (`opcode`, `operand`, `code`, `data`, `dma`, `used`), `classes` and `except` (lists of
 `arith`, `logic`, `shift`, `compare`, `load`, `store`, `transfer`, `branch`, `jump`,
-`return`, `stack`, `flags`, `width`, `block`, `misc`).
+`return`, `stack`, `flags`, `width`, `block`, `misc`). For `wram` rules, `behaviour` (#96): a
+list of `still`, `flag`, `counter`, `smooth`, `jumpy`; the rule picks only bytes the game was
+seen treating so in the last 5 to 10 seconds. Not with the whole-area ops or `state_jump`.
 
 **Strength map, per rule, optional** (UX-19): `strength_map`, a list of inputs that move the
 rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value": ...}`.

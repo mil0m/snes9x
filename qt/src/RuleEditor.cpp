@@ -1128,7 +1128,8 @@ void RuleEditor::buildForm()
     ui::setTone(kinds_none, ui::Tone::Warning);
     column(ram_box)->addWidget(kinds_none);
     column(ram_box)->addWidget(hint_label(tr("None ticked: any byte. The number is how many there are in this place now; "
-                                             "the rule looks again every 5 seconds."),
+                                             "the rule looks again every 5 seconds. Bytes the game uses do more than any byte, "
+                                             "and crash it more often."),
                                           ram_box));
     layout->addWidget(ram_box);
     // Leaving instructions out starts from the ones that almost always crash.

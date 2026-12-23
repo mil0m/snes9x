@@ -4341,7 +4341,8 @@ int run_state_rules(const Recipe &recipe, int frames, int seeds, int moments)
 // work RAM every 30 frames, any byte against only one kind. Prints per kind the rollbacks, the
 // runs still moving at the end, and in how many frames the picture differs from the untouched
 // run; and against any byte, in how many pairs it had fewer or more rollbacks (two-sided sign
-// test). The recipe file isn't used. Also what the watch costs a frame.
+// test); "none" writes nothing, so its rollbacks are the guard's own. CORRUPT_ARMS=any,none plays
+// only those. The recipe file isn't used. Also what the watch costs a frame.
 int run_ram_kinds(int frames, int seeds, int moments)
 {
     int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
@@ -4352,6 +4353,7 @@ int run_ram_kinds(int frames, int seeds, int moments)
     {
         int rollbacks = 0;
         bool gave_up = false, moving = false;
+        int blanked = 0; // frames that ended with the screen off
         std::vector<uint64_t> pictures;
     };
     auto play = [&](const std::vector<Pads> &pads, const Recipe *r) {
@@ -4362,7 +4364,9 @@ int run_ram_kinds(int frames, int seeds, int moments)
         if (r)
         {
             guard.set_policy(PolicyKind::Reroll);
-            guard.set_detector_config(DetectorConfig{});
+            DetectorConfig detect;
+            detect.black_frames = 0; // it takes games that end each frame with the screen off for black
+            guard.set_detector_config(detect);
             engine.set_recipe(*r);
             start_run();
             guard.between_frames(engine, access);
@@ -4392,6 +4396,7 @@ int run_ram_kinds(int frames, int seeds, int moments)
                 moving_late += i + 300 >= pads.size() && signals.picture_hash != picture;
                 picture = signals.picture_hash;
             }
+            out.blanked += signals.forced_blank || signals.brightness == 0;
             out.pictures.push_back(picture);
             if (!r)
                 continue;
@@ -4400,6 +4405,8 @@ int run_ram_kinds(int frames, int seeds, int moments)
                 continue;
             out.rollbacks++;
             watch.skip();
+            if (getenv("CORRUPT_KINDS_WHY"))
+                printf("why      %s seed %llu, frame %zu: %s\n", r->name.c_str(), (unsigned long long)r->seed, i, what.summary.c_str());
             if (what.kind == GuardOutcome::GaveUp)
             {
                 out.gave_up = true;
@@ -4446,7 +4453,11 @@ int run_ram_kinds(int frames, int seeds, int moments)
         std::array<size_t, kRamKinds> many{};
         for (auto kind : k.watched.kinds())
             many[kind]++;
-        printf("moment   %zu:", kept.size() + 1);
+        size_t changes = 0;
+        for (size_t i = 1; i < k.base.pictures.size(); i++)
+            changes += k.base.pictures[i] != k.base.pictures[i - 1];
+        printf("moment   %zu: untouched, the picture changes in %zu of %d frames, the screen is off at the end of %d;",
+               kept.size() + 1, changes, frames, k.base.blanked);
         for (int i = 0; i < kRamKinds; i++)
             printf(" %zu %s%s", many[size_t(i)], ram_kind_name(RamKind(i)), i + 1 < kRamKinds ? "," : " bytes\n");
         kept.push_back(std::move(k));
@@ -4459,9 +4470,11 @@ int run_ram_kinds(int frames, int seeds, int moments)
         int runs = 0, rollbacks = 0, gave_up = 0, moving = 0, differs = 0, fewer = 0, more = 0;
         size_t frames = 0;
     };
-    std::vector<Arm> arms = { { "any", 0 } };
+    std::vector<Arm> arms = { { "any", 0 }, { "none", 0 } };
     for (int i = 0; i < kRamKinds; i++)
         arms.push_back({ ram_kind_name(RamKind(i)), kind_bit(RamKind(i)) });
+    if (auto only = getenv("CORRUPT_ARMS"))
+        std::erase_if(arms, [&](const Arm &a) { return ("," + std::string(only) + ",").find("," + a.name + ",") == std::string::npos; });
     for (auto &k : kept)
         for (int seed = 1; seed <= seeds; seed++)
         {
@@ -4481,6 +4494,7 @@ int run_ram_kinds(int frames, int seeds, int moments)
                 rule.when.every = 30;
                 rule.count = 3;
                 rule.behaviour = arm.kinds;
+                rule.enabled = arm.name != "none"; // what the guard does by itself
                 r.rules = { rule };
                 headless::load_state(k.state);
                 watch = k.watched;
@@ -4495,7 +4509,7 @@ int run_ram_kinds(int frames, int seeds, int moments)
                 arm.moving += got.moving;
                 arm.differs += other > 0;
                 arm.frames += other;
-                if (!arm.kinds)
+                if (arm.name == "any")
                     any = got.rollbacks;
                 arm.fewer += got.rollbacks < any;
                 arm.more += got.rollbacks > any;

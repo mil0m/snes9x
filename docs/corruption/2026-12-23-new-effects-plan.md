@@ -1,6 +1,6 @@
 # Three effects: time echo, function audition, aim at RAM by behaviour (#94, #95, #96)
 
-**Status (2026-12-23):** taken by Erik (with Claude). Ideas 6, 8 and 4 of
+**Status (2026-12-23):** built by Erik (with Claude); see *How it went*. Ideas 6, 8 and 4 of
 [horizons](./2026-10-31-horizons.md#ideas-from-a-walk-through-the-app-2026-12-11). Built in the
 order below, one commit each.
 
@@ -89,3 +89,48 @@ in a tooltip or the guide that the runs don't show.
 1. This plan, claimed on master.
 2. #94, #95, #96: tests first, then engine, then app.
 3. The measurements above, the docs (FEATURES, GUIDE, README, QA) and *How it went*.
+
+## How it went
+
+**#94 Time echo** (2026-12-23). As planned. On Super Mario World the *Sprites late* starter changed
+the picture in 1,511 of 1,800 frames and nothing in work RAM: the game never noticed. All of video
+RAM set back 10 seconds, once, showed in 263 frames, against 729 for filling it with zeros. Remembering 10 seconds of all of work and
+video RAM costs about 0.02 ms a frame. The
+only surprise was in the rule editor, where an op can now work on some memories and not others:
+such an op is greyed with the reason, instead of hidden.
+
+**#95 Function audition** (2026-12-23). As planned, with one change. Turning a function back on
+with a second flip would have left both in the ROM's journal, so a rollback to a moment while it
+was held would have turned it off again, with nobody holding the key. Letting go now settles the byte
+(`RomKeeper::settle`), which takes it out of the journal.
+
+**#96 Aim at RAM by behaviour** (2026-12-23). Built as planned; the watch costs about 20 us a
+frame. The idea behind it, that smooth bytes survive better, **is wrong**. 96 runs a kind (four
+games, four moments, six seeds), guard on, against *any byte* from the same moments and seeds:
+
+| Picks | Rollbacks | Pairs with fewer / more than any byte | Still moving at the end | Frames where the picture differs |
+|---|---|---|---|---|
+| nothing (control) | 0 | 7 / 0 | 96 | 4% |
+| any byte | 9 | | 86 | 44% |
+| still | 6 | 7 / 4 | 79 | 40% |
+| flag | 91 | 6 / 51 | 56 | 78% |
+| counter | 3 | 7 / 3 | 72 | 89% |
+| smooth | 73 | 6 / 39 (p < 0.001, the wrong way) | 50 | 84% |
+| jumpy | 75 | 4 / 37 | 53 | 79% |
+
+- **Why:** 74 to 99.8% of work RAM is *still* at any moment, so *any byte* mostly hits bytes the
+  game isn't using. Aiming at bytes in use does far more to the picture and crashes far more.
+  Among the kinds in use, smooth is no safer than jumpy (73 and 75).
+- **Counter stands out**, though nobody asked beforehand, so it's a hint and not a result: the
+  most change to the picture and few rollbacks. On Chrono Trigger, though, only 5 of 24 such runs
+  still moved at the end. There are few counters (3 to 87 bytes), so runs hit the same ones often.
+- So the app says that aiming at bytes in use does more and crashes more, and claims no safety.
+- The control's 4% is Star Wing, which doesn't always replay exactly the same.
+
+**Found on the way: the guard's black-screen check is wrong for some games.** The first
+measurement had exactly two rollbacks in nearly every run on Star Wing and Chrono Trigger, whatever
+was picked, always at the same frames. Those games switch the screen off at the end of each frame
+(1,800 of 1,800 on Star Wing, 1,284 to 1,800 on Chrono) while the picture keeps changing, and
+`CrashDetector` takes *off as the frame ends* for a black screen: with corruption on, 8 seconds of
+play with button presses is "a crash". The numbers above are from a second measurement with that
+check off (`black_frames = 0`) for every game. Not fixed here.

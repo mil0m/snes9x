@@ -320,13 +320,14 @@ that rule only.
   *Add / subtract* (−2..2 is a gentle nudge), *Flip bits*, *Swap bytes*, *Copy a block*,
   *Freeze* (stuck timers, infinite health), *Shuffle a window*. **Areas, like a picture**:
   *Shift*, *Flip*, *Levels*, *Filter*, *Stamp*, *Fill* (see *Editing memory like a picture*;
-  best on graphics). **Code: the ROM only**: *Swap opcodes*, *Flip branches*, *NOP out*,
+  best on graphics), and *Time echo* (see below). **Code: the ROM only**: *Swap opcodes*, *Flip branches*, *NOP out*,
   *Swap pointers in jump tables*, *Turn functions off* (see *Corrupting the ROM*). The code
   ones are listed only when **Where** is rom; switch away from the ROM with one picked and it
   becomes *Random value*, with a line saying why. A memory the game doesn't have (save RAM
   on a cartridge without a battery) isn't listed under **Memory** either. Hover an entry in the list to see what it
   does and which memory it works on.
-- **Aim** (ROM only): pick bytes by what they are. See *Corrupting the ROM*.
+- **Aim**: pick bytes by what they are. For the ROM, see *Corrupting the ROM*. For work RAM,
+  by what the game does with them; see *Picking bytes by what the game does with them* below.
 - **When**: every N frames (60 is about a second), a chance per frame, once at a frame,
   when I press a button, or once when the run starts (for the ROM: the classic way, see below).
   **Only between frames** limits it to part of the run.
@@ -336,6 +337,41 @@ that rule only.
 
 The line at the bottom says the rule in words; OK stays off until it's valid, and the
 red line says why.
+
+### Time echo: back to a moment ago
+
+*Time echo* sets its area back to what it held a moment ago; **How long ago** says how long, from
+one frame to 10 seconds. **When** makes the difference:
+- **Every frame:** the area is always that late. The **Sprites late** starter shows every
+  sprite half a second behind, while the game itself plays on as if nothing happened.
+- **Now and then** (every 2 seconds, or on a button): the area jumps back, and the game goes on
+  from there.
+
+It works on work RAM, save RAM, video RAM, sprites, colours and sound RAM. Not on the ROM or the
+picture and sound settings, which only corruption changes: use *Revert* or *Back on after* there.
+Nothing happens until the run is as old as the echo is long. In work RAM, keep the area small: a
+whole memory from another moment is more than most games survive.
+
+### Picking bytes by what the game does with them
+
+For work RAM, **Aim** in the rule editor has five boxes. Tick some and the rule picks only bytes
+of those kinds; tick none and it's any byte, as before.
+- **Still:** the game hasn't changed it in the last 5 to 10 seconds.
+- **Flag:** it switches between two values.
+- **Counter:** it changes by the same step nearly every time, like a timer.
+- **Smooth:** it moves in small steps, like a position or a speed.
+- **Jumpy:** it changes in any other way.
+
+The number after each is how many there are in the rule's place right now. The app learns this by
+watching the game play for 5 seconds, and the rule looks again every 5 seconds, since the next
+room uses other bytes. So the same recipe and seed can pick other bytes when what you played just
+before was different.
+
+**It does more, and crashes more.** Most of work RAM stands still at any moment, so a rule on any
+byte mostly hits bytes the game isn't using. In tests on four games, *Smooth*, *Flag* and *Jumpy*
+changed the picture in about twice as many frames as any byte, and the crash guard had to go back
+8 to 10 times as often. *Counter* changed the picture the most and seldom crashed a game, but
+could leave it stuck.
 
 ## When the game crashes
 
@@ -771,6 +807,13 @@ see theirs with who named it: *jump (erik)*. Then pick a button (**Button 1** to
 that button turns it off and on again while you play (in the panel's **Buttons**, or on
 the remote page). **Starts off** has it off from the start of every run. **Save** to
 keep it.
+
+**Going through them quickly.** Select a function in the table and hold **H**: it's off while
+you hold, and back the moment you let go. Keep holding and press the arrow down to go on to the
+next one. **Hold to Turn Off (H)** under the table does the same with the mouse. Nothing goes in
+the recipe, and a function you had already switched off stays off. The game has to run while you
+do it: if it pauses when you click in the Workshop, untick *Pause emulation when window is not
+focused* in the settings (General).
 
 **Finding one again.** Type in **Find by address or name**, and pick what to **Show**
 beside it: *Running now* (ran in the last 5 seconds), *Off*, *In play* (a switch, a button,
