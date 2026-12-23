@@ -1167,6 +1167,30 @@ TEST_SUITE("jump tables in the real core")
         }
     }
 
+    TEST_CASE("the tracer finds the table two instructions read with one index (#27)")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_dispatch()));
+        CodeMap map(Memory.CalculatedSize);
+        TableLog log;
+        RomTracer tracer;
+        REQUIRE(tracer.start(map));
+        headless::run_frames(20);
+        CHECK(log.all().empty()); // nothing until asked
+        tracer.note_tables(&log);
+        headless::run_frames(20);
+        tracer.stop();
+        size_t noted = log.all().size();
+        headless::run_frames(5);
+        CHECK(log.all().size() == noted);
+        auto tables = find_tables(log);
+        REQUIRE(tables.size() == 1); // LDA $9200,X and LDA $9201,X
+        CHECK(tables[0].columns.size() == 2);
+        CHECK(tables[0].columns[0].zero == dp::kRamTable);
+        CHECK(tables[0].records.size() == size_t(dp::kEntries));
+        CHECK(tables[0].stride == 2);
+    }
+
     TEST_CASE("the tracer finds both script engines, their commands and lengths (#43)")
     {
         namespace sc = testrom::script;

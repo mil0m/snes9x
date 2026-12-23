@@ -7,6 +7,7 @@
 #include "memory_map.h"
 #include "memory_watch.h"
 #include "script_engines.h"
+#include "tables.h"
 #include "state_vars.h"
 
 namespace corrupt
@@ -155,6 +156,8 @@ class RomTracer
     // run's start, a rollback, a state loaded), so the same run always aims the same.
     static bool state_in_play(uint32_t address);
     static void forget_state_reads();
+    // Indexed reads from ROM, for finding tables (#27); null stops.
+    void note_tables(TableLog *log);
     std::optional<DerailWatch::Note> take_derail();
 
     // Every entry of the CPU's six opcode tables, for tests: what the tracer and the reset

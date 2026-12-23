@@ -78,6 +78,41 @@ runs.
 - **Finding runs between frames**, so it looks at one jump a frame, and only at those with news.
 - **No new guard rules.** A state jump is a RAM write like any other: the guard rolls it back.
 
+## Tables (#27) and record ops (#36)
+
+**What the tracer notes**: every indexed read from ROM (`LDA $9200,X` and its family, `,Y` and
+long `,X`): the instruction, which index it had, and where in the ROM index 0 would be. Reads
+through a pointer (`LDA ($10),Y`) are left out: there the pointer moves, which is how scripts
+and compressed data are read.
+
+**What a table is.** One instruction reads one *column*: the same field of whichever record the
+index picks. Instructions near each other that had the same indexes read the same record, so
+their columns make one table; two instructions reading the same column join their tables. This
+says nothing about how the columns lie: fields side by side in a record and one array per field
+both fit. The stride is the greatest common divisor of the distances between indexes. An
+instruction that ran through more than 512 indexes is a copy loop, not a table.
+
+**Record ops**, on records the game was seen reading:
+- *swap*: two records trade places, every column;
+- *shuffle a column*: one field, its values dealt out anew;
+- *nudge a field*: one field of one record, a little up or down.
+
+### The bar for record ops
+
+`corrupt-smoke --records`: the same moments, tables the game reads within the next seconds,
+one change each, unguarded, 30 s: *swap*, *shuffle*, *nudge*, *random bytes* in the same places
+as the swap, *nothing*. What counts is **moving and visible**: the game still moves at the end,
+and at some point at least 2% of the picture differs from the clean run for half a second.
+Record ops are built if swap or shuffle does that in clearly more pairs than random bytes over
+all four games (sign test, p < 0.05 after halving for two tries, so 0.025). Set before any
+numbers; the worry is that random data bytes seldom crash either (scripts tied that way in #44
+outside FF6).
+
+**Added after the first run, before the second**: shuffle passed, but it changes a whole column
+and the random arm only as many bytes as a swap, so it may have won by size. Second run, new
+moments: shuffle against random bytes in *exactly the places the shuffle changed*, and *nudge*
+now moves its field in every record. An op is built only if it also beats that (p < 0.025).
+
 ## How it went
 
 ### Steps 1 and 2: state variables, and the experiment (23 Dec)
@@ -164,3 +199,50 @@ bytes in 8 KB seldom land on one, and when they did it wasn't what crashed. What
 is the stack and pointers, which have no list of values they have held. Whoever wants a RAM rule
 that respects states uses the state jump. It only makes sense again if the tracer learns
 *pointers* and index variables in general, not just the ones that pick routines.
+
+### Step 4: tables found (#27), record ops not built (#36) (23 Dec)
+
+**Found** in 6,000 frames (`corrupt-smoke --tables`), with no cost that could be measured:
+
+| game | tables | with several columns | for example |
+|---|---|---|---|
+| Goof Troop | 47 | 19 | `$83:8BB1`, 5 records of 7 bytes, 4 fields known |
+| Pocky & Rocky | 39 | 11 | `$82:F90F`, 6 records of 14 bytes, 5 fields known |
+| FE4 | 73 | 29 | `$C0:83C7`, 89 records of 4 bytes |
+| FF6 | 77 | 32 | `$C0:CD6C`, 12 records of 12 bytes, 6 fields known |
+
+(Counted before stretches read by many short loops, thousands of one-byte "records", were left
+out: packed data, not tables. Without them there are a few less.)
+
+**First run** (`--records 10 5`, 200 runs an arm, 30 s each), moving and visible:
+
+| of 200 runs | swap | shuffle | nudge one field | random, where the swap wrote |
+|---|---|---|---|---|
+| moving and visible | 34 | 60 | 28 | 35 |
+| alone / random alone | 18 / 19 | 38 / 13 | | |
+
+Swapping two records is no better than random bytes in the same places. Shuffle passed, but by
+changing a whole column against a swap's few bytes.
+
+**Second run**, new moments, with random bytes in exactly the places the shuffle changed, and
+the nudge in every record:
+
+| moving and visible | shuffle | nudge | random, same places | shuffle alone / random alone | nudge alone / random alone |
+|---|---|---|---|---|---|
+| Goof Troop | 17 of 50 | 18 | 19 | 2 / 4 | 2 / 3 |
+| Pocky & Rocky | 18 | 13 | 13 | 6 / 1 | 5 / 5 |
+| FE4 | 18 | 13 | 19 | 2 / 3 | 0 / 6 |
+| FF6 | 20 | 19 | 22 | 4 / 6 | 6 / 9 |
+| **all** | **73** of 200 | 63 | **73** | **14 / 14** | 13 / 23 |
+
+A dead heat, so **record ops aren't built**. A random byte in a data table seldom stops a game
+(175 of 200 still moved, 183 with shuffle), so there is little for a gentler change to save.
+State values are different: there a wrong one is a jump into nowhere. It may still *look* better
+to shuffle a table of colours or stats than to fill it with noise; the measure can't see that,
+and it would take people's ratings (#83) to show it.
+
+**What stays**: the finder (`corrupt/tables.{h,cpp}`, `RomTracer::note_tables`, off in the app)
+and its two measuring modes. **A lead for later**: what mattered was *where*. About a third of the
+changes to a table the game was reading just then were visible within 30 s and left it moving.
+Whether that beats the code map's *aim at data* hasn't been measured; if it does, "tables in use
+now" is worth having as an aim for any rule.

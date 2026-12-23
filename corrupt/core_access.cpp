@@ -72,6 +72,7 @@ JumpLog *jumps = nullptr;   // where indirect jumps are noted, if anywhere
 CallLog *calls = nullptr;   // where calls are noted, if anywhere (#26)
 ScriptLog *scripts = nullptr; // where indirect jumps and the ROM reads before them go, if anywhere (#43)
 StateLog *states = nullptr;   // the same jumps and the work RAM reads before them, if anywhere (#28)
+TableLog *tables_read = nullptr; // indexed reads from ROM, if anywhere (#27)
 bool learning_states = true;
 std::vector<uint32_t> state_read_at; // per work RAM byte, the frame it was last read before a jump (0: never)
 uint32_t state_frame = 1;
@@ -228,6 +229,22 @@ void note_jump(uint8 op)
         jumps->note(site, op, pointer, target);
 }
 
+// An indexed read is about to run (PC is past its opcode): where it reads, if that's ROM.
+void note_table(uint8 op, bool m8, bool x8)
+{
+    uint32 pb = uint32(Registers.PB) << 16;
+    uint16 pc = Registers.PCw;
+    uint32_t site = rom_offset_of(pb | uint16(pc - 1));
+    const uint8 *lo = byte_at(pb | pc), *hi = byte_at(pb | uint16(pc + 1));
+    const uint8 *bank = indexed_long(op) ? byte_at(pb | uint16(pc + 2)) : &Registers.DB;
+    if (site == kNoEntry || !lo || !hi || !bank)
+        return;
+    uint16 index = indexed_by_y(op) ? Registers.Y.W : Registers.X.W;
+    uint32 at = (uint32(*bank) << 16 | uint32(*hi) << 8 | *lo) + index;
+    if (uint32_t o = rom_offset_of(at & 0xFFFFFF); o != kNoEntry)
+        tables_read->note(site, o, index, !(op == 0xBC || op == 0xBE ? x8 : m8));
+}
+
 // A JSR $abs or JSL $long from ROM is about to run (PC is past its opcode): note the call
 // site and the function's entry, both ROM offsets. Calls into RAM or I/O aren't noted.
 void note_call(uint8 op)
@@ -280,6 +297,8 @@ void trace_slow(uint8 op)
     bool e = CheckEmulation();
     bool m8 = e || CheckMemory();
     bool x8 = e || CheckIndex();
+    if (tables_read && indexed_read(op))
+        note_table(op, m8, x8);
     int length = op_length(op, m8, x8);
     uint8 w = width_flag(op, m8, x8);
     uint16 pc = uint16(Registers.PCw - 1);
@@ -362,6 +381,9 @@ void traced()
         constexpr bool x8 = T == 0 || T == 1 || T == 3;
         constexpr int length = op_length(uint8_t(Op), m8, x8);
         constexpr uint8 w = width_flag(uint8_t(Op), m8, x8);
+        if constexpr (indexed_read(uint8_t(Op)))
+            if (tables_read)
+                note_table(uint8(Op), m8, x8);
         uintptr_t o = uintptr_t(CPU.PCBase + uint16(Registers.PCw - 1)) - uintptr_t(Memory.ROM);
         if (o < Memory.CalculatedSize && length <= Memory.CalculatedSize - o)
         {
@@ -954,6 +976,7 @@ void RomTracer::stop()
     rom_trace::calls = nullptr;
     rom_trace::scripts = nullptr;
     rom_trace::states = nullptr;
+    rom_trace::tables_read = nullptr;
     S9xWramWritten = nullptr;
     rom_trace::written.clear();
     rom_trace::state_read_at.clear();
@@ -989,6 +1012,12 @@ void RomTracer::note_states(StateLog *log, std::span<const uint8_t> clean)
     rom_trace::state_frame = 1;
     rom_trace::learning_states = true;
     paused_states = nullptr;
+}
+
+void RomTracer::note_tables(TableLog *log)
+{
+    if (mine)
+        rom_trace::tables_read = log;
 }
 
 void RomTracer::learn_states(bool on)

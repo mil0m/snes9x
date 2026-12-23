@@ -1,7 +1,7 @@
 // End-to-end check of the corruption engine inside the real emulator, no window
 // needed:
 //
-//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --states | --state-jumps [seeds] [moments] | --state-rules [seeds] [moments] | --picture [seeds] [dir] | --sound [seeds] [dir] | --find [every] [targets]]
+//   corrupt-smoke <rom> <recipe.json> [frames=600] [warmup=600] [--guard | --instant [seeds] | --ahead [seeds] | --ahead-spread [seeds] | --keep [seeds] | --eyes [seeds] | --derail-fp [learn] | --learn [held=3] [from=0] | --replay | --copies | --map | --access [dir] | --codemap [file] | --jumps [file] | --calls | --bodies | --kill [seeds] [count] | --change [seeds] [count] | --risk [count] [trial] [number|branch|math|skip] | --foresee [count] [trial] [kind] | --try [count] [trial] [kind] | --dump <dir> | --clip <dir> [seeds] | --scripts | --script-swaps [seeds] [count] | --states | --state-jumps [seeds] [moments] | --state-rules [seeds] [moments] | --tables | --records [seeds] [moments] | --picture [seeds] [dir] | --sound [seeds] [dir] | --find [every] [targets]]
 //
 // Boots the ROM, runs `warmup` frames, saves a state, then runs `frames` twice
 // from that state: once clean, once with the recipe. Reports what the recipe
@@ -68,6 +68,7 @@
 // --states lists the state variables found (#28); --state-jumps [seeds] [moments] measures
 // writing values they have held (#33), --state-rules [seeds] [moments] the same as a rule, with
 // the guard on. Explained at run_states, run_state_jumps and run_state_rules.
+// --tables lists the ROM tables found (#27); --records [seeds] [moments] measures record ops (#36).
 //
 // With --learn [held] it plays the recipe guarded for five seeds while learning a crash
 // map, then plays `held` other seeds three ways: plain, avoiding the learned hot blocks,
@@ -108,6 +109,7 @@
 #include "corrupt/script_engines.h"
 #include "corrupt/script_swap.h"
 #include "corrupt/state_vars.h"
+#include "corrupt/tables.h"
 #include "corrupt/envelope.h"
 #include "corrupt/exploration.h"
 #include "corrupt/function_body.h"
@@ -3867,6 +3869,254 @@ int run_state_jumps(int frames, int seeds, int moments)
     return 0;
 }
 
+// --tables: ROM tables (#27) found while the pseudo-player plays `frames` frames, and what noting
+// indexed reads costs over the tracer alone.
+int run_tables(int frames)
+{
+    auto start = headless::save_state();
+    TableLog log;
+    auto play = [&](TableLog *into) {
+        headless::load_state(start);
+        CodeMap map(Memory.CalculatedSize);
+        RomTracer tracer;
+        tracer.start(map);
+        tracer.note_tables(into);
+        PseudoPlayer p(100);
+        auto t0 = std::chrono::steady_clock::now();
+        for (int i = 0; i < frames; i++)
+        {
+            p.menus = i < frames / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    };
+    double with_s = play(&log), without_s = play(nullptr);
+    size_t loops = 0;
+    for (auto &[key, r] : log.all())
+        loops += r.loop;
+    auto t0 = std::chrono::steady_clock::now();
+    auto tables = find_tables(log);
+    double ms = 1000 * std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    size_t records = 0, several = 0;
+    for (auto &t : tables)
+        records += t.records.size(), several += t.columns.size() > 1;
+    printf("time     %.2f s noting indexed reads, %.2f s without; finding took %.1f ms\n", with_s, without_s, ms);
+    printf("tables   %zu from %zu reads (%zu are loops); %zu of several columns, %zu records in all\n", tables.size(),
+           log.all().size(), loops, several, records);
+    auto where = SnesCoreAccess::rom_addresses();
+    for (size_t n = 0; n < tables.size() && n < 40; n++)
+    {
+        auto &t = tables[n];
+        printf("TABLE $%s..$%s  %zu columns, %zu records, stride %u, %zu instructions\n",
+               hex(where.cpu_address(t.first).value_or(0)).c_str(), hex(where.cpu_address(t.last).value_or(0)).c_str(),
+               t.columns.size(), t.records.size(), t.stride, t.sites.size());
+    }
+    return 0;
+}
+
+// --records [seeds=10] [moments=5]: do record ops (#36) beat random bytes in the same places? The
+// same moments of pseudo-play; a table the game reads within the run; one change: two records
+// swapped, one column shuffled, one field nudged in every record, random bytes where the swap
+// wrote (random) or the shuffle did (scatter), or nothing.
+// Unguarded. What counts is moving at the end and visibly different (2% of the picture for half
+// a second) on the way.
+int run_records(int frames, int seeds, int moments)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 5000;
+    uint32_t player_seed = getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100;
+    constexpr int kLookEvery = 10; // frames between pictures compared
+    struct Run
+    {
+        bool moving = false, visible = false;
+        std::vector<Picture> pictures;
+    };
+    auto play = [&](const std::vector<Pads> &pads, TableLog *a, TableLog *b, const Run *base, bool look) {
+        Run r;
+        CodeMap seen(Memory.CalculatedSize);
+        RomTracer tracer;
+        if (a)
+        {
+            tracer.start(seen);
+            tracer.note_tables(a);
+        }
+        int late = 0, in_a_row = 0, n = int(pads.size());
+        uint32_t reboots = access.sample().reboots;
+        uint64_t picture = 0;
+        for (int i = 0; i < n; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            auto signals = access.sample();
+            if (signals.picture_valid)
+            {
+                late += i >= n - 300 && signals.picture_hash != picture;
+                picture = signals.picture_hash;
+            }
+            if (!look || i % kLookEvery)
+                continue;
+            Picture now;
+            access.picture(now, false);
+            if (base)
+            {
+                in_a_row = differing_share(base->pictures[size_t(i / kLookEvery)], now) > 0.02 ? in_a_row + 1 : 0;
+                r.visible |= in_a_row >= 30 / kLookEvery;
+            }
+            else
+                r.pictures.push_back(std::move(now));
+        }
+        if (a && b)
+            *b = *a;
+        auto end = access.sample();
+        r.moving = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+        return r;
+    };
+    auto buttons = [](uint32_t seed, int count, int menus_until) {
+        PseudoPlayer p(seed);
+        std::vector<Pads> pads;
+        for (int i = 0; i < count; i++)
+        {
+            p.menus = i < menus_until;
+            pads.push_back(p.next());
+        }
+        return pads;
+    };
+    struct Moment
+    {
+        std::vector<uint8_t> state;
+        std::vector<Pads> pads;
+        Run base;
+        TableLog window;
+    };
+    TableLog log;
+    std::vector<Moment> kept;
+    auto beginning = headless::save_state();
+    for (int n = 0; n < 5 * moments && int(kept.size()) < moments; n++)
+    {
+        headless::load_state(beginning);
+        play(buttons(player_seed + uint32_t(n), lead, lead * 7 / 10), &log, nullptr, nullptr, false);
+        Moment k;
+        k.state = headless::save_state();
+        k.pads = buttons(4242 + uint32_t(n), frames, 0);
+        play(k.pads, &k.window, nullptr, nullptr, false);
+        headless::load_state(k.state);
+        play(k.pads, &log, nullptr, nullptr, false);
+        headless::load_state(k.state);
+        k.base = play(k.pads, nullptr, nullptr, nullptr, true); // as the arms run
+        if (k.base.moving)
+            kept.push_back(std::move(k));
+    }
+    auto tables = find_tables(log);
+    printf("moments  %zu; %zu tables\n", kept.size(), tables.size());
+    // "random" writes where the swap did, "scatter" where the shuffle did, so each has its control.
+    enum { Swap, Shuffle, Nudge, Random, Scatter, Clean, kArms };
+    const char *names[] = { "swap", "shuffle", "nudge", "random", "scatter", "clean" };
+    // CORRUPT_ARMS=shuffle,nudge,scatter plays only those.
+    std::string chosen = getenv("CORRUPT_ARMS") ? getenv("CORRUPT_ARMS") : "";
+    auto plays = [&](int arm) { return chosen.empty() || ("," + chosen + ",").find(std::string(",") + names[arm] + ",") != std::string::npos; };
+    constexpr int pairs[][2] = { { Swap, Random }, { Shuffle, Scatter }, { Nudge, Scatter } };
+    int runs = 0, moving[kArms] = {}, visible[kArms] = {}, both[kArms] = {}, only[3] = {}, only_random[3] = {};
+    size_t bytes[kArms] = {};
+    std::set<uint32_t> tried;
+    auto clean = rom.clean();
+    auto in_rom = [&](int64_t o) { return o >= 0 && o < int64_t(clean.size()); };
+    for (size_t m = 0; m < kept.size(); m++)
+    {
+        auto &k = kept[m];
+        // The tables read in this window, and which of their records.
+        std::vector<std::pair<const RomTable *, std::vector<uint16_t>>> live;
+        for (auto &t : tables)
+        {
+            std::set<uint16_t> used;
+            for (auto &[key, r] : k.window.all())
+                if (t.sites.count(key.site))
+                    for (auto &[index, n] : r.indexes)
+                        if (t.records.count(index))
+                            used.insert(index);
+            if (!used.empty())
+                live.push_back({ &t, { used.begin(), used.end() } });
+        }
+        printf("moment   %zu: %zu tables read\n", m + 1, live.size());
+        for (int seed = 1; seed <= seeds && !live.empty(); seed++)
+        {
+            Rng rng(uint64_t(seed + 1000 * int(m)) * 0x9E3779B97F4A7C15ULL);
+            auto pick = [&](size_t n) { return size_t(rng.range(0, int64_t(n) - 1)); };
+            using Bytes = std::map<uint32_t, uint8_t>;
+            Bytes changes[kArms];
+            // Until a pick changes something: many records share a column's value.
+            for (int attempt = 0; attempt < 50 && (changes[0].empty() || changes[1].empty() || changes[2].empty()); attempt++)
+            {
+                for (auto &c : changes)
+                    c.clear();
+                auto &[t, used] = live[pick(live.size())];
+                std::vector<uint16_t> all;
+                for (auto &[index, n] : t->records)
+                    all.push_back(index);
+                uint16_t a = used[pick(used.size())], b = all[pick(all.size())];
+                auto set = [&](Bytes &to, int64_t at, uint8_t value) {
+                    if (in_rom(at) && clean[size_t(at)] != value)
+                        to[uint32_t(at)] = value;
+                };
+                auto byte = [&](int64_t at) { return in_rom(at) ? clean[size_t(at)] : uint8_t(0); };
+                for (auto &c : t->columns)
+                    for (int i = 0; i <= int(c.wide); i++)
+                    {
+                        set(changes[0], c.zero + a + i, byte(c.zero + b + i));
+                        set(changes[0], c.zero + b + i, byte(c.zero + a + i));
+                    }
+                auto &column = t->columns[pick(t->columns.size())];
+                auto dealt = all;
+                for (size_t i = dealt.size(); i > 1; i--)
+                    std::swap(dealt[i - 1], dealt[pick(i)]);
+                for (size_t i = 0; i < all.size(); i++)
+                    for (int n = 0; n <= int(column.wide); n++)
+                        set(changes[1], column.zero + all[i] + n, byte(column.zero + dealt[i] + n));
+                int by = int(rng.range(1, 4)) * (rng.range(0, 1) ? 1 : -1);
+                for (auto index : all)
+                    set(changes[Nudge], column.zero + index, uint8_t(byte(column.zero + index) + by));
+                for (auto &[at, value] : changes[Swap])
+                    changes[Random][at] = uint8_t(rng.range(0, 255));
+                for (auto &[at, value] : changes[Shuffle])
+                    changes[Scatter][at] = uint8_t(rng.range(0, 255));
+                tried.insert(t->first);
+            }
+            if (changes[0].empty() || changes[1].empty())
+                continue;
+            runs++;
+            bool good[kArms] = {};
+            for (int arm = 0; arm < kArms; arm++)
+            {
+                if (!plays(arm))
+                    continue;
+                bytes[arm] += changes[arm].size();
+                headless::load_state(k.state);
+                for (auto &[at, value] : changes[arm])
+                    rom.write(Target::ROM, at, value);
+                Run r = play(k.pads, nullptr, nullptr, &k.base, true);
+                rom.restore_clean();
+                moving[arm] += r.moving;
+                visible[arm] += r.visible;
+                good[arm] = r.moving && r.visible;
+                both[arm] += good[arm];
+            }
+            for (int p = 0; p < 3; p++)
+            {
+                only[p] += good[pairs[p][0]] && !good[pairs[p][1]];
+                only_random[p] += good[pairs[p][1]] && !good[pairs[p][0]];
+            }
+        }
+    }
+    printf("tables   %zu tried\n", tried.size());
+    for (int arm = 0; arm < kArms; arm++)
+        if (plays(arm))
+            printf("%-8s of %3d: %3d moving, %3d visible, %3d MOVING AND VISIBLE; %.0f bytes each\n", names[arm], runs, moving[arm],
+                   visible[arm], both[arm], double(bytes[arm]) / std::max(runs, 1));
+    for (int p = 0; p < 3; p++)
+        if (plays(pairs[p][0]) && plays(pairs[p][1]))
+            printf("paired   %s alone %d, %s alone %d\n", names[pairs[p][0]], only[p], names[pairs[p][1]], only_random[p]);
+    return 0;
+}
+
 // Writes a state variable only values it has held (#37's experiment): the nearest, or none.
 class HeldOnly : public MemoryAccess
 {
@@ -5061,6 +5311,10 @@ int main(int argc, char **argv)
         return run_states(frames);
     if (argc > 5 && std::string(argv[5]) == "--state-jumps")
         return run_state_jumps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 4);
+    if (argc > 5 && std::string(argv[5]) == "--tables")
+        return run_tables(frames);
+    if (argc > 5 && std::string(argv[5]) == "--records")
+        return run_records(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--state-rules")
         return run_state_rules(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--script-swaps")

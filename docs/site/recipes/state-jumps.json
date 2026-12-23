@@ -1,0 +1,2 @@
+{ "format": 1, "name": "State jumps", "notes": "Docs page clip: every few seconds one of the bytes the game picks its routines by gets another value it has held.", "seed": 7009,
+  "rules": [ { "name": "states", "target": "wram", "range": ["0x0", "0x1FFFF"], "op": { "type": "state_jump" }, "when": { "every_frames": 200 }, "count": 1 } ] }

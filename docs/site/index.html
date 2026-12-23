@@ -159,7 +159,7 @@
   </div>
 </article>
 
-<article class="feature rom">
+<article class="feature rom flip">
   <div class="media">
     <figure class="clip" data-clip="classic"></figure>
   </div>
@@ -173,7 +173,7 @@
   </div>
 </article>
 
-<article class="feature rom flip">
+<article class="feature rom">
   <div class="media">
     <figure class="clip" data-clip="code"></figure>
   </div>
@@ -187,7 +187,7 @@
   </div>
 </article>
 
-<article class="feature rom">
+<article class="feature rom flip">
   <div class="media">
     <figure class="clip" data-clip="pointers"></figure>
   </div>
@@ -201,7 +201,7 @@
   </div>
 </article>
 
-<article class="feature rom flip">
+<article class="feature rom">
   <div class="media">
     <figure class="clip" data-clip="scripts"></figure>
   </div>
@@ -213,6 +213,21 @@
       command can become another of the same length, so the script keeps its shape and the story takes a turn it
       shouldn't, or one of its numbers can be nudged: another line, another character, another place.</p>
     <p class="how">Rule editor, <b>Swap script commands</b> and <b>Nudge script arguments</b>. Starter <b>Script swap</b>. The ROM page says what was found.</p>
+  </div>
+</article>
+
+<article class="feature rom flip">
+  <div class="media">
+    <figure class="clip" data-clip="states"></figure>
+  </div>
+  <div class="copy">
+    <p class="kind">The game's own code and data</p>
+    <h3>Jump to another state</h3>
+    <p>A game keeps notes in its memory about what it is doing: which mode it's in, what each enemy is up to. The
+      app learns which bytes those are and every value they have held, just by watching you play. Then a rule can
+      hand one of them another value the game knows, and it does one of its own things at the wrong moment.
+      In tests on three games, 71 of 72 runs kept moving and ran code they never reach there by themselves.</p>
+    <p class="how">Rule editor, <b>Jump to another state</b>. Starter <b>State jump</b>. The Memory page's <b>States</b> colours show where they are.</p>
   </div>
 </article>
 
@@ -307,10 +322,8 @@
   <h2 id="next-title" class="section-title">Coming up</h2>
   <p class="section-lede">Ideas on the roadmap, not built yet.</p>
   <ul>
-    <li class="rom"><h3>State jump</h3><p>Set one of the game's state bytes to another value it has held: battle music in the field, the ending mid-game.</p></li>
     <li class="rom"><h3>Random tables</h3><p>Flatten or skew the game's random numbers: every hit a critical, the same encounter every time.</p></li>
     <li class="rom"><h3>Hardware operands</h3><p>Change only what the game tells the graphics chip: background mode, mosaic, colour maths, mode 7.</p></li>
-    <li class="rom"><h3>Record ops</h3><p>Swap two enemies' stats, shuffle one column of a table across every record.</p></li>
     <li class="keep"><h3>Chat plays</h3><p>Chat commands and votes become buttons, recipes and the chaos level.</p></li>
   </ul>
 </section>

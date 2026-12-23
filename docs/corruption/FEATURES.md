@@ -649,6 +649,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `--learn [held=3] [from=0]`: crash-map learning, then held-out seeds plain vs avoid vs random control.
 - `--dump <dir>`: write raw `.bin` per target (needs a recipe and frames; used for viewer pictures).
 - `--states`: state variables (#28): the same with the work RAM reads before each jump; prints the variables, their places and values, and what finding costs (`CORRUPT_STATES_OUT=<file>` writes the library's file). `--state-jumps [seeds] [moments]` and `--state-rules [seeds] [moments]` measure state jumps (#33): see the plan.
+- `--tables`: ROM tables (#27): columns, records and stride, from indexed reads. `--records [seeds] [moments]` measures record ops (#36, not built); `CORRUPT_ARMS=shuffle,scatter` plays only those arms.
 - `--scripts`: script engines (#43): the pseudo-player plays `frames` frames while the tracer notes every indirect jump with the ROM reads before it; prints the engines found (rule, commands with lengths, places, how much is read forwards), the candidates kept, and what the log costs against the tracer alone. Plan `2026-11-23-script-engines-plan.md`.
 - `--clip <dir> [seeds=3]`: pictures for the docs page (#87). The pseudo-player plays `CORRUPT_CLIP_LEAD` frames (learning the code map, jump tables and functions), then the same buttons clean and per seed with the recipe; writes `frames` PNGs each, from a second before the first visible difference. Prints how far each seed goes from clean. `CORRUPT_CLIP_MENUS`, `CORRUPT_CLIP_SKIP`, `CORRUPT_CLIP_ONLY`.
 - Env: `CORRUPT_CODEMAP`, `CORRUPT_LEARN_VERBOSE`, `CORRUPT_INSTANT_VERBOSE`, `CORRUPT_KILL_VERBOSE`, `CORRUPT_WATCH_BYTE` (one ROM byte's flags, value and PC each frame, the first 400), `CORRUPT_DUMP_DIR`, `CORRUPT_SHOTS_DIR`.
@@ -667,6 +668,15 @@ byte and put it back if only the run with it crashed.
 - Why it fails: a corrupted byte rarely crashes the game within a second of its first use.
   The crashes come seconds later (NMI off, a fuse lit earlier), or from several bytes
   together, or from damage already in RAM. A short run from the first use can't see them.
+
+**Record ops (#36)**, measured and never built, 2026-12-23: swapping two records of a ROM table
+(#27), shuffling one field across its records, or nudging it.
+- Result: against random bytes in the same places, swap 18 pairs to 19, shuffle 14 to 14, nudge
+  13 to 23 (200 runs an arm, four games). A first run had shuffle far ahead, only because it
+  changed more bytes than the random arm did: give each arm a control of its own size.
+- Why it fails: random bytes in data seldom stop a game, so a gentler change saves nothing. The
+  finder (`corrupt/tables.{h,cpp}`) and `corrupt-smoke --tables`, `--records` remain; the app
+  doesn't use them.
 
 **Bounded RAM (#37)**, measured and never built, 2026-12-23: RAM rules that give a state variable
 (#28) only values it has held.
