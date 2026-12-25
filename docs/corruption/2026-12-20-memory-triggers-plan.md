@@ -348,3 +348,46 @@ Tests: 2 for the window (picking a trigger through the panel, the words, a key i
 the listener fix; none to pick and a missing trigger). All pass, also under
 AddressSanitizer; the tour's audit is empty.
 
+
+## Taken as UX-25 (Erik, 2026-12-25)
+
+**M3: the Triggers page**, the last window this plan asks for. Find makes a trigger, a rule's
+*Only while* and the Strength Map use it, but nothing lists them: a rename or a delete means
+editing `triggers.json` by hand, and nothing shows whether a trigger does what its name says.
+
+**Files:** new `qt/src/TriggersPage.*` and `tests/qt/triggers_page_test.cpp`; from the UX lane
+`Workshop.*`, `WorkshopPage.hpp`, `WorkshopPages.cpp` (the sidebar's count), words in
+`RuleEditor.cpp` and `StrengthMapDialog.cpp`, `GUIDE.md`; shared `CorruptionSession.*`,
+`CorruptionControl.hpp`, `SessionControl.*`, `CorruptionDock.cpp` (tour), `fake_control.h`.
+**From Mikael's lane, small additions beside #16's rename:** `Library::rename_trigger` and
+`recipes_using_trigger`, `Engine::rename_trigger`. No change to how a trigger is read, stored
+or used.
+
+### The choices
+
+- **Last in the sidebar**, after Sound, not right under Find: the app remembers the page by its
+  number, and `WorkshopPage.hpp` says new ones go last.
+- **The list:** name, what it reads (memory, address, bit, or the named area), when it is true,
+  and **Now**: a mark that is lit while it's true, with the value it holds. Read ten times a
+  second while the page is shown, or a short jump would pass between two looks. One bin a row
+  (UX-5), *Edit*, *Show in Memory*, and double-click to edit.
+- **+ Trigger and Edit are the same window**, checked as you type: name; where (a typed address,
+  or one of the game's named areas of one or two bytes); a flag, a small or a big number; when
+  it is true. It shows what the place holds right now, so a wrong address is seen before it is
+  kept. Any memory, work RAM first (open question 4).
+- **An address can be typed the way maps of a game write it:** `$7E0072` and `7E:0072` are work
+  RAM `0x00072`. That is how SMW Central and most RAM maps give them.
+- **A rename follows into the recipes** that name the trigger (a rule's gate and a strength
+  map's input), in the library and the one running, as an area's rename does (#16).
+- **A delete leaves the recipes as they are.** Their rules then wait for a trigger the game
+  doesn't have and never fire, which the editor and the map already say; making a trigger of
+  that name again brings them back. The question names the recipes first. (An area's delete can
+  leave the range behind; a gate has nothing to leave, and dropping it would let the rule fire
+  all the time.)
+- **Find's *Make a Trigger…* stays as it is**: there the place is already known.
+
+### Tests
+
+The library's rename and users with real files; the engine's rename in a running recipe; the
+page and its window with a fake control (list, live marks, add, edit, rename, delete, a typed
+SNES address, empty state, audit); the UI tour.
