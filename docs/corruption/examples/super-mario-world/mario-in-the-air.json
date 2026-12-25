@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "name": "Mario in the air",
+  "notes": "Super Mario World only, and it needs the trigger Airborne: work RAM $7E0072, a small number, is above 0. The picture falls apart for as long as Mario is in the air, faster the longer the jump, and heals twice as fast on the ground. The game itself plays on as always. Heals slower: lower the Revert in the rule's Map.",
+  "seed": 72,
+  "rules": [
+    {
+      "name": "falls apart in the air",
+      "target": "vram",
+      "range": [ "0x0000", "0xFFFF" ],
+      "op": { "type": "bitflip", "bits": 1 },
+      "when": { "every_frames": 1 },
+      "count": 128,
+      "intensity": 0,
+      "strength_reset": 0,
+      "strength_map": [
+        { "input": { "trigger": "Airborne" }, "change": "add_while_held", "value": 1 },
+        { "input": { "trigger": "Airborne", "not": true }, "change": "subtract_while_held", "value": 1 },
+        { "input": { "trigger": "Airborne", "not": true }, "change": "revert_while_held", "value": 2 }
+      ]
+    }
+  ]
+}

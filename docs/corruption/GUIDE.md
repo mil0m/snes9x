@@ -624,8 +624,15 @@ heal while he is on the ground:
 1. Open the rule's **Map**, **+ Input**, click **Unassigned**, **Map to a Trigger ▸**,
    *Airborne*. Change: **Add every frame true**, 1: up 1 a frame in the air (60 a second).
 2. **+ Input** again, the same trigger, tick **Not held**. Change: **Subtract every frame
-   false**, 0.5 (or **Revert every frame false**, on the picture or the ROM, to put the
-   corruption itself back): down on the ground.
+   false**, 1: down on the ground. That only stops the rule adding more.
+3. To heal the picture, **+ Input** once more, the same trigger, **Not held**, **Revert every
+   frame false**, 2: what the rule changed is put back, twice as fast as it came.
+
+**In Super Mario World** *Airborne* is `$7E0072`, *a small number*, *is above* 0: the game keeps
+several values there for a jump and a fall, and no single bit is on in all of them. A rule on
+*vram* that flips a bit in 128 bytes every frame, with that map and strength 0, breaks the picture
+up in each jump and mends it after. It is `docs/corruption/examples/super-mario-world/` in the
+source code, with its trigger.
 
 For a trigger the Change choices say *true* and *false* instead of held and released: the
 one-press ones happen when it turns true (*Add when it turns true*, at take-off), or with

@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "triggers": {
+    "Airborne": {
+      "target": "wram",
+      "range": [ "0x00072", "0x00072" ],
+      "above": 0,
+      "notes": "$7E0072: 00 on the ground, 0B going up, 0C going up at full speed, 24 coming down. No single bit is on in all three. If Mario is hit in the air it stays until the map is back."
+    }
+  }
+}

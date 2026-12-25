@@ -1210,7 +1210,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The answers read **Turned On** and **Turned Off**; the number field is gone and **Is On** and **Is Off** are there.
 2. **Start**. Stand still, **Stayed the Same**. Jump, and in the air **Is On** (pause the game if it is too quick). Land, **Turned Off**. Repeat with **Stayed the Same** often.
    - [ ] *Remembered all 1,048,576 bits*; the count drops; places read like *0x00072 bit 3*, and **Now** flips between 0 and 1 as you jump.
-   - [ ] If nothing is left, the game keeps it the other way round: **Undo Last Answer**, and use **Changed** in place of On and Off.
+   - [ ] If nothing is left, it may not be a flag at all (Super Mario World's `$7E0072` is a number, 0 on the ground: look for *A small number*), or the game keeps it the other way round: **Undo Last Answer**, and use **Changed** in place of On and Off.
 3. With one place selected, **Set it to** 1, **Set Now** while standing.
    - [ ] The game acts as if in the air for a moment (or whatever the flag means). Nothing else in that byte changed.
 4. **Make a Trigger…**
@@ -1395,7 +1395,7 @@ Plan: `2026-12-20-memory-triggers-plan.md`. Super Mario World is the example; an
    - [ ] The line at the bottom says what it holds, and changes as the game runs.
    - [ ] Leaving the address field turns it into `0x00072`. **Make Trigger** is off until there is a name.
 3. Jump about with the page open.
-   - [ ] *Airborne* reads *true* with a filled mark in the air, and *false* with an empty ring on the ground. If not, try *A flag* and its bits: write down which.
+   - [ ] *Airborne* reads *true* with a filled mark in the air, and *false* with an empty ring on the ground. (Measured in M5: 0B and 0C going up, 24 coming down, 00 on the ground.)
 4. Give a rule **Only while**: *Airborne*, and another a **Map** input *Trigger: Airborne*. Save the recipe. On the Triggers page double-click *Airborne*, name it *In the air*, **Save**.
    - [ ] Both rules now say *In the air* and still work, and the recipe isn't marked unsaved. Loading it again: the same.
 5. The bin on *In the air*.
@@ -1405,3 +1405,15 @@ Plan: `2026-12-20-memory-triggers-plan.md`. Super Mario World is the example; an
    - [ ] The Memory page opens on that byte.
 7. Name a two-byte area (Memory page, **Keep for This Game**), then **+ Trigger** and pick it under **Place**.
    - [ ] The address is greyed and *A small number* can't be picked.
+
+## 85. Mario in the air (memory triggers, M5)
+Plan: `2026-12-20-memory-triggers-plan.md`, *How M5 went*. Needs Super Mario World.
+1. Make the trigger *Airborne* as in section 84. Put `docs/corruption/examples/super-mario-world/mario-in-the-air.json` in the game's `recipes` folder in the library, load it, **Corrupt**.
+   - [ ] Standing and walking: the picture is clean and the rule's strength is 0.
+2. Jump, high and long.
+   - [ ] The background breaks up more the longer you are in the air, and you can still see Mario.
+   - [ ] After landing it mends within about a second, and stays clean while you stand.
+3. Jump again and again without stopping.
+   - [ ] It gets worse from jump to jump, and mends when you stop.
+4. Swim, climb and ride Yoshi (not measured).
+   - [ ] Write down what the Triggers page says *Airborne* holds in each.

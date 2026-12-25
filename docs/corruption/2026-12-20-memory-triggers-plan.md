@@ -3,7 +3,7 @@
 **Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
 [Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 built by Mikael as #92 (see
-[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3 done as UX-25, M5 taken, M6 open. Two visions merged into one plan:
+[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3 done as UX-25, M5 done (see [How M5 went](#how-m5-went)), M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -433,3 +433,58 @@ What it settles: whether Erik's setup works on the real game, and with which num
   so the rule would sit at strength 0). If it doesn't, it stays a file with its trigger in the
   notes until M6 lets a recipe carry its triggers.
 - Not in M5: sharing (M6).
+
+### How M5 went
+
+**Erik's setup works on the real game**, with two corrections: the byte isn't a flag, and the
+picture needs *Revert*, not only *Subtract*.
+
+**The byte.** `$7E0072` holds a state, seen beside the picture in Yoshi's Island 2:
+
+| Value | When |
+|---|---|
+| `00` | on the ground, ducking, and on the map |
+| `0B` | going up in a jump, a spin jump or a duck jump |
+| `0C` | going up in a jump at full speed |
+| `24` | coming down, or walked off a ledge |
+
+- **No single bit is on in all of them** (`0B` and `24` share none), so *Airborne* is *a small
+  number, is above 0*. That also means Find's *A flag* can't find it: search for a number.
+- Mario dying in the air leaves the value where it was, through the fall and the fade, until the map is
+  back: up to 230 frames. The corruption keeps growing through the death, which fits.
+- 45 random runs of 900 frames saw no other value. Not looked at: swimming, climbing, flying, riding Yoshi.
+
+**The recipe**, on a run with nine jumps (in the air 48% of 900 frames):
+
+| Rule | Off, in the air | Off, on the ground | Clean again before the next jump |
+|---|---|---|---|
+| Picture chip at random, up 1, down 0.5 (the plan's numbers) | 94% | 71% | 0 of 9 |
+| The same with *Revert* 1 a frame | 87% | 38% | 6 of 9 |
+| Picture chip: only the wave, a step every 3 frames, *Revert* 0.33 | 24% | 1.5% | 8 of 9 |
+| Video memory, 64 bits a frame, *Revert* 0.5 | 23% | 20% | 0 of 9 |
+| Video memory, 128 bits a frame, *Revert* 1 | 23% | 17% | 0 of 9 |
+| **Video memory, 128 bits a frame, *Revert* 2** | 12% | 5% | 5 of 9 |
+
+- **Strength going down is not healing.** With *Subtract* alone the rule only stops adding; what it
+  changed stays. *Revert every frame false* is what puts the picture back.
+- **Video memory rather than the picture chip.** One wrong setting of the chip wrecks the whole
+  picture, so each jump is blind and then it snaps back. Bits in video memory add up a tile at a
+  time, and you can still see where to land.
+- *Revert* takes back whole firings, one a frame, so 1 heals exactly as fast as the jump broke
+  things: too slow for someone who keeps jumping. 2 heals in half the time.
+
+**The example, over 45 random runs** (11 of them die on the way): the picture is 10.1% off in
+the air and 1.7% on the ground, and clean in 59% of frames; it was clean again in 192 of 272
+landings, 16 frames after landing on average, and the rest were cut short by the next jump. The same rule with no map,
+held at the strength the mapped one averaged: 32.7% and 29.4%, clean in 9%. In all 45 the game's work RAM ended the
+same as in the clean run, and each run played twice gave the same strengths, picture and end state.
+
+**Where it is:** `docs/corruption/examples/super-mario-world/` has the recipe, its trigger and the
+buttons it was measured with. It isn't a starter in the app: without the trigger the rule sits at strength 0
+and does nothing, and a recipe can't bring its trigger until M6. To use it now, make the trigger on
+the Triggers page and put the recipe file in the game's `recipes` folder (**Import…** only takes shared
+files).
+
+Tests: every game folder's recipes parse and find their triggers beside them; the example on a fake
+memory, with the four values above, breaks a little more each frame of a jump and is whole again within 35 frames of a
+60-frame one. **Left:** M6. Not checked by hand in the app (QA 85).

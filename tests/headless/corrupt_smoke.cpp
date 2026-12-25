@@ -5049,6 +5049,269 @@ int run_gate(const Recipe &base, int frames)
     return bad ? 1 : 0;
 }
 
+// The buttons of a play written down: a line is "<frames> [<button>+<button>...]" (names as in a
+// recipe), "start" ends the way to the scene, # starts a comment. False if a line isn't that.
+bool read_play(const char *path, std::vector<Pads> &lead, std::vector<Pads> &play)
+{
+    std::ifstream in(path);
+    if (!in)
+    {
+        fprintf(stderr, "couldn't read %s\n", path);
+        return false;
+    }
+    bool started = false;
+    std::string line;
+    for (int at = 1; std::getline(in, line); at++)
+    {
+        std::istringstream words(line.substr(0, line.find('#')));
+        std::string first, buttons;
+        if (!(words >> first))
+            continue;
+        if (first == "start")
+        {
+            started = true;
+            continue;
+        }
+        words >> buttons;
+        int n = atoi(first.c_str());
+        Pads pads{};
+        std::istringstream names(buttons);
+        for (std::string name; std::getline(names, name, '+');)
+        {
+            uint16_t b = pad_button_from_name(name);
+            if (!b)
+                n = 0;
+            pads[0] |= b;
+        }
+        if (n <= 0)
+        {
+            fprintf(stderr, "%s:%d: expected \"<frames> [<button>+...]\" or \"start\"\n", path, at);
+            return false;
+        }
+        (started ? play : lead).insert((started ? play : lead).end(), size_t(n), pads);
+    }
+    return true;
+}
+
+// --triggers <triggers.json> <play.txt|-> [dir]: a recipe that waits for a game's own memory
+// triggers, on the real game (memory triggers M5). The play file gets to the scene and plays it;
+// what's left of `frames` is a pseudo-player's, and "-" is all pseudo-player.
+//  1. Clean: what each trigger's place holds, for how long, and how often the trigger is true. With a
+//     dir, a picture per value (five frames into it), to see what the value means.
+//  2. The recipe with those triggers, and again with its maps taken off and each mapped rule held at
+//     the strength it averaged: how far the picture is from clean while the first trigger is
+//     true, while it isn't, how often it is clean again before the trigger comes back, and whether
+//     the game itself played on the same. With a dir, each run as a sheet of pictures, one every
+//     CORRUPT_SHOT_EVERY frames (default 30), eight a row.
+int run_triggers(const Recipe &base, int frames, const char *triggers_path, const char *play_path, const char *dir)
+{
+    std::ifstream in(triggers_path);
+    std::stringstream text;
+    text << in.rdbuf();
+    auto parsed = parse_triggers(text.str(), {});
+    for (auto &e : parsed.errors)
+        fprintf(stderr, "triggers: %s\n", e.c_str());
+    if (parsed.triggers.empty() || !parsed.errors.empty())
+        return 1;
+    std::vector<Pads> lead, pads;
+    if (std::string(play_path) != "-" && !read_play(play_path, lead, pads))
+        return 1;
+    if (std::string(play_path) == "-")
+    {
+        PseudoPlayer p(100);
+        int n = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+        for (int i = 0; i < n; i++)
+        {
+            p.menus = i < n / 2;
+            lead.push_back(p.next());
+        }
+    }
+    {
+        PseudoPlayer p(4242);
+        p.menus = false;
+        while (int(pads.size()) < frames)
+            pads.push_back(p.next());
+    }
+    for (auto &p : lead)
+    {
+        access.set_pads(p);
+        headless::run_frames(1);
+    }
+    clear_chips(memory);
+    auto start = headless::save_state();
+    if (dir)
+        std::filesystem::create_directories(dir);
+    size_t every = getenv("CORRUPT_SHOT_EVERY") ? size_t(std::max(1, atoi(getenv("CORRUPT_SHOT_EVERY")))) : 30;
+
+    static MemoryTriggers triggers;
+    static std::vector<std::map<std::string, uint32_t>> held; // each frame, where the engine reads them
+    static std::vector<std::map<std::string, bool>> truth;
+    static std::vector<std::vector<double>> strengths;
+    triggers = parsed.triggers;
+    auto hook = [] {
+        std::map<std::string, uint32_t> h;
+        std::map<std::string, bool> t;
+        for (auto &[name, trigger] : triggers)
+        {
+            uint32_t v = 0;
+            for (uint32_t o = trigger.where.first; o <= trigger.where.last; o++)
+                v |= uint32_t(memory.read(trigger.where.target, o)) << (8 * (o - trigger.where.first));
+            h[name] = v;
+            t[name] = trigger_true(trigger, memory);
+        }
+        held.push_back(h);
+        truth.push_back(t);
+        engine.on_frame(rom);
+        std::vector<double> s;
+        for (auto &r : engine.recipe().rules)
+            s.push_back(r.intensity * 100);
+        strengths.push_back(s);
+        access.note_frame_start();
+    };
+    struct Run
+    {
+        std::vector<Picture> pictures;
+        std::vector<std::map<std::string, bool>> truth;
+        std::vector<std::map<std::string, uint32_t>> held;
+        std::vector<std::vector<double>> strengths;
+        uint64_t game = 0;
+    };
+    auto run = [&](const Recipe *recipe) {
+        headless::load_state(start);
+        clear_chips(memory);
+        rom.game_loaded(SnesCoreAccess::locked_rom());
+        engine.set_memory_triggers(triggers);
+        engine.set_recipe(recipe ? *recipe : Recipe{});
+        engine.set_active(recipe != nullptr);
+        held.clear(), truth.clear(), strengths.clear();
+        S9xCorruptFrameHook = hook;
+        Run r;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            Picture pic;
+            access.picture(pic, false);
+            r.pictures.push_back(std::move(pic));
+        }
+        S9xCorruptFrameHook = nullptr;
+        engine.set_active(false);
+        r.truth = truth, r.held = held, r.strengths = strengths;
+        clear_chips(memory);
+        // Its work RAM: what it plays with. Video memory a rule changed isn't the game going another way.
+        r.game = 0xcbf29ce484222325ULL;
+        for (uint32_t o = 0; o < memory.size(Target::WRAM); o++)
+            r.game = (r.game ^ memory.read(Target::WRAM, o)) * 0x100000001b3ULL;
+        return r;
+    };
+
+    Run clean = run(nullptr);
+    size_t n = std::min(clean.truth.size(), size_t(frames));
+    printf("triggers %zu frames after a lead of %zu\n", n, lead.size());
+    for (auto &[name, trigger] : triggers)
+    {
+        size_t on = 0, spells = 0, spell = 0, longest = 0;
+        struct Seen
+        {
+            size_t frames = 0, spells = 0, first = 0;
+            bool shot = false;
+        };
+        std::map<uint32_t, Seen> values;
+        for (size_t i = 0, since = 0; i < n; i++)
+        {
+            bool t = clean.truth[i][name];
+            on += t;
+            spells += t && (!i || !clean.truth[i - 1][name]);
+            spell = t ? spell + 1 : 0;
+            longest = std::max(longest, spell);
+            uint32_t v = clean.held[i][name];
+            auto &seen = values[v];
+            if (!seen.frames++)
+                seen.first = i;
+            bool fresh = !i || clean.held[i - 1][name] != v;
+            seen.spells += fresh;
+            since = fresh ? 0 : since + 1;
+            if (dir && since == 5 && !seen.shot)
+            {
+                char file[64];
+                snprintf(file, sizeof file, "/value-%02X-frame-%zu.png", v, i);
+                headless::write_png(dir + std::string(file), clean.pictures[i]);
+                seen.shot = true;
+            }
+        }
+        printf("  %s (%s): true in %zu of %zu frames (%.0f%%), %zu times, %.0f frames each, %zu at most\n", name.c_str(),
+               describe_memory_trigger(trigger).c_str(), on, n, 100.0 * double(on) / double(n), spells,
+               spells ? double(on) / double(spells) : 0.0, longest);
+        for (auto &[v, seen] : values)
+            printf("    holds %02X in %zu frames, %zu times, first in frame %zu\n", v, seen.frames, seen.spells, seen.first);
+    }
+    if (base.rules.empty())
+        return 0;
+
+    const std::string first = triggers.begin()->first;
+    auto tell = [&](const char *what, const Run &r) {
+        double sum[2] = { 0, 0 };
+        size_t count[2] = { 0, 0 }, clean_frames = 0, gaps = 0, healed = 0, wait = 0, waited = 0;
+        bool this_gap = false;
+        for (size_t i = 0; i < n && i < r.truth.size(); i++)
+        {
+            double off = differing_share(clean.pictures[i], r.pictures[i]);
+            bool t = r.truth[i].at(first), was = i && r.truth[i - 1].at(first);
+            sum[t] += off, count[t]++;
+            clean_frames += off < 0.005;
+            if (!t && was)
+                gaps++, this_gap = true, wait = 0;
+            if (!t && this_gap)
+            {
+                if (off < 0.005)
+                    healed++, waited += wait, this_gap = false;
+                wait++;
+            }
+            if (t)
+                this_gap = false;
+        }
+        double strength = 0, top = 0;
+        for (auto &s : r.strengths)
+            if (!s.empty())
+                strength += s[0] / double(r.strengths.size()), top = std::max(top, s[0]);
+        printf("  %-9s the picture is %.1f%% off while %s, %.1f%% while not; clean in %.0f%% of frames; clean again in %zu "
+               "of %zu gaps, after %.0f frames; strength %.1f on average, %.0f at most; the game %s\n",
+               what, count[1] ? 100 * sum[1] / double(count[1]) : 0.0, first.c_str(),
+               count[0] ? 100 * sum[0] / double(count[0]) : 0.0, 100.0 * double(clean_frames) / double(n), healed, gaps,
+               healed ? double(waited) / double(healed) : 0.0, strength, top,
+               r.game == clean.game ? "played on the same" : "went another way");
+    };
+    Run mapped = run(&base);
+    tell("mapped", mapped);
+    Recipe steady = base;
+    for (size_t i = 0; i < steady.rules.size(); i++)
+        if (!steady.rules[i].strength_map.empty())
+        {
+            double sum = 0;
+            for (auto &s : mapped.strengths)
+                sum += i < s.size() ? s[i] : 0;
+            steady.rules[i].intensity = sum / 100 / double(std::max<size_t>(1, mapped.strengths.size()));
+            steady.rules[i].strength_map.clear();
+        }
+    Run plain = run(&steady);
+    tell("unmapped", plain);
+    Run again = run(&base);
+    printf("  played twice: %s\n", again.strengths == mapped.strengths && again.game == mapped.game &&
+                                           again.pictures.back().rgb == mapped.pictures.back().rgb
+                                       ? "the same strengths, picture and end state"
+                                       : "DIFFERENT");
+    if (dir)
+        for (auto &[name, r] : { std::pair{ "clean", &clean }, std::pair{ "mapped", &mapped }, std::pair{ "unmapped", &plain } })
+        {
+            std::vector<Picture> shots;
+            for (size_t i = 0; i < n; i += every)
+                shots.push_back(r->pictures[i]);
+            headless::write_png(std::string(dir) + "/" + name + ".png", headless::grid_of(shots, 8));
+        }
+    engine.set_memory_triggers({});
+    return 0;
+}
+
 // --sound [seeds=3] [dir]: the sound chip's settings (#93) on a real game, as --picture does
 // it: the pseudo-player's lead, then the same buttons clean, with a second chip whose settings
 // change nothing (its samples must be the game's own, one by one), and once per seed with every
@@ -5668,6 +5931,8 @@ int main(int argc, char **argv)
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200, true);
     if (argc > 5 && std::string(argv[5]) == "--gate")
         return run_gate(*parsed.recipe, frames);
+    if (argc > 7 && std::string(argv[5]) == "--triggers")
+        return run_triggers(*parsed.recipe, frames, argv[6], argv[7], argc > 8 ? argv[8] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--picture")
         return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--sound")

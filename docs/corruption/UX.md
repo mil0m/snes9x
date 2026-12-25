@@ -104,7 +104,7 @@ Not ready to take yet: each needs the task before it, or a plan first.
   *Map to a Trigger ▸*) is all that's missing to set Erik's example up in the app. **M4 built
   by Mikael as #92 (2026-12-21):** `StrengthMapDialog` (the Input menu, the Change words for a
   trigger) and what `Cockpit` hands it. M3 (the Triggers page) is built as
-  UX-25. Left: M5 (Super Mario World, measured) and M6 (sharing).
+  UX-25. M5 (Super Mario World, measured) is done too. Left: M6 (sharing).
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:

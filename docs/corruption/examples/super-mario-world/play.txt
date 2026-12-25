@@ -1,0 +1,38 @@
+# From power on to Yoshi's Island 2, then a run with nine jumps: for
+# corrupt-smoke <rom> mario-in-the-air.json 900 0 --triggers triggers.json play.txt [dir]
+300
+6 Start
+90
+6 Start
+90
+6 B
+90
+6 B
+90
+6 B
+1000        # the welcome message can't be closed sooner
+6 B
+300
+20 Right
+150
+6 B
+330
+start
+123 Right+Y
+18 Right+Y+B
+112 Right+Y
+34 Right+Y+B
+68 Right+Y
+7 Right+Y+B
+48 Right+Y
+22 Right+Y+B
+77 Right+Y
+18 Right+Y+B
+115 Right+Y
+32 Right+Y+B
+53 Right+Y
+21 Right+Y+B
+60 Right+Y
+24 Right+Y+B
+129 Right+Y
+12 Right+Y+B
