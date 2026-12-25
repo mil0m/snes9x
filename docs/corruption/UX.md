@@ -146,7 +146,12 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*Nothing.*
+### UX-26: a recipe brings its triggers (M6 of the memory triggers)
+- **Who:** Erik, with Claude (2026-12-25)
+- **Files:** `corrupt/share.*`, `library.*`, `moment.*`, `recipe.h`, `snes9x_explore.cpp`,
+  `CorruptionSession.*`, `RecipeActions.cpp`, `Cockpit.*`, their tests
+- **What:** shared recipes and kept moments carry the triggers they use; the panel says when one
+  is missing. [Plan](./2026-12-20-memory-triggers-plan.md#taken-m6-ux-26-erik-2026-12-25).
 
 ## Done
 

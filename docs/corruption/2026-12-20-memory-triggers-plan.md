@@ -488,3 +488,28 @@ files).
 Tests: every game folder's recipes parse and find their triggers beside them; the example on a fake
 memory, with the four values above, breaks a little more each frame of a jump and is whole again within 35 frames of a
 60-frame one. **Left:** M6. Not checked by hand in the app (QA 85).
+
+## Taken: M6 (UX-26, Erik, 2026-12-25)
+
+A recipe names its triggers and the game's folder holds what they mean, so a recipe that leaves
+that folder loses them. Three ways out of it, and one notice:
+
+- **A shared recipe** (`.s9xrecipe`) gets a `"triggers"` object: the ones the recipe names, in the
+  form `triggers.json` has. Named areas become plain addresses, as they do for its rules. The file
+  stays version 1: an app from before M6 skips the key and imports the recipe as it did.
+- **Importing adds them to the game** and says which. No question first: importing is already
+  asking for the recipe, which does nothing without them, and the bin on the Triggers page takes one
+  away. **A trigger of yours is never changed.** The same name with the same condition is used as it
+  is; the same name with another condition comes in as *Airborne 2*, and the imported recipe names
+  that one. Importing the same file again finds *Airborne 2* and doesn't make a third.
+- **A damaged trigger in the file** is left out, the recipe still comes in, and the notice below
+  names it. If your own `triggers.json` can't be read, nothing is imported and it says why:
+  whether a name is taken can't be known.
+- **A kept moment** gets the same object in its header. Correction to *How UX-25 went*: its
+  playback never needed it. A moment replays the bytes that were written, not the recipe, so an
+  edited trigger can't change it. What does need it is **the explorer**, which runs the moment's
+  recipe again in a process of its own with no library: until now a rule waiting for a trigger never
+  fired there. Its finds carry them on, and **Keep** on a find adds them as an import does.
+- **The panel's notice:** under the rules, *No trigger called Airborne here ›*, in the warning
+  colour, a link to the Triggers page. Shown only while the loaded recipe names one the game lacks.
+- **The example** gets a `.s9xrecipe` beside it, so Mario in the air is one Import.
