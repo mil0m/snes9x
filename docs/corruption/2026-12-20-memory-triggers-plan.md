@@ -3,7 +3,7 @@
 **Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
 [Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 built by Mikael as #92 (see
-[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3, M5 and M6 open. Two visions merged into one plan:
+[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3 done as UX-25, M5 taken, M6 open. Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -412,3 +412,24 @@ AddressSanitizer; the tour's audit is empty.
 **Left:** M5 (the airborne setup on Super Mario World, checked by hand and measured; `$7E0072`
 is still unchecked, and may be a byte with several values for *in the air*, not one bit) and M6
 (a shared recipe and a kept moment carrying their triggers; the panel saying one is missing).
+
+## Taken: M5, the Super Mario World example, measured (Erik, 2026-12-25)
+
+What it settles: whether Erik's setup works on the real game, and with which numbers.
+
+- **The byte first.** Play a level with known buttons (stand, walk, run, jump, spin jump, fall
+  off a ledge, swim if the level allows) and write down what `$7E0072` holds in each, beside the
+  picture. The trigger follows from that: one bit, or *is above 0*.
+- **A mode for it: `corrupt-smoke --triggers <triggers.json>`.** Plays a recipe with a game's
+  real triggers (where `--gate` picks a stand-in bit), and says per trigger how often it is true
+  and for how long at a time, per mapped rule how its strength moves, and how far the picture is
+  from the clean run while the trigger is true, while it isn't, and against the same rule with no
+  map. Any game, any trigger: nothing in it knows Mario.
+- **The numbers to choose:** how much to add a frame in the air, and *Revert* or *Subtract* on the
+  ground. #91 says the way down should be about as fast as the way up times the share of time
+  in the air.
+- **The recipe** goes to `docs/corruption/examples/` and into the app's starters only if it does
+  something sensible in a game that has no *Airborne* trigger (a missing trigger is never down,
+  so the rule would sit at strength 0). If it doesn't, it stays a file with its trigger in the
+  notes until M6 lets a recipe carry its triggers.
+- Not in M5: sharing (M6).
