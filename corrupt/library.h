@@ -184,7 +184,10 @@ class Library
     // a named area follows where the area is now.
     MemoryTriggers load_triggers(const GameId &game, std::vector<std::string> &errors) const;
     std::string set_trigger(const GameId &game, const std::string &name, const MemoryTrigger &trigger) const; // add or redefine
-    std::string delete_trigger(const GameId &game, const std::string &name) const;
+    std::string delete_trigger(const GameId &game, const std::string &name) const; // recipes keep naming it
+    // The game's recipes whose rules name the trigger, and a rename they follow (UX-25).
+    std::vector<std::string> recipes_using_trigger(const GameId &game, const std::string &name) const;
+    RegionChange rename_trigger(const GameId &game, const std::string &from, const std::string &to) const;
 
   private:
     std::string ensure_game_dir(const GameId &game) const;

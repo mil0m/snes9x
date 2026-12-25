@@ -136,6 +136,14 @@ std::string SessionControl::findMakeTrigger(const std::string &name, uint32_t of
     return session().findMakeTrigger(name, offset, bit, test, value);
 }
 MemoryTriggers SessionControl::triggers() { return session().triggers(); }
+std::vector<TriggerLook> SessionControl::lookAtTriggers() { return session().lookAtTriggers(); }
+std::optional<uint32_t> SessionControl::triggerReads(const MemoryTrigger &trigger) { return session().triggerReads(trigger); }
+std::string SessionControl::saveTrigger(const std::string &was, const std::string &name, const MemoryTrigger &trigger)
+{
+    return session().saveTrigger(was, name, trigger);
+}
+std::string SessionControl::deleteTrigger(const std::string &name) { return session().deleteTrigger(name); }
+std::vector<std::string> SessionControl::triggerUsers(const std::string &name) { return session().triggerUsers(name); }
 
 void SessionControl::keepMoment() { session().keepMoment(); }
 std::vector<MomentInfo> SessionControl::moments() { return session().moments(); }

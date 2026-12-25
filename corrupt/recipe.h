@@ -61,4 +61,30 @@ struct Recipe
     std::optional<DetectorConfig> crash_detection;
 };
 
+// Whether a rule names this memory trigger (#90): in its gate, or as a strength map's input.
+inline bool uses_trigger(const Recipe &recipe, const std::string &name)
+{
+    for (auto &rule : recipe.rules)
+    {
+        if (rule.when.only_while == name)
+            return true;
+        for (auto &e : rule.strength_map)
+            if (e.input.trigger == name)
+                return true;
+    }
+    return false;
+}
+
+inline void rename_trigger_in(Recipe &recipe, const std::string &from, const std::string &to)
+{
+    for (auto &rule : recipe.rules)
+    {
+        if (rule.when.only_while == from)
+            rule.when.only_while = to;
+        for (auto &e : rule.strength_map)
+            if (e.input.trigger == from)
+                e.input.trigger = to;
+    }
+}
+
 } // namespace corrupt

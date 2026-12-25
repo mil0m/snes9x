@@ -1260,18 +1260,24 @@ std::string CorruptionSession::changeRegion(const std::string &from, const std::
         return change.error;
     engine.rename_region(from, to);
     rules_generation++;
-    if (std::find(change.recipes.begin(), change.recipes.end(), recipe_path) != change.recipes.end())
-    {
-        std::ifstream in(recipe_path, std::ios::binary);
-        std::stringstream text;
-        text << in.rdbuf();
-        std::vector<std::string> region_errors;
-        if (auto parsed = parse_recipe(text.str(), library.load_regions(game, region_errors)); parsed.recipe)
-            saved_json = recipeJson(*parsed.recipe);
-    }
+    recipesRewritten(library, change.recipes);
     note((to.empty() ? "Deleted region " + from : "Renamed " + from + " to " + to) + ", updating " +
          std::to_string(change.recipes.size()) + " recipe(s)");
     return {};
+}
+
+// Files the library rewrote for a rename. If the running recipe's is one, that is what Save
+// compares against now.
+void CorruptionSession::recipesRewritten(const Library &library, const std::vector<fs::path> &files)
+{
+    if (std::find(files.begin(), files.end(), recipe_path) == files.end())
+        return;
+    std::ifstream in(recipe_path, std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    std::vector<std::string> region_errors;
+    if (auto parsed = parse_recipe(text.str(), library.load_regions(game, region_errors)); parsed.recipe)
+        saved_json = recipeJson(*parsed.recipe);
 }
 
 void CorruptionSession::setSavedMoments(bool on)
@@ -2998,6 +3004,90 @@ MemoryTriggers CorruptionSession::triggers()
     std::lock_guard lock(mutex);
     loadTriggers();
     return engine.game_triggers();
+}
+
+std::vector<TriggerLook> CorruptionSession::lookAtTriggers()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    std::vector<TriggerLook> out;
+    if (!game_loaded)
+        return out;
+    for (auto &[name, t] : engine.game_triggers())
+        out.push_back({ name, t, trigger_reads(t, memory), trigger_true(t, memory) });
+    return out;
+}
+
+std::optional<uint32_t> CorruptionSession::triggerReads(const MemoryTrigger &trigger)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    return game_loaded ? trigger_reads(trigger, memory) : std::nullopt;
+}
+
+std::string CorruptionSession::saveTrigger(const std::string &was, const std::string &name, const MemoryTrigger &trigger)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || library_root.empty())
+        return "load a game and choose a library folder first";
+    // Everything that can be wrong first, so a rename isn't left with the old condition.
+    if (auto err = validate_region_name(name))
+        return "A trigger's name follows the rules of an area's: " + *err;
+    if (auto err = validate_memory_trigger(trigger, memory))
+        return *err;
+    Library library(library_root);
+    std::vector<std::string> ignored;
+    auto there = library.load_triggers(game, ignored);
+    if (name != was && there.count(name))
+        return "There is already a trigger named " + name + ". Pick another name.";
+    size_t followed = 0;
+    if (!was.empty() && name != was)
+    {
+        auto change = library.rename_trigger(game, was, name);
+        if (!change.error.empty())
+            return change.error;
+        engine.rename_trigger(was, name);
+        rules_generation++;
+        recipesRewritten(library, change.recipes);
+        followed = change.recipes.size();
+    }
+    auto err = library.set_trigger(game, name, trigger);
+    loadTriggers();
+    if (!err.empty())
+        return err;
+    if (was.empty())
+        note("Made the trigger " + name + " (" + describe_memory_trigger(trigger) + "). A rule's When can wait for it.");
+    else if (name != was)
+        note("Renamed the trigger " + was + " to " + name + ", updating " + std::to_string(followed) + " recipe(s)");
+    else
+        note("The trigger " + name + " is now " + describe_memory_trigger(trigger));
+    return {};
+}
+
+std::string CorruptionSession::deleteTrigger(const std::string &name)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || library_root.empty())
+        return "load a game and choose a library folder first";
+    auto err = Library(library_root).delete_trigger(game, name);
+    loadTriggers();
+    if (err.empty())
+        note("Deleted the trigger " + name);
+    return err;
+}
+
+std::vector<std::string> CorruptionSession::triggerUsers(const std::string &name)
+{
+    std::lock_guard lock(mutex);
+    std::vector<std::string> users;
+    if (!game_loaded || library_root.empty())
+        return users;
+    users = Library(library_root).recipes_using_trigger(game, name);
+    // The one running, when that isn't in its file (yet).
+    if (has_recipe && uses_trigger(engine.recipe(), name) &&
+        std::find(users.begin(), users.end(), engine.recipe().name) == users.end())
+        users.push_back(engine.recipe().name);
+    return users;
 }
 
 void CorruptionSession::loadNames()

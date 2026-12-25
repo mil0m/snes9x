@@ -228,6 +228,111 @@ TEST_SUITE("memory triggers (#90)")
         CHECK(lib.load_triggers(kGame, errors).size() == 1);
     }
 
+    TEST_CASE("a renamed trigger takes the recipes that name it along; a deleted one leaves them (UX-25)")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        std::vector<std::string> errors;
+        REQUIRE(lib.set_trigger(kGame, "Airborne", airborne()).empty());
+        REQUIRE(lib.set_trigger(kGame, "Nearly dead", airborne()).empty());
+        auto save = [&](const std::string &name, Rule rule) {
+            Recipe r = recipe_of({ rule });
+            r.name = name;
+            r.game = kGame;
+            auto saved = lib.save_recipe(kGame, r);
+            REQUIRE(saved.error.empty());
+            return saved.path;
+        };
+        Rule mapped = counter("");
+        StrengthMapEntry up;
+        up.input.trigger = "Airborne";
+        mapped.strength_map = { up };
+        auto gate = save("gate", counter("Airborne", true));
+        auto map = save("map", mapped);
+        auto other = save("other", counter("Nearly dead"));
+        CHECK(lib.recipes_using_trigger(kGame, "Airborne") == std::vector<std::string>{ "gate", "map" });
+        auto text_of = [](const fs::path &p) {
+            std::ifstream in(p, std::ios::binary);
+            return std::string(std::istreambuf_iterator<char>(in), {});
+        };
+        auto other_was = text_of(other);
+
+        CHECK_FALSE(lib.rename_trigger(kGame, "Swimming", "Wet").error.empty()); // no such trigger
+        CHECK_FALSE(lib.rename_trigger(kGame, "Airborne", "Nearly dead").error.empty()); // taken
+        CHECK_FALSE(lib.rename_trigger(kGame, "Airborne", "bad!").error.empty());
+        CHECK(lib.recipes_using_trigger(kGame, "Airborne").size() == 2); // nothing half done
+
+        auto change = lib.rename_trigger(kGame, "Airborne", "In the air");
+        CHECK(change.error.empty());
+        CHECK(change.recipes.size() == 2);
+        auto all = lib.load_triggers(kGame, errors);
+        CHECK(all.count("In the air"));
+        CHECK_FALSE(all.count("Airborne"));
+        CHECK(all["In the air"].bit == 3);
+        CHECK(lib.recipes_using_trigger(kGame, "Airborne").empty());
+        CHECK(lib.recipes_using_trigger(kGame, "In the air") == std::vector<std::string>{ "gate", "map" });
+        CHECK(text_of(gate).find("\"while_not\": \"In the air\"") != std::string::npos);
+        CHECK(text_of(other) == other_was);
+
+        auto map_was = text_of(map);
+        CHECK(lib.delete_trigger(kGame, "In the air").empty());
+        CHECK(text_of(map) == map_was);
+        CHECK(lib.recipes_using_trigger(kGame, "In the air").size() == 2); // they still name it
+    }
+
+    TEST_CASE("a rename keeps the trigger's note")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        REQUIRE(lib.set_trigger(kGame, "Airborne", airborne()).empty());
+        std::ofstream(lib.game_dir(kGame) / "triggers.json")
+            << write_triggers({ { "Airborne", airborne() } }, { { "Airborne", "from SMW Central's map" } });
+        CHECK(lib.rename_trigger(kGame, "Airborne", "In the air").error.empty());
+        std::ifstream in(lib.game_dir(kGame) / "triggers.json", std::ios::binary);
+        auto back = parse_triggers(std::string(std::istreambuf_iterator<char>(in), {}), {});
+        CHECK(back.notes["In the air"] == "from SMW Central's map");
+    }
+
+    TEST_CASE("the running recipe follows a rename: gates and strength maps")
+    {
+        FakeMemory mem;
+        Engine e;
+        Rule mapped = counter("");
+        StrengthMapEntry up;
+        up.input.trigger = "Airborne";
+        mapped.strength_map = { up };
+        e.set_recipe(recipe_of({ counter("Airborne"), mapped, counter("Other") }));
+        e.set_memory_triggers({ { "In the air", airborne() }, { "Other", airborne() } });
+        CHECK(e.missing_triggers() == std::vector<std::string>{ "Airborne" });
+        e.rename_trigger("Airborne", "In the air");
+        CHECK(e.missing_triggers().empty());
+        CHECK(e.recipe().rules[0].when.only_while == "In the air");
+        CHECK(e.recipe().rules[1].strength_map[0].input.trigger == "In the air");
+        CHECK(e.recipe().rules[2].when.only_while == "Other");
+        CHECK(uses_trigger(e.recipe(), "In the air"));
+        CHECK_FALSE(uses_trigger(e.recipe(), "Airborne"));
+    }
+
+    TEST_CASE("an address as RAM maps give it, or as the app shows it")
+    {
+        for (auto text : { "$7E0072", "7E0072", "7e:0072", "$7E:0072", "0x00072", "$72", "114", " 0x7E0072 " })
+        {
+            CAPTURE(text);
+            CHECK(typed_address(text, Target::WRAM) == 0x72u);
+        }
+        CHECK(typed_address("$7F1234", Target::WRAM) == 0x11234u);
+        CHECK(typed_address("7F:1234", Target::WRAM) == 0x11234u);
+        CHECK(typed_address("00:0072", Target::WRAM) == 0x72u); // the same bytes, seen from bank 0
+        for (auto text : { "", "$", "0x", "xyz", "7E:", ":0072", "7E:00721", "7D:0072", "00:2100", "-5", "$800000" })
+        {
+            CAPTURE(text);
+            CHECK_FALSE(typed_address(text, Target::WRAM));
+        }
+        CHECK(typed_address("$0123", Target::VRAM) == 0x123u);
+        CHECK_FALSE(typed_address("$7E0072", Target::VRAM)); // past its end
+        CHECK_FALSE(typed_address("7E:0072", Target::VRAM));
+    }
+
     TEST_CASE("a rule gated on a trigger fires only in frames where it is true")
     {
         FakeMemory mem;

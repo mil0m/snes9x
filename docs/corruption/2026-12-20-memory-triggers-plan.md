@@ -391,3 +391,24 @@ or used.
 The library's rename and users with real files; the engine's rename in a running recipe; the
 page and its window with a fake control (list, live marks, add, edit, rename, delete, a typed
 SNES address, empty state, audit); the UI tour.
+
+### How UX-25 went
+
+Built as chosen above. In the UI tour's real session on Super Mario World a trigger was made,
+renamed, read live and deleted.
+
+- Two things the choices didn't name: **Show in Memory** works for any memory, and the window
+  greys what a named area can't hold (a two-byte area is never *a small number*).
+- A test that fills the list again while the window is open found a real slip: the name being
+  edited pointed into the old list, and a rename would have been saved as a new trigger.
+- The address field turns `$7E0072` into `0x00072` on leaving it. Digits alone are decimal, as
+  everywhere in the app, and that shows it (`72` becomes `0x00048`).
+- Kept moments hold their recipe but not its triggers: one kept before a rename or an edit
+  replays differently. Belongs to M6.
+
+Tests: 4 new engine cases and 9 for the page and its window. All pass, also under
+AddressSanitizer; the tour's audit is empty.
+
+**Left:** M5 (the airborne setup on Super Mario World, checked by hand and measured; `$7E0072`
+is still unchecked, and may be a byte with several values for *in the air*, not one bit) and M6
+(a shared recipe and a kept moment carrying their triggers; the panel saying one is missing).

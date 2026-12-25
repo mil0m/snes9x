@@ -118,6 +118,15 @@ struct FindState
     std::vector<corrupt::ValueHit> hits;
 };
 
+// One of the game's memory triggers and what it reads now (UX-25).
+struct TriggerLook
+{
+    std::string name;
+    corrupt::MemoryTrigger trigger;
+    std::optional<uint32_t> reads; // nothing: its place isn't in this game's memory
+    bool on = false;
+};
+
 // The sound chip's settings (#93), as the Sound page shows them.
 struct SoundState
 {
@@ -243,8 +252,20 @@ class CorruptionControl
     {
         return "No game loaded";
     }
-    // The game's memory triggers (#90), for a rule's When.
+    // The game's memory triggers (#90), for a rule's When. Read from the library again.
     virtual corrupt::MemoryTriggers triggers() { return {}; }
+    // The Triggers page (UX-25). What each of those reads right now, without reading the
+    // library again: asked ten times a second.
+    virtual std::vector<TriggerLook> lookAtTriggers() { return {}; }
+    virtual std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &) { return std::nullopt; } // one not kept yet
+    // Keeps a trigger: a new one (`was` empty), or `was` changed, its name too; the recipes
+    // that name it follow. Error or empty.
+    virtual std::string saveTrigger(const std::string & /*was*/, const std::string & /*name*/, const corrupt::MemoryTrigger &)
+    {
+        return "No game loaded";
+    }
+    virtual std::string deleteTrigger(const std::string & /*name*/) { return "No game loaded"; } // recipes keep naming it
+    virtual std::vector<std::string> triggerUsers(const std::string & /*name*/) { return {}; } // recipes, the running one too
 
     // The sound chip's settings (#93). One is heard at once and kept in the recipe, 0 (as the
     // game set it) takes it out again. `done` ends a change (a slider let go): one Undo each.

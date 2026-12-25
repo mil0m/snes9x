@@ -97,6 +97,7 @@ class Engine
     void set_test_first(double seconds);
     void set_anchor_state(std::string file);            // the saved moment's file name; no restart
     void rename_region(const std::string &from, const std::string &to); // empty `to`: unnamed; no restart
+    void rename_trigger(const std::string &from, const std::string &to); // gates and map inputs follow (UX-25)
     // The recipe's areas (UX-14). None restarts the run; a rule whose place moves starts
     // over by itself, as a replaced rule does. The caller has checked with check_area().
     void put_area(RecipeArea area);                                   // adds it, or moves the one of that name with its rules

@@ -171,6 +171,12 @@ Between the threads: the emulation thread holds `CorruptionSession::gate` (`qt/s
 - Tests: `tests/qt/cockpit_test.cpp` (*Map to a Trigger (#92)*, *Map to a Trigger with none*).
 - Docs: the plan's *Taken as #92*; GUIDE "A trigger that moves a rule's strength"; QA 74.
 
+**The Triggers page (UX-25)** - M3 of the memory triggers plan: the Workshop's **Triggers** page lists the game's triggers with what each reads, when it is true, and a mark that is lit while it's true (ten looks a second while the page is shown). **+ Trigger** and **Edit…** open one window: name, memory, an address (also as RAM maps write it, `$7E0072`) or a named area of one or two bytes, a flag or a number, when it is true, and what the place holds right now. A rename rewrites the recipes that name the trigger (gates and strength map inputs), the running one too; a delete asks, names those recipes, and leaves them.
+- Code: `qt/src/TriggersPage.*` (`TriggersPage`, `TriggerDialog`), `WorkshopPage::Triggers`; `CorruptionSession::lookAtTriggers`, `triggerReads`, `saveTrigger`, `deleteTrigger`, `triggerUsers`; `Library::rename_trigger`, `recipes_using_trigger`; `Engine::rename_trigger`; `uses_trigger`, `rename_trigger_in` in `corrupt/recipe.h`; `typed_address` in `corrupt/memory_trigger.*`.
+- Tests: `tests/qt/triggers_page_test.cpp`; `tests/corrupt/memory_trigger_test.cpp` (renames, users, typed addresses); the tour's `17i` and `17j`, and its `flows.txt` (made, renamed and deleted in the real session).
+- Docs: the plan's *Taken as UX-25*; GUIDE "The Triggers page"; QA 84.
+- Gotchas: `lookAtTriggers` doesn't read the library, `triggers()` does (the page asks for that every five seconds). Kept moments hold their recipe but not its triggers, so a moment kept before a rename (or an edit) replays without that trigger (or with the new one): M6. The list can be filled again while a window is open, so nothing may hold a reference into it.
+
 **Named areas / regions (#16)** - a place of the game with a name, for every recipe; rename rewrites recipes, delete inlines the place. Since the areas plan a region can be a rectangle, and they are made with **Keep for This Game** in the Areas list (the old "Name Selection" and "Named areas" list are gone).
 - Code: `corrupt/library.cpp` (`set_region`, `rename_region`, `delete_region`, `regions.json`), `Region` in `corrupt/area_ops.h`.
 - Tests: `tests/corrupt/library_test.cpp`.

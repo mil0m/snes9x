@@ -1204,7 +1204,7 @@ void RuleEditor::buildForm()
     while_combo->setToolTip(tr("Makes the rule wait for the game: it only fires in frames where this memory trigger "
                                "is true (Airborne: every frame Mario is in the air). It keeps its own timing above, "
                                "so pick Every 1 frames for \"the whole time\". Triggers are made on the Workshop's "
-                               "Find page, with Make a Trigger…"));
+                               "Triggers page, or on Find for a place you don't know yet."));
     while_combo->setAccessibleName(tr("Only while this trigger is true"));
     while_label->setBuddy(while_combo);
     while_row->addWidget(while_label);
@@ -1595,7 +1595,7 @@ void RuleEditor::fillTriggers(const Trigger &chosen)
     }
     if (!chosen.only_while.empty() && !triggers.count(chosen.only_while))
         add(chosen.only_while, chosen.only_while_not,
-            tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Find page, or "
+            tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page, or "
                "pick another."),
             true);
     if (!chosen.only_while.empty())

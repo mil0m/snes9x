@@ -108,6 +108,8 @@ library) or *remote on*. No words means nothing to report.
 - **Safety**: the crash guard's switches and policy, and the game save backups.
 - **Sharing**: the library folder, who is here, and remote control (the address and key
   show once you tick *Allow remote control from a browser*).
+- **Find**: where the game keeps a number or a flag. **Triggers**: names for what its memory says,
+  for rules and strengths to follow.
 
 ## Getting back to normal
 
@@ -591,8 +593,27 @@ everyone in the library.
   rule then never stops, or never starts, that is why.
 - A recipe from someone else that names a trigger your game doesn't have: the rule never
   fires, and the rule editor says *this game has no such trigger*. Make one of that name.
-- There is no list of the game's triggers to rename or delete yet. They are in
-  `triggers.json` in the game's folder of the library, which can be edited by hand.
+
+### The Triggers page
+
+The Workshop's **Triggers** page lists the game's triggers: what each reads, when it is true, and
+**Now**: a mark that is lit while it's true, with what the place holds. Jump, and *Airborne*
+should light up until you land. If it doesn't, it reads the wrong place, or the wrong way round.
+
+- **+ Trigger** makes one from an address you already know, such as one from a RAM map on the web.
+  Type it as the map writes it (`$7E0072` or `7E:0072`) or as this app does (`0x00072`), say
+  whether it is a flag, a small or a big number, and when it is true. The line at the bottom says
+  what the place holds right now, so you can check it before you keep it.
+- If a RAM map says a byte is 0 for *no* and several other values for *yes*, use **A small
+  number** with *the number is above* 0, not one of its bits.
+- **Place** can also be one of the game's named areas (one or two bytes). The trigger then follows
+  the area if someone moves it.
+- **Edit…** (or a double-click) changes any of it. With a new name, the recipes that use the
+  trigger follow.
+- The **bin** deletes it, and first says which recipes use it. They aren't changed: what waits for
+  the trigger there does nothing until the game has one of that name again.
+- A trigger that never goes out, with a rule that writes to the same place: that rule may be
+  holding it.
 
 ### A trigger that moves a rule's strength
 

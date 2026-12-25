@@ -1386,3 +1386,22 @@ Plan: `2026-12-23-still-screens-plan.md`.
    - [ ] The same text stays, and nothing jumps back.
 3. Corrupt hard until the game really hangs, and press buttons.
    - [ ] After about 5 seconds it goes back, as before.
+
+## 84. The Triggers page (UX-25)
+Plan: `2026-12-20-memory-triggers-plan.md`. Super Mario World is the example; any game works.
+1. Load the game, Workshop, **Triggers**.
+   - [ ] With none: it says how to make one, and only **+ Trigger** is there.
+2. **+ Trigger**. Address `$7E0072`, *A small number*, *the number is above* 0, name *Airborne*.
+   - [ ] The line at the bottom says what it holds, and changes as the game runs.
+   - [ ] Leaving the address field turns it into `0x00072`. **Make Trigger** is off until there is a name.
+3. Jump about with the page open.
+   - [ ] *Airborne* reads *true* with a filled mark in the air, and *false* with an empty ring on the ground. If not, try *A flag* and its bits: write down which.
+4. Give a rule **Only while**: *Airborne*, and another a **Map** input *Trigger: Airborne*. Save the recipe. On the Triggers page double-click *Airborne*, name it *In the air*, **Save**.
+   - [ ] Both rules now say *In the air* and still work, and the recipe isn't marked unsaved. Loading it again: the same.
+5. The bin on *In the air*.
+   - [ ] It asks, and names the recipe. After **Yes**, the rule editor says *this game has no such trigger*.
+   - [ ] Making a trigger called *In the air* again brings both rules back.
+6. **Show in Memory**.
+   - [ ] The Memory page opens on that byte.
+7. Name a two-byte area (Memory page, **Keep for This Game**), then **+ Trigger** and pick it under **Place**.
+   - [ ] The address is greyed and *A small number* can't be picked.

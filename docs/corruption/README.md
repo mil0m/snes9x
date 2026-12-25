@@ -265,7 +265,7 @@ Region names have 1–40 characters, start with a letter, and use letters, digit
 `_` and `-`. A region can be some bits of its bytes: `"only_bits": "0x08"` (the Find
 page's **Name It** on a flag writes one byte with one bit).
 
-**`triggers.json`**, per game (#90; the Find page's **Make a Trigger…** writes it, hand
+**`triggers.json`**, per game (#90; the Triggers page and Find's **Make a Trigger…** write it, hand
 edits work too, `notes` are kept):
 
 ```json

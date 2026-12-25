@@ -103,7 +103,8 @@ Not ready to take yet: each needs the task before it, or a plan first.
   input (through `describe_input`, no window code changed); M4 (the window's Input menu,
   *Map to a Trigger ▸*) is all that's missing to set Erik's example up in the app. **M4 built
   by Mikael as #92 (2026-12-21):** `StrengthMapDialog` (the Input menu, the Change words for a
-  trigger) and what `Cockpit` hands it. M3 (the Triggers page) is UX-25.
+  trigger) and what `Cockpit` hands it. M3 (the Triggers page) is built as
+  UX-25. Left: M5 (Super Mario World, measured) and M6 (sharing).
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
@@ -145,17 +146,16 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-25: a Triggers page in the Workshop
-- **Who:** Erik, with Claude (2026-12-25)
-- **What:** M3 of the memory triggers plan: the game's triggers in a list, each with a mark that
-  is lit while it's true; add (typing an address such as `$7E0072`), edit, rename (recipes
-  follow) and delete. [The choices](./2026-12-20-memory-triggers-plan.md#taken-as-ux-25-erik-2026-12-25).
-- **Files:** new `TriggersPage.*`; `Workshop.*`, `WorkshopPage.hpp`, `WorkshopPages.cpp`, words in
-  `RuleEditor.cpp` and `StrengthMapDialog.cpp`; shared `CorruptionSession.*`,
-  `CorruptionControl.hpp`, `SessionControl.*`, `CorruptionDock.cpp`. Small additions in Mikael's
-  lane: `Library::rename_trigger`, `Library::recipes_using_trigger`, `Engine::rename_trigger`.
+*Nothing.*
 
 ## Done
+
+### UX-25: a Triggers page in the Workshop
+- **Who:** Erik, with Claude (2026-12-25)
+- **What:** M3 of the memory triggers plan: the game's triggers in a list, each with a mark that is
+  lit while it's true; **+ Trigger** from an address typed as RAM maps write it (`$7E0072`), edit,
+  rename (recipes follow) and delete (recipes stay, and are named first).
+  [How it went](./2026-12-20-memory-triggers-plan.md#how-ux-25-went). QA 84.
 
 ### UX-24 (#93): the sound chip's desk, and the rule editor on the two chips
 - **Who:** Mikael, with Claude (2026-12-22)

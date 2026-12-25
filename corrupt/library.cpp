@@ -889,6 +889,56 @@ std::string Library::delete_trigger(const GameId &game, const std::string &name)
     return write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
 }
 
+std::vector<std::string> Library::recipes_using_trigger(const GameId &game, const std::string &name) const
+{
+    std::vector<std::string> out;
+    for (auto &entry : list_recipes(game))
+        if (entry.recipe && uses_trigger(*entry.recipe, name))
+            out.push_back(entry.name);
+    return out;
+}
+
+RegionChange Library::rename_trigger(const GameId &game, const std::string &from, const std::string &to) const
+{
+    RegionChange change;
+    auto all = read_triggers(game, change.error);
+    if (!change.error.empty())
+        return change;
+    auto it = all.triggers.find(from);
+    if (auto err = validate_region_name(to))
+        change.error = "A trigger's name follows the rules of an area's: " + *err;
+    else if (it == all.triggers.end())
+        change.error = "there's no trigger called '" + from + "'";
+    else if (all.triggers.count(to))
+        change.error = "there's already a trigger called '" + to + "'";
+    if (!change.error.empty())
+        return change;
+    all.triggers[to] = it->second;
+    all.triggers.erase(from);
+    if (auto note = all.notes.find(from); note != all.notes.end())
+    {
+        all.notes[to] = note->second;
+        all.notes.erase(from);
+    }
+    change.error = write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
+    if (!change.error.empty())
+        return change;
+    for (auto &entry : list_recipes(game))
+    {
+        if (!entry.recipe || !uses_trigger(*entry.recipe, from))
+            continue;
+        Recipe recipe = *entry.recipe;
+        rename_trigger_in(recipe, from, to);
+        if (auto err = write_file_atomic(entry.path, write_recipe(recipe)); !err.empty())
+        {
+            change.error = err;
+            return change;
+        }
+        change.recipes.push_back(entry.path);
+    }
+    return change;
+}
+
 std::vector<std::string> Library::recipes_using_region(const GameId &game, const std::string &name) const
 {
     std::vector<std::string> out;

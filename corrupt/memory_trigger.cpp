@@ -1,4 +1,7 @@
 #include "memory_trigger.h"
+#include "recipe_json.h"
+
+#include <cctype>
 
 namespace corrupt
 {
@@ -72,6 +75,53 @@ int single_bit(uint8_t bits)
         if (bits == uint8_t(1u << b))
             return b;
     return -1;
+}
+
+std::optional<uint32_t> typed_address(std::string_view text, Target target)
+{
+    while (!text.empty() && std::isspace((unsigned char)text.front()))
+        text.remove_prefix(1);
+    while (!text.empty() && std::isspace((unsigned char)text.back()))
+        text.remove_suffix(1);
+    auto hex = [](std::string_view s, size_t most) -> std::optional<uint32_t> {
+        if (s.empty() || s.size() > most)
+            return std::nullopt;
+        uint32_t v = 0;
+        for (char c : s)
+        {
+            if (!std::isxdigit((unsigned char)c))
+                return std::nullopt;
+            v = v * 16 + uint32_t(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
+        }
+        return v;
+    };
+    std::optional<uint32_t> at;
+    if (auto colon = text.find(':'); colon != std::string_view::npos)
+    {
+        auto bank_text = text.substr(0, colon);
+        if (!bank_text.empty() && bank_text.front() == '$')
+            bank_text.remove_prefix(1);
+        auto bank = hex(bank_text, 2), low = hex(text.substr(colon + 1), 4);
+        if (!bank || !low || target != Target::WRAM)
+            return std::nullopt;
+        if ((*bank & 0x7F) < 0x40 && *low < 0x2000) // work RAM's first 8 KB, seen from the other banks
+            at = *low;
+        else if (*bank == 0x7E || *bank == 0x7F)
+            at = ((*bank - 0x7E) << 16) | *low;
+    }
+    else if (auto n = parse_number(text))
+    {
+        if (*n >= 0 && *n <= 0xFFFFFF)
+            at = uint32_t(*n);
+    }
+    else
+        at = hex(text, 6); // "7E0072"
+    if (at && target == Target::WRAM && *at >= 0x7E0000 && *at < 0x800000)
+        *at -= 0x7E0000;
+    LargestMemory largest;
+    if (!at || *at >= largest.size(target))
+        return std::nullopt;
+    return at;
 }
 
 } // namespace corrupt

@@ -501,7 +501,7 @@ void StrengthMapDialog::rebuild()
         triggers->menuAction()->setEnabled(!game_triggers.empty());
         triggers->menuAction()->setToolTip(
             game_triggers.empty()
-                ? tr("This game has no triggers yet: find a flag or a number on the Workshop's Find page, then Make a Trigger…")
+                ? tr("This game has no triggers yet: make one on the Workshop's Triggers page, or on Find when you don't know the address")
                 : tr("One of the game's triggers: it counts as held while it is true, as the game's memory says"));
         auto none = menu->addAction(tr("Unassign"), this, [this, i] {
             if (listening == i)

@@ -178,6 +178,11 @@ void Engine::rename_region(const std::string &from, const std::string &to)
             rule.region = to;
 }
 
+void Engine::rename_trigger(const std::string &from, const std::string &to)
+{
+    rename_trigger_in(current, from, to);
+}
+
 void Engine::put_area(RecipeArea area)
 {
     auto it = std::find_if(current.areas.begin(), current.areas.end(), [&](auto &a) { return a.name == area.name; });

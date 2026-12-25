@@ -7,6 +7,7 @@
 #include "EmuMainWindow.hpp"
 #include "EmuConfig.hpp"
 #include "FindPage.hpp"
+#include "TriggersPage.hpp"
 #include "FunctionsPage.hpp"
 #include "GuideWindow.hpp"
 #include "MemoryViewer.hpp"
@@ -814,6 +815,33 @@ void CorruptionDock::tour(const QString &dir)
         // Keep a golden moment (#47): from the cockpit, as a player would.
         if (auto keep = cockpit->findChild<QPushButton *>("keep_moment"); keep && keep->isEnabled())
             keep->click();
+        // The Triggers page (UX-25), with the one just made and another on a number.
+        MemoryTrigger low;
+        low.where = { Target::WRAM, 0x100, 0x100 };
+        low.test = TriggerTest::Below;
+        low.value = 200;
+        log(QString("new trigger: %1").arg(qs(CorruptionSession::get().saveTrigger({}, "Tour number", low))));
+        openWorkshop(WorkshopPage::Triggers);
+    });
+    steps->push_back([=, this] {
+        workshop->refresh();
+        shot(workshop, "17i-workshop-triggers");
+        QTimer::singleShot(0, this, [=, this] {
+            if (auto dialog = workshop->triggersPage()->findChild<QDialog *>("trigger_dialog"))
+            {
+                shot(dialog, "17j-edit-trigger");
+                dialog->reject();
+            }
+        });
+        if (auto edit = workshop->triggersPage()->findChild<QPushButton *>("edit_trigger"); edit && edit->isEnabled())
+            edit->click();
+        auto &session = CorruptionSession::get();
+        log(QString("rename trigger: %1").arg(qs(session.saveTrigger("Tour number", "Tour number 2", session.triggers()["Tour number"]))));
+        QStringList names;
+        for (auto &l : session.lookAtTriggers())
+            names << qs(l.name) + (l.reads ? "" : " (no such place)");
+        log("triggers: " + names.join(", "));
+        log(QString("delete trigger: %1").arg(qs(session.deleteTrigger("Tour number 2"))));
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

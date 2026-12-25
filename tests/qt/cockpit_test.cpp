@@ -999,7 +999,7 @@ TEST_SUITE("cockpit")
                 map_trigger = a;
         REQUIRE(map_trigger);
         CHECK_FALSE(map_trigger->isEnabled());
-        CHECK(map_trigger->toolTip().contains("Make a Trigger"));
+        CHECK(map_trigger->toolTip().contains("Triggers page"));
 
         MemoryTrigger swimming;
         swimming.where = { Target::WRAM, 0x75, 0x75 };

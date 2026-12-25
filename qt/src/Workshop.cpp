@@ -8,6 +8,7 @@
 #include "FunctionsPage.hpp"
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
+#include "TriggersPage.hpp"
 #include "UiKit.hpp"
 #include "WorkshopPages.hpp"
 
@@ -136,6 +137,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "compass", tr("Explored"), tr("What the explorer found from a kept moment: play it, keep it as a recipe") },
         { "search", tr("Find"), tr("Find where the game keeps a number (lives, money), and name the place") },
         { "volume", tr("Sound"), tr("A mixing desk for the game's sound: pitch, echo, voices, and rules from any of them") },
+        { "bolt", tr("Triggers"), tr("Names for what the game's memory says (Airborne, Nearly dead), for rules and strengths to follow") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -205,7 +207,9 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     sound = new SoundPage(control);
     stack->addWidget(scrolling(sound, stack));
     sound->makeRule = [&actions](const corrupt::Rule &rule) { actions.addRule(rule, tr("Add Rule")); };
-    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound };
+    triggers = new TriggersPage(control);
+    stack->addWidget(scrolling(triggers, stack));
+    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers };
     layout->addWidget(stack, 1);
 
     functions->onShowInRom = [this](uint32_t first, uint32_t last) {
@@ -215,6 +219,10 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     find->onShowInMemory = [this](uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::WRAM, first, last);
+    };
+    triggers->onShowInMemory = [this](corrupt::Target target, uint32_t first, uint32_t last) {
+        showPage(WorkshopPage::Memory);
+        memory->showRange(target, first, last);
     };
     connect(sidebar, &QListWidget::currentRowChanged, this, [this](int row) {
         stack->setCurrentIndex(row);
@@ -258,6 +266,7 @@ void Workshop::refresh()
     case WorkshopPage::Explored: explored->refresh(status); break;
     case WorkshopPage::Find: find->refresh(status); break;
     case WorkshopPage::Sound: sound->refresh(status); break;
+    case WorkshopPage::Triggers: triggers->refresh(status); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }

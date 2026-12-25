@@ -224,6 +224,12 @@ class CorruptionSession
     std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, corrupt::TriggerTest test, uint32_t value);
     // The game's memory triggers (#90), read from the library again (someone may have added one).
     corrupt::MemoryTriggers triggers();
+    // The Triggers page (UX-25), as CorruptionControl has them.
+    std::vector<TriggerLook> lookAtTriggers();
+    std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &trigger);
+    std::string saveTrigger(const std::string &was, const std::string &name, const corrupt::MemoryTrigger &trigger);
+    std::string deleteTrigger(const std::string &name);
+    std::vector<std::string> triggerUsers(const std::string &name);
     void remoteNote(const std::string &text); // the status line says what a remote did
     std::string setBytes(corrupt::Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes); // a stroke, a value each
     // The remote page's paint: a whole stroke, and for the ROM applied at once (with the watch).
@@ -289,6 +295,7 @@ class CorruptionSession
     void pinChanged(); // the blame leaves the recipe's pins alone
     std::string recipeJson(corrupt::Recipe recipe) const;
     std::string changeRegion(const std::string &from, const std::string &to);
+    void recipesRewritten(const corrupt::Library &library, const std::vector<std::filesystem::path> &files);
     std::string writeMoment(corrupt::Recipe &recipe, const std::filesystem::path &recipe_path); // error or empty
     bool newMoment() const;
     void writeJournal(const corrupt::JournalEntry &entry);

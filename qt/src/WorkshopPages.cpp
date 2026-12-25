@@ -932,9 +932,9 @@ QString recipe_state(const PanelStatus &status)
     return status.edited ? QObject::tr("Changed since saved") : QObject::tr("Saved");
 }
 
-std::array<SidebarNote, 10> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on)
+std::array<SidebarNote, 11> sidebar_notes(const PanelStatus &status, size_t others, bool remote_on)
 {
-    std::array<SidebarNote, 10> notes;
+    std::array<SidebarNote, 11> notes;
     auto note = [&](WorkshopPage page) -> SidebarNote & { return notes[size_t(page)]; };
     auto count = [](size_t n, const char *one, const char *many) {
         return n == 1 ? QObject::tr(one) : QObject::tr(many).arg(QLocale().toString(qulonglong(n)));

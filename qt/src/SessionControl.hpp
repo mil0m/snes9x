@@ -71,6 +71,11 @@ class SessionControl : public CorruptionControl
     std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, corrupt::TriggerTest test,
                                 uint32_t value) override;
     corrupt::MemoryTriggers triggers() override;
+    std::vector<TriggerLook> lookAtTriggers() override;
+    std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &trigger) override;
+    std::string saveTrigger(const std::string &was, const std::string &name, const corrupt::MemoryTrigger &trigger) override;
+    std::string deleteTrigger(const std::string &name) override;
+    std::vector<std::string> triggerUsers(const std::string &name) override;
 
     void keepMoment() override;
     std::vector<corrupt::MomentInfo> moments() override;
