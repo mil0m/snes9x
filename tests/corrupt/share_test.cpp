@@ -72,4 +72,67 @@ TEST_SUITE("sharing")
         CHECK(!read_shared(R"({"format":"snes9x-shared-recipe","version":1,"recipe":{"format":1,"rules":[{}]}})", error));
         CHECK(!read_shared(R"({"format":"snes9x-shared-recipe","version":1,"recipe":{"format":1,"rules":[]},"moment":"!!"})", error));
     }
+
+    MemoryTrigger airborne()
+    {
+        MemoryTrigger t;
+        t.where = { Target::WRAM, 0x72, 0x72 };
+        t.region = "jump state"; // the sender's name for it
+        t.test = TriggerTest::Above;
+        t.value = 0;
+        return t;
+    }
+
+    TEST_CASE("a shared recipe carries the triggers it names, and only those (UX-26)")
+    {
+        auto recipe = sample();
+        recipe.rules[0].when.only_while = "Airborne";
+        StrengthMapEntry entry;
+        entry.input.trigger = "Swimming";
+        recipe.rules[0].strength_map = { entry };
+        auto swimming = airborne();
+        swimming.region.clear();
+        swimming.where = { Target::WRAM, 0x75, 0x76 };
+        auto text = write_shared(recipe, nullptr, { { "Airborne", airborne() }, { "Swimming", swimming }, { "Unused", airborne() } });
+        CHECK(text.find("jump state") == std::string::npos); // a named area becomes an address
+        CHECK(text.find("Unused") == std::string::npos);
+
+        std::string error;
+        auto back = read_shared(text, error);
+        REQUIRE_MESSAGE(back, error);
+        REQUIRE(back->triggers.size() == 2);
+        CHECK(back->triggers["Airborne"].region.empty());
+        CHECK(same_condition(back->triggers["Airborne"], airborne()));
+        CHECK(same_condition(back->triggers["Swimming"], swimming));
+        CHECK(back->recipe.rules[0].when.only_while == "Airborne");
+    }
+
+    TEST_CASE("without triggers the file is as it was before them, and it reads")
+    {
+        auto text = write_shared(sample(), nullptr, { { "Airborne", airborne() } }); // the recipe names none
+        CHECK(text.find("triggers") == std::string::npos);
+        std::string error;
+        auto back = read_shared(text, error);
+        REQUIRE(back);
+        CHECK(back->triggers.empty());
+    }
+
+    TEST_CASE("a damaged trigger is left out, the recipe and the others still come")
+    {
+        const std::string head = R"({"format":"snes9x-shared-recipe","version":1,"recipe":{"format":1,"name":"x","rules":[
+            {"name":"a","target":"wram","range":[0,9],"op":{"type":"random"},"when":{"every_frames":1,"while":"Airborne"}},
+            {"name":"b","target":"wram","range":[0,9],"op":{"type":"random"},"when":{"every_frames":1,"while":"Low"}}]},"triggers":)";
+        std::string error;
+        auto one = read_shared(head + R"({"Airborne":{"target":"wram","range":"Lives","above":0},"Low":{"target":"wram","range":[5,5],"below":2},
+                                          "Not named":{"target":"wram","range":[6,6],"below":2}}})", error);
+        REQUIRE_MESSAGE(one, error);
+        CHECK(one->triggers.size() == 1); // not the damaged one, nor one the recipe doesn't name
+        CHECK(one->triggers.count("Low"));
+        for (auto *broken : { "7", "null", "[]", R"("x")", R"({"Airborne":7})", R"({"Airborne":{"target":"wram","range":[99999999,99999999],"is":1}})" })
+        {
+            auto back = read_shared(head + broken + "}", error);
+            REQUIRE_MESSAGE(back, error);
+            CHECK(back->triggers.empty());
+        }
+    }
 }

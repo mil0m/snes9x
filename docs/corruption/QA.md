@@ -1408,7 +1408,7 @@ Plan: `2026-12-20-memory-triggers-plan.md`. Super Mario World is the example; an
 
 ## 85. Mario in the air (memory triggers, M5)
 Plan: `2026-12-20-memory-triggers-plan.md`, *How M5 went*. Needs Super Mario World.
-1. Make the trigger *Airborne* as in section 84. Put `docs/corruption/examples/super-mario-world/mario-in-the-air.json` in the game's `recipes` folder in the library, load it, **Corrupt**.
+1. **⋯ > Import…** `docs/corruption/examples/super-mario-world/mario-in-the-air.s9xrecipe`, which brings its trigger *Airborne*, then **Corrupt**.
    - [ ] Standing and walking: the picture is clean and the rule's strength is 0.
 2. Jump, high and long.
    - [ ] The background breaks up more the longer you are in the air, and you can still see Mario.
@@ -1417,3 +1417,19 @@ Plan: `2026-12-20-memory-triggers-plan.md`, *How M5 went*. Needs Super Mario Wor
    - [ ] It gets worse from jump to jump, and mends when you stop.
 4. Swim, climb and ride Yoshi (not measured).
    - [ ] Write down what the Triggers page says *Airborne* holds in each.
+
+## 86. A recipe brings its triggers (memory triggers, M6)
+Plan: `2026-12-20-memory-triggers-plan.md`, *How M6 went*. Any game; two library folders.
+1. Make a trigger *Low* (section 84) and a rule with **Only while** *Low*. Save the recipe and **Share…** it.
+2. On the Triggers page, delete *Low*.
+   - [ ] The panel says *No trigger called Low in this game* under the rules, in the warning colour. Clicking it opens the Triggers page.
+3. **Import…** the file.
+   - [ ] The message says it brought the trigger *Low*; the notice is gone; *Low* is on the Triggers page and the rule fires while it's true.
+4. Change *Low* to another address, and **Import…** the file again.
+   - [ ] The message says your own *Low* means something else and theirs is *Low 2*. Yours is unchanged, and the new recipe's rule says *Low 2*.
+5. **Import…** once more.
+   - [ ] No *Low 3*: it uses *Low 2*.
+6. Choose the other library folder, load the game, **Import…** the file.
+   - [ ] Recipe and trigger are both there and work.
+7. Keep a moment while the rule is running, then **Explore** it (Workshop, Moments).
+   - [ ] Finds based on the recipe show the rule at work.

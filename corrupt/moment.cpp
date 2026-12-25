@@ -1,5 +1,6 @@
 #include "moment.h"
 
+#include "recipe_json.h"
 #include "safe_json.h"
 
 #ifdef ZLIB
@@ -541,6 +542,8 @@ std::string encode_moment(const Moment &m)
         h["starts"] = m.starts;
     if (!m.recipe.empty())
         h["recipe"] = m.recipe;
+    if (!m.triggers.empty())
+        h["triggers"] = nlohmann::ordered_json::parse(write_triggers(m.triggers))["triggers"];
     std::string header = h.dump(2);
 
     Writer p; // what plays it: the keyframe, the ROM bytes, the frames
@@ -609,6 +612,8 @@ std::optional<Moment> decode_moment(const std::string &bytes, std::string &error
     m.starts = str(h, "starts");
     m.recipe = str(h, "recipe");
     m.recipe_name = str(h, "recipe_name");
+    if (auto t = h.find("triggers"); t != h.end())
+        m.triggers = parse_triggers(nlohmann::json{ { "triggers", *t } }.dump(), {}).triggers;
     if (auto s = h.find("seed"); s != h.end() && s->is_number_unsigned())
         m.seed = s->get<uint64_t>();
     uint8_t packing = r.u8();

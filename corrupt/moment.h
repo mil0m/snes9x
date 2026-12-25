@@ -41,6 +41,7 @@ struct Moment
     GameId game;
     std::string recipe;  // the recipe as JSON, when there was one
     std::string recipe_name;
+    MemoryTriggers triggers; // those the recipe names (UX-26): playing it needs none, running its recipe again does
     uint64_t seed = 0;
     std::string made_by;
     std::string made_at; // "2026-11-04 21:13"

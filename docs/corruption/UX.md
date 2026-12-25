@@ -104,7 +104,7 @@ Not ready to take yet: each needs the task before it, or a plan first.
   *Map to a Trigger ▸*) is all that's missing to set Erik's example up in the app. **M4 built
   by Mikael as #92 (2026-12-21):** `StrengthMapDialog` (the Input menu, the Change words for a
   trigger) and what `Cockpit` hands it. M3 (the Triggers page) is built as
-  UX-25. M5 (Super Mario World, measured) is done too. Left: M6 (sharing).
+  UX-25. M5 (Super Mario World, measured) is done too, and M6 (sharing) as UX-26: the plan is finished.
 - ~~**Strength maps, next**~~ (Erik, 2026-12-19, after UX-19): taken as UX-21. A **Revert** change that puts the
   rule's own changes back gradually while held (hold Right to corrupt, Left to go back to
   normal; for the ROM and picture memory at least). (Inputs that count while **not held**:
@@ -146,14 +146,15 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-26: a recipe brings its triggers (M6 of the memory triggers)
-- **Who:** Erik, with Claude (2026-12-25)
-- **Files:** `corrupt/share.*`, `library.*`, `moment.*`, `recipe.h`, `snes9x_explore.cpp`,
-  `CorruptionSession.*`, `RecipeActions.cpp`, `Cockpit.*`, their tests
-- **What:** shared recipes and kept moments carry the triggers they use; the panel says when one
-  is missing. [Plan](./2026-12-20-memory-triggers-plan.md#taken-m6-ux-26-erik-2026-12-25).
+*Nothing.*
 
 ## Done
+
+### UX-26: a recipe brings its triggers (M6 of the memory triggers)
+- **Who:** Erik, with Claude (2026-12-25)
+- **What:** shared recipes and kept moments carry the triggers they use; importing adds them without
+  changing yours; the panel says when one is missing.
+  [How it went](./2026-12-20-memory-triggers-plan.md#how-m6-went). QA 86.
 
 ### UX-25: a Triggers page in the Workshop
 - **Who:** Erik, with Claude (2026-12-25)

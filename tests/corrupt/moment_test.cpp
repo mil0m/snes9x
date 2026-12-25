@@ -457,6 +457,11 @@ TEST_SUITE("keep a golden moment")
         m->made_by = "mikael";
         m->made_at = "2026-11-04 21:13";
         m->starts = "the crash guard rolled back";
+        MemoryTrigger up;
+        up.where = { Target::WRAM, 0x72, 0x72 };
+        up.test = TriggerTest::Above;
+        up.value = 0;
+        m->triggers = { { "Airborne", up } };
         auto bytes = encode_moment(*m);
         CHECK(bytes.rfind("S9XMOMENT\n", 0) == 0);
         std::string error;
@@ -471,6 +476,8 @@ TEST_SUITE("keep a golden moment")
         CHECK(back->made_by == "mikael");
         CHECK(back->made_at == m->made_at);
         CHECK(back->starts == m->starts);
+        REQUIRE(back->triggers.size() == 1); // UX-26: for running its recipe again
+        CHECK(same_condition(back->triggers["Airborne"], up));
         CHECK(back->state == m->state);
         CHECK(back->rom == m->rom);
         REQUIRE(back->frames.size() == m->frames.size());

@@ -418,12 +418,18 @@ kept in your library, and adds up with your friend's.
 ## Sharing with a friend
 
 **Share…** (Workshop, **Recipe** page, or **Corruption > Share Recipe…**) writes one
-`.s9xrecipe` file: the recipe, its pins and its start moment. Send it any way you like. Your
+`.s9xrecipe` file: the recipe, its pins, its start moment and the triggers it uses. Send it any way you like. Your
 friend opens the same game and chooses **Import…** (or **Corruption > Import a Shared
 Recipe…**); it lands in their recipes and loads. (The recipe's own areas travel with
 it, names and all; areas kept for the game travel as plain places.) If their copy of the game is a different version, the recipe still loads but may
 hit different things, the start moment is skipped (it starts where they are), and pins
 made for the other version are left out.
+
+**Triggers come along.** The ones a shared recipe uses are added to your game, and the message
+after the import names them. Yours are never changed: if you already have an *Airborne* that means
+something else, theirs comes in as *Airborne 2* and their recipe uses that one. You can see and
+delete them on the **Triggers** page. A trigger from another version of the game may read the wrong
+place, so look there if nothing happens.
 
 You can also share a whole library folder, for example as a git repository: each game has
 a folder with its recipes, named areas, code map and crash map, and the maps of everyone
@@ -612,6 +618,9 @@ should light up until you land. If it doesn't, it reads the wrong place, or the 
   trigger follow.
 - The **bin** deletes it, and first says which recipes use it. They aren't changed: what waits for
   the trigger there does nothing until the game has one of that name again.
+- When the loaded recipe waits for a trigger the game doesn't have, the panel says so under the
+  rules: *No trigger called Airborne in this game*. Click it to come here, and make one with
+  exactly that name.
 - A trigger that never goes out, with a rule that writes to the same place: that rule may be
   holding it.
 
@@ -631,8 +640,8 @@ heal while he is on the ground:
 **In Super Mario World** *Airborne* is `$7E0072`, *a small number*, *is above* 0: the game keeps
 several values there for a jump and a fall, and no single bit is on in all of them. A rule on
 *vram* that flips a bit in 128 bytes every frame, with that map and strength 0, breaks the picture
-up in each jump and mends it after. It is `docs/corruption/examples/super-mario-world/` in the
-source code, with its trigger.
+up in each jump and mends it after. To try it, **Import…** `mario-in-the-air.s9xrecipe` from
+`docs/corruption/examples/super-mario-world/` in the source code: it brings the trigger.
 
 For a trigger the Change choices say *true* and *false* instead of held and released: the
 one-press ones happen when it turns true (*Add when it turns true*, at take-off), or with

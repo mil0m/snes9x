@@ -103,6 +103,8 @@ class Cockpit : public QWidget
     std::vector<IntensitySlider *> rule_sliders;
     double all_rules = 1.0; // Strength, all rules, for the rule sliders' tooltips
     QLabel *rules_empty;
+    QLabel *missing_label; // a trigger the recipe names and the game lacks (UX-26)
+    QLabel *missing_icon;
     QLabel *guard_label;
     QLabel *guard_icon;
     QLabel *rom_label;

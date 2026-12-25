@@ -909,4 +909,103 @@ TEST_SUITE("triggers in strength maps (#91)")
         two.buttons = kPadA;
         CHECK(validate_strength_map({ StrengthMapEntry{ .input = two } }).has_value());
     }
+
+    // UX-26: a recipe from outside brings its triggers into the game.
+    MemoryTrigger byte_above(uint32_t at, uint32_t value)
+    {
+        MemoryTrigger t;
+        t.where = { Target::WRAM, at, at };
+        t.test = TriggerTest::Above;
+        t.value = value;
+        return t;
+    }
+
+    TEST_CASE("importing adds the triggers a recipe brings; one the game has already is used as it is")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        std::vector<std::string> errors;
+        auto recipe = recipe_of({ counter("Airborne"), counter("Low") });
+        auto done = lib.import_triggers(kGame, { { "Airborne", airborne() }, { "Low", byte_above(5, 1) } }, recipe);
+        CHECK(done.error.empty());
+        CHECK(done.added == std::vector<std::string>{ "Airborne", "Low" });
+        CHECK(done.renamed.empty());
+        CHECK(lib.load_triggers(kGame, errors).size() == 2);
+
+        done = lib.import_triggers(kGame, { { "Airborne", airborne() }, { "Low", byte_above(5, 1) } }, recipe);
+        CHECK(done.added.empty());
+        CHECK(done.renamed.empty());
+        CHECK(lib.load_triggers(kGame, errors).size() == 2);
+        CHECK(recipe.rules[0].when.only_while == "Airborne");
+    }
+
+    TEST_CASE("a trigger of yours is never changed: another condition comes in under a free name, once")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        std::vector<std::string> errors;
+        REQUIRE(lib.set_trigger(kGame, "Airborne", airborne()).empty());
+        for (int time = 0; time < 2; time++)
+        {
+            auto recipe = recipe_of({ counter("Airborne", true) });
+            StrengthMapEntry e;
+            e.input.trigger = "Airborne";
+            recipe.rules[0].strength_map = { e };
+            auto done = lib.import_triggers(kGame, { { "Airborne", byte_above(0x72, 0) } }, recipe);
+            CHECK(done.error.empty());
+            CHECK(done.added.size() == (time == 0 ? 1 : 0)); // the second time it's there
+            CHECK(done.renamed == std::vector<std::pair<std::string, std::string>>{ { "Airborne", "Airborne 2" } });
+            CHECK(recipe.rules[0].when.only_while == "Airborne 2");
+            CHECK(recipe.rules[0].when.only_while_not);
+            CHECK(recipe.rules[0].strength_map[0].input.trigger == "Airborne 2");
+            auto all = lib.load_triggers(kGame, errors);
+            CHECK(all.size() == 2);
+            CHECK(same_condition(all["Airborne"], airborne()));
+            CHECK(same_condition(all["Airborne 2"], byte_above(0x72, 0)));
+        }
+    }
+
+    TEST_CASE("the free name isn't one the recipe uses for something else, and fits in a name's length")
+    {
+        TempDir tmp;
+        Library lib(tmp.path);
+        const std::string longest(40, 'a');
+        REQUIRE(lib.set_trigger(kGame, "Up", airborne()).empty());
+        REQUIRE(lib.set_trigger(kGame, longest, airborne()).empty());
+        // "Up 2" is another trigger in the same file, "Up 3" one the file lost.
+        auto recipe = recipe_of({ counter("Up"), counter("Up 2"), counter("Up 3"), counter(longest) });
+        auto done = lib.import_triggers(kGame, { { "Up", byte_above(1, 0) }, { "Up 2", byte_above(2, 0) }, { longest, byte_above(3, 0) } }, recipe);
+        CHECK(done.error.empty());
+        CHECK(recipe.rules[0].when.only_while == "Up 4");
+        CHECK(recipe.rules[1].when.only_while == "Up 2");
+        CHECK(recipe.rules[2].when.only_while == "Up 3");
+        CHECK(recipe.rules[3].when.only_while == std::string(38, 'a') + " 2");
+        std::vector<std::string> errors;
+        auto all = lib.load_triggers(kGame, errors);
+        CHECK(errors.empty());
+        CHECK(same_condition(all["Up 4"], byte_above(1, 0)));
+        CHECK(same_condition(all["Up 2"], byte_above(2, 0)));
+    }
+
+    TEST_CASE("a named area with the same address is the same condition; triggers.json that can't be read stops the import")
+    {
+        auto named = airborne();
+        named.region = "jump state";
+        CHECK(same_condition(named, airborne()));
+        auto other = airborne();
+        other.bit = 4;
+        CHECK_FALSE(same_condition(other, airborne()));
+
+        TempDir tmp;
+        Library lib(tmp.path);
+        REQUIRE(lib.set_trigger(kGame, "Airborne", airborne()).empty());
+        auto file = lib.game_dir(kGame) / "triggers.json";
+        std::ofstream(file) << "{ broken";
+        auto recipe = recipe_of({ counter("Low") });
+        CHECK_FALSE(lib.import_triggers(kGame, { { "Low", byte_above(5, 1) } }, recipe).error.empty());
+        std::ifstream in(file);
+        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(text == "{ broken");
+        CHECK(lib.import_triggers(kGame, {}, recipe).error.empty()); // nothing to bring, nothing to read
+    }
 }

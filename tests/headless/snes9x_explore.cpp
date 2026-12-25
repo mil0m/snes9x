@@ -323,6 +323,15 @@ int main(int argc, char **argv)
     if (!moment->recipe.empty())
         if (auto parsed = parse_recipe(moment->recipe, {}); parsed.recipe)
             knows.recipe = *parsed.recipe;
+    // The game's triggers its recipe waits for (UX-26): this process has no library to ask.
+    engine.set_memory_triggers(moment->triggers);
+    if (knows.recipe)
+    {
+        engine.set_recipe(*knows.recipe);
+        for (auto &name : engine.missing_triggers())
+            fprintf(stderr, "the moment doesn't carry the trigger %s: what waits for it in the recipe does nothing\n", name.c_str());
+        engine.set_recipe({});
+    }
     knows.code_map = map.coverage().code > 0;
     knows.busy_code = busy_mask.count(Target::ROM) > 0;
     knows.jump_tables = !tables.empty();
@@ -592,6 +601,7 @@ int main(int argc, char **argv)
                 m.recipe = write_recipe(v.recipe);
                 m.recipe_name = v.recipe.name;
                 m.seed = v.recipe.seed;
+                m.triggers = triggers_of(v.recipe, moment->triggers);
                 m.made_by = user + " (explorer)";
                 m.made_at = e.made_at;
                 write_file(dir / c.moment_file, encode_moment(m));

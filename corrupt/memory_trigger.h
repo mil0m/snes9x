@@ -42,6 +42,9 @@ std::optional<uint32_t> trigger_reads(const MemoryTrigger &t, const MemoryAccess
 bool trigger_true(const MemoryTrigger &t, const MemoryAccess &mem);
 std::optional<std::string> validate_memory_trigger(const MemoryTrigger &t, const MemoryAccess &mem);
 
+// The same condition on the same place, whatever either calls the place.
+bool same_condition(const MemoryTrigger &a, const MemoryTrigger &b);
+
 const char *trigger_test_name(TriggerTest test); // "is", "above", "below": the file's keys
 // "wram 0x00072 bit 3 is 1", "wram Lives is below 2".
 std::string describe_memory_trigger(const MemoryTrigger &t);

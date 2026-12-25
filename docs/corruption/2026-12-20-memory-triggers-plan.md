@@ -3,7 +3,7 @@
 **Status (2026-12-21):** M1, M7 and Find's part built by Mikael as #90 (see
 [Taken as #90](#taken-as-90-mikael-2026-12-20)); M2 built by Mikael as #91 (see
 [Taken as #91](#taken-as-91-mikael-2026-12-21)); M4 built by Mikael as #92 (see
-[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3 done as UX-25, M5 done (see [How M5 went](#how-m5-went)), M6 open. Two visions merged into one plan:
+[Taken as #92](#taken-as-92-mikael-2026-12-21)); M3 done as UX-25, M5 done (see [How M5 went](#how-m5-went)), M6 done as UX-26 ([How M6 went](#how-m6-went)). Two visions merged into one plan:
 
 - **Erik's notes (2026-12-20):** a place in memory, down to a single bit, with a value and a
   name, becomes an *input* of the strength maps (UX-19 to UX-23). Not held works on it too.
@@ -510,6 +510,33 @@ that folder loses them. Three ways out of it, and one notice:
   edited trigger can't change it. What does need it is **the explorer**, which runs the moment's
   recipe again in a process of its own with no library: until now a rule waiting for a trigger never
   fired there. Its finds carry them on, and **Keep** on a find adds them as an import does.
-- **The panel's notice:** under the rules, *No trigger called Airborne here ›*, in the warning
+- **The panel's notice:** under the rules, *No trigger called Airborne in this game ›*, in the warning
   colour, a link to the Triggers page. Shown only while the loaded recipe names one the game lacks.
 - **The example** gets a `.s9xrecipe` beside it, so Mario in the air is one Import.
+
+## How M6 went
+
+Built as planned. Measured on Super Mario World, with M5's example kept as a 10-second moment and
+explored twice with the same seed, once as it is now and once with its trigger taken out of the
+file (which is how it was before):
+
+| 40 variants | With the trigger | Without it |
+|---|---|---|
+| The recipe with another seed or one rule changed, visibly different | **12 of 12** | 0 of 12 |
+| Every other kind (RAM, code, swaps, functions, data) | 9 of 28 | 9 of 28 |
+
+So exploring a moment whose recipe waits for a trigger spent almost a third of its tries on nothing.
+The explorer now also says so when a moment kept before this doesn't carry one it needs.
+
+- **Names can't run into each other.** A new name is never one the recipe or its file uses for
+  something else, or two renames in a row could have merged two triggers into one.
+- **Only triggers the recipe names are read** from a file, however many it holds.
+- `triggers.json` is written once per import, and not at all when nothing is new.
+- A plain recipe `.json` still isn't something **Import…** takes; the example has a `.s9xrecipe`
+  beside it, and a test keeps the two the same.
+
+**Not done:** the import doesn't check that the trigger's address means the same in another version
+of the game (the GUIDE says to look at the Triggers page); triggers on the remote page; events
+(*changed*, *went up*, *went down*). Not checked by hand in the app (QA 86).
+
+That was the last milestone of this plan.

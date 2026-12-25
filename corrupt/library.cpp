@@ -939,6 +939,51 @@ RegionChange Library::rename_trigger(const GameId &game, const std::string &from
     return change;
 }
 
+TriggerImport Library::import_triggers(const GameId &game, const MemoryTriggers &brought, Recipe &recipe) const
+{
+    TriggerImport done;
+    if (brought.empty())
+        return done;
+    auto all = read_triggers(game, done.error);
+    if (!done.error.empty())
+        return done;
+    LargestMemory nominal;
+    for (auto &[name, t] : brought)
+        if (validate_region_name(name) || validate_memory_trigger(t, nominal))
+        {
+            done.error = "its trigger '" + name + "' is broken";
+            return done;
+        }
+    for (auto &[name, t] : brought)
+    {
+        // Its own name, or "name 2", "name 3"...: free, or with this very condition already. Never
+        // one the recipe uses for something else, so the renames can't run into each other.
+        std::string as = name;
+        for (int n = 2;; n++)
+        {
+            auto there = all.triggers.find(as);
+            bool other = as != name && (brought.count(as) || uses_trigger(recipe, as));
+            if (!other && (there == all.triggers.end() || same_condition(there->second, t)))
+                break;
+            std::string number = " " + std::to_string(n);
+            as = name.substr(0, 40 - number.size()) + number; // a name's longest is 40
+        }
+        if (all.triggers.emplace(as, t).second)
+            done.added.push_back(as);
+        if (as != name)
+        {
+            rename_trigger_in(recipe, name, as);
+            done.renamed.emplace_back(name, as);
+        }
+    }
+    if (done.added.empty())
+        return done;
+    done.error = ensure_game_dir(game);
+    if (done.error.empty())
+        done.error = write_file_atomic(game_dir(game) / "triggers.json", write_triggers(all.triggers, all.notes));
+    return done;
+}
+
 std::vector<std::string> Library::recipes_using_region(const GameId &game, const std::string &name) const
 {
     std::vector<std::string> out;

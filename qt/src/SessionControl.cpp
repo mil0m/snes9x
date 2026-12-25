@@ -59,9 +59,9 @@ SaveResult SessionControl::saveAs(const std::string &name, const std::string &no
     return session().saveRecipeAs(name, notes);
 }
 std::string SessionControl::shareRecipe(const std::filesystem::path &path) { return session().shareRecipe(path); }
-std::string SessionControl::importRecipe(const std::filesystem::path &path, std::string &name)
+std::string SessionControl::importRecipe(const std::filesystem::path &path, std::string &name, TriggerImport &triggers)
 {
-    return session().importRecipe(path, name);
+    return session().importRecipe(path, name, triggers);
 }
 void SessionControl::setSavedMoments(bool on)
 {

@@ -25,6 +25,7 @@ struct PanelStatus
     corrupt::EngineStatus engine;
     bool has_recipe = false;
     std::vector<corrupt::Rule> rules;
+    std::vector<std::string> missing_triggers; // those the recipe names and the game doesn't have (UX-26)
     std::string notes;
     uint64_t recipe_generation = 0; // bumps whenever a recipe is loaded
     uint64_t rules_generation = 0;  // bumps on every rule edit too
@@ -176,7 +177,8 @@ class CorruptionControl
     virtual corrupt::SaveResult save() = 0;
     virtual corrupt::SaveResult saveAs(const std::string &name, const std::string &notes) = 0;
     virtual std::string shareRecipe(const std::filesystem::path &path) = 0;
-    virtual std::string importRecipe(const std::filesystem::path &path, std::string &name) = 0;
+    // `triggers`: what became of those it brought (UX-26).
+    virtual std::string importRecipe(const std::filesystem::path &path, std::string &name, corrupt::TriggerImport &triggers) = 0;
     virtual void setSavedMoments(bool on) = 0;
     virtual corrupt::Regions regions() = 0;
     virtual std::vector<uint8_t> ramKinds() { return {}; } // each byte's RamKind (#96); empty: not known yet

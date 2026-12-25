@@ -87,4 +87,15 @@ inline void rename_trigger_in(Recipe &recipe, const std::string &from, const std
     }
 }
 
+// The triggers of `all` the recipe names, to send along with it (UX-26): their named areas as
+// plain addresses, since whoever gets it doesn't have the names.
+inline MemoryTriggers triggers_of(const Recipe &recipe, const MemoryTriggers &all)
+{
+    MemoryTriggers out;
+    for (auto &[name, t] : all)
+        if (uses_trigger(recipe, name))
+            out.emplace(name, t).first->second.region.clear();
+    return out;
+}
+
 } // namespace corrupt

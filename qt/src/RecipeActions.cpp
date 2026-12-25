@@ -284,11 +284,24 @@ void RecipeActions::import()
     if (path.isEmpty())
         return;
     std::string name;
-    auto err = control.importRecipe(path.toStdString(), name);
+    TriggerImport triggers;
+    auto err = control.importRecipe(path.toStdString(), name, triggers);
     listsChanged();
     if (!err.empty())
         return tell(QObject::tr("Couldn't import: %1").arg(qs(err)), true);
-    tell(QObject::tr("Imported %1 into this game's recipes. Press Corrupt to try it.").arg(qs(name)));
+    // The triggers it brought are the game's now (UX-26): say which, and which got another name.
+    QString also;
+    if (!triggers.added.empty())
+    {
+        QStringList names;
+        for (auto &added : triggers.added)
+            names << qs(added);
+        also += " " + (names.size() == 1 ? QObject::tr("It brought the trigger %1.") : QObject::tr("It brought the triggers %1."))
+                          .arg(names.join(", "));
+    }
+    for (auto &[was, now] : triggers.renamed)
+        also += " " + QObject::tr("Your own %1 means something else, so its %1 is %2 here.").arg(qs(was), qs(now));
+    tell(QObject::tr("Imported %1 into this game's recipes.%2 Press Corrupt to try it.").arg(qs(name), also));
 }
 
 void RecipeActions::addRule()

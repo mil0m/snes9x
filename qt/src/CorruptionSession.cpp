@@ -1517,14 +1517,15 @@ std::string CorruptionSession::shareRecipe(const fs::path &path)
         }
         Recipe recipe = engine.recipe();
         recipe.game = game;
-        text = write_shared(recipe, moment ? &*moment : nullptr);
+        loadTriggers(); // as they are in the game's folder now
+        text = write_shared(recipe, moment ? &*moment : nullptr, engine.game_triggers());
     }
     std::ofstream out(path, std::ios::binary);
     out << text;
     return out ? std::string() : "couldn't write " + path.string();
 }
 
-std::string CorruptionSession::importRecipe(const fs::path &path, std::string &name)
+std::string CorruptionSession::importRecipe(const fs::path &path, std::string &name, TriggerImport &triggers)
 {
     std::ifstream in(path, std::ios::binary);
     if (!in)
@@ -1543,6 +1544,11 @@ std::string CorruptionSession::importRecipe(const fs::path &path, std::string &n
             return "choose a library folder first";
         Library library(library_root);
         Recipe recipe = shared->recipe;
+        // Its triggers first (UX-26): if they can't go in, nothing of it does.
+        triggers = library.import_triggers(game, shared->triggers, recipe);
+        if (!triggers.error.empty())
+            return triggers.error;
+        loadTriggers();
         // A free name, so an import never replaces a recipe of yours.
         auto dir = library.game_dir(game) / "recipes";
         std::string base = recipe.name.empty() ? "Shared" : recipe.name;
@@ -1715,6 +1721,7 @@ CorruptionSession::Status CorruptionSession::status()
     s.has_recipe = has_recipe;
     s.rules = engine.recipe().rules;
     s.notes = engine.recipe().notes;
+    s.missing_triggers = game_loaded ? engine.missing_triggers() : std::vector<std::string>{};
     s.recipe_generation = recipe_generation;
     s.rules_generation = rules_generation;
     s.intensity = engine.recipe().intensity;
@@ -2698,6 +2705,7 @@ void CorruptionSession::keepPending()
         m->recipe = recipeJson(engine.recipe());
         m->recipe_name = engine.recipe().name;
         m->seed = engine.recipe().seed;
+        m->triggers = triggers_of(engine.recipe(), engine.game_triggers()); // for the explorer (UX-26)
         what = m->recipe_name;
     }
     m->name = what + ", " + short_stamp();
@@ -2857,6 +2865,13 @@ SaveResult CorruptionSession::keepExplored(const fs::path &dir, const Candidate 
     Library library(library_root);
     Recipe recipe = c.recipe;
     recipe.game = game;
+    // The triggers it was found with, if the game has lost or changed them since (UX-26).
+    if (auto brought = library.import_triggers(game, triggers_of(recipe, m->triggers), recipe); !brought.error.empty())
+    {
+        result.error = brought.error;
+        return result;
+    }
+    loadTriggers();
     std::string base = moment + ": " + family_name(c.family) + " " + std::to_string(c.id + 1);
     recipe.name = base;
     for (int n = 2; fs::exists(library.game_dir(game) / "recipes" / (recipe_file_stem(recipe.name) + ".json")); n++)

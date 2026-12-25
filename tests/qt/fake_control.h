@@ -124,10 +124,12 @@ struct FakeControl : CorruptionControl
         call("share " + path.filename().string());
         return {};
     }
-    std::string importRecipe(const std::filesystem::path &path, std::string &name) override
+    corrupt::TriggerImport brought; // what an import says it did with the recipe's triggers (UX-26)
+    std::string importRecipe(const std::filesystem::path &path, std::string &name, corrupt::TriggerImport &triggers) override
     {
         call("import " + path.filename().string());
         name = "Imported";
+        triggers = brought;
         return {};
     }
     void setSavedMoments(bool on) override { call(on ? "moments on" : "moments off"); }

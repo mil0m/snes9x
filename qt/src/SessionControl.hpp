@@ -31,7 +31,7 @@ class SessionControl : public CorruptionControl
     corrupt::SaveResult save() override;
     corrupt::SaveResult saveAs(const std::string &name, const std::string &notes) override;
     std::string shareRecipe(const std::filesystem::path &path) override;
-    std::string importRecipe(const std::filesystem::path &path, std::string &name) override;
+    std::string importRecipe(const std::filesystem::path &path, std::string &name, corrupt::TriggerImport &triggers) override;
     void setSavedMoments(bool on) override;
     corrupt::Regions regions() override;
     std::vector<uint8_t> ramKinds() override;

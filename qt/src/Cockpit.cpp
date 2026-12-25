@@ -67,6 +67,8 @@ std::optional<WorkshopPage> pageFor(const QString &name)
         return WorkshopPage::Sharing;
     if (name == "moments")
         return WorkshopPage::Moments;
+    if (name == "triggers")
+        return WorkshopPage::Triggers;
     return std::nullopt;
 }
 
@@ -367,18 +369,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_empty->setWordWrap(true);
     ui::setTone(rules_empty, ui::Tone::Secondary);
     rules_layout->addWidget(rules_empty);
-    layout->addWidget(rules_box);
-    connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
-        if (column != kOn && column != kStrength && column != kMap && column != kRemove)
-            this->actions.editRule(row);
-    });
-    connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
-        if (item->column() == kOn)
-            this->control.setRuleEnabled(size_t(item->row()), item->checkState() == Qt::Checked);
-    });
-
-    // One line each about the crash guard and the ROM.
-    layout->addSpacing(ui::sectionGap(this) / 2);
+    // One line each about a trigger the recipe waits for and the game lacks, the crash guard and the ROM.
     auto line = [this, &followLink](const char *name, QLabel *&icon) {
         icon = new QLabel(this);
         icon->setAlignment(Qt::AlignTop);
@@ -389,6 +380,22 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
         connect(label, &QLabel::linkActivated, this, followLink);
         return label;
     };
+    auto missing_row = new QHBoxLayout;
+    missing_label = line("missing_triggers", missing_icon);
+    missing_row->addWidget(missing_icon, 0, Qt::AlignTop);
+    missing_row->addWidget(missing_label, 1);
+    rules_layout->addLayout(missing_row);
+    layout->addWidget(rules_box);
+    connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
+        if (column != kOn && column != kStrength && column != kMap && column != kRemove)
+            this->actions.editRule(row);
+    });
+    connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
+        if (item->column() == kOn)
+            this->control.setRuleEnabled(size_t(item->row()), item->checkState() == Qt::Checked);
+    });
+
+    layout->addSpacing(ui::sectionGap(this) / 2);
     auto guard_row = new QHBoxLayout;
     guard_label = line("guard_line", guard_icon);
     guard_row->addWidget(guard_icon, 0, Qt::AlignTop);
@@ -573,6 +580,24 @@ void Cockpit::refresh()
     buttons_box->setVisible(!status.buttons.empty());
     rules_box->setVisible(status.has_recipe); // a blank one too: + Rule starts it (UX-8)
     rules_empty->setVisible(status.rules.empty());
+    // What waits for a trigger the game doesn't have does nothing, and looks broken (UX-26).
+    bool missing = status.has_recipe && !status.missing_triggers.empty();
+    if (missing)
+    {
+        QStringList names;
+        for (auto &name : status.missing_triggers)
+            names << qs(name);
+        bool one = names.size() == 1;
+        setLink(missing_label, missing_icon, "alert-triangle", "triggers",
+                (one ? tr("No trigger called %1 in this game") : tr("No triggers called %1 in this game")).arg(names.join(", ")),
+                tr("Triggers"), ui::Tone::Warning);
+        missing_label->setToolTip(one ? tr("The recipe waits for it, so that part does nothing. Open Triggers in the "
+                                           "Workshop and make one with exactly this name.")
+                                      : tr("The recipe waits for them, so those parts do nothing. Open Triggers in the "
+                                           "Workshop and make them with exactly these names."));
+    }
+    missing_label->setVisible(missing);
+    missing_icon->setVisible(missing);
 
     bool on = status.engine.active;
     corrupt_button->setEnabled(usable);

@@ -74,7 +74,7 @@ std::optional<std::vector<uint8_t>> unbase64(const std::string &text)
 
 } // namespace
 
-std::string write_shared(const Recipe &recipe, const std::vector<uint8_t> *moment)
+std::string write_shared(const Recipe &recipe, const std::vector<uint8_t> *moment, const MemoryTriggers &game_triggers)
 {
     Recipe copy = recipe;
     copy.anchor_state.clear();
@@ -84,6 +84,9 @@ std::string write_shared(const Recipe &recipe, const std::vector<uint8_t> *momen
     doc["format"] = kFormat;
     doc["version"] = 1;
     doc["recipe"] = nlohmann::ordered_json::parse(write_recipe(copy));
+    // Beside the recipe, not in it: an app that doesn't know them imports the rest (UX-26).
+    if (auto used = triggers_of(copy, game_triggers); !used.empty())
+        doc["triggers"] = nlohmann::ordered_json::parse(write_triggers(used))["triggers"];
     if (moment && !moment->empty())
         doc["moment"] = base64(*moment);
     return doc.dump(1) + "\n";
@@ -118,7 +121,9 @@ std::optional<SharedRecipe> read_shared(const std::string &text, std::string &er
         error = "its recipe is broken: " + (parsed.errors.empty() ? std::string() : parsed.errors[0]);
         return std::nullopt;
     }
-    SharedRecipe out{ *parsed.recipe, std::nullopt };
+    SharedRecipe out{ *parsed.recipe, std::nullopt, {} };
+    if (doc.contains("triggers"))
+        out.triggers = triggers_of(out.recipe, parse_triggers(nlohmann::json{ { "triggers", doc["triggers"] } }.dump(), {}).triggers);
     if (doc.contains("moment"))
     {
         auto bytes = doc["moment"].is_string() ? unbase64(doc["moment"].get<std::string>()) : std::nullopt;

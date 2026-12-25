@@ -116,7 +116,7 @@ class CorruptionSession
     // Sharing: one .s9xrecipe file with the recipe, its pins and its start moment. Importing
     // saves it in this game's recipes (under a free name) and loads it. Error or empty.
     std::string shareRecipe(const std::filesystem::path &path);
-    std::string importRecipe(const std::filesystem::path &path, std::string &name);
+    std::string importRecipe(const std::filesystem::path &path, std::string &name, corrupt::TriggerImport &triggers);
 
     // Live rule edits; the run goes on. Each returns an error, or empty when applied.
     std::string replaceRule(size_t index, const corrupt::Rule &rule);

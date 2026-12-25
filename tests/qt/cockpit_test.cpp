@@ -337,6 +337,49 @@ TEST_SUITE("cockpit")
         CHECK(guard->text().contains("Crash guard off"));
     }
 
+    TEST_CASE("a trigger the recipe waits for and the game lacks is named, with a way to make it (UX-26)")
+    {
+        Fixture f;
+        f.control.running();
+        f.cockpit->refresh();
+        auto line = child<QLabel>(*f.cockpit, "missing_triggers");
+        CHECK_FALSE(line->isVisibleTo(f.cockpit.get()));
+
+        f.control.s.missing_triggers = { "Airborne" };
+        f.cockpit->refresh();
+        CHECK(line->isVisibleTo(f.cockpit.get()));
+        CHECK(line->text().contains("No trigger called Airborne in this game"));
+        CHECK(line->toolTip().contains("exactly this name"));
+        line->linkActivated("triggers");
+        CHECK(f.opened == std::vector<WorkshopPage>{ WorkshopPage::Triggers });
+        f.shot("cockpit-missing-trigger");
+
+        f.control.s.missing_triggers = { "Airborne", "Swimming" };
+        f.cockpit->refresh();
+        CHECK(line->text().contains("Airborne, Swimming"));
+        CHECK(ui::audit(f.cockpit.get()).isEmpty());
+
+        f.control.s.missing_triggers.clear(); // made, or the recipe stopped naming it
+        f.cockpit->refresh();
+        CHECK_FALSE(line->isVisibleTo(f.cockpit.get()));
+    }
+
+    TEST_CASE("Import says which triggers the recipe brought, and which got another name (UX-26)")
+    {
+        Fixture f;
+        f.actions.askFile = [](bool, const QString &, const QString &, const QString &) { return QString("/tmp/a.s9xrecipe"); };
+        f.actions.import();
+        REQUIRE(!f.said.empty());
+        CHECK_FALSE(f.said.back().first.contains("trigger"));
+
+        f.control.brought.added = { "Airborne 2", "Low" };
+        f.control.brought.renamed = { { "Airborne", "Airborne 2" } };
+        f.actions.import();
+        CHECK_FALSE(f.said.back().second);
+        CHECK(f.said.back().first.contains("It brought the triggers Airborne 2, Low."));
+        CHECK(f.said.back().first.contains("Your own Airborne means something else, so its Airborne is Airborne 2 here."));
+    }
+
     TEST_CASE("+ Rule adds a rule from the panel, empty recipe or not (UX-8)")
     {
         Fixture f; // a blank Untitled recipe

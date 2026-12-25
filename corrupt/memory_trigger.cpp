@@ -46,6 +46,12 @@ std::optional<std::string> validate_memory_trigger(const MemoryTrigger &t, const
     return std::nullopt;
 }
 
+bool same_condition(const MemoryTrigger &a, const MemoryTrigger &b)
+{
+    return a.where.target == b.where.target && a.where.first == b.where.first && a.where.last == b.where.last &&
+           a.bit == b.bit && a.test == b.test && a.value == b.value;
+}
+
 const char *trigger_test_name(TriggerTest test)
 {
     switch (test)

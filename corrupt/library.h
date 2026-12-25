@@ -52,6 +52,14 @@ struct RegionChange
     std::vector<std::filesystem::path> recipes;
 };
 
+// What importing a recipe's triggers did (UX-26).
+struct TriggerImport
+{
+    std::string error;              // empty on success; nothing was written otherwise
+    std::vector<std::string> added; // under the names they have in the game now
+    std::vector<std::pair<std::string, std::string>> renamed; // from the recipe's name to the game's
+};
+
 // A game's crash maps: this person's (the only one they write) and everyone else's, summed.
 struct CrashMaps
 {
@@ -188,6 +196,9 @@ class Library
     // The game's recipes whose rules name the trigger, and a rename they follow (UX-25).
     std::vector<std::string> recipes_using_trigger(const GameId &game, const std::string &name) const;
     RegionChange rename_trigger(const GameId &game, const std::string &from, const std::string &to) const;
+    // Adds the triggers a recipe from outside brings (UX-26). One of the game's is never changed:
+    // a taken name with another condition comes in as "Airborne 2", and `recipe` names that one.
+    TriggerImport import_triggers(const GameId &game, const MemoryTriggers &brought, Recipe &recipe) const;
 
   private:
     std::string ensure_game_dir(const GameId &game) const;

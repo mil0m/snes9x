@@ -988,7 +988,8 @@ TEST_CASE("Explored (#82): measured against normal play, each candidate says why
     auto running = child<QLabel>(page, "explore_running_text");
     CHECK(running->text().contains("without corruption"));
     CHECK(running->text().contains("12 of 37"));
-    while (runner.state().tried == 0 && t.elapsed() < 6000)
+    // Two lines, two writes: on a busy machine the second can come a moment later.
+    while ((runner.state().tried == 0 || runner.state().placebos == 0) && t.elapsed() < 6000)
         QApplication::processEvents(QEventLoop::AllEvents, 50);
     f.workshop.refresh();
     CHECK(runner.state().normal_done == 37);

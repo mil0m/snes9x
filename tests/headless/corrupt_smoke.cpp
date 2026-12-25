@@ -5141,6 +5141,19 @@ int run_triggers(const Recipe &base, int frames, const char *triggers_path, cons
     auto start = headless::save_state();
     if (dir)
         std::filesystem::create_directories(dir);
+    if (dir)
+    {
+        // The scene as a kept moment with its recipe and triggers, for snes9x-explore (UX-26).
+        Moment kept;
+        kept.name = std::string(Memory.ROMName) + " " + base.name;
+        kept.recipe = write_recipe(base);
+        kept.recipe_name = base.name;
+        kept.triggers = triggers_of(base, parsed.triggers);
+        kept.state = start;
+        for (int i = 0; i < frames; i++)
+            kept.frames.push_back({ pads[size_t(i)], {}, {} });
+        std::ofstream(std::string(dir) + "/scene.s9xmoment", std::ios::binary) << encode_moment(kept);
+    }
     size_t every = getenv("CORRUPT_SHOT_EVERY") ? size_t(std::max(1, atoi(getenv("CORRUPT_SHOT_EVERY")))) : 30;
 
     static MemoryTriggers triggers;

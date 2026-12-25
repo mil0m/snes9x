@@ -2,6 +2,7 @@
 #include "fake_memory.h"
 #include "corrupt/engine.h"
 #include "corrupt/recipe_json.h"
+#include "corrupt/share.h"
 
 #include <filesystem>
 #include <fstream>
@@ -40,8 +41,9 @@ TEST_CASE("every example recipe is bundled with the app, and so is the guide")
     CHECK(qrc.str().find("GUIDE.md") != std::string::npos);
 }
 
-// Examples for one game, each in a folder with the game's triggers. Not bundled: without the
-// triggers they do nothing, and a recipe can't carry them yet (M6 of the memory triggers plan).
+// Examples for one game, each in a folder with the game's triggers, and beside each the same as
+// a shared recipe to Import, which brings the triggers along (UX-26). Not starters in the app:
+// they mean something in that game only.
 TEST_CASE("every game's example recipe is valid and finds its triggers beside it")
 {
     auto read = [](const std::filesystem::path &path) {
@@ -72,6 +74,10 @@ TEST_CASE("every game's example recipe is valid and finds its triggers beside it
                     if (!entry.input.trigger.empty())
                         CHECK(triggers.triggers.count(entry.input.trigger));
             }
+            auto shared = file.path();
+            shared.replace_extension(".s9xrecipe");
+            CHECK_MESSAGE(read(shared) == corrupt::write_shared(*result.recipe, nullptr, triggers.triggers),
+                          shared.filename().string() << " isn't what sharing the recipe writes");
             count++;
         }
     }

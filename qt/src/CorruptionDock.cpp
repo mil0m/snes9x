@@ -155,6 +155,16 @@ struct SessionFunctions : FunctionSource
     std::optional<TriedChange> lastTry() override { return s.lastTry(); }
 };
 
+// The tour's trigger: wram 0x00100 below `value`.
+MemoryTrigger low_trigger(uint32_t value)
+{
+    MemoryTrigger t;
+    t.where = { Target::WRAM, 0x100, 0x100 };
+    t.test = TriggerTest::Below;
+    t.value = value;
+    return t;
+}
+
 } // namespace
 
 CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidget(tr("Corruption"), parent), app(app)
@@ -403,7 +413,8 @@ void CorruptionDock::tour(const QString &dir)
         // Share and import, end to end.
         auto share = CorruptionSession::get().shareRecipe((dir + "/tour.s9xrecipe").toStdString());
         std::string name;
-        auto import = CorruptionSession::get().importRecipe((dir + "/tour.s9xrecipe").toStdString(), name);
+        TriggerImport brought;
+        auto import = CorruptionSession::get().importRecipe((dir + "/tour.s9xrecipe").toStdString(), name, brought);
         log(QString("share: %1\nimport: %2 as %3")
                 .arg(qs(share.empty() ? "ok" : share), qs(import.empty() ? "ok" : import), qs(name)));
         refreshRecipes();
@@ -816,11 +827,7 @@ void CorruptionDock::tour(const QString &dir)
         if (auto keep = cockpit->findChild<QPushButton *>("keep_moment"); keep && keep->isEnabled())
             keep->click();
         // The Triggers page (UX-25), with the one just made and another on a number.
-        MemoryTrigger low;
-        low.where = { Target::WRAM, 0x100, 0x100 };
-        low.test = TriggerTest::Below;
-        low.value = 200;
-        log(QString("new trigger: %1").arg(qs(CorruptionSession::get().saveTrigger({}, "Tour number", low))));
+        log(QString("new trigger: %1").arg(qs(CorruptionSession::get().saveTrigger({}, "Tour number", low_trigger(200)))));
         openWorkshop(WorkshopPage::Triggers);
     });
     steps->push_back([=, this] {
@@ -841,7 +848,34 @@ void CorruptionDock::tour(const QString &dir)
         for (auto &l : session.lookAtTriggers())
             names << qs(l.name) + (l.reads ? "" : " (no such place)");
         log("triggers: " + names.join(", "));
+        // A recipe shared with its trigger, taken back in once the trigger is gone, and once it
+        // means something else (UX-26); then the panel's notice for one that's missing.
+        auto before = session.status().rules.size();
+        Rule waits = default_rule();
+        waits.name = "waits";
+        waits.when.only_while = "Tour number 2";
+        log(QString("rule on a trigger: %1").arg(qs(session.addRule(waits))));
+        auto file = (dir + "/tour-trigger.s9xrecipe").toStdString();
+        log(QString("share with a trigger: %1").arg(qs(session.shareRecipe(file))));
         log(QString("delete trigger: %1").arg(qs(session.deleteTrigger("Tour number 2"))));
+        cockpit->refresh();
+        shot(cockpit, "17k-cockpit-missing-trigger");
+        for (int time = 0; time < 2; time++)
+        {
+            std::string as;
+            TriggerImport brought;
+            auto err = session.importRecipe(file, as, brought);
+            QStringList got;
+            for (auto &a : brought.added)
+                got << qs(a);
+            for (auto &[was, now] : brought.renamed)
+                got << qs(was) + " as " + qs(now);
+            log(QString("import with a trigger: %1 (%2), missing now: %3")
+                    .arg(qs(err), got.join(", ")).arg(session.status().missing_triggers.size()));
+            auto other = low_trigger(150);
+            log(QString("change it: %1").arg(qs(session.saveTrigger("Tour number 2", "Tour number 2", other))));
+        }
+        log(QString("rules: %1, then %2").arg(before).arg(session.status().rules.size()));
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

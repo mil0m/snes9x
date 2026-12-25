@@ -248,7 +248,9 @@ and lands when its test is over, after a third of `test_first` (a third of a sec
 switch on the Safety page, unticked, beats both.
 
 A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-shared-recipe",
-"version": 1, "recipe": {…}, "moment": "<base64 save state>"}`.
+"version": 1, "recipe": {…}, "triggers": {…}, "moment": "<base64 save state>"}`. `triggers` holds
+the memory triggers the recipe names, as in the game's `triggers.json`; it and `moment` are left
+out when there are none.
 
 **`regions.json`**, per game (the memory viewer writes it; hand edits work too, and
 `notes` are kept):
