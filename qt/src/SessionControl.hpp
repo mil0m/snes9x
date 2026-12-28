@@ -96,6 +96,8 @@ class SessionControl : public CorruptionControl
     void soundBack() override;
     void soundUndo() override;
 
+    ViewersControl *viewers() override { return viewers_control; }
+    void setViewersControl(ViewersControl *v) { viewers_control = v; }
     RemoteState remote() override;
     std::string setRemote(bool on) override;
     void setRemoteAddress(const std::string &address) override;
@@ -105,5 +107,6 @@ class SessionControl : public CorruptionControl
   private:
     EmuApplication &app;
     RemoteControl &remote_control;
+    ViewersControl *viewers_control = nullptr;
     std::string remote_error;
 };

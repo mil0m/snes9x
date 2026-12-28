@@ -143,7 +143,9 @@ list(APPEND DEFINES SDL_MAIN_HANDLED)
 list(APPEND PLATFORM_SOURCES ../external/fmt/src/format.cc)
 list(PREPEND INCLUDES ../external/fmt/include)
 
-list(APPEND QT_GUI_SOURCES
+# Viewers (#54): a folder of its own that needs nothing of ours; src/crowd connects it.
+file(GLOB CROWD_SOURCES CONFIGURE_DEPENDS ../crowd/*.cpp)
+list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/main.cpp
     src/EmuApplication.cpp
     src/EmuMainWindow.cpp
@@ -167,6 +169,10 @@ list(APPEND QT_GUI_SOURCES
     src/CorruptionDock.cpp
     src/RemoteServer.cpp
     src/RemoteControl.cpp
+    src/crowd/CrowdLine.cpp
+    src/crowd/CrowdGame.cpp
+    src/crowd/CrowdHub.cpp
+    src/crowd/ViewersPage.cpp
     src/Starters.cpp
     src/RuleEditor.cpp
     src/IntensitySlider.cpp
@@ -323,7 +329,7 @@ endif()
 target_link_libraries(snes9x-qt PRIVATE snes9x-core ${LIBS})
 target_compile_definitions(snes9x-qt PRIVATE ${DEFINES})
 target_compile_options(snes9x-qt PRIVATE ${FLAGS})
-target_include_directories(snes9x-qt PRIVATE "../" ${INCLUDES})
+target_include_directories(snes9x-qt PRIVATE "../" "src" "../external" ${INCLUDES})
 
 install(TARGETS snes9x-qt)
 install(FILES ../data/cheats.bml DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/snes9x)

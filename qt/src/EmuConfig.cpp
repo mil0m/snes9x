@@ -210,6 +210,7 @@ bool EmuConfig::setDefaults(int section)
         corruption_remote_port = 8095;
         corruption_remote_address.clear();
         corruption_remote_token.clear();
+        corruption_viewers.clear();
     }
 
     bool restart = false;
@@ -577,6 +578,7 @@ void EmuConfig::config(const std::string &filename, bool write)
     Int("RemotePort", corruption_remote_port);
     String("RemoteAddress", corruption_remote_address);
     String("RemoteToken", corruption_remote_token);
+    String("Viewers", corruption_viewers);
     EndSection();
 }
 

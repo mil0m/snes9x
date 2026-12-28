@@ -24,6 +24,8 @@ except for a few small, null-guarded hooks in the core.
   Unit tests in `tests/corrupt/` use fakes (`FakeMemory`, fake `CoreAccess` games).
 - `qt/src/`: the app. `CorruptionSession` is the hub; it lives on the emulation thread,
   and `betweenFrames()` runs everything between frames. `CorruptionDock` holds the panel (`Cockpit`) and the `Workshop` window; both act through `CorruptionControl`.
+- `crowd/`: viewers run the corruption (#54), an optional extra. It includes nothing of ours from
+  outside the folder; `qt/src/crowd/` connects it to the app. Tests: `tests/crowd/`.
 - The core: `S9xCorruptFrameHook` and a few counters and flags (`S9xRomFlags`,
   `S9xMarkRom`, `S9xWramReads/Writes`). Keep core changes tiny and null-guarded.
 - Real-core tests: `tests/headless/` boots tiny hand-assembled test ROMs (`test_rom.cpp`).
@@ -70,6 +72,7 @@ build/qt/snes9x-explore <rom> <moment.s9xmoment> --out <dir> --variants N   # th
 build/tests/explore-ratings <library or game folder>   # what people's 👍/👎 say about the explorer's measures (#83)
 tools/explore_moments.sh <library> <rom> [minutes]   # explore every kept moment of that ROM overnight (#85)
 TOUR_APP=<binary> tests/qt/ui_tour.sh ...    # another build of the app, such as an ASan one
+tools/viewers_backend.py                     # play the stream's viewers yourself (#54), no stream needed
 tools/privacy_check.sh [--staged]            # nothing private in tracked files
 ```
 

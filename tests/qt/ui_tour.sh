@@ -52,7 +52,13 @@ cp "$rom" "$scratch/rom/"
 copy="$scratch/rom/$(basename "$rom")"
 
 rm -f "$out/done"
-SNES9X_UI_TOUR="$out" XDG_CONFIG_HOME="$scratch/config" QT_QPA_PLATFORM="${TOUR_PLATFORM:-offscreen}" \
+# Viewers (#54): a backend on a free port, whose viewers say these as soon as the app connects.
+python3 "$here/tools/viewers_backend.py" --port 0 --say "mod Mo: !corrupt on" --say "Ann: !chaos 35" \
+    --say "mod Bo: !rule 1 off" --say "Cy: !normal" < /dev/null > "$out/viewers.txt" 2>&1 &
+backend_pid=$!
+for _ in $(seq 20); do grep -q "ws://" "$out/viewers.txt" 2>/dev/null && break; sleep 0.1; done
+backend="$(sed -n 's/^Waiting for the app at //p' "$out/viewers.txt")"
+SNES9X_UI_TOUR="$out" SNES9X_UI_TOUR_BACKEND="$backend" XDG_CONFIG_HOME="$scratch/config" QT_QPA_PLATFORM="${TOUR_PLATFORM:-offscreen}" \
     QT_SCALE_FACTOR="$scale" "$app" $dark "$copy" > "$scratch/log.txt" 2>&1 &
 pid=$!
 for _ in $(seq 420); do # 210 s: the tour waits 1.5 s a step, and the explorer measures normal play (~25 s), then runs 15 s
@@ -60,7 +66,7 @@ for _ in $(seq 420); do # 210 s: the tour waits 1.5 s a step, and the explorer m
     kill -0 $pid 2>/dev/null || break
     sleep 0.5
 done
-kill -KILL $pid 2>/dev/null
+kill -KILL $pid $backend_pid 2>/dev/null
 wait $pid 2>/dev/null
 if [ -f "$out/done" ]; then
     echo "tour: $(ls "$out"/*.png | wc -l | tr -d ' ') pictures in $out"

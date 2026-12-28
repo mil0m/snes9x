@@ -141,6 +141,8 @@ struct SoundState
     bool can_undo = false;                 // the last thing painted was one of these
 };
 
+class ViewersControl; // crowd/ViewersControl.hpp
+
 // Remote control from a browser (#53), as the Sharing page shows it.
 struct RemoteState
 {
@@ -275,6 +277,9 @@ class CorruptionControl
     virtual std::string setSound(uint32_t /*offset*/, uint8_t /*value*/, bool /*done*/) { return "No game loaded"; }
     virtual void soundBack() {} // every setting to 0, and out of the recipe; one Undo
     virtual void soundUndo() {}
+
+    // Viewers (#54): its own small interface; null where there are none.
+    virtual ViewersControl *viewers() { return nullptr; }
 
     // Remote control.
     virtual RemoteState remote() = 0;

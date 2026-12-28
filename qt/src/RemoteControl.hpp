@@ -38,6 +38,7 @@ class RemoteControl : public QObject
     bool start(quint16 port, const std::string &token);
     void stop();
     RemoteServer &server() { return *srv; }
+    SessionRemote &actions() { return control; } // the same list for viewers (#54)
 
   private:
     SessionRemote control;

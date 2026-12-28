@@ -13,5 +13,6 @@ enum class WorkshopPage
     Explored, // #46
     Find,     // #89
     Sound,    // #93
-    Triggers, // UX-25; new pages go last, so saved page numbers keep their meaning
+    Triggers, // UX-25
+    Viewers,  // #54; new pages go last, so saved page numbers keep their meaning
 };

@@ -1433,3 +1433,24 @@ Plan: `2026-12-20-memory-triggers-plan.md`, *How M6 went*. Any game; two library
    - [ ] Recipe and trigger are both there and work.
 7. Keep a moment while the rule is running, then **Explore** it (Workshop, Moments).
    - [ ] Finds based on the recipe show the rule at work.
+
+## 87. Viewers: chat runs the corruption (#54)
+Plan: `2026-12-28-viewers-plan.md`. A recipe with buttons, such as the starter *Pointer roulette*.
+1. In a terminal: `tools/viewers_backend.py`. Workshop, **Viewers**: address `ws://127.0.0.1:9000`, tick **Listen to another backend**, **Corrupt**.
+   - [ ] The page says *Connected.* and *Listening.*; the sidebar says *listening*. The terminal lists the recipe's buttons.
+2. Type `Ann: !1`, then at once `Bo: !chaos 30` in the terminal.
+   - [ ] The button's effect happens at once, Chaos moves about 5 s later, and the panel says who did each. Each gets *waiting*, then *done*.
+3. `Ann: !normal`, then `mod Mo: !normal`.
+   - [ ] Ann is refused; Mo's happens at once.
+4. **Commands run: By vote.** `Ann: 1`, `Bo: !chaos 80`, `Cy: 1`.
+   - [ ] The page shows both with their votes and the seconds left; button 1 wins.
+5. **Pause Viewers**, say something, click it again.
+   - [ ] Nothing happens while paused.
+6. Stop the script and start it again.
+   - [ ] The page says it is trying again, with the seconds, and connects by itself.
+7. A real Twitch channel: type its name, tick **Listen to Twitch chat**, and write `!1` in its chat from any account.
+   - [ ] *Connected.* within a few seconds; the button is pressed. The channel's own account can do everything, a viewer only what *Everyone* may.
+8. A channel that doesn't exist.
+   - [ ] After about 10 s it asks whether the name is spelled right.
+9. Quit and open the app.
+   - [ ] The settings are as they were, and it connects by itself.

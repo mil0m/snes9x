@@ -13,6 +13,8 @@
 #include "MemoryViewer.hpp"
 #include "RecipeActions.hpp"
 #include "RemoteControl.hpp"
+#include "crowd/CrowdGame.hpp"
+#include "crowd/CrowdHub.hpp"
 #include "RuleEditor.hpp"
 #include "SessionControl.hpp"
 #include "Starters.hpp"
@@ -173,6 +175,12 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     ui::leaveFieldsOnClickAway(); // UX-6, for every window
     remote = new RemoteControl(this);
     control = std::make_unique<SessionControl>(app, *remote);
+    // Viewers (#54): what they may do is the remote page's list, done the same way.
+    crowd = new CrowdHub(std::make_unique<CrowdGame>(remote->actions(), &SessionRemote::status, [&app] { return app.isPaused(); }),
+                         { [&app](const std::string &line) { app.config->corruption_viewers = line; },
+                           [](const std::string &what) { CorruptionSession::get().remoteNote("Viewers: " + what); } },
+                         this);
+    control->setViewersControl(crowd);
     actions = std::make_unique<RecipeActions>(*control, this, bundled_starters());
     actions->say = [this](const QString &text, bool error) { say(text, error); };
     actions->changed = [this] { refreshRecipes(); };
@@ -225,6 +233,7 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     });
     if (app.config->corruption_remote_enabled)
         control->setRemote(true);
+    crowd->start(app.config->corruption_viewers);
 
     if (auto dir = qgetenv("SNES9X_UI_TOUR"); !dir.isEmpty())
         QTimer::singleShot(4000, this, [this, dir] { tour(QString::fromLocal8Bit(dir)); });
@@ -316,7 +325,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
 void CorruptionDock::openWorkshopAgain()
 {
     int page = app.config->corruption_workshop_page;
-    openWorkshop(page >= 0 && page <= int(WorkshopPage::Sound) ? WorkshopPage(page) : WorkshopPage::Recipe);
+    openWorkshop(page >= 0 && page <= int(WorkshopPage::Viewers) ? WorkshopPage(page) : WorkshopPage::Recipe);
 }
 
 void CorruptionDock::openGuide(const QString &section)
@@ -876,6 +885,29 @@ void CorruptionDock::tour(const QString &dir)
             log(QString("change it: %1").arg(qs(session.saveTrigger("Tour number 2", "Tour number 2", other))));
         }
         log(QString("rules: %1, then %2").arg(before).arg(session.status().rules.size()));
+    });
+    // The Viewers page (#54), and a stand-in backend's viewers reaching the real session.
+    steps->push_back([=, this] {
+        crowd::Settings s;
+        s.backend_url = qgetenv("SNES9X_UI_TOUR_BACKEND").toStdString();
+        s.backend = !s.backend_url.empty();
+        s.gap_s = 0;
+        log(QString("viewers: %1 %2").arg(s.backend ? "on" : "off", qs(crowd->setViewers(s))));
+        openWorkshop(WorkshopPage::Viewers);
+    });
+    steps->push_back([=, this] {
+        workshop->refresh();
+        shot(workshop, "17l-workshop-viewers");
+        auto v = crowd->viewers();
+        auto s = CorruptionSession::get().status();
+        log(QString("viewers: %1 last \"%2\" chaos %3 first rule %4")
+                .arg(qs(v.backend.words), qs(v.news.last)).arg(s.intensity)
+                .arg(s.rules.empty() ? "none" : s.rules[0].enabled ? "on" : "off"));
+        cockpit->refresh();
+        shot(cockpit, "17m-cockpit-viewers");
+        CorruptionSession::get().setIntensity(1.0);
+        CorruptionSession::get().setRuleEnabled(0, true);
+        crowd->setViewers({});
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

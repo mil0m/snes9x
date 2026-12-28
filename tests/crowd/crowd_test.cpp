@@ -415,3 +415,12 @@ TEST_CASE("a backend: messages in, answers and news out")
     CHECK(s["commands"][0] == json{ { "say", "!1" }, { "who", "everyone" } });
     CHECK(same_news(r.director.news(5), r.director.news(6))); // the clock alone isn't news
 }
+
+TEST_CASE("the line to tell viewers: what everyone may do")
+{
+    Room r;
+    CHECK(cheat_sheet(r.director.news(0)) == "!1 Swap \xC2\xB7 !2 Melt \xC2\xB7 !chaos 80 \xC2\xB7 !reroll");
+    r.settings.who.fill(Role::Moderator);
+    r.director.set(r.settings);
+    CHECK(cheat_sheet(r.director.news(0)).empty());
+}

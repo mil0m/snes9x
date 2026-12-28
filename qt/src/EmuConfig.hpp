@@ -51,6 +51,7 @@ struct EmuConfig
     int corruption_remote_port = 8095;
     std::string corruption_remote_address; // e.g. https://<your-host>, only for the copied link
     std::string corruption_remote_token;
+    std::string corruption_viewers; // viewers (#54), as crowd::to_text writes it; empty: off
 
     // General
     bool fullscreen_on_open;

@@ -9,6 +9,7 @@ class Cockpit;
 class EmuApplication;
 class GuideWindow;
 class RecipeActions;
+class CrowdHub;
 class RemoteControl;
 class SessionControl;
 class Workshop;
@@ -46,6 +47,7 @@ class CorruptionDock : public QDockWidget
 
     EmuApplication &app;
     RemoteControl *remote = nullptr;
+    CrowdHub *crowd = nullptr; // viewers (#54)
     std::unique_ptr<SessionControl> control;
     std::unique_ptr<RecipeActions> actions;
     std::unique_ptr<FunctionSource> function_source;

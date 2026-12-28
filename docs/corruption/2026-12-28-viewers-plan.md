@@ -1,6 +1,6 @@
 # Viewers run the corruption: Twitch chat and other backends (roadmap #54)
 
-**Status (2026-12-28):** taken by Erik (with Claude), being built. Builds on the remote
+**Status (2026-12-28):** V1 to V5 built by Erik (with Claude); V6 to V8 not started. Builds on the remote
 control (#53, `2026-11-01-remote-plan.md`), whose *Later* section first described it.
 
 **Goal.** While someone streams the game, their viewers corrupt it: they type `!1` or
@@ -140,3 +140,21 @@ Later, each on its own:
 - `tests/qt/`: the line against a local WebSocket server (drops, silence, coming back), the page
   with a fake hub.
 - By hand: QA 87, a real channel.
+
+## How it went
+
+V1 to V5, 2026-12-28.
+
+- **Reading Twitch without signing in works.** Tried live over TLS as `justinfan<number>`: welcomed,
+  joined, and the room's state came back. Twitch doesn't document it, so it can stop working; V7 is
+  the way out. No real chat line from a real viewer has gone through the app yet (QA 87, step 7).
+- **The whole way, in the UI tour:** the real app and session against `tools/viewers_backend.py`. A
+  moderator started corruption, a viewer set Chaos to 35%, a moderator turned rule 1 off, and a
+  viewer's `!normal` was refused. The backend got an answer for each.
+- **How separate it came out:** `crowd/` includes only the standard library and the JSON one, and
+  `engine_boundary_check.sh crowd` keeps it so. Outside `crowd/` and `qt/src/crowd/` the app has a
+  page, a setting, one line in the control interface, and the place in `CorruptionDock` that makes it.
+- **Not measured:** how it feels with a real stream's delay, and with many viewers at once. The
+  times (5 s between commands, 30 s per viewer, 20 s votes) are guesses from what others use.
+- **Found on the way:** the Workshop button didn't reopen on the Triggers page: its limit was still
+  at Sound. Fixed for both.

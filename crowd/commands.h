@@ -21,5 +21,8 @@ std::string describe(const Action &a, const GameView &game);
 std::string describe_done(const Action &a, const GameView &game);
 // Why the game can't do it as it is now, or empty.
 std::string problem_with(const Action &a, const GameView &game);
+// One line for the streamer to say or pin: "!1 Swap · !2 Melt · !chaos 80 · !reroll", what
+// everyone may do.
+std::string cheat_sheet(const News &news);
 
 } // namespace crowd

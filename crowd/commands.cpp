@@ -192,4 +192,21 @@ std::string problem_with(const Action &a, const GameView &game)
     return {};
 }
 
+std::string cheat_sheet(const News &news)
+{
+    std::string out;
+    auto add = [&](const std::string &s) { out += (out.empty() ? "" : " \xC2\xB7 ") + s; };
+    for (auto &c : news.commands)
+    {
+        if (c.who != Role::Everyone)
+            continue;
+        if (c.say != verb_usage(Verb::Button))
+            add(c.say);
+        else
+            for (auto &b : news.game.buttons)
+                add("!" + std::to_string(b.key) + " " + b.label);
+    }
+    return out;
+}
+
 } // namespace crowd

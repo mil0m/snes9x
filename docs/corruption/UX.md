@@ -142,11 +142,18 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-- **#54 Viewers** (Erik, 2026-12-28): Twitch chat and other backends run the corruption, with a
-  new Workshop page. [Plan](./2026-12-28-viewers-plan.md). New folders `crowd/` and
-  `qt/src/crowd/`; touches `Workshop`, `CorruptionDock` and `EmuConfig` only to add it.
+- **UX-27: Surprise Me** (Erik, 2026-12-28): a button on the panel's start card that loads a random
+  starter and starts it. Touches `RecipeActions`, `Cockpit`, `Starters`.
+- **UX-28: Try a rule from its editor** (Erik, 2026-12-28): fire the rule being edited once, without
+  closing the window. Touches `RuleEditor`, `RecipeActions`, and the engine to fire it.
 
 ## Done
+
+### #54: viewers run the corruption
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** a **Viewers** page in the Workshop: Twitch chat, or any backend over a WebSocket, presses the
+  recipe's buttons and more, one after another or by vote; who may do what is yours to set. Off by default.
+  [How it went](./2026-12-28-viewers-plan.md#how-it-went). QA 87. Left: a stream overlay, signing in to Twitch, Crowd Control.
 
 ### UX-26: a recipe brings its triggers (M6 of the memory triggers)
 - **Who:** Erik, with Claude (2026-12-25)

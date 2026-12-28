@@ -662,6 +662,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `remote-plan`; QA 31; GUIDE "Remote control from a browser".
 - Gotchas: `http->bind(tcp)` owns the QTcpServer; do not delete it. Never put the hostname, a token or an email in the repo.
 
+**Viewers (#54)** - people watching a stream run the corruption: Twitch chat, or any backend over a WebSocket. An optional extra, off by default; nothing depends on it.
+- Code: `crowd/` (no Qt, no engine, no network): `types.h`, `commands` (chat line to `Action`), `Director` (who may, waits, one at a time or a vote), `Protocol` with `TwitchChat` (IRC, anonymous and read-only) and `Backend` (JSON), `settings`. `qt/src/crowd/`: `CrowdLine` (one WebSocket: retries, silence), `CrowdGame` (`crowd::Game` on #53's `remote::Control`), `CrowdHub` (all of it together), `ViewersPage`. The rest of the app: made in `CorruptionDock`, `CorruptionControl::viewers()`, a Workshop page, EmuConfig `Viewers` (one JSON line).
+- A new service is one `crowd::Protocol` and a line in `CrowdHub::apply`.
+- Tests: `tests/crowd/crowd_test.cpp` (its own program, `crowd-tests`), `tests/qt/viewers_test.cpp` (a local WebSocket server); the UI tour runs `tools/viewers_backend.py` against the real session (`flows.txt`, `viewers.txt`).
+- Docs: `2026-12-28-viewers-plan.md` (research, protocol); QA 87; GUIDE "Viewers: your chat runs the corruption".
+- Gotchas: `engine_boundary_check.sh crowd` fails an include from outside the folder. The anonymous Twitch login isn't in Twitch's documentation. Viewers' names are strangers' text: through `clean_name`, never into the library.
+
 **Privacy check** - a pre-commit check that rejects private words and secret-shaped strings.
 - Code: `tools/privacy_check.sh [--staged]`, `tools/install-hooks.sh`; word list is the git-ignored `.private-words` (or `SNES9X_PRIVATE_WORDS`).
 - Tests: `tests/remote/privacy_check_test.sh`.

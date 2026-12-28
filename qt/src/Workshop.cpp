@@ -9,6 +9,7 @@
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
 #include "TriggersPage.hpp"
+#include "crowd/ViewersPage.hpp"
 #include "UiKit.hpp"
 #include "WorkshopPages.hpp"
 
@@ -138,6 +139,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "search", tr("Find"), tr("Find where the game keeps a number (lives, money), and name the place") },
         { "volume", tr("Sound"), tr("A mixing desk for the game's sound: pitch, echo, voices, and rules from any of them") },
         { "bolt", tr("Triggers"), tr("Names for what the game's memory says (Airborne, Nearly dead), for rules and strengths to follow") },
+        { "users", tr("Viewers"), tr("The people watching your stream run the corruption: Twitch chat, votes, who may do what") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -209,7 +211,9 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     sound->makeRule = [&actions](const corrupt::Rule &rule) { actions.addRule(rule, tr("Add Rule")); };
     triggers = new TriggersPage(control);
     stack->addWidget(scrolling(triggers, stack));
-    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers };
+    viewers = new ViewersPage(control.viewers());
+    stack->addWidget(scrolling(viewers, stack));
+    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers, viewers };
     layout->addWidget(stack, 1);
 
     functions->onShowInRom = [this](uint32_t first, uint32_t last) {
@@ -267,6 +271,7 @@ void Workshop::refresh()
     case WorkshopPage::Find: find->refresh(status); break;
     case WorkshopPage::Sound: sound->refresh(status); break;
     case WorkshopPage::Triggers: triggers->refresh(status); break;
+    case WorkshopPage::Viewers: viewers->refresh(); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }
@@ -293,6 +298,8 @@ void Workshop::refreshNotes(const PanelStatus &status)
     auto notes = sidebar_notes(status, others, control.remote().enabled);
     if (runner->state().running) // the explorer runs whichever page is shown
         notes[size_t(WorkshopPage::Explored)].text = tr("exploring");
+    if (auto v = control.viewers(); v && v->viewers().on())
+        notes[size_t(WorkshopPage::Viewers)].text = v->viewers().paused ? tr("paused") : tr("listening");
     for (size_t i = 0; i < notes.size() && int(i) < sidebar->count(); i++)
     {
         auto item = sidebar->item(int(i));

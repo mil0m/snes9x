@@ -1107,6 +1107,50 @@ If you change the code: `tools/install-hooks.sh` makes a pre-commit check that r
 commits containing a word from your own `.private-words` (your domain, emails; that file
 is never committed) or anything shaped like a secret.
 
+## Viewers: your chat runs the corruption
+
+While you stream, the people watching can corrupt the game: they type `!1` in your chat to
+press the recipe's button 1. It's on the Workshop's **Viewers** page, off until you turn it on.
+
+**With Twitch.** Type your channel's name, tick **Listen to Twitch chat**, and start a recipe
+as usual. The app only reads the chat, so there is nothing to sign in to, and it can't
+write there. **Copy Commands** copies one line with what everyone can type now, the recipe's buttons by
+name: pin it in your chat.
+
+| Typed | Does | Who, unless you change it |
+|---|---|---|
+| `!1` to `!9` | presses that button of the recipe | everyone |
+| `!chaos 80` | sets **Chaos** | everyone |
+| `!reroll` | **Re-roll** | everyone |
+| `!strength 2 50` | sets the second rule's strength to 50% | moderators |
+| `!rule 2 off` | turns the second rule off (or `on`) | moderators |
+| `!normal` | back to normal, playing on from here | moderators |
+| `!corrupt off` | corruption off (or `on`) | moderators |
+| `!crashed` | **It Crashed**: goes back | moderators |
+
+Under **Who May Do What** each can be for everyone, subscribers and VIPs, moderators, only you, or
+nobody. Viewers can never paint, open files or change your recipes. Recipes with buttons (a rule
+whose When is *I press a button*, or a function with a button) are the most fun here.
+
+**How it's decided.** *One command after another* runs every command in turn, 5 seconds apart,
+and a viewer waits 30 seconds before their next. *By vote*, commands are votes: the first
+opens a round of 20 seconds, each viewer's last word counts, and the one with the most votes runs (a tie
+goes to the one named first). In a vote the number alone is enough: `1`. What only
+moderators may do runs at once, also during a vote. **Strength at most** is as far as viewers can
+turn Chaos or a rule up. Your stream is some seconds behind the game, so leave time for it.
+
+**Pause Viewers** stops it at once and forgets what waits. The panel's message line says who did
+what (*Viewers: Ann pressed Swap*). Names aren't kept anywhere.
+
+**With something else.** **Listen to another backend** connects to a program that passes viewers'
+commands on: a bot, a Discord bridge, a page with buttons, channel point rewards. Give it the
+program's address (`ws://127.0.0.1:9000` on this computer; anywhere else it must be `wss://`). It
+gets an answer for every command, and what the buttons and votes are. How to write one is in
+[the plan](./2026-12-28-viewers-plan.md#the-protocol-for-other-backends).
+
+**Try it without a stream:** run `tools/viewers_backend.py`, tick **Listen to another backend**
+with `ws://127.0.0.1:9000`, and type what viewers say: `Ann: !1`, `mod Bo: !normal`.
+
 ## Tips
 
 - **Hover anything.** In the corruption panel, the Workshop and its editors, every button,
