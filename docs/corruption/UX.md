@@ -140,7 +140,10 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-30: more contrast in the Memory page's Pixels view
+- **Who:** Erik, with Claude (2026-12-28)
+- **Files:** `qt/src/PixelView.*`, `corrupt/byte_colour.*` (`byte_grey`, only the Pixels view uses it), their tests
+- **What:** a byte of 255 is fully white under every **Colour by**, instead of dark grey; the marks still stand out.
 
 ## Done
 
