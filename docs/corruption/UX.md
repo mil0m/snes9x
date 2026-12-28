@@ -140,7 +140,11 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-32: the Memory page's picture stays put
+- **Who:** Erik, with Claude (2026-12-28)
+- **Files:** `qt/src/MemoryViewer.*`, `UiKit.*`, their tests
+- **What:** nothing the app writes around the picture (what the byte under the mouse is, what's picked, what's
+  drafted) or shows for Paint Mode may move or resize the picture you paint on.
 
 ## Done
 
