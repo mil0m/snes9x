@@ -268,8 +268,6 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     });
     options->addSpacing(12);
     options->addWidget(paint_button);
-    options->addWidget(paint_value);
-    options->addWidget(brush_spin);
     options->addWidget(picture_button);
     options->addWidget(format_combo);
     options->addWidget(palette_spin);
@@ -294,9 +292,8 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     redo_button->setToolTip(tr("Redo it (Shift+Cmd+Z)"));
     redo_button->setAccessibleName(tr("Redo stroke"));
     redo_button->setAutoDefault(false);
-    draft_label = new QLabel(paint_bar);
+    draft_label = new ui::FixedLines(2, paint_bar);
     draft_label->setObjectName("draft_status");
-    draft_label->setWordWrap(true);
     apply_button = new QPushButton(ui::icon("bolt"), tr("Apply Paint"), paint_bar);
     apply_button->setObjectName("apply_paint");
     apply_button->setAutoDefault(false);
@@ -310,6 +307,11 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     paint_row->addWidget(redo_button);
     eraser_button->setParent(paint_bar); // with undo and redo: the row above has no room left at the Workshop's narrowest
     paint_row->addWidget(eraser_button);
+    for (QWidget *w : { static_cast<QWidget *>(paint_value), static_cast<QWidget *>(brush_spin) })
+    {
+        w->setParent(paint_bar); // here too, so turning Paint Mode on moves nothing in the row above (UX-32)
+        paint_row->addWidget(w);
+    }
     paint_row->addWidget(draft_label, 1);
     paint_row->addWidget(apply_button);
     paint_row->addWidget(discard_button);
@@ -383,6 +385,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     map_column->addWidget(map_list, 2);
     history_box = new QWidget(this);
     history_box->setObjectName("history_box");
+    history_box->setMaximumWidth(340); // like the lists it takes turns with, or the column widens
     auto history_layout = new QVBoxLayout(history_box);
     history_layout->setContentsMargins(0, 0, 0, 0);
     history_layout->addWidget(ui::heading(tr("Paint History"), history_box));
@@ -403,18 +406,21 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     middle->addLayout(map_column, 3); // about a third, up to the lists' widest (340)
     middle->addWidget(stack, 5);
     layout->addLayout(middle, 1);
-    legend_label = new QLabel(this);
+    legend_label = new ui::FixedLines(2, this);
     legend_label->setObjectName("legend");
-    legend_label->setWordWrap(true);
+    legend_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    legend_swatch = new QLabel(this); // the overlay's colour, before its words
+    legend_swatch->setObjectName("legend_swatch");
     ui::setTone(legend_label, ui::Tone::Secondary);
-    layout->addWidget(legend_label);
 
+    // What changes by itself around the picture has a place of its own size, so the picture
+    // you point at and paint on never moves (UX-32).
     auto bottom = new QHBoxLayout;
-    selection_label = new QLabel(this);
+    selection_label = new ui::FixedLines(2, this);
     selection_label->setObjectName("selection");
-    selection_label->setWordWrap(true);
-    hover_label = new QLabel(this);
+    hover_label = new ui::FixedLines(2, this);
     hover_label->setObjectName("hover");
+    hover_label->setAlignment(Qt::AlignLeft | Qt::AlignTop);
     hover_label->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     select_all_button = new QPushButton(ui::icon("select-all"), tr("Select All"), this);
     select_all_button->setObjectName("select_all");
@@ -436,8 +442,12 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     connect(select_all_key, &QAction::triggered, this, all);
     connect(select_all_button, &QPushButton::clicked, this, all);
     bottom->addWidget(selection_label, 1);
-    bottom->addWidget(hover_label);
     bottom->addWidget(select_all_button);
+    layout->addWidget(hover_label); // right under the picture
+    auto legend_row = new QHBoxLayout;
+    legend_row->addWidget(legend_swatch, 0, Qt::AlignTop);
+    legend_row->addWidget(legend_label, 1);
+    layout->addLayout(legend_row);
     layout->addLayout(bottom);
 
     auto section = [this](const QString &title) {
@@ -650,17 +660,19 @@ void MemoryViewer::modeChanged()
     MemoryPane *to = m == "pixels" ? static_cast<MemoryPane *>(pixels) : m == "tiles" ? static_cast<MemoryPane *>(tiles) : view;
     view_options->setVisible(m != "hex");
     hover_label->setVisible(m != "hex");
+    // Kept free while not painting, so Paint Mode doesn't push the picture down.
+    auto keeps = paint_bar->sizePolicy();
+    keeps.setRetainSizeWhenHidden(m == "pixels");
+    paint_bar->setSizePolicy(keeps);
     row_width->setVisible(m == "pixels");
     for (QWidget *w : { static_cast<QWidget *>(paint_button), static_cast<QWidget *>(picture_button) })
         w->setVisible(m == "pixels");
-    paint_value->setVisible(m == "pixels" && paint_button->isChecked());
-    brush_spin->setVisible(m == "pixels" && paint_button->isChecked());
     if (m != "pixels" && paint_button->isChecked())
         paint_button->click(); // painting only works in the pixel view
     for (QWidget *w : { static_cast<QWidget *>(format_combo), static_cast<QWidget *>(palette_spin),
                         static_cast<QWidget *>(per_row_spin) })
         w->setVisible(m == "tiles");
-    hover_label->clear();
+    hoverNothing();
     if (legend_label)
         showLegend();
     if (to != from)
@@ -722,11 +734,17 @@ void MemoryViewer::showRange(Target t, uint32_t first, uint32_t last, const QStr
     refresh();
 }
 
+void MemoryViewer::hoverNothing()
+{
+    hover_label->setText(tr("Hover a byte to see what it is."));
+    ui::setTone(hover_label, ui::Tone::Secondary);
+}
+
 void MemoryViewer::hovered(std::optional<uint32_t> offset)
 {
     auto &snap = pixels->snapshot();
     if (!offset || *offset >= snap.bytes.size())
-        return hover_label->clear();
+        return hoverNothing();
     auto text = QString("%1 = 0x%2").arg(hexa(*offset, snap.target)).arg(snap.bytes[*offset], 2, 16, QChar('0')).toUpper().replace("0X", "0x");
     // How often the game reads and writes it (WRAM only), whatever the overlay.
     if (*offset < snap.reads.size() && *offset < snap.writes.size())
@@ -755,7 +773,7 @@ void MemoryViewer::hovered(std::optional<uint32_t> offset)
     }
     // Live heat (ROM only), whatever the overlay.
     if (*offset < snap.live.size() && snap.live[*offset])
-        text += snap.live[*offset] > 200 ? tr(" · in use right now") : tr(" · used in the last second or two");
+        text += snap.live[*offset] > 200 ? tr(" · in use right now") : tr(" · used in the last three seconds");
     // Jump tables (ROM only): which entry of which dispatcher's table it is, and where it goes.
     if (!snap.jump_tables.empty())
     {
@@ -871,12 +889,14 @@ void MemoryViewer::hovered(std::optional<uint32_t> offset)
         }
     }
     hover_label->setText(text);
+    ui::setTone(hover_label, ui::Tone::Normal);
 }
 
 void MemoryViewer::tileHovered(std::optional<uint32_t> tile)
 {
     if (!tile)
-        return hover_label->clear();
+        return hoverNothing();
+    ui::setTone(hover_label, ui::Tone::Normal);
     hover_label->setText(tr("tile 0x%1 at %2")
                              .arg(QString::number(*tile, 16).toUpper().rightJustified(3, QChar('0')))
                              .arg(hexa(*tile * tiles->tileSpan(), pane()->snapshot().target)));
@@ -982,7 +1002,7 @@ void MemoryViewer::showLegend()
 {
     QString o = overlay_combo->currentData().toString();
     auto swatch = [](QColor c) {
-        return QString("<span style='background:%1'>&nbsp;&nbsp;&nbsp;</span> ").arg(c.name());
+        return QString("<span style='background:%1'>&nbsp;&nbsp;&nbsp;</span>").arg(c.name());
     };
     QString text = o == "activity" ? tr("brighter: the game changes it more often (it fades when it stops)")
                    : o == "hits"     ? tr("bytes the recipe wrote since you opened this (Clear Hits starts over)")
@@ -994,8 +1014,8 @@ void MemoryViewer::showLegend()
                    : o == "data"     ? tr("bytes the game read as data: tables, text, stats")
                    : o == "dma"      ? tr("bytes copied straight to the graphics chip: tiles, maps, colours")
                    : o == "changes"  ? tr("bytes that differ from the clean ROM, bright once the game used them")
-                   : o == "live"     ? tr("what the game runs and reads right now: bright this frame, fading over a "
-                                          "second and a half")
+                   : o == "live"     ? tr("what the game runs and reads right now: bright this frame, fading over "
+                                          "three seconds")
                    : o == "jumps"    ? tr("jump tables: entries the game jumped through strong, likely ones lighter, "
                                           "the instruction that jumps in between")
                    : o == "functions" ? tr("the code of the game's functions: light, guarded from other corruption "
@@ -1010,8 +1030,9 @@ void MemoryViewer::showLegend()
     QString base = mode() == "pixels" ? tr(" Under it, each dot's grey is the byte's value.")
                    : mode() == "tiles" ? tr(" Under it, the bytes drawn as the game's graphics.")
                                        : QString();
-    legend_label->setText((o == "none" ? QString() : swatch(MemoryPane::overlayColor(overlay))) + text + "." + base +
-                          tr(" Hover a byte to see what it is."));
+    legend_swatch->setText(swatch(MemoryPane::overlayColor(overlay)));
+    legend_swatch->setVisible(o != "none");
+    legend_label->setText(text + "." + base);
     clear_hits_button->setVisible(o == "hits");
 }
 
@@ -1266,8 +1287,6 @@ void MemoryViewer::paintToggled(bool on)
     else
         pixels->setPaintClip(std::nullopt);
     pixels->setPaintMode(on);
-    paint_value->setVisible(on); // the paint tools only while painting
-    brush_spin->setVisible(on);
     if (!on)
         eraser_button->setChecked(false);
     paintToolsShown();

@@ -140,13 +140,16 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-32: the Memory page's picture stays put
-- **Who:** Erik, with Claude (2026-12-28)
-- **Files:** `qt/src/MemoryViewer.*`, `UiKit.*`, their tests
-- **What:** nothing the app writes around the picture (what the byte under the mouse is, what's picked, what's
-  drafted) or shows for Paint Mode may move or resize the picture you paint on.
+*(nothing right now)*
 
 ## Done
+
+### UX-32: the Memory page's picture stays put
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** nothing moves or resizes the picture by itself. Before, a long description of the byte under the mouse
+  pushed it aside, and with *Row: Auto* could change how many bytes a row has. What the byte is has two lines of its own
+  under the picture now, and that, the status line and the draft's status keep their size (`ui::FixedLines`: cut with
+  "…", all of it in the tooltip). The paint bar's place is kept free when not painting, and holds **Value** and **Brush** too. QA 93.
 
 ### UX-31: calmer overlays in the Memory page
 - **Who:** Erik, with Claude (2026-12-28)

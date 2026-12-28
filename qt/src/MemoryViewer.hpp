@@ -121,6 +121,9 @@ class MemoryViewer : public QWidget
     // last one between launches (UX-11): it sets it when the page is made and hears changes.
     QString viewMode() const { return mode(); }
     void setViewMode(const QString &mode);
+    // The picture takes what's left (at least 260), so there's no height it needs for a width:
+    // the Workshop would scroll the page to give the picture its wish.
+    bool hasHeightForWidth() const override { return false; }
     std::function<void(const QString &)> onViewModeChanged;
     void selectAll(); // the whole memory, in whichever view shows
 
@@ -139,6 +142,7 @@ class MemoryViewer : public QWidget
     MemoryPane *pane() const; // the view that's showing
     void modeChanged();
     void zoomChanged();
+    void hoverNothing();
     void hovered(std::optional<uint32_t> offset);
     void tileHovered(std::optional<uint32_t> tile);
     QString mode() const; // "hex", "pixels" or "tiles"
@@ -190,6 +194,7 @@ class MemoryViewer : public QWidget
     QComboBox *format_combo;
     QSpinBox *palette_spin;
     QSpinBox *per_row_spin;
+    QLabel *legend_swatch;
     QLabel *hover_label;
     QLabel *legend_label = nullptr;
     QPushButton *clear_hits_button = nullptr;

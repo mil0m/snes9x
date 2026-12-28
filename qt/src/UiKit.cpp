@@ -27,6 +27,9 @@
 #include <QMouseEvent>
 #include <QRegularExpressionValidator>
 #include <QTextEdit>
+#include <QTextLayout>
+#include <QToolTip>
+#include <QHelpEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSlider>
@@ -470,6 +473,56 @@ void ElidedLabel::elide()
     QString shown = fontMetrics().elidedText(full, Qt::ElideMiddle, std::max(width() - 2, 0));
     if (shown != text())
         setText(shown);
+}
+
+FixedLines::FixedLines(int lines, QWidget *parent)
+    : QLabel(parent), lines(lines)
+{
+    setTextFormat(Qt::PlainText);
+    setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+}
+
+QSize FixedLines::sizeHint() const
+{
+    ensurePolished();
+    return { 0, lines * fontMetrics().lineSpacing() };
+}
+
+QStringList FixedLines::shownLines() const
+{
+    QString all = text().simplified();
+    QStringList out;
+    QTextLayout layout(all, font());
+    layout.beginLayout();
+    for (auto line = layout.createLine(); line.isValid(); line = layout.createLine())
+    {
+        line.setLineWidth(std::max(width(), 1));
+        if (out.size() + 1 == lines) // the last there's room for takes the rest
+        {
+            out << fontMetrics().elidedText(all.mid(line.textStart()), Qt::ElideRight, width());
+            break;
+        }
+        out << all.mid(line.textStart(), line.textLength()).trimmed();
+    }
+    layout.endLayout();
+    return out;
+}
+
+void FixedLines::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    style()->drawItemText(&p, rect(), int(alignment()), palette(), isEnabled(), shownLines().join('\n'), foregroundRole());
+}
+
+bool FixedLines::event(QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip && shownLines().join(' ') != text().simplified())
+    {
+        QToolTip::showText(static_cast<QHelpEvent *>(event)->globalPos(), "<qt>" + text().toHtmlEscaped() + "</qt>", this);
+        return true;
+    }
+    return QLabel::event(event);
 }
 
 StatusLine::StatusLine(QWidget *parent)

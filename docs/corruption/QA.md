@@ -1504,3 +1504,10 @@ Needs a game with areas in two memories, such as one drawn in *vram* and one in 
    - [ ] What stopped changing fades over about five seconds, then is quite gone, with no tint left.
 3. *rom*, **Colour by** *Live*.
    - [ ] What the game no longer uses fades over three seconds.
+
+## 93. The picture stays put (UX-32)
+Memory page, **Pixels**, *rom*, **Row: Auto**, the Workshop at its usual size and then as narrow as it goes.
+1. Move the mouse slowly over code, tables and empty parts.
+   - [ ] The text under the picture changes; the picture doesn't move, resize or change its row width.
+2. Pick an area, turn **Paint Mode** on, paint, erase, undo, **Apply Paint**, turn it off.
+   - [ ] The picture stays exactly where it was all the way. **Value** and **Brush** are in the bar above it, with undo and the eraser.

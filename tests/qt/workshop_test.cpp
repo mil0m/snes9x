@@ -27,6 +27,8 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
+#include <QScrollBar>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QTableWidget>
 
@@ -104,6 +106,35 @@ TEST_SUITE("workshop")
         f.workshop.functionsPage()->onShowInRom(0x19EE, 0x1A0F);
         CHECK(f.workshop.page() == WorkshopPage::Memory);
         f.workshop.close();
+    }
+
+    TEST_CASE("Memory fits the window whatever it says: the picture gives way, the page doesn't scroll (UX-32)")
+    {
+        Fixture s;
+        s.workshop.showPage(WorkshopPage::Memory);
+        s.workshop.show();
+        QApplication::processEvents();
+        auto pixels = s.workshop.findChild<QWidget *>("pixels");
+        REQUIRE(pixels);
+        QScrollArea *page = nullptr;
+        for (auto w = pixels->parentWidget(); w && !page; w = w->parentWidget())
+            page = qobject_cast<QScrollArea *>(w);
+        REQUIRE(page);
+        auto target = page->findChild<QComboBox *>("target");
+        REQUIRE(target);
+        for (const char *t : { "rom", "wram", "vram" })
+        {
+            CAPTURE(t);
+            target->setCurrentIndex(target->findData(t));
+            QApplication::processEvents();
+            CHECK(page->verticalScrollBar()->maximum() == 0);
+        }
+        // In a short window it does scroll, rather than squeeze the picture to a sliver.
+        s.workshop.resize(1000, 420);
+        QApplication::processEvents();
+        CHECK(page->verticalScrollBar()->maximum() > 0);
+        CHECK(pixels->height() >= 255);
+        s.workshop.close();
     }
 
     TEST_CASE("Recipe: the rules in full, and what else the recipe keeps, with Remove")

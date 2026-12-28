@@ -261,6 +261,31 @@ TEST_CASE("the audit finds a list that hides entries but would open as the Mac's
     CHECK(qobject_cast<QListView *>(combo->view())->isRowHidden(1));
 }
 
+TEST_CASE("fixed lines take the same room whatever they say, and cut what doesn't fit (UX-32)")
+{
+    ui::FixedLines two(2);
+    two.resize(200, two.sizeHint().height());
+    auto room = two.sizeHint();
+    CHECK(room.width() == 0); // never asks for width
+    CHECK(room.height() == 2 * two.fontMetrics().lineSpacing());
+    two.setText("short");
+    CHECK(two.shownLines() == QStringList{ "short" });
+    QString longer = QString("many words here ").repeated(20).trimmed();
+    two.setText(longer);
+    CHECK(two.sizeHint() == room);
+    CHECK(two.minimumSizeHint() == room);
+    CHECK_FALSE(two.sizePolicy().hasHeightForWidth());
+    CHECK(two.text() == longer); // all of it, for the tooltip and screen readers
+    auto shown = two.shownLines();
+    REQUIRE(shown.size() == 2);
+    CHECK(longer.startsWith(shown[0]));
+    CHECK(shown[1].endsWith(QChar(0x2026)));
+    for (auto &line : shown)
+        CHECK(two.fontMetrics().horizontalAdvance(line) <= 200);
+    two.setText("");
+    CHECK(two.shownLines().join("").isEmpty());
+}
+
 TEST_CASE("forms in different sections share one label width, so their fields line up")
 {
     QWidget w;

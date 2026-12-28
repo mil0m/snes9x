@@ -1274,7 +1274,7 @@ TEST_SUITE("the memory map")
         choose(v, "target", "wram");
         CHECK(overlay->currentData().toString() == "activity"); // Code means nothing for WRAM
         CHECK(!hidden("reads"));
-        CHECK(child<QLabel>(v, "legend")->text().contains("Hover"));
+        CHECK(child<QLabel>(v, "hover")->text().contains("Hover"));
         CHECK(!child<QPushButton>(v, "clear_hits")->isVisible());
         choose(v, "overlay", "hits");
         CHECK(child<QPushButton>(v, "clear_hits")->isVisible());
@@ -1498,6 +1498,91 @@ TEST_SUITE("the pixel view in the viewer")
         CHECK_FALSE(eraser->isVisible());
         CHECK_FALSE(pixels->erasing());
         CHECK(ui::audit(&v).isEmpty());
+    }
+
+    TEST_CASE("nothing around the picture moves or resizes it: hovering, picking, painting (UX-32)")
+    {
+        for (int width : { 740, 1000 })
+        {
+            CAPTURE(width);
+            FakeSource src;
+            MemoryViewer v(src);
+            v.resize(width, 760);
+            v.show();
+            choose(v, "target", "rom");
+            choose(v, "mode", "pixels");
+            v.refresh();
+            QApplication::processEvents();
+            auto pixels = child<PixelView>(v, "pixels");
+            auto hover = child<QLabel>(v, "hover");
+            auto look = [&] {
+                QApplication::processEvents();
+                return QString("%1,%2 %3x%4, %5 a row, %6x, from %7")
+                    .arg(pixels->mapTo(&v, QPoint()).x())
+                    .arg(pixels->mapTo(&v, QPoint()).y())
+                    .arg(pixels->width())
+                    .arg(pixels->height())
+                    .arg(pixels->columns())
+                    .arg(pixels->zoom())
+                    .arg(pixels->firstVisibleOffset())
+                    .toStdString();
+            };
+            auto before = look();
+            int narrowest = v.minimumSizeHint().width();
+            CHECK_FALSE(v.hasHeightForWidth()); // or the Workshop scrolls the page to give it its wish
+
+            // Every length of description there is, from nothing to a jump table's entry.
+            size_t longest = 0;
+            for (uint32_t offset : { 0u, 0x1000u, 0x1001u, 0x1050u, 0x1100u, 0x1102u, 0x1F30u, 0x2000u, 0x3000u, 0x4000u })
+            {
+                pixels->onHover(offset);
+                longest = std::max(longest, size_t(hover->text().size()));
+                CHECK(look() == before);
+            }
+            CHECK(longest > 150);
+            hover->setText(QString("a very long description of this byte ").repeated(20));
+            CHECK(look() == before);
+            pixels->onHover(std::nullopt);
+            CHECK(look() == before);
+
+            // Another overlay, whose explanation is longer or shorter.
+            for (const char *o : { "functions", "none", "scripts", "activity" })
+            {
+                choose(v, "overlay", o);
+                CHECK(look() == before);
+            }
+
+            // Picking a place, and what the line under the picture says about it.
+            pixels->select(0x100, 0x4FF);
+            pixels->scrollTo(0);
+            CHECK(look() == before);
+            child<QLabel>(v, "selection")->setText(QString("Couldn't paint: a long reason ").repeated(12));
+            CHECK(look() == before);
+
+            // Paint Mode, its bar's words, a stroke, and hovering meanwhile.
+            auto paint = child<QPushButton>(v, "paint");
+            paint->click();
+            REQUIRE(paint->isChecked());
+            CHECK(look() == before);
+            for (const char *words : { "", "1 byte drafted", "It crashed 3 s after it was applied, so it was taken back out of the "
+                                                             "game and is a draft again: undo a stroke or two and apply the rest" })
+            {
+                child<QLabel>(v, "draft_status")->setText(words);
+                CHECK(look() == before);
+            }
+            pixels->onPaint({ 0x100, 0x101 });
+            pixels->onStrokeEnd();
+            pixels->onHover(0x1100u);
+            CHECK(look() == before);
+            child<QPushButton>(v, "eraser")->click();
+            CHECK(look() == before);
+            CHECK(v.minimumSizeHint().width() <= narrowest); // no wider with the paint tools out
+            CHECK(narrowest <= 740);
+            if (auto dir = getenv("CORRUPT_SHOTS_DIR"))
+                v.grab().save(QString("%1/memory-steady-%2.png").arg(dir).arg(width));
+            paint->click();
+            CHECK(look() == before);
+        }
     }
 
     TEST_CASE("ROM paint is drafted: Apply Paint and Throw Away show for the ROM only, and a stroke ends on release")
@@ -1898,7 +1983,7 @@ TEST_SUITE("the pixel view in the viewer")
             return child<QLabel>(v, "hover")->text();
         };
         CHECK(hover(0x1000).contains("in use right now"));
-        CHECK(hover(0x2000).contains("used in the last second or two"));
+        CHECK(hover(0x2000).contains("used in the last three seconds"));
         CHECK_FALSE(hover(0x3000).contains("use"));
         auto overlay = child<QComboBox>(v, "overlay");
         auto hidden = [&](const char *o) {

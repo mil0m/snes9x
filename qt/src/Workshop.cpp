@@ -56,7 +56,13 @@ QWidget *scrollingTall(QWidget *page, QWidget *parent)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(page);
+    // Through a holder: the scroll area asks a page's layout for a height, and one with wrapped
+    // text answers with all it would like, so the page scrolled although it fits (UX-32).
+    auto holder = new QWidget(scroll);
+    auto inside = new QVBoxLayout(holder);
+    inside->setContentsMargins(0, 0, 0, 0);
+    inside->addWidget(page);
+    scroll->setWidget(holder);
     fitWidth(scroll, page);
     return scroll;
 }

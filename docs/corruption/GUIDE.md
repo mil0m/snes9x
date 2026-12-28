@@ -692,8 +692,8 @@ runs it as code, reads it as data, or copies it to the screen as graphics. The p
 ROM line says how much it knows, and the Workshop's **ROM** page has the details. It only knows what it has seen, so **play a while
 first**; it's saved in your library and adds up with your friend's. In the Memory page,
 **Code** shows it (teal), **Data** (pink), **DMA** (graphics, yellow-green). **Live**
-(yellow) shows what the game runs and reads *right now*: bright this frame, fading over a
-second and a half. Watch which code and tables a scene uses, or whether a corrupted spot
+(yellow) shows what the game runs and reads *right now*: bright this frame, fading over
+three seconds. Watch which code and tables a scene uses, or whether a corrupted spot
 is in play.
 
 **Aiming at code.** In the rule editor, with the memory set to rom, **Aim** picks bytes by

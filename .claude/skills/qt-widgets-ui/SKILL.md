@@ -86,6 +86,8 @@ UiKit.cpp (the test renders every name). The SVG keeps `stroke="currentColor"`.
 - **A native combo box menu ignores `setRowHidden`** (it lists the row, greyed at most) and
   shows no entry tooltips. A combo that hides entries needs `ui::ownPopup(combo)`;
   `ui::audit` reports one without it. Offscreen tests can't see the difference.
+- **Text that changes by itself moves its neighbours**: a wrapping `QLabel` grows in height, a plain
+  one in width. Beside anything the user points at or drags on, use `ui::FixedLines(lines)`.
 - **Overlay scrollbars hide that something scrolls**: a clipped last row looks like a bug.
 - Default `QFormLayout` on the Mac keeps fields at their size hint and centres the form:
   always `ui::form()`.

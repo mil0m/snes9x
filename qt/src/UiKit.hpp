@@ -129,6 +129,25 @@ class ElidedLabel : public QLabel
     QString full;
 };
 
+// Text in a place of a fixed size: so many lines, however much it says, cut with "…" (the tooltip
+// then has all of it). For words that change by themselves beside something that must stay put,
+// like the picture on the Memory page (UX-32): a plain QLabel grows and pushes it. text() is all of it.
+class FixedLines : public QLabel
+{
+  public:
+    FixedLines(int lines, QWidget *parent = nullptr);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
+    QStringList shownLines() const; // as drawn
+
+  protected:
+    void paintEvent(QPaintEvent *event) override;
+    bool event(QEvent *event) override;
+
+  private:
+    int lines;
+};
+
 // One line of status: an icon, a colour and the words together, never colour alone.
 class StatusLine : public QWidget
 {
