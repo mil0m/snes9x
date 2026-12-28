@@ -178,7 +178,7 @@ Use a game you have never set up (a fresh library folder, so no recipes exist fo
    - [ ] The page shows WRAM as pixels (UX-11), with the dropdowns **Memory**, **Show as** and **Colour by**; some areas glow orange and keep changing, others stay plain.
    - [ ] Set **Show as** to **Hex**: the strip on the right shows where the busy areas are; clicking it jumps there.
 2. Pause the game (P), wait, then unpause and stand still.
-   - [ ] While paused the picture holds still; after unpausing, areas that stopped changing fade within a couple of seconds.
+   - [ ] While paused the picture holds still; after unpausing, areas that stopped changing fade over about five seconds.
 3. Pick **Starter: Gentle WRAM noise**, press **Corrupt (F7)**, and set **Colour by** to **Hits**.
    - [ ] A legend line under the view explains the colours.
    - [ ] Purple bytes appear scattered above `0x2000` as the recipe fires; **Clear Hits** (shown only with Hits) clears them.
@@ -414,7 +414,7 @@ The **Named areas** list and its buttons are gone: the game's named areas are in
 
 ## 27. Live heat
 1. Load a game, play, and open the Workshop's **Memory** page on **rom**, **Show as: Pixels**, **Colour by: Live**.
-   - [ ] Yellow streaks flicker where the game is running code and reading tables, and fade over a second or two when they stop.
+   - [ ] Yellow streaks flicker where the game is running code and reading tables, and fade over about three seconds when they stop.
    - [ ] Changing scene (a menu, a battle, a new area) moves the yellow somewhere else.
    - [ ] Hovering a yellow byte says *in use right now* (or *used in the last second or two*).
 2. Switch the Memory page to **wram** and back to **rom** after a while.
@@ -1496,3 +1496,11 @@ Needs a game with areas in two memories, such as one drawn in *vram* and one in 
    - [ ] What the game changes still stands out in orange, also where the bytes around it are white.
 2. The same on *vram* and *rom*, with *Hits*, *Danger* and *Code*.
    - [ ] The marks are easy to see; area outlines and names too.
+
+## 92. Calmer overlays (UX-31)
+1. Memory page, *wram*, each of **Hex**, **Pixels** and **Tiles**, **Colour by** *Activity*, then *Reads*.
+   - [ ] The strongest marks are half see-through: the byte's shade, number or picture shows under them.
+2. Stand still in the game after moving.
+   - [ ] What stopped changing fades over about five seconds, then is quite gone, with no tint left.
+3. *rom*, **Colour by** *Live*.
+   - [ ] What the game no longer uses fades over three seconds.

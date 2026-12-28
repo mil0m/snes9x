@@ -54,6 +54,14 @@ class MemoryPane
                                             : QColor(235, 110, 40);
     }
 
+    // How much of a byte's own look a mark of that level (0..1) covers: half at most, so the byte
+    // still shows (UX-31). A faint one starts high enough to be seen, but one that's fading out
+    // goes all the way to nothing.
+    static float overlayOpacity(float level)
+    {
+        return 0.15f * std::min(1.0f, level * 8.0f) + 0.35f * level;
+    }
+
     virtual ~MemoryPane() = default;
 
     // Keeps the selection and scroll position while the target and size stay the same.
@@ -97,12 +105,11 @@ class MemoryPane
     // 0..1: how strongly to paint `offset` for the overlay.
     static float overlayLevel(const corrupt::MemorySnapshot &snap, Overlay overlay, size_t offset, const OverlayScale &scale)
     {
-        constexpr float kActivityFull = 50.0f; // a byte the game changes every frame
         switch (overlay)
         {
         case Overlay::Activity:
             // Logarithmic, so a byte that changes once a second still shows.
-            return offset < snap.heat.size() ? std::log1p(snap.heat[offset]) / std::log1p(kActivityFull) : 0.0f;
+            return offset < snap.heat.size() ? std::log1p(snap.heat[offset]) / std::log1p(corrupt::MemoryWatch::kHeatFull) : 0.0f;
         case Overlay::Hits:
             return offset < snap.hits.size() && snap.hits[offset]
                        ? countLevel(snap.hits[offset], scale.hits)

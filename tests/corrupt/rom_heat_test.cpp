@@ -20,6 +20,7 @@ TEST_SUITE("ROM live heat")
         CHECK(heat.level(10) == 255);
         CHECK(heat.level(40) == 255);
         CHECK(heat.level(41) == 0);
+        CHECK(RomHeat::kFadeFrames == 180); // three seconds (UX-31)
         CHECK(flags[10] == cf::Opcode); // the bit is cleared, the rest of the map kept
         CHECK(flags[40] == cf::Data);
         for (uint32_t i = 0; i < RomHeat::kFadeFrames / 2; i++)

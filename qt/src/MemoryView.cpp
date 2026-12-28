@@ -90,7 +90,7 @@ float MemoryView::level(size_t offset) const
 QColor MemoryView::heatColor(float t) const
 {
     QColor base = palette().color(QPalette::Base);
-    return mix(base, overlayColor(overlay), t);
+    return mix(base, overlayColor(overlay), overlayOpacity(t));
 }
 
 void MemoryView::rebuildOverview()

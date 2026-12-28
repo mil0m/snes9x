@@ -449,7 +449,8 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
   fits on screen; brighter is a bigger value, from black for 0 to white for 255; it opens this way), **Hex** (the numbers) or
   **Tiles** (the bytes drawn as the game's graphics, in its own colours). It opens the way
   you last left it.
-- **Colour by** paints on top of the bytes. The line under the view explains the colours;
+- **Colour by** paints on top of the bytes, half see-through at most, so their values still
+  show. The line under the view explains the colours;
   only the ones that mean something for the memory are offered.
   - **Activity**: what the game changes, brighter the more often.
   - **Hits**: what the recipe wrote (**Clear Hits** starts over).

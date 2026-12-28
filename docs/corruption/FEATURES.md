@@ -591,7 +591,7 @@ for them. Plan `2026-12-22-sound-chip-plan.md`; GUIDE "Bending the sound"; QA 76
 Plan for all: `safety-plan` (one section per item, each with "How it went").
 
 **ROM live heat (#50)** - a fading overlay of ROM bytes the game ran or read, per frame.
-- Code: `corrupt/rom_heat.cpp` (RomHeat, 90-frame fade), viewer "Live" overlay; scans `Touched` bits after `rom_blame.collect`; paused unless the viewer shows ROM.
+- Code: `corrupt/rom_heat.cpp` (RomHeat, 180-frame fade), viewer "Live" overlay; scans `Touched` bits after `rom_blame.collect`; paused unless the viewer shows ROM.
 - Tests: `tests/corrupt/rom_heat_test.cpp`; `guard_integration_test.cpp` ("live heat").
 - Docs: `safety-plan` #50; QA 27.
 

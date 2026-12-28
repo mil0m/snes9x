@@ -369,7 +369,7 @@ void TileView::paintEvent(QPaintEvent *)
                 {
                     QRgb px = colour(pixels[size_t(y * 8 + x)]);
                     if (level > 0.0f)
-                        px = blend(px, hot, 0.25f + 0.5f * level);
+                        px = blend(px, hot, overlayOpacity(level));
                     if (selected)
                         px = blend(px, highlight, 0.3f);
                     line[x] = px;

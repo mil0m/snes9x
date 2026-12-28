@@ -27,7 +27,7 @@ struct MemorySnapshot
 {
     Target target = Target::WRAM;
     std::vector<uint8_t> bytes;  // current contents
-    std::vector<float> heat;     // how often the game changes each byte (about 50 = every frame)
+    std::vector<float> heat;     // how often the game changes each byte (MemoryWatch::kHeatFull = every frame)
     std::vector<uint32_t> hits;  // how often the recipe wrote each byte since watching (or clear_hits)
     std::vector<float> danger;   // the crash map: how often corrupting each byte crashed the game, 0..1
     // The crash map per 16-byte block (CrashMap::kBlock): everyone's counts, and 1 where hot.
@@ -66,7 +66,8 @@ struct MemorySnapshot
 class MemoryWatch
 {
   public:
-    static constexpr float kDecay = 0.98f; // per frame: a byte that stops changing fades in ~2 s
+    static constexpr float kDecay = 0.99f; // per frame: a byte that stops changing fades in ~4 s
+    static constexpr float kHeatFull = 1.0f / (1.0f - kDecay); // the heat of one that changes every frame
 
     void watch(Target target, size_t size); // starts over
     void stop();

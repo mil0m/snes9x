@@ -140,17 +140,20 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-31: calmer overlays in the Memory page
-- **Who:** Erik, with Claude (2026-12-28)
-- **Files:** `qt/src/MemoryPane.hpp`, `PixelView.*`, `TileView.*`, `MemoryView.*`; `corrupt/memory_watch.*` and `rom_heat.*` (how fast they fade)
-- **What:** every **Colour by** covers a byte by half at most, and fades half as fast.
+*(nothing right now)*
 
 ## Done
+
+### UX-31: calmer overlays in the Memory page
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** in Hex, Pixels and Tiles, every **Colour by** covers a byte by half at most, and what fades (Activity,
+  Reads, Writes, Live) takes twice as long. A fading mark now goes all the way out: *Activity* used to leave a
+  faint tint for over a minute. QA 92.
 
 ### UX-30: more contrast in the Memory page's Pixels view
 - **Who:** Erik, with Claude (2026-12-28)
 - **What:** with any **Colour by**, a byte's grey is its value: 0 black, 255 white (it was at most a fifth of
-  that). A marked byte keeps a dark ground, so faint marks don't wash out on white. *Plain* was white at 255 already. QA 91.
+  that). *Plain* was white at 255 already. QA 91.
 
 ### UX-29: the rule editor's Area list follows the memory
 - **Who:** Erik, with Claude (2026-12-28)

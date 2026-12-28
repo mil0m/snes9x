@@ -12,7 +12,7 @@ LoggedEvent hit(uint64_t frame, Target t, uint32_t offset)
 }
 } // namespace
 
-TEST_CASE("a byte that changes every frame heats up toward 50, then fades when it stops")
+TEST_CASE("a byte that changes every frame heats up toward full, then fades to a third in two seconds and on (UX-31)")
 {
     FakeMemory mem;
     MemoryWatch w;
@@ -24,12 +24,17 @@ TEST_CASE("a byte that changes every frame heats up toward 50, then fades when i
         w.observe(mem, log, f);
     }
     auto s = w.snapshot();
-    CHECK(s.heat[0x40] > 45.0f);
-    CHECK(s.heat[0x40] <= 50.0f);
+    CHECK(MemoryWatch::kHeatFull == doctest::Approx(100.0f).epsilon(0.001));
+    CHECK(s.heat[0x40] > 95.0f);
+    CHECK(s.heat[0x40] <= MemoryWatch::kHeatFull);
     CHECK(s.heat[0x41] == 0.0f);
     CHECK(s.bytes[0x40] == mem.of(Target::WRAM)[0x40]);
 
     for (uint64_t f = 601; f <= 720; f++) // two quiet seconds
+        w.observe(mem, log, f);
+    CHECK(w.snapshot().heat[0x40] > 25.0f);
+    CHECK(w.snapshot().heat[0x40] < 35.0f);
+    for (uint64_t f = 721; f <= 960; f++) // six
         w.observe(mem, log, f);
     CHECK(w.snapshot().heat[0x40] < 5.0f);
 }
@@ -48,7 +53,7 @@ TEST_CASE("a byte that changes once a second stays visible but cooler")
     }
     float h = w.snapshot().heat[0x80];
     CHECK(h > 0.2f);
-    CHECK(h < 2.0f);
+    CHECK(h < 0.05f * MemoryWatch::kHeatFull);
 }
 
 TEST_CASE("the first look is only a baseline")
@@ -166,7 +171,7 @@ TEST_SUITE("the game's reads and writes")
         CHECK(s.reads[0x80] < 0.05f);
         CHECK(s.reads[0x81] == 0.0f);
 
-        for (int f = 0; f < 300; f++) // five quiet seconds
+        for (int f = 0; f < 600; f++) // ten quiet seconds
             w.observe_accesses(reads, writes);
         CHECK(w.snapshot().reads[0x40] < 0.01f);
     }

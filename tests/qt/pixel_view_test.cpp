@@ -498,9 +498,35 @@ TEST_CASE("under every overlay 0 is black and 255 white, and a mark stands out o
             QColor mark = at(base + i);
             CHECK(mark.blue() > mark.red() + 40); // clearly blue, not a pale white
         }
-    QColor rare = at(0x22), busy = at(0x23);
-    CHECK(busy.blue() > rare.blue() + 40); // brighter is still more often, on white too
+    auto tint = [&](uint32_t offset) { return at(offset).blue() - at(offset).red(); };
+    CHECK(tint(0x23) > tint(0x22) + 40); // stronger is still more often, on white too
+    CHECK(tint(0x33) > tint(0x32) + 40);
     shot(s.view, "pixel-view-contrast");
+}
+
+TEST_CASE("an overlay covers a byte by half at most, and a fading mark goes out evenly (UX-31)")
+{
+    using Overlay = MemoryPane::Overlay;
+    CHECK(MemoryPane::overlayOpacity(1.0f) == doctest::Approx(0.5f));
+    CHECK(MemoryPane::overlayOpacity(0.0f) == 0.0f);
+    CHECK(MemoryPane::overlayOpacity(0.001f) < 0.01f); // nearly gone: no step from there to nothing
+    CHECK(MemoryPane::overlayOpacity(0.25f) > 0.2f);   // the faintest that stays: easy to see
+    for (float t = 0.0f; t < 1.0f; t += 0.01f)
+        CHECK(MemoryPane::overlayOpacity(t + 0.01f) > MemoryPane::overlayOpacity(t));
+
+    Shown s(8);
+    auto snap = sample();
+    snap.danger.assign(snap.bytes.size(), 0.0f);
+    snap.bytes[0x20] = 0x00;
+    snap.bytes[0x21] = 0xFF;
+    snap.danger[0x20] = snap.danger[0x21] = 1.0f; // as strong as it gets
+    s.view.setSnapshot(snap);
+    s.view.setOverlay(Overlay::Danger);
+    QImage img = s.view.viewport()->grab().toImage();
+    QColor hot = MemoryPane::overlayColor(Overlay::Danger);
+    QColor on_black = img.pixelColor(s.view.pixelRect(0x20).center()), on_white = img.pixelColor(s.view.pixelRect(0x21).center());
+    CHECK(std::abs(on_black.red() - hot.red() / 2) <= 1);
+    CHECK(std::abs(on_white.green() - (255 + hot.green()) / 2) <= 1);
 }
 
 TEST_CASE("the crashes overlay is a frequency map: more crashes, stronger gold")
