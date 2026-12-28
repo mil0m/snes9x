@@ -23,6 +23,7 @@
 #include <QHeaderView>
 #include <QScrollBar>
 #include <QLineEdit>
+#include <QListView>
 #include <QMouseEvent>
 #include <QRegularExpressionValidator>
 #include <QTextEdit>
@@ -30,6 +31,7 @@
 #include <QPushButton>
 #include <QSlider>
 #include <QStyle>
+#include <QStyledItemDelegate>
 
 #include <algorithm>
 #include <optional>
@@ -398,13 +400,29 @@ QStringList audit(QWidget *root)
             continue; // an icon button: reported above
         if (w->toolTip().isEmpty())
             issues << describe(w) + ": control without a tooltip";
-        if (auto combo = qobject_cast<QComboBox *>(w))
+        auto combo = qobject_cast<QComboBox *>(w);
+        // A list that hides rows needs a popup that does (UX-29): see ownPopup().
+        if (auto list = combo ? combo->findChild<QListView *>() : nullptr;
+            list && !qobject_cast<QStyledItemDelegate *>(combo->itemDelegate()))
+            for (int i = 0; i < combo->count(); i++)
+                if (list->isRowHidden(i))
+                {
+                    issues << describe(w) + ": hides entries, which the Mac's native menu shows (ui::ownPopup)";
+                    break;
+                }
+        if (combo)
             for (int i = 0; i < combo->count(); i++)
                 if (combo->itemData(i, Qt::AccessibleDescriptionRole).toString() != "separator" &&
                     combo->itemData(i, Qt::ToolTipRole).toString().isEmpty())
                     issues << describe(w) + QString(": entry \"%1\" without a tooltip").arg(combo->itemText(i));
     }
     return issues;
+}
+
+void ownPopup(QComboBox *combo)
+{
+    // Qt opens the native menu only for a list with its own delegate.
+    combo->setItemDelegate(new QStyledItemDelegate(combo));
 }
 
 void itemTips(QComboBox *combo, const QStringList &tips)

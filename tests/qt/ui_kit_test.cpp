@@ -17,6 +17,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QMouseEvent>
 #include <QSpinBox>
 #include <QToolButton>
@@ -240,6 +241,24 @@ TEST_CASE("the audit finds every control, and every combo entry, without a toolt
     issues = ui::audit(&w);
     CAPTURE(issues.join("\n").toStdString());
     CHECK(issues.isEmpty());
+}
+
+TEST_CASE("the audit finds a list that hides entries but would open as the Mac's native menu, which shows them (UX-29)")
+{
+    QWidget w;
+    auto combo = new QComboBox(&w);
+    combo->setAccessibleName("which");
+    combo->setToolTip("Which one");
+    combo->addItems({ "one", "two" });
+    ui::itemTips(combo, { "The first", "The second" });
+    CHECK(ui::audit(&w).isEmpty());
+    qobject_cast<QListView *>(combo->view())->setRowHidden(1, true);
+    auto issues = ui::audit(&w);
+    REQUIRE(issues.size() == 1);
+    CHECK(issues[0].contains("ownPopup"));
+    ui::ownPopup(combo);
+    CHECK(ui::audit(&w).isEmpty());
+    CHECK(qobject_cast<QListView *>(combo->view())->isRowHidden(1));
 }
 
 TEST_CASE("forms in different sections share one label width, so their fields line up")

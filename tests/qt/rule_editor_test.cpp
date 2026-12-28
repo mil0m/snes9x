@@ -1253,6 +1253,99 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(bits->isEnabled());
     }
 
+    TEST_CASE("Area lists only the areas in the chosen memory, and follows it (UX-29)")
+    {
+        SizedMemory sizes;
+        Regions regions;
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 0x08;
+        regions["Airborne flag"] = flag;
+        regions["font"] = Region(Target::VRAM, 0x2000, 0x2FFF);
+        RecipeArea title{ "title tiles", rect_region(Target::VRAM, 0x1000, Rect{ 64, 16, 8 }) };
+        RecipeArea looks{ "my looks", Region(Target::PICTURE, 0, 3) };
+        Rule r = default_rule(); // on work RAM
+        r.name = "x";
+        RuleEditor e(r, regions, sizes);
+        e.setAreas({ title, looks });
+        e.show();
+        auto memory = child<QComboBox>(e, "target");
+        auto area = child<QComboBox>(e, "region");
+        auto bits = child<QComboBox>(e, "bits");
+        auto model = qobject_cast<QStandardItemModel *>(area->model());
+        auto view = qobject_cast<QListView *>(area->view());
+        REQUIRE(model);
+        REQUIRE(view);
+        auto offers = [&](const char *key) {
+            int i = area->findData(QString(key));
+            REQUIRE(i > 0);
+            CHECK(view->isRowHidden(i) != model->item(i)->isEnabled());
+            return model->item(i)->isEnabled();
+        };
+        auto pick_memory = [&](const char *name) {
+            memory->setCurrentIndex(memory->findData(name));
+            emit memory->activated(memory->currentIndex());
+        };
+
+        auto open_shot = [&](QComboBox *c, const char *name) { // the list as it opens
+            auto dir = getenv("CORRUPT_SHOTS_DIR");
+            if (!dir)
+                return;
+            c->showPopup();
+            QApplication::processEvents();
+            c->view()->window()->grab().save(QString("%1/%2.png").arg(dir, name));
+            c->hidePopup();
+        };
+
+        CHECK(offers("Airborne flag"));
+        CHECK_FALSE(offers("font"));
+        CHECK_FALSE(offers("area:title tiles"));
+        CHECK_FALSE(offers("area:my looks"));
+
+        pick_memory("vram");
+        CHECK_FALSE(offers("Airborne flag"));
+        CHECK(offers("font"));
+        CHECK(offers("area:title tiles"));
+        open_shot(area, "area-list-vram");
+        open_shot(child<QComboBox>(e, "op"), "op-list-vram");
+
+        pick_memory("picture"); // the recipe's own areas there, beside the chip's settings
+        CHECK(offers("area:my looks"));
+        CHECK(offers("Lean"));
+        CHECK_FALSE(offers("font"));
+
+        pick_memory("cgram"); // none there: no row
+        CHECK_FALSE(area->isVisible());
+
+        // With an area picked the memory can still be changed: that leaves the area, and its shape
+        // and bits, which came with it.
+        pick_memory("vram");
+        area->setCurrentIndex(area->findData("area:title tiles"));
+        CHECK(e.rule().area == "title tiles");
+        CHECK(memory->isEnabled());
+        pick_memory("wram");
+        CHECK(e.rule().area.empty());
+        CHECK_FALSE(e.rule().rect);
+        CHECK(e.rule().range.target == Target::WRAM);
+        CHECK(e.rule().range.first == 0u);
+        CHECK(area->currentIndex() == 0);
+        CHECK(offers("Airborne flag"));
+        area->setCurrentIndex(area->findData("Airborne flag"));
+        CHECK(e.rule().bits == 0x08);
+        pick_memory("vram");
+        CHECK(e.rule().bits == 0xFF);
+        CHECK(e.rule().region.empty());
+        CHECK(bits->isEnabled());
+        CHECK(child<QLineEdit>(e, "first")->isEnabled());
+        CHECK(e.error().isEmpty());
+        CHECK(ui::audit(&e).isEmpty());
+
+        // Picking the same memory again keeps the area.
+        area->setCurrentIndex(area->findData("font"));
+        pick_memory("vram");
+        CHECK(e.rule().region == "font");
+        CHECK(parse_number(child<QLineEdit>(e, "first")->text().toStdString()) == 0x2000);
+    }
+
     TEST_CASE("Try: fires the rule as the form stands, says what came of it, and closing puts it back (UX-28)")
     {
         struct Fake : RuleTryer

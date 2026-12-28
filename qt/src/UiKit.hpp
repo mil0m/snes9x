@@ -70,6 +70,11 @@ QStringList audit(QWidget *root);
 void keepOnTop(QWidget *window, bool on);
 bool isKeptOnTop(const QWidget *window);
 
+// Opens a combo box's list as Qt's own popup instead of the Mac's native menu, which shows
+// rows the view hides (only greyed) and never shows an entry's tooltip. For every list that
+// hides entries (UX-29); ui::audit says when one is missing it.
+void ownPopup(QComboBox *combo);
+
 // Gives a combo box's entries their tooltips, in order from the first (UX-2): hovering an
 // entry in the open list says what picking it does.
 void itemTips(QComboBox *combo, const QStringList &tips);

@@ -266,6 +266,7 @@ QComboBox *combo(QWidget *parent, const char *name)
 {
     auto c = new QComboBox(parent);
     c->setObjectName(name);
+    ui::ownPopup(c); // several hide what doesn't fit the memory
     return c;
 }
 
@@ -414,6 +415,8 @@ namespace
 // chip's: its Target, + 1. And on the headings between them.
 constexpr int kChipRole = Qt::UserRole + 7;
 constexpr int kHeadingRole = Qt::UserRole + 8;
+// On an area of the game's or the recipe's: which memory it's in, its Target + 1 (UX-29).
+constexpr int kMemoryRole = Qt::UserRole + 9;
 
 // A line in a combo box that only says what the ones under it are.
 void add_heading(QComboBox *c, const QString &text, const QString &tip)
@@ -607,6 +610,7 @@ void RuleEditor::buildForm()
                                   tr("An area kept for this game, for every recipe: %1 in %2")
                                       .arg(placeText(range), targetLabel(range.target)),
                                   Qt::ToolTipRole);
+        region_combo->setItemData(region_combo->count() - 1, int(range.target) + 1, kMemoryRole);
     }
     // The two chips' settings by name (#88, #93), the same for every game: under headings, in the
     // memory's order, then the groups. Listed only while Memory is that chip (see refresh).
@@ -640,6 +644,7 @@ void RuleEditor::buildForm()
                                     .arg(tr(settings[where.first].name), tr(settings[where.last].name)));
     }
     region_combo->setToolTip(tr("Use an area drawn or named in the Memory page, or type a range. "
+                                "Only the areas in the memory picked above are listed. "
                                 "On picture and sound: one of the chip's settings, by name"));
     where->addRow(tr("Area"), region_combo);
     place_note = hint_label(QString(), where_box);
@@ -1373,16 +1378,18 @@ void RuleEditor::buildForm()
         connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(copy_target), sizes); });
     connect(target_combo, &QComboBox::activated, this, [this] {
         auto t = target_of(target_combo);
-        if (auto where = chosenPlace(); where && where->target != t) // off a chip, with one of its settings picked
+        if (auto where = chosenPlace(); where && where->target != t) // away from the area or setting picked
         {
             QSignalBlocker quiet(region_combo);
             region_combo->setCurrentIndex(0);
             region_before = 0;
+            select(shape_combo, "range"); // its shape and bits came with it
+            selectBits(0xFF);
             first_edit->setEnabled(true);
             last_edit->setEnabled(true);
             bits_combo->setEnabled(true);
         }
-        if (size_t size = sizes.size(t))
+        if (size_t size = sizes.size(t); size && !chosenPlace()) // the same memory again: the area stays
         {
             first_edit->setText(hexa(0, t));
             last_edit->setText(hexa(uint32_t(size - 1), t));
@@ -1653,6 +1660,7 @@ void RuleEditor::setAreas(const std::vector<RecipeArea> &list)
     for (auto &a : areas)
     {
         region_combo->insertItem(at, tr("%1 (%2)").arg(qs(a.name), target_name(a.where.target)), kAreaKey + qs(a.name));
+        region_combo->setItemData(at, int(a.where.target) + 1, kMemoryRole);
         region_combo->setItemData(at++, tr("An area of this recipe: %1 in %2. The rule moves when the area does.")
                                             .arg(placeText(a.where), targetLabel(a.where.target)),
                                   Qt::ToolTipRole);
@@ -1738,7 +1746,6 @@ void RuleEditor::regionChosen()
     region_before = region_combo->currentIndex();
     auto where = chosenPlace();
     bool custom = !where;
-    target_combo->setEnabled(custom || is_chip(where->target)); // a chip's setting is no reason to be stuck on the chip
     first_edit->setEnabled(custom);
     last_edit->setEnabled(custom);
     bits_combo->setEnabled(custom);
@@ -2156,8 +2163,8 @@ void RuleEditor::refresh()
     freeze_value->setEnabled(freeze_mode->currentData() == "value");
     shift_fill->setEnabled(!shift_wrap->isChecked());
     levels_amount->setEnabled(levels_curve->currentData() != QString(curve_name(Curve::Invert)));
-    // A chip's settings are offered under Area (called Setting there) only while Memory is that
-    // chip (#88, #93); the row is there when it has something to offer. With one picked, the
+    // Only the areas in the chosen memory are offered (UX-29), and a chip's settings (the row is
+    // called Setting there: #88, #93); the row is there when it has something to offer. With one picked, the
     // addresses under it say nothing more, and go away.
     auto memory_now = target_of(target_combo);
     bool chip = is_chip(memory_now);
@@ -2169,7 +2176,9 @@ void RuleEditor::refresh()
         for (int i = 1; i < region_combo->count(); i++)
         {
             int of = region_combo->itemData(i, kChipRole).toInt();
-            bool shown = of == 0 ? !chip || i == region_combo->currentIndex() : of == int(memory_now) + 1;
+            if (of == 0)
+                of = region_combo->itemData(i, kMemoryRole).toInt();
+            bool shown = of == int(memory_now) + 1 || i == region_combo->currentIndex();
             if (view && model)
             {
                 view->setRowHidden(i, !shown);

@@ -140,12 +140,17 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-29: the rule editor's Area list follows the memory
-- **Who:** Erik, with Claude (2026-12-28)
-- **Files:** `qt/src/RuleEditor.*`, its tests, the rule editor's part of GUIDE.md
-- **What:** Area lists only the areas in the memory picked above it, instead of every memory's. (The Triggers page already does.)
+*(nothing right now)*
 
 ## Done
+
+### UX-29: the rule editor's Area list follows the memory
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** **Area** lists only the areas in the memory picked above it, instead of every memory's. Memory can be
+  changed with an area picked: that leaves the area. The recipe's own areas on *picture* and *sound* are listed
+  too now. Also: the Mac's native menus ignore hidden rows, so what earlier tasks hid (the ops of *What*, the
+  chips' settings, the Memory page's *Highlight*) was only greyed there; those lists open as Qt's own popup now
+  (`ui::ownPopup`), which hides them and shows each entry's tooltip. QA 90.
 
 ### UX-28: try a rule from its editor
 - **Who:** Erik, with Claude (2026-12-28)

@@ -314,7 +314,8 @@ that rule only.
 
 - **Where**: the easy way is not to type it: draw the place on the Memory page and add the
   rule there (see *Areas* below). Here it is the **Memory**, then an **Area** drawn or named
-  in the Memory page (this recipe's, or one kept for the game), or a range **From**/**to**
+  in the Memory page (this recipe's, or one kept for the game; only those in that memory are
+  listed, so pick the memory first), or a range **From**/**to**
   (offsets like `0x1A00`). A rule on an area is wherever the area is: move the area and the
   rule follows. Choosing a memory fills in all of it, first byte to last; an address past
   its end becomes its last byte when you leave the field. **Shape: a rectangle** comes from

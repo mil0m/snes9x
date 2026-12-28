@@ -802,7 +802,7 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
     {
         SizedMemory sizes;
         Regions regions;
-        regions["stats"] = Region(Target::WRAM, 0x0F00, 0x0F3F);
+        regions["stats"] = Region(Target::VRAM, 0x0F00, 0x0F3F);
         RecipeArea area{ "title tiles", rect_region(Target::VRAM, 0x1000, Rect{ 64, 16, 8 }) };
         Rule r = default_rule();
         set_place(r, area.where);
@@ -826,7 +826,7 @@ TEST_SUITE("areas in the viewer (UX-12 to UX-15)")
         auto where = child<QComboBox>(full, "region");
         CHECK(where->isVisible());
         {
-            // custom, the recipe's, the game's; the picture chip's settings wait for their memory (#88)
+            // custom, the recipe's, the game's in this memory; the rest wait for theirs (#88, UX-29)
             auto model = qobject_cast<QStandardItemModel *>(where->model());
             REQUIRE(model);
             int offered = 0;

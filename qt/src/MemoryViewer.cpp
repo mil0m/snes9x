@@ -130,6 +130,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     }
     overlay_combo = new QComboBox(this);
     overlay_combo->setObjectName("overlay");
+    ui::ownPopup(overlay_combo); // it hides what the memory doesn't have
     overlay_combo->addItem(tr("Activity: what the game changes"), QString("activity"));
     overlay_combo->addItem(tr("Hits: what the recipe wrote"), QString("hits"));
     overlay_combo->addItem(tr("Danger: where corruption crashed the game"), QString("danger"));

@@ -1478,3 +1478,14 @@ Plan: `2026-12-28-viewers-plan.md`. A recipe with buttons, such as the starter *
    - [ ] The line says the game is paused; it stays paused.
 6. Pick *Time echo*.
    - [ ] **Try** is grey and its tooltip says why.
+
+## 90. The Area list follows the memory (UX-29)
+Needs a game with areas in two memories, such as one drawn in *vram* and one in *wram* on the Memory page.
+1. **+ Rule**, Memory on *wram*, open **Area**.
+   - [ ] Only the *wram* areas are there. With *vram* picked, only those; with a memory that has none, the Area row is gone.
+2. Pick an area, then another **Memory**.
+   - [ ] Area is back on *Custom range* (the row is gone if the new memory has no areas), the fields hold all of the new memory, and **Shape** and **Bits** are back to normal.
+3. On a Mac: open **What** with *vram* picked, and hover an entry.
+   - [ ] No code options in the list, not even grey ones; the entry's tooltip shows.
+4. On the Memory page, *vram* picked, open **Highlight**.
+   - [ ] Nothing that only the ROM or *wram* has, not even grey.

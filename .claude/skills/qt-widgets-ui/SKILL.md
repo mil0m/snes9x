@@ -83,6 +83,9 @@ UiKit.cpp (the test renders every name). The SVG keeps `stroke="currentColor"`.
   it fills or updates: each cell set re-measures every row (O(n²); the Functions page froze
   the app for a minute at 545 functions). Use `Interactive` + `resizeColumnToContents` once
   per refresh, set a cell only when its text changed, and test with a few hundred fake rows.
+- **A native combo box menu ignores `setRowHidden`** (it lists the row, greyed at most) and
+  shows no entry tooltips. A combo that hides entries needs `ui::ownPopup(combo)`;
+  `ui::audit` reports one without it. Offscreen tests can't see the difference.
 - **Overlay scrollbars hide that something scrolls**: a clipped last row looks like a bug.
 - Default `QFormLayout` on the Mac keeps fields at their size hint and centres the form:
   always `ui::form()`.
