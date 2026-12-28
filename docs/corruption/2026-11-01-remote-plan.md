@@ -140,7 +140,7 @@ answered by `{"welcome": 1, "colours": [...], "status": {...}}` or a close. Then
 
 ## Later
 
-- **#54 chat plays** on top: the app connects *out* to Twitch chat (no inbound), and
+- **#54 chat plays** (taken 2026-12-28, [its own plan](./2026-12-28-viewers-plan.md)) on top: the app connects *out* to Twitch chat (no inbound), and
   commands map to the same action list (`!swap` → a hotkey, `!chaos 80`), with votes and a
   cooldown. Its OAuth token lives in the user's settings like the access token.
 - A game picture (a 256×224 JPEG over the same socket) if streaming ever gets in the way.
