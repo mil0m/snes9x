@@ -140,7 +140,10 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-29: the rule editor's Area list follows the memory
+- **Who:** Erik, with Claude (2026-12-28)
+- **Files:** `qt/src/RuleEditor.*`, its tests, the rule editor's part of GUIDE.md
+- **What:** Area lists only the areas in the memory picked above it, instead of every memory's. (The Triggers page already does.)
 
 ## Done
 
