@@ -140,7 +140,10 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-31: calmer overlays in the Memory page
+- **Who:** Erik, with Claude (2026-12-28)
+- **Files:** `qt/src/MemoryPane.hpp`, `PixelView.*`, `TileView.*`, `MemoryView.*`; `corrupt/memory_watch.*` and `rom_heat.*` (how fast they fade)
+- **What:** every **Colour by** covers a byte by half at most, and fades half as fast.
 
 ## Done
 
