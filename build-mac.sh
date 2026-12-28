@@ -71,6 +71,7 @@ build_test() {
   local rc=0
   build/tests/corrupt-tests "$@" || rc=$?
   if [ $rc -ne 0 ]; then echo "corrupt-tests exited with status $rc" >&2; tests_failed=1; fi
+  [ $# -eq 0 ] && run_filtered "ERROR|FATAL|values|test cases|Status" build/tests/crowd-tests
   if [ -x build/tests/corrupt-headless-tests ] && [ $# -eq 0 ]; then
     # The core prints ROM info on every load; keep just the test results.
     run_filtered "ERROR|FATAL|values|test cases|Status" build/tests/corrupt-headless-tests
@@ -87,6 +88,8 @@ build_test() {
     # The engine reaches the Snes9x core only through its two glue files (#75).
     run_filtered "FAIL" bash tests/tools/engine_boundary_check_test.sh
     tools/engine_boundary_check.sh || tests_failed=1
+    # Viewers (#54) needs nothing of ours at all, so it can be tested and moved by itself.
+    tools/engine_boundary_check.sh crowd >/dev/null || { tools/engine_boundary_check.sh crowd; tests_failed=1; }
   fi
   return $tests_failed
 }
@@ -98,6 +101,7 @@ build_asan() {
     -DCMAKE_CXX_FLAGS="-fsanitize=address -fno-omit-frame-pointer" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address" >/dev/null
   if ! out=$(cmake --build build/tests-asan 2>&1); then echo "$out" | grep -v '^\[' >&2; exit 1; fi
   run_filtered "AddressSanitizer|test cases|Status" build/tests-asan/corrupt-tests
+  run_filtered "AddressSanitizer|test cases|Status" build/tests-asan/crowd-tests
   [ -x build/tests-asan/corrupt-headless-tests ] && run_filtered "AddressSanitizer|test cases|Status" build/tests-asan/corrupt-headless-tests
   [ -x build/tests-asan/corrupt-qt-tests ] && QT_QPA_PLATFORM=offscreen run_filtered "AddressSanitizer|test cases|Status" build/tests-asan/corrupt-qt-tests
   return $tests_failed

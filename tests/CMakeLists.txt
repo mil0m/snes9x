@@ -32,6 +32,16 @@ endif()
 enable_testing()
 add_test(NAME corrupt-tests COMMAND corrupt-tests)
 
+# Viewers (#54): a folder that needs nothing of ours, so its tests are a program of their own.
+file(GLOB CROWD_SOURCES CONFIGURE_DEPENDS ../crowd/*.cpp)
+file(GLOB CROWD_TESTS CONFIGURE_DEPENDS crowd/*.cpp)
+add_executable(crowd-tests ${CROWD_SOURCES} ${CROWD_TESTS} corrupt/main.cpp)
+target_include_directories(crowd-tests PRIVATE .. ../external)
+if(NOT MSVC)
+    target_compile_options(crowd-tests PRIVATE -Wall -Wextra)
+endif()
+add_test(NAME crowd-tests COMMAND crowd-tests)
+
 # Headless tests against the real emulator core (needs zlib + libpng).
 find_package(PkgConfig QUIET)
 if(PkgConfig_FOUND)
