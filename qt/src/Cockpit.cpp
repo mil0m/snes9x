@@ -147,6 +147,12 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     start_card->setFrameShape(QFrame::StyledPanel);
     start_card->setMargin(8);
     layout->addWidget(start_card);
+    surprise_button = button(tr("Surprise Me"), this, "dice-5");
+    surprise_button->setObjectName("surprise");
+    surprise_button->setToolTip(tr("Picks one of the starters by chance and starts it at once: something to see or hear within "
+                                   "seconds. Back to Normal undoes it."));
+    connect(surprise_button, &QPushButton::clicked, this, [this] { this->actions.surprise(); });
+    layout->addWidget(surprise_button);
 
     // The recipe.
     auto recipe_row = new QHBoxLayout;
@@ -170,7 +176,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     more->setIcon(ui::icon("chevron-down"));
     more->setAutoDefault(false);
     more->setAccessibleName(tr("More recipe actions"));
-    more->setToolTip(tr("New Recipe, Save As, Share and Import"));
+    more->setToolTip(tr("New Recipe, Surprise Me, Save As, Share and Import"));
     auto menu = new QMenu(more);
     menu->setObjectName("recipe_menu_list");
     menu->setToolTipsVisible(true);
@@ -183,6 +189,9 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     };
     item("menu_new_recipe", tr("New Recipe"), "file-plus",
          tr("Start an empty, Untitled recipe for this game. Save gives it a name."), [this] { this->actions.newRecipe(); });
+    item("menu_surprise", tr("Surprise Me"), "dice-5",
+         tr("Picks one of the starters by chance, another than last time, and starts it at once"),
+         [this] { this->actions.surprise(); });
     item("menu_save_as", tr("Save As…"), nullptr, tr("Save the recipe under a new name, as a new file; the old one stays"),
          [this] { this->actions.saveAs(); });
     menu->addSeparator();
@@ -555,6 +564,7 @@ void Cockpit::refresh()
     // nothing to run yet.
     bool usable = status.has_recipe && !status.blank;
     start_card->setVisible(status.game_loaded && !usable);
+    surprise_button->setVisible(status.game_loaded && !usable);
 
     save_button->setEnabled(usable && (status.edited || status.new_moment || status.recipe_path.empty()));
     run_controls->setVisible(usable); // hidden rather than greyed out

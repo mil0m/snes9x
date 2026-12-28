@@ -228,6 +228,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         if (op)
             editor.setOp(*op);
         editor.setCompact(compact);
+        editor.setTryer(this->source.ruleTryer());
         editor.setWindowTitle(title);
         if (editor.exec() != QDialog::Accepted)
             return std::nullopt;

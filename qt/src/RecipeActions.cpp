@@ -8,10 +8,22 @@
 #include <QFileDialog>
 #include <QInputDialog>
 #include <QMessageBox>
+#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QWidget>
 
 using namespace corrupt;
+
+bool shows_by_itself(const Recipe &recipe)
+{
+    return !recipe.rules.empty() && std::all_of(recipe.rules.begin(), recipe.rules.end(), [](const Rule &r) {
+        // On what is drawn or heard, not what the game keeps: measured on two games, noise in work RAM
+        // or sound memory often did nothing for ten seconds, and all of these did within five.
+        auto t = r.range.target;
+        bool seen = t == Target::VRAM || t == Target::CGRAM || t == Target::OAM || is_chip(t);
+        return r.enabled && r.when.type == TriggerType::EveryFrames && seen;
+    });
+}
 
 namespace
 {
@@ -24,6 +36,7 @@ QString qs(const std::string &s)
 RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::vector<Starter> starters)
     : control(control), parent(parent), starter_list(std::move(starters))
 {
+    pick = [](size_t count) { return size_t(QRandomGenerator::global()->bounded(quint32(count))); };
     confirm = [this](const QString &title, const QString &question) {
         return QMessageBox::question(dialogParent(), title, question) == QMessageBox::Yes;
     };
@@ -69,6 +82,7 @@ RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::v
             states.push_back({ site, QString::fromStdString(name) });
         dialog.setStateJumps(states);
         dialog.setRamKinds(this->control.ramKinds());
+        dialog.setTryer(tryer);
         dialog.setWindowTitle(title);
         if (dialog.exec() != QDialog::Accepted)
             return std::nullopt;
@@ -157,14 +171,8 @@ bool RecipeActions::choose(const QString &choice)
     }
     else
     {
-        Recipe recipe = starter_list[index].recipe;
-        recipe.game = status.game;
-        // A starter's ROM range means "the whole game", up to its size: fit it to this one.
-        for (auto &rule : recipe.rules)
-            if (rule.range.target == Target::ROM && !rule.rect && status.rom_size && rule.range.last >= status.rom_size)
-                rule.range.last = uint32_t(status.rom_size - 1);
-        problems = control.loadRecipe(recipe, {});
-        loaded = qs(recipe.name);
+        problems = loadStarter(index);
+        loaded = qs(starter_list[index].recipe.name);
     }
     if (!problems.empty())
     {
@@ -179,6 +187,50 @@ bool RecipeActions::choose(const QString &choice)
          : starter     ? QObject::tr("Loaded the starter %1. Press Corrupt to try it; Save keeps your own copy.").arg(loaded)
                        : QObject::tr("Loaded %1. Press Corrupt to start.").arg(loaded));
     return true;
+}
+
+std::vector<std::string> RecipeActions::loadStarter(size_t index)
+{
+    auto status = control.status();
+    Recipe recipe = starter_list[index].recipe;
+    recipe.game = status.game;
+    // A starter's ROM range means "the whole game", up to its size: fit it to this one.
+    for (auto &rule : recipe.rules)
+        if (rule.range.target == Target::ROM && !rule.rect && status.rom_size && rule.range.last >= status.rom_size)
+            rule.range.last = uint32_t(status.rom_size - 1);
+    return control.loadRecipe(recipe, {});
+}
+
+bool RecipeActions::surprise()
+{
+    if (!control.status().game_loaded)
+    {
+        tell(QObject::tr("Load a game first"), true);
+        return false;
+    }
+    if (!confirmDiscard(QObject::tr("Surprise Me")))
+        return false;
+    std::vector<size_t> left;
+    for (size_t i = 0; i < starter_list.size(); i++)
+        if (i != surprised && shows_by_itself(starter_list[i].recipe))
+            left.push_back(i);
+    if (left.empty() && surprised < starter_list.size())
+        left.push_back(surprised); // the only one there is
+    while (!left.empty())
+    {
+        size_t at = pick(left.size()) % left.size();
+        size_t index = left[at];
+        left.erase(left.begin() + std::ptrdiff_t(at));
+        if (!loadStarter(index).empty())
+            continue; // not for this game: another
+        surprised = index;
+        control.setActive(true);
+        tell(QObject::tr("Surprise: %1. Back to Normal undoes it; Surprise Me, in the menu beside Save, picks another.")
+                 .arg(qs(starter_list[index].recipe.name)));
+        return true;
+    }
+    tell(QObject::tr("No starter fits this game."), true);
+    return false;
 }
 
 void RecipeActions::newRecipe()

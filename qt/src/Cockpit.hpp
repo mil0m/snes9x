@@ -78,6 +78,7 @@ class Cockpit : public QWidget
     QString shown_state;
     QLabel *moment_note;
     QLabel *start_card;
+    QPushButton *surprise_button; // under it
     QComboBox *recipe_combo;
     QPushButton *save_button;
     QPushButton *pause_button; // Pause / Play, at the top (UX-18)

@@ -117,8 +117,6 @@ move one to *Open* with a number when it's wanted.
 - **Plain sentences for rules.** `wram 0x00000..0x01FFF: random 0..255 x3, every 90 frames`
   becomes "Every 1.5 s, sets 3 bytes of work RAM to random values". Also shortens the
   lines cut off in the Areas list and the panel. Seconds beside frames everywhere.
-- **A Try button in the rule editor**: fire the rule once without closing the dialog.
-- **Surprise Me** on the start card: picks a starter that fits the game and starts it.
 - **Shorter intros.** Explored opens with eight lines of prose, Functions with five. One
   sentence in place, the rest behind "How this works" (the guide's section). Pushes
   against "explain in place", so Mikael and Erik decide.
@@ -142,12 +140,20 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-- **UX-27: Surprise Me** (Erik, 2026-12-28): a button on the panel's start card that loads a random
-  starter and starts it. Touches `RecipeActions`, `Cockpit`, `Starters`.
-- **UX-28: Try a rule from its editor** (Erik, 2026-12-28): fire the rule being edited once, without
-  closing the window. Touches `RuleEditor`, `RecipeActions`, and the engine to fire it.
+*(nothing right now)*
 
 ## Done
+
+### UX-28: try a rule from its editor
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** **Try** in the rule window fires the rule once in the running game. The next try, or closing, puts
+  back what it changed; a crash within ten seconds goes back to just before it. The game plays on while you
+  try, also when it pauses out of focus otherwise. Not for time echoes. QA 89.
+
+### UX-27: Surprise Me
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** a button on the panel's start card, and in the menu beside Save, that starts a random starter: only
+  the 12 that showed or sounded within 5 seconds on both games tried (no buttons, no ROM, no work RAM). QA 88.
 
 ### #54: viewers run the corruption
 - **Who:** Erik, with Claude (2026-12-28)

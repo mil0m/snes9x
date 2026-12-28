@@ -662,6 +662,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `remote-plan`; QA 31; GUIDE "Remote control from a browser".
 - Gotchas: `http->bind(tcp)` owns the QTcpServer; do not delete it. Never put the hostname, a token or an email in the repo.
 
+**Surprise Me (UX-27)** - on the start card and in the menu beside Save: a random starter, started at once.
+- Code: `RecipeActions::surprise`, `shows_by_itself` (`Starters.hpp`): every rule on a timer, on the graphics, colours, sprites, picture or sound chip. Measured on Super Mario World and F-Zero (2026-12-28, 10 s each): all 12 of those showed or set the sound within 5 s; of the 3 on work RAM or sound memory, one showed anything, on one game, so they are left out. Tests: `tests/qt/cockpit_test.cpp`. QA 88.
+
+**Try (UX-28)** - in the rule editor: the rule fires once in the running game; the next try or closing puts it back.
+- Code: `corrupt/rule_trial.{h,cpp}` (`RuleTrial`: a throwaway copy of the engine fires it, so the run, its log and its dice never hear of it), session `tryRule`/`endTry`/`tryNews` with a `PaintWatch` of its own, `RuleTryer.hpp` (what the editor sees), `EmuMainWindow::runUnfocused`. Tests: `tests/corrupt/rule_trial_test.cpp`, `tests/qt/rule_editor_test.cpp`, the UI tour (`17k2`). QA 89.
+- Gotcha: the engine's event log keeps 10,000 writes, so `RuleTrial` notes the writes itself.
+
 **Viewers (#54)** - people watching a stream run the corruption: Twitch chat, or any backend over a WebSocket. An optional extra, off by default; nothing depends on it.
 - Code: `crowd/` (no Qt, no engine, no network): `types.h`, `commands` (chat line to `Action`), `Director` (who may, waits, one at a time or a vote), `Protocol` with `TwitchChat` (IRC, anonymous and read-only) and `Backend` (JSON), `settings`. `qt/src/crowd/`: `CrowdLine` (one WebSocket: retries, silence), `CrowdGame` (`crowd::Game` on #53's `remote::Control`), `CrowdHub` (all of it together), `ViewersPage`. The rest of the app: made in `CorruptionDock`, `CorruptionControl::viewers()`, a Workshop page, EmuConfig `Viewers` (one JSON line).
 - A new service is one `crowd::Protocol` and a line in `CrowdHub::apply`.

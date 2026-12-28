@@ -8,6 +8,7 @@
 #include "Starters.hpp"
 
 class QWidget;
+class RuleTryer;
 
 // What the cockpit, the Workshop's Recipe page and the Corruption menu do to a recipe (#63):
 // load one from the library or the starters, new, save, save as, share, import, and the
@@ -40,6 +41,8 @@ class RecipeActions
     // The game's recipes changed on disk (saved, imported): lists that show them read again.
     std::function<void()> changed;
 
+    RuleTryer *tryer = nullptr; // the rule editor's Try (UX-28); none: no button
+
     const std::vector<Starter> &starters() const { return starter_list; }
     // The game's recipes, read again from the library.
     const std::vector<corrupt::RecipeEntry> &refreshEntries();
@@ -49,6 +52,9 @@ class RecipeActions
     // "mine:<i>" (an entry) or "starter:<i>". True when it loaded.
     bool choose(const QString &choice);
     void newRecipe();
+    // Loads a random starter that shows something by itself, another than last time, and starts it.
+    bool surprise();
+    std::function<size_t(size_t count)> pick; // which of so many; tests choose
     bool save();   // true when it was saved
     bool saveAs(); // false when cancelled or it failed
     void share();
@@ -61,6 +67,8 @@ class RecipeActions
     void removeRule(int row);
 
   private:
+    std::vector<std::string> loadStarter(size_t index); // why it doesn't fit, or empty
+    size_t surprised = SIZE_MAX; // the last surprise
     bool rulesMoved(const PanelStatus &then);
     CorruptionControl &control;
     QWidget *parent;

@@ -14,6 +14,7 @@
 #include "corrupt/paint_history.h"
 #include "corrupt/paint_store.h"
 #include "corrupt/paint_watch.h"
+#include "corrupt/rule_trial.h"
 #include "corrupt/recipe_areas.h"
 #include "corrupt/rom_keeper.h"
 #include "corrupt/instant_revert.h"
@@ -180,6 +181,18 @@ class CorruptionSession
     void restoreCleanRom();
     std::string exportRom(const std::filesystem::path &path); // error or empty; the checksum is fixed
 
+    // Try, in the rule editor (UX-28): fires the rule once, at once while paused, else between the
+    // next two frames. The run doesn't hear of it. Under paint's kind of crash watch; the next try
+    // and endTry() put back what it changed. Error or empty; then tryNews() says how it went.
+    std::string tryRule(const corrupt::Rule &rule);
+    void endTry();
+    struct TryNews
+    {
+        std::string text;
+        bool crashed = false;
+    };
+    TryNews tryNews();
+
     // Painting (#66). A dab of the brush belongs to the stroke being drawn until endStroke().
     // ROM strokes go into a draft and into the game with applyPaint(), as one batch with a
     // restore point and a ten-second crash watch; other memories are written as they're
@@ -345,6 +358,13 @@ class CorruptionSession
     corrupt::PaintWatch paint_watch;
     corrupt::RamBehaviour ram_watch; // what the game does with each byte of work RAM (#96)
     bool apply_pending = false;
+    corrupt::RuleTrial trial; // Try (UX-28)
+    corrupt::PaintWatch try_watch;
+    std::optional<corrupt::Rule> try_pending;
+    TryNews try_news;
+    void fireTry(const corrupt::Rule &rule);
+    bool watchTry(); // true: it crashed and the game went back
+    void forgetTry();
     std::string paint_news;
     corrupt::WramAccessCounter wram_access; // counting only while the viewer watches WRAM
     corrupt::CrashMapKeeper crash_map;

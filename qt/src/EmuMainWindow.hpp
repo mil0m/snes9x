@@ -34,6 +34,9 @@ class EmuMainWindow : public QMainWindow
     void populateRecentlyUsed();
     void chooseState(bool save);
     void pauseContinue();
+    // While a rule is being tried (UX-28) the game runs behind the editor, also when it pauses
+    // out of focus otherwise. false: as the setting says again. The manual pause stays.
+    void runUnfocused(bool on);
     void setPaused(bool paused); // the manual pause, as Emulation > Pause and Run (the panel's button, UX-18)
     void keysChanged();          // the shortcuts changed: the corruption panel shows the new keys
     bool isActivelyDrawing();

@@ -422,7 +422,7 @@ TEST_SUITE("cockpit")
                 names << a->objectName();
                 CHECK_FALSE(a->toolTip().isEmpty());
             }
-        CHECK(names == QStringList{ "menu_new_recipe", "menu_save_as", "menu_share", "menu_import" });
+        CHECK(names == QStringList{ "menu_new_recipe", "menu_surprise", "menu_save_as", "menu_share", "menu_import" });
         // They are RecipeActions': New asks first (the fixture says yes), then starts Untitled.
         menu->findChild<QAction *>("menu_new_recipe")->trigger();
         CHECK(f.control.calls.back() == "new ");
@@ -431,6 +431,74 @@ TEST_SUITE("cockpit")
         auto calls = f.control.calls.size();
         menu->findChild<QAction *>("menu_import")->trigger();
         CHECK(f.control.calls.size() == calls);
+    }
+
+    TEST_CASE("Surprise Me: only starters that show something by themselves (UX-27)")
+    {
+        auto recipe = [](Target t, TriggerType when) {
+            Recipe r;
+            Rule rule;
+            rule.range = { t, 0, 0xFF };
+            rule.when.type = when;
+            r.rules = { rule };
+            return r;
+        };
+        CHECK(shows_by_itself(recipe(Target::VRAM, TriggerType::EveryFrames)));
+        CHECK_FALSE(shows_by_itself(recipe(Target::VRAM, TriggerType::Hotkey)));
+        CHECK_FALSE(shows_by_itself(recipe(Target::ROM, TriggerType::EveryFrames)));
+        CHECK_FALSE(shows_by_itself(recipe(Target::WRAM, TriggerType::EveryFrames)));
+        CHECK_FALSE(shows_by_itself(recipe(Target::ARAM, TriggerType::EveryFrames)));
+        CHECK(shows_by_itself(recipe(Target::SOUND, TriggerType::EveryFrames)));
+        CHECK_FALSE(shows_by_itself(Recipe{}));
+        int fit = 0;
+        for (auto &s : bundled_starters())
+            fit += shows_by_itself(s.recipe);
+        CHECK(fit >= 8); // enough that it stays a surprise
+    }
+
+    TEST_CASE("Surprise Me on the start card loads a starter and starts it, never the same twice running (UX-27)")
+    {
+        FakeControl control;
+        QWidget parent;
+        std::vector<Starter> list;
+        for (auto name : { "One", "Two", "On a key" })
+        {
+            Starter s;
+            s.recipe.name = name;
+            Rule r;
+            r.range = { Target::VRAM, 0, 0xFF };
+            r.when.type = std::string(name) == "On a key" ? TriggerType::Hotkey : TriggerType::EveryFrames;
+            s.recipe.rules = { r };
+            list.push_back(s);
+        }
+        RecipeActions actions(control, &parent, list);
+        std::vector<QString> said;
+        actions.say = [&](const QString &t, bool) { said.push_back(t); };
+        actions.confirm = [](const QString &, const QString &) { return true; };
+        actions.pick = [](size_t) { return size_t(0); };
+        Cockpit cockpit(control, actions);
+        cockpit.refresh();
+        auto surprise = child<QPushButton>(cockpit, "surprise");
+        CHECK_FALSE(surprise->isHidden());
+        CHECK_FALSE(surprise->toolTip().isEmpty());
+        surprise->click();
+        CHECK(control.last_loaded.name == "One");
+        CHECK(control.calls.back() == "on");
+        CHECK(said.back().contains("One"));
+        CHECK(actions.surprise());
+        CHECK(control.last_loaded.name == "Two");
+        CHECK(actions.surprise());
+        CHECK(control.last_loaded.name == "One");
+        // Unsaved changes: Cancel leaves everything alone.
+        control.running(1);
+        control.s.edited = true;
+        actions.askUnsaved = [](const QString &, const QString &) { return RecipeActions::Unsaved::Cancel; };
+        auto calls = control.calls.size();
+        CHECK_FALSE(actions.surprise());
+        CHECK(control.calls.size() == calls);
+        // With a recipe loaded the button is gone; the menu beside Save still has it.
+        cockpit.refresh();
+        CHECK(surprise->isHidden());
     }
 
     TEST_CASE("at its narrowest the recipe row still fits the list, Save and the menu (UX-8)")

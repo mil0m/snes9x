@@ -3,6 +3,7 @@
 #include "corrupt/picture_chip.h"
 #include "corrupt/rule_text.h"
 #include "RuleEditor.hpp"
+#include "RuleTryer.hpp"
 #include "UiKit.hpp"
 
 #include <QApplication>
@@ -1250,5 +1251,61 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(e.rule().region == "Airborne flag");
         area->setCurrentIndex(0); // back to a typed range
         CHECK(bits->isEnabled());
+    }
+
+    TEST_CASE("Try: fires the rule as the form stands, says what came of it, and closing puts it back (UX-28)")
+    {
+        struct Fake : RuleTryer
+        {
+            std::vector<Rule> tried;
+            int ended = 0;
+            News now;
+            void tryRule(const Rule &r) override { tried.push_back(r); }
+            void endTry() override { ended++; }
+            News news() override { return now; }
+        } tryer;
+        Rule r = default_rule();
+        r.name = "noise";
+        r.range = { Target::WRAM, 0x2000, 0x2FFF };
+        SizedMemory sizes;
+        {
+            RuleEditor none(r, {}, sizes);
+            CHECK(child<QPushButton>(none, "try")->isHidden()); // nothing to try it in
+        }
+        RuleEditor e(r, {}, sizes);
+        e.setTryer(&tryer);
+        auto button = child<QPushButton>(e, "try");
+        CHECK_FALSE(button->isHidden());
+        CHECK(button->isEnabled());
+        CHECK_FALSE(button->toolTip().isEmpty());
+        child<QSpinBox>(e, "count")->setValue(7);
+        tryer.now = { "Changed 7 bytes, once.", false };
+        button->click();
+        REQUIRE(tryer.tried.size() == 1);
+        CHECK(tryer.tried[0].count == 7);
+        auto line = static_cast<ui::StatusLine *>(child<QWidget>(e, "try_news"));
+        CHECK(line->text() == "Changed 7 bytes, once.");
+        CHECK_FALSE(line->isHidden());
+        e.show();
+        QApplication::processEvents();
+        if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+            e.grab().save(QString("%1/rule-editor-try.png").arg(QString::fromLocal8Bit(dir)));
+        CHECK(ui::audit(&e).isEmpty());
+        // Not valid, or a time echo: nothing to try.
+        child<QLineEdit>(e, "first")->setText("");
+        CHECK_FALSE(button->isEnabled());
+        child<QLineEdit>(e, "first")->setText("0x2000");
+        CHECK(button->isEnabled());
+        choose(e, "op", op_name(OpType::Echo));
+        CHECK_FALSE(button->isEnabled());
+        CHECK(button->toolTip().contains("echo"));
+        CHECK(tryer.ended == 0);
+        e.reject();
+        CHECK(tryer.ended == 1);
+        // Closed without a try: nothing to put back.
+        RuleEditor quiet(r, {}, sizes);
+        quiet.setTryer(&tryer);
+        quiet.accept();
+        CHECK(tryer.ended == 1);
     }
 }

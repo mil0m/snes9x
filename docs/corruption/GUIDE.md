@@ -35,7 +35,8 @@ with **Re-roll**, the **Buttons** of the recipe, and the **Rules** (on or off, s
 **+ Rule** beside the heading adds one, and the arrow next to it opens the Recipe page).
 Below them, one line about the crash guard (with **It Crashed** and **It Soft Locked** buttons) and one about the
 ROM; each opens its Workshop page. Double-click a rule to edit it. Until a recipe is loaded, a *Start here* card shows
-what to do first.
+what to do first, and **Surprise Me** under it picks one of the starters by chance and starts it at once.
+Later it's in the **⌄** menu beside Save, and never picks the same one twice in a row. **Back to Normal** undoes it.
 
 **Strength maps: buttons that move a rule's strength.** Each rule's **Map** button (beside its
 strength) opens its **Strength Map**: a list of inputs that set, raise or lower that rule's
@@ -572,6 +573,17 @@ when you know which it is right now.
 - A place reads like `0x00072 bit 3`: byte `0x00072`, and in it the bit worth 8.
 - **Set Now** writes 1 or 0 to that bit only. **Name It…** keeps the byte *with only that
   bit*: a rule on that area changes the one flag and leaves the byte's other seven alone.
+
+## Trying a rule before you add it
+
+**Try**, at the bottom of the rule window, does the rule once in the running game, whatever its
+When says, without closing the window. Change something and press it again: each try puts back what the last one changed
+first, and closing the window puts back the last, so you add the rule to a clean game. (What the
+game itself has changed since stays the game's.) It works with corruption on or off.
+
+If a try crashes the game within ten seconds, the game goes back to just before it and the window says
+so. A game that pauses when you leave its window plays on while you try; one you paused yourself waits
+for **Play**. A time echo can't be tried: it needs some frames to look back on.
 
 ## Rules that wait for the game: triggers
 

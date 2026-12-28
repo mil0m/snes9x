@@ -1454,3 +1454,27 @@ Plan: `2026-12-28-viewers-plan.md`. A recipe with buttons, such as the starter *
    - [ ] After about 10 s it asks whether the name is spelled right.
 9. Quit and open the app.
    - [ ] The settings are as they were, and it connects by itself.
+
+## 88. Surprise Me (UX-27)
+1. Open a game with no recipe loaded. Press **Surprise Me** under *Start here*.
+   - [ ] A starter loads and runs at once; the message says which. Something shows or sounds wrong within about 10 seconds.
+2. **⌄ > Surprise Me**, five times.
+   - [ ] Never the same one twice in a row, and never one that needs a button or changes the ROM.
+3. **Back to Normal**.
+   - [ ] The game is as before the last one started.
+4. Add a rule to it, then **Surprise Me**.
+   - [ ] It asks about the unsaved changes; Cancel leaves everything.
+
+## 89. Try a rule in its editor (UX-28)
+1. While playing, **+ Rule**: *vram*, a random value, 200 bytes. Press **Try**.
+   - [ ] The picture changes at once, the game plays on behind the window (also with *Pause emulation when window is not focused* on), and a line says how many bytes changed.
+2. **Try** again.
+   - [ ] The last change is gone and there is another.
+3. **Cancel**.
+   - [ ] The change is put back (except what the game has redrawn itself), and the game pauses if it did before.
+4. The same on *rom*, a big count, until it crashes.
+   - [ ] Within ten seconds the game is back at just before the try, and the window says it crashed. The ROM line in the panel says it's clean.
+5. Pause the game with **P** first, then **Try**.
+   - [ ] The line says the game is paused; it stays paused.
+6. Pick *Time echo*.
+   - [ ] **Try** is grey and its tooltip says why.

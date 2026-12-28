@@ -1,4 +1,6 @@
 #include "RuleEditor.hpp"
+#include "RuleTryer.hpp"
+#include "corrupt/rule_trial.h"
 #include "UiKit.hpp"
 #include "corrupt/chips.h"
 #include "corrupt/rule_text.h"
@@ -29,6 +31,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <utility>
 
 using namespace corrupt;
 
@@ -1286,8 +1289,29 @@ void RuleEditor::buildForm()
     error_row->addWidget(error_label, 1);
     outer->addLayout(error_row);
 
+    try_line = new ui::StatusLine(this);
+    try_line->setObjectName("try_news");
+    try_line->hide();
+    outer->addWidget(try_line);
+    try_timer = new QTimer(this);
+    try_timer->setInterval(150);
+    connect(try_timer, &QTimer::timeout, this, [this] { showTryNews(); });
+
     buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
     buttons->setObjectName("buttons");
+    try_button = buttons->addButton(tr("Try"), QDialogButtonBox::ActionRole);
+    try_button->setObjectName("try");
+    try_button->setAutoDefault(false);
+    try_button->setIcon(ui::icon("player-play"));
+    try_button->hide(); // until there is a game to try it in
+    connect(try_button, &QPushButton::clicked, this, [this] {
+        if (!tryer)
+            return;
+        tried = true;
+        tryer->tryRule(rule());
+        try_timer->start();
+        showTryNews();
+    });
     outer->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
@@ -1962,11 +1986,36 @@ void RuleEditor::fitToContents()
     int inside = want.width() + scroll->verticalScrollBar()->sizeHint().width();
     summary_label->setMinimumHeight(summary_label->heightForWidth(inside)); // every line of it, clear of the rows above
     int chrome = summary_label->minimumHeight() + error_label->sizeHint().height() +
-                 buttons->sizeHint().height() + m.top() + m.bottom() + 3 * std::max(layout()->spacing(), 6);
+                 (try_line->isHidden() ? 0 : try_line->sizeHint().height()) + buttons->sizeHint().height() + m.top() + m.bottom() + 3 * std::max(layout()->spacing(), 6);
     int room = (screen() ? screen()->availableGeometry().height() : 900) - chrome - 64;
     scroll->setMinimumWidth(inside);
     scroll->setMinimumHeight(std::min(want.height(), room));
     adjustSize();
+}
+
+void RuleEditor::setTryer(RuleTryer *t)
+{
+    tryer = t;
+    try_button->setVisible(t != nullptr);
+    refresh();
+}
+
+void RuleEditor::showTryNews()
+{
+    auto news = tryer ? tryer->news() : RuleTryer::News{};
+    if (news.text == try_line->text())
+        return;
+    try_line->setMessage(news.text, news.crashed ? ui::Tone::Warning : ui::Tone::Normal);
+    try_line->setVisible(!news.text.isEmpty());
+    fitToContents();
+}
+
+void RuleEditor::done(int result)
+{
+    try_timer->stop();
+    if (tryer && std::exchange(tried, false))
+        tryer->endTry(); // before the rule goes in the recipe: it starts from the game as it was
+    QDialog::done(result);
 }
 
 void RuleEditor::showEvent(QShowEvent *event)
@@ -2273,4 +2322,10 @@ void RuleEditor::refresh()
         error_icon->setPixmap(ui::pixmap("alert-circle", ui::toneColor(ui::Tone::Error, palette()),
                                          error_label->fontMetrics().height(), devicePixelRatioF()));
     buttons->button(QDialogButtonBox::Ok)->setEnabled(b.error.isEmpty());
+    bool can = can_try(b.rule);
+    try_button->setEnabled(b.error.isEmpty() && can);
+    try_button->setToolTip(!can ? tr("A time echo can't be tried: it needs some frames to look back on. Add it and press Corrupt.")
+                                : tr("Does this once in the running game, now, whatever its When. The next try, or closing "
+                                     "this window, puts back what it changed. If it crashes the game within ten seconds, the game "
+                                     "goes back to just before."));
 }

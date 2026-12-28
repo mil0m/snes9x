@@ -115,6 +115,7 @@ void CorruptionSession::configureGuard()
     guard.set_byte_blame(&rom_blame);
     guard.set_still_check([this] { return stillScreenAnswers(); });
     paint_watch.set_still_check([this] { return stillScreenAnswers(); });
+    try_watch.set_still_check([this] { return stillScreenAnswers(); });
     rom_blame.set_policy(recipe.rom_policy.value_or(RomPolicy::Revert), recipe.seed);
     instant.set_enabled(recipe.instant_revert.value_or(true) && instant_enabled);
     ahead->set_config(ahead_config(recipe, test_first_enabled));
@@ -163,6 +164,11 @@ void CorruptionSession::betweenFrames()
     if (watchPaint())
     {
         tracer.take_derail(); // from the frame that crashed, which never happened now
+        return;
+    }
+    if (watchTry())
+    {
+        tracer.take_derail();
         return;
     }
     // The instant revert first, before anything reads the frame that ran: a changed ROM byte
@@ -544,6 +550,7 @@ void CorruptionSession::gameLoaded()
     window_changes.clear();
     guard_dirty = true;
     forgetPaint();
+    forgetTry();
     guard.reset();
     instant.drop();
     instant.reset_counts();
@@ -834,6 +841,7 @@ void CorruptionSession::gameClosing()
     rom.game_closed();
     SnesCoreAccess::unwatch_resets();
     forgetPaint();
+    forgetTry();
     clear_chips(memory);
     finder.clear();
     recorder.reset();
@@ -2288,6 +2296,97 @@ bool CorruptionSession::watchPaint()
     apply_pending = false; // a newer Apply waits for the player to press it again
     lookNow();
     return true;
+}
+
+std::string CorruptionSession::tryRule(const Rule &rule)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "Load a game first";
+    if (auto err = validate_rule(rule, memory))
+        return *err;
+    try_news = {};
+    if (is_paused && is_paused())
+        fireTry(rule); // the emulation thread is idle: the restore point can be taken now
+    else
+        try_pending = rule; // between the next two frames, as Apply Paint
+    return {};
+}
+
+void CorruptionSession::endTry()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    try_pending.reset();
+    try_news = {};
+    if (!game_loaded || !trial.any())
+        return;
+    trial.put_back(rom); // the watch goes on: what the try set off can still crash
+    lookNow();
+}
+
+CorruptionSession::TryNews CorruptionSession::tryNews()
+{
+    std::lock_guard lock(mutex);
+    return try_news;
+}
+
+void CorruptionSession::fireTry(const Rule &rule)
+{
+    trial.put_back(rom);
+    auto state = access.save_state();
+    size_t n = trial.fire(engine, rom, rule);
+    std::string what = is_chip(rule.range.target) ? (n == 1 ? " setting" : " settings") : (n == 1 ? " byte" : " bytes");
+    if (!n)
+        try_news = { "Nothing changed this time. Try again, or raise Strength." };
+    else
+        try_news = { "Changed " + std::to_string(n) + what + ", once. The next try, or closing this window, puts " +
+                     (n == 1 ? "it" : "them") + " back." };
+    if (n && is_paused && is_paused())
+        try_news.text += " The game is paused: Play shows it.";
+    if (n && detection_enabled && !state.empty())
+    {
+        try_watch.set_config(guard.detector_config());
+        try_watch.arm(std::move(state), 0);
+    }
+    lookNow();
+}
+
+bool CorruptionSession::watchTry()
+{
+    PaintWatch::Outcome out;
+    if (try_watch.armed())
+        out = try_watch.observe(access.sample());
+    if (out.result != PaintWatch::Result::Crashed)
+    {
+        if (auto rule = std::exchange(try_pending, std::nullopt))
+            fireTry(*rule);
+        return false;
+    }
+    access.load_state(out.state);
+    recorder.cut("Try's crash watch rolled back");
+    RomTracer::forget_state_reads();
+    ram_watch.skip();
+    trial.state_restored(rom);
+    guard.reset(); // its checkpoints may be from after the restore point
+    instant.drop();
+    try_pending.reset();
+    std::string why = out.verdict ? out.verdict->text : std::string("a crash");
+    try_news = { "The try crashed the game (" + why + "). The game is back at just before it.", true };
+    note("The rule you tried crashed the game: it went back",
+         "The rule you tried crashed the game: " + why + ". The game went back to just before the try, and what it changed is out again.");
+    S9xSetInfoString("Corruption: the try crashed the game, put back");
+    lookNow();
+    return true;
+}
+
+void CorruptionSession::forgetTry()
+{
+    trial.forget();
+    try_watch.disarm();
+    try_pending.reset();
+    try_news = {};
 }
 
 void CorruptionSession::forgetPaint()

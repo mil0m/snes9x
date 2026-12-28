@@ -12,6 +12,13 @@
 class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
+class QPushButton;
+class QTimer;
+class RuleTryer;
+namespace ui
+{
+class StatusLine;
+}
 class QDoubleSpinBox;
 class QLabel;
 class QLineEdit;
@@ -79,6 +86,11 @@ class RuleEditor : public QDialog
     // one line saying which area, and What is only that op's settings.
     void setCompact(bool on);
 
+    // Shows a Try button that fires the rule once in the running game (UX-28); it is told when the
+    // editor closes. It must outlive the editor. nullptr: no button.
+    void setTryer(RuleTryer *tryer);
+    void done(int result) override;
+
   protected:
     // Fits again once the style has polished everything: the Mac's controls are taller.
     void showEvent(QShowEvent *event) override;
@@ -96,6 +108,12 @@ class RuleEditor : public QDialog
     void refresh();
     void regionChosen();
     void fitToContents();
+    void showTryNews();
+    RuleTryer *tryer = nullptr;
+    bool tried = false;
+    QPushButton *try_button = nullptr;
+    ui::StatusLine *try_line = nullptr;
+    QTimer *try_timer = nullptr; // asks for news while the editor is open after a try
 
     // The area or named area picked under Where, if one is.
     std::optional<corrupt::Region> chosenPlace() const;

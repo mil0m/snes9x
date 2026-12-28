@@ -806,6 +806,20 @@ std::vector<std::string> EmuMainWindow::getDisplayDeviceList()
     return canvas->getDeviceList();
 }
 
+void EmuMainWindow::runUnfocused(bool on)
+{
+    if (on && focus_pause)
+    {
+        focus_pause = false;
+        app.unpause();
+    }
+    else if (!on && !focus_pause && !isActiveWindow() && app.config->pause_emulation_when_unfocused)
+    {
+        focus_pause = true;
+        app.pause();
+    }
+}
+
 void EmuMainWindow::setPaused(bool paused)
 {
     if (paused != manual_pause)

@@ -16,6 +16,7 @@
 #include "crowd/CrowdGame.hpp"
 #include "crowd/CrowdHub.hpp"
 #include "RuleEditor.hpp"
+#include "RuleTryer.hpp"
 #include "SessionControl.hpp"
 #include "Starters.hpp"
 #include "SurvivorsPanel.hpp"
@@ -52,6 +53,33 @@ QString qs(const std::string &s)
     return QString::fromStdString(s);
 }
 
+// The rule editor's Try, in the running game (UX-28).
+struct SessionTryer : RuleTryer
+{
+    EmuApplication &app;
+    explicit SessionTryer(EmuApplication &app) : app(app) {}
+    void tryRule(const Rule &rule) override
+    {
+        if (app.window)
+            app.window->runUnfocused(true); // a game paused only for losing the focus shows nothing
+        error = qs(CorruptionSession::get().tryRule(rule));
+    }
+    void endTry() override
+    {
+        CorruptionSession::get().endTry();
+        if (app.window)
+            app.window->runUnfocused(false);
+    }
+    News news() override
+    {
+        if (!error.isEmpty())
+            return { error, true };
+        auto n = CorruptionSession::get().tryNews();
+        return { qs(n.text), n.crashed };
+    }
+    QString error;
+};
+
 // The memory viewer's window onto the running game.
 struct SessionMemorySource : MemorySource
 {
@@ -69,6 +97,8 @@ struct SessionMemorySource : MemorySource
     MemoryTriggers triggers() override { return s.triggers(); }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
     std::vector<std::pair<uint32_t, std::string>> stateChoices() override { return s.status().state_choices; }
+    RuleTryer *tryer = nullptr;
+    RuleTryer *ruleTryer() override { return tryer; }
     std::string addRule(const Rule &rule) override { return s.addRule(rule); }
     std::string paint(Target t, const std::vector<uint32_t> &offsets, uint8_t value) override
     {
@@ -186,7 +216,10 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     actions->changed = [this] { refreshRecipes(); };
     function_source = std::make_unique<SessionFunctions>();
     survivor_source = std::make_unique<SessionSurvivors>();
-    memory_source = std::make_unique<SessionMemorySource>();
+    auto source = std::make_unique<SessionMemorySource>();
+    tryer = std::make_unique<SessionTryer>(app);
+    actions->tryer = source->tryer = tryer.get();
+    memory_source = std::move(source);
     // Apply Paint takes its restore point at once while the emulation thread is idle (#66).
     CorruptionSession::get().is_paused = [&app] { return app.isPaused(); };
 
@@ -885,6 +918,34 @@ void CorruptionDock::tour(const QString &dir)
             log(QString("change it: %1").arg(qs(session.saveTrigger("Tour number 2", "Tour number 2", other))));
         }
         log(QString("rules: %1, then %2").arg(before).arg(session.status().rules.size()));
+    });
+    // Try (UX-28), on the ROM: changed once, and put back when the editor closes.
+    steps->push_back([=, this] {
+        Rule rule = default_rule();
+        rule.name = "tried";
+        auto size = uint32_t(CorruptionSession::get().status().sizes[size_t(Target::ROM)]);
+        rule.range = { Target::ROM, size - 0x100, size - 1 };
+        rule.op = { .type = OpType::Bitflip, .mask = 0xFF };
+        rule.count = 4;
+        SizedMemory sizes;
+        sizes.sizes = CorruptionSession::get().status().sizes;
+        auto editor = new RuleEditor(rule, CorruptionSession::get().regions(), sizes, this);
+        editor->setObjectName("tour_try");
+        editor->setTryer(tryer.get());
+        editor->show();
+        log(QString("try: ROM changed before %1").arg(CorruptionSession::get().status().rom_changed));
+        if (auto button = editor->findChild<QPushButton *>("try"))
+            button->click();
+    });
+    steps->push_back([=, this] {
+        auto editor = findChild<QDialog *>("tour_try");
+        if (!editor)
+            return;
+        log(QString("try: \"%1\" ROM changed %2").arg(tryer->news().text).arg(CorruptionSession::get().status().rom_changed));
+        shot(editor, "17k2-rule-editor-try");
+        editor->reject();
+        editor->deleteLater();
+        log(QString("try: ROM changed after %1").arg(CorruptionSession::get().status().rom_changed));
     });
     // The Viewers page (#54), and a stand-in backend's viewers reaching the real session.
     steps->push_back([=, this] {
