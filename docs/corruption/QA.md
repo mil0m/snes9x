@@ -1489,3 +1489,10 @@ Needs a game with areas in two memories, such as one drawn in *vram* and one in 
    - [ ] No code options in the list, not even grey ones; the entry's tooltip shows.
 4. On the Memory page, *vram* picked, open **Highlight**.
    - [ ] Nothing that only the ROM or *wram* has, not even grey.
+
+## 91. Contrast in the Pixels view (UX-30)
+1. Memory page, **Pixels**, *wram*, **Colour by** *Activity*.
+   - [ ] Bytes at 255 are fully white and 0 is black; the shades between are easy to tell apart.
+   - [ ] What the game changes still stands out in orange, also where the bytes around it are white.
+2. The same on *vram* and *rom*, with *Hits*, *Danger* and *Code*.
+   - [ ] The marks are easy to see; area outlines and names too.

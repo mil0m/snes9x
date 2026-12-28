@@ -44,8 +44,7 @@ Rgb byte_colour(uint8_t value)
 
 Rgb byte_grey(uint8_t value)
 {
-    auto g = uint8_t(value * 100 / 255);
-    return { g, g, g };
+    return { value, value, value };
 }
 
 } // namespace corrupt

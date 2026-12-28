@@ -47,7 +47,7 @@ TEST_CASE("brightness rises with the value, and neighbours look alike")
     CHECK(distance(byte_colour(0x60), byte_colour(0xA0)) > 120);
 }
 
-TEST_CASE("the grey ramp is dim, grey, and rising")
+TEST_CASE("the grey ramp goes from black to white, in even steps (UX-30)")
 {
     CHECK(byte_grey(0x00) == Rgb{ 0, 0, 0 });
     for (int v = 0; v < 255; v++)
@@ -55,8 +55,7 @@ TEST_CASE("the grey ramp is dim, grey, and rising")
         Rgb a = byte_grey(uint8_t(v)), b = byte_grey(uint8_t(v + 1));
         CHECK(a.r == a.g);
         CHECK(a.g == a.b);
-        CHECK(a.r <= b.r);
+        CHECK(b.r == a.r + 1); // the shade is the value
     }
-    CHECK(byte_grey(0xFF).r <= 120); // dim, so an overlay painted on top stands out
-    CHECK(byte_grey(0xFF).r >= 90);
+    CHECK(byte_grey(0xFF) == Rgb{ 255, 255, 255 });
 }

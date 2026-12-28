@@ -659,10 +659,14 @@ void PixelView::paintEvent(QPaintEvent *)
                 colour = rgb(byte_colour(snap.bytes[offset]));
             else
             {
-                // Dimmed, so a single coloured dot stands out at 1x; the bytes still show.
-                colour = blend(rgb(byte_grey(snap.bytes[offset])), qRgb(0, 0, 0), 0.55f);
+                // The byte's value, black to white (UX-30). Under a mark it's dimmed, so a single
+                // coloured dot stands out at 1x on any value; a mark that fades out brightens evenly.
+                colour = rgb(byte_grey(snap.bytes[offset]));
                 if (float t = overlayLevel(snap, overlay, offset, scale); t > 0.0f)
+                {
+                    colour = blend(colour, qRgb(0, 0, 0), 0.82f * std::min(1.0f, t * 4.0f));
                     colour = blend(colour, hot, 0.2f + 0.8f * t);
+                }
             }
             if (sel && offset >= sel->first && offset <= sel->second && (!rect_sel || rect_sel->contains(uint32_t(offset))))
                 colour = blend(colour, highlight, 0.45f);

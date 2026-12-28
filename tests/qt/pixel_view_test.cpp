@@ -465,6 +465,44 @@ TEST_CASE("the danger overlay paints the crash map in red")
     shot(s.view, "pixel-view-danger");
 }
 
+TEST_CASE("under every overlay 0 is black and 255 white, and a mark stands out on both (UX-30)")
+{
+    using Overlay = MemoryPane::Overlay;
+    Shown s(8);
+    auto snap = sample();
+    for (size_t i = 0x20; i < 0x40; i++)
+        snap.bytes[i] = i < 0x30 ? 0xFF : 0x00;
+    snap.bytes[0x40] = 0x80;
+    std::fill(snap.heat.begin(), snap.heat.end(), 0.0f);
+    snap.reads.assign(snap.bytes.size(), 0.0f);
+    for (uint32_t base : { 0x20u, 0x30u })
+    {
+        snap.reads[base + 2] = 0.002f; // hardly ever
+        snap.reads[base + 3] = 300.0f;
+    }
+    s.view.setSnapshot(snap);
+    auto at = [&](uint32_t offset) {
+        return s.view.viewport()->grab().toImage().pixelColor(s.view.pixelRect(offset).center());
+    };
+    for (auto o : { Overlay::Activity, Overlay::Hits, Overlay::Danger, Overlay::Reads, Overlay::None })
+    {
+        s.view.setOverlay(o);
+        CHECK(at(0x28) == QColor(255, 255, 255));
+        CHECK(at(0x38) == QColor(0, 0, 0));
+    }
+    s.view.setOverlay(Overlay::Reads);
+    CHECK(at(0x40) == QColor(0x80, 0x80, 0x80));
+    for (uint32_t base : { 0x20u, 0x30u })
+        for (uint32_t i : { 2u, 3u })
+        {
+            QColor mark = at(base + i);
+            CHECK(mark.blue() > mark.red() + 40); // clearly blue, not a pale white
+        }
+    QColor rare = at(0x22), busy = at(0x23);
+    CHECK(busy.blue() > rare.blue() + 40); // brighter is still more often, on white too
+    shot(s.view, "pixel-view-contrast");
+}
+
 TEST_CASE("the crashes overlay is a frequency map: more crashes, stronger gold")
 {
     Shown s(8);

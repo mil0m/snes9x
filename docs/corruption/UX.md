@@ -140,12 +140,14 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-30: more contrast in the Memory page's Pixels view
-- **Who:** Erik, with Claude (2026-12-28)
-- **Files:** `qt/src/PixelView.*`, `corrupt/byte_colour.*` (`byte_grey`, only the Pixels view uses it), their tests
-- **What:** a byte of 255 is fully white under every **Colour by**, instead of dark grey; the marks still stand out.
+*(nothing right now)*
 
 ## Done
+
+### UX-30: more contrast in the Memory page's Pixels view
+- **Who:** Erik, with Claude (2026-12-28)
+- **What:** with any **Colour by**, a byte's grey is its value: 0 black, 255 white (it was at most a fifth of
+  that). A marked byte keeps a dark ground, so faint marks don't wash out on white. *Plain* was white at 255 already. QA 91.
 
 ### UX-29: the rule editor's Area list follows the memory
 - **Who:** Erik, with Claude (2026-12-28)

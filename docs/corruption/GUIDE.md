@@ -446,7 +446,7 @@ conflict copies.
 The Workshop's **Memory** page shows what's inside the game while it runs.
 
 - **Memory** picks which one. **Show as**: **Pixels** (one dot per byte, so a whole memory
-  fits on screen; brighter is a bigger value; it opens this way), **Hex** (the numbers) or
+  fits on screen; brighter is a bigger value, from black for 0 to white for 255; it opens this way), **Hex** (the numbers) or
   **Tiles** (the bytes drawn as the game's graphics, in its own colours). It opens the way
   you last left it.
 - **Colour by** paints on top of the bytes. The line under the view explains the colours;
