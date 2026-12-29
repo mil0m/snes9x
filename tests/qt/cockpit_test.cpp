@@ -204,7 +204,7 @@ TEST_SUITE("cockpit")
         f.cockpit->refresh();
         auto table = child<QTableWidget>(*f.cockpit, "rules");
         REQUIRE(table->rowCount() == 3);
-        CHECK(table->columnCount() == 5); // Map (UX-19), then each rule's bin (UX-5)
+        CHECK(table->columnCount() == 6); // Map (UX-19), its reset (UX-33), then each rule's bin (UX-5)
         child<QPushButton>(*f.cockpit, "remove_rule_1")->click();
         QApplication::processEvents();
         CHECK(f.control.calls.back() == "remove rule 1"); // asked first by RecipeActions
@@ -529,7 +529,7 @@ TEST_SUITE("cockpit")
         f.control.s.rom_changed = 12;
         f.cockpit->refresh();
         f.cockpit->adjustSize();
-        CHECK(f.cockpit->sizeHint().height() <= 640);
+        CHECK(f.cockpit->sizeHint().height() <= 680); // 640 before the row of UX-33
         CHECK(ui::audit(f.cockpit.get()).isEmpty());
         f.shot("cockpit-running");
     }
@@ -699,6 +699,58 @@ TEST_SUITE("cockpit")
         CHECK(child<QLabel>(*f.cockpit, "state")->text() == "Not corrupting · ROM clean, playing on from here");
         CHECK_FALSE(here->isEnabled()); // nothing left to clean
         CHECK(ui::audit(f.cockpit.get()).isEmpty());
+    }
+
+    TEST_CASE("Reset to normal and keep corrupting: one rule in its row, or everything under Stay Here (UX-33)")
+    {
+        Fixture f;
+        f.control.running(3);
+        f.control.s.can_go_back = true;
+        f.control.s.rules[0].range = { corrupt::Target::ROM, 0, 0xFF };
+        f.control.s.rules[1].range = { corrupt::Target::PICTURE, 0, 0x2E };
+        f.cockpit->refresh();
+        auto all = child<QPushButton>(*f.cockpit, "reset_and_continue");
+        CHECK(all->text() == "Reset to Normal and Continue Corrupting");
+        CHECK(all->isEnabled());
+        all->click();
+        CHECK(f.control.calls.back() == "reset and continue");
+        CHECK(f.control.s.engine.active);
+
+        auto one = [&](int i) { return child<QToolButton>(*f.cockpit, qPrintable(QString("reset_rule_%1").arg(i))); };
+        CHECK(one(0)->isEnabled());
+        CHECK(one(1)->isEnabled());
+        CHECK_FALSE(one(2)->isEnabled()); // RAM
+        CHECK(one(2)->toolTip().contains("RAM"));
+        one(1)->click();
+        QApplication::processEvents();
+        CHECK(f.control.calls.back() == "reset rule 1");
+
+        // Stopped, its changes still in: a rule's can go back; there is nothing to continue.
+        f.control.s.engine.active = false;
+        f.cockpit->refresh();
+        CHECK(one(0)->isEnabled());
+        CHECK_FALSE(all->isEnabled());
+        f.control.s.back_to_normal = true;
+        f.cockpit->refresh();
+        CHECK_FALSE(one(0)->isEnabled());
+        f.control.s.back_to_normal = false;
+        f.control.s.moment_playing = true;
+        f.cockpit->refresh();
+        CHECK_FALSE(one(0)->isEnabled());
+
+        // Its whole name fits, also at the panel's narrowest, and so does a rule's.
+        f.control.s.moment_playing = false;
+        f.control.s.engine.active = true;
+        f.cockpit->refresh();
+        f.cockpit->resize(f.cockpit->minimumSizeHint().width(), 760);
+        f.cockpit->show();
+        QApplication::processEvents();
+        CHECK(f.cockpit->minimumSizeHint().width() <= 360);
+        CHECK(all->width() >= all->sizeHint().width());
+        auto rules = child<QTableWidget>(*f.cockpit, "rules");
+        CHECK(rules->columnWidth(1) >= rules->fontMetrics().horizontalAdvance("rule 1"));
+        CHECK(ui::audit(f.cockpit.get()).isEmpty());
+        f.shot("cockpit-resets");
     }
 
     TEST_CASE("Map opens a rule's Strength Map: inputs that move its strength, applied as you go (UX-19)")

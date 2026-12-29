@@ -161,6 +161,9 @@ class CorruptionControl
     virtual void setActive(bool on) = 0;
     virtual void backToNormal() = 0;
     virtual void normalHere() = 0; // corruption off and the ROM clean, the game playing on from where it is (#70)
+    // Back to normal while corrupting (UX-33): one rule's changes, or everything as normalHere does.
+    virtual void resetRule(size_t index) = 0;
+    virtual void resetAndContinue() = 0;
     virtual uint64_t reroll() = 0; // the new seed
     virtual void setSeed(uint64_t seed) = 0;
     virtual void pressButton(int key) = 0;

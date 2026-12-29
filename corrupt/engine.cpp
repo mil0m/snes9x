@@ -7,6 +7,18 @@
 namespace corrupt
 {
 
+namespace
+{
+
+// Whether the rule's own record (RuleRuntime::revert) is kept: for its map's Revert (UX-21),
+// and for putting it all back at once (UX-33) in the small memories. The ROM has rom_extent.
+bool keeps_record(const Rule &rule)
+{
+    return has_revert(rule.strength_map) || (rule.range.target != Target::ROM && revert_suits(rule.range.target));
+}
+
+} // namespace
+
 void Engine::set_recipe(Recipe recipe)
 {
     current = std::move(recipe);
@@ -32,9 +44,14 @@ void Engine::replace_rule(size_t index, Rule rule)
     state_aims.erase(ids[index]);
     ram_aims.erase(ids[index]);
     run_flags = {}; // an edited rule aims with the map as it is now
+    auto old_id = ids[index];
     ids[index] = next_id++;
+    rom_extent.rename(old_id, ids[index]); // what it changed is still the rule's to put back
     leave_put_backs(runtimes[index]);
+    auto changed = std::move(runtimes[index].revert);
     runtimes[index] = RuleRuntime{};
+    if (keeps_record(current.rules[index]))
+        runtimes[index].revert = std::move(changed);
     mutes[index] = 0;
 }
 
@@ -92,6 +109,12 @@ void Engine::put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess
             mem.read(b.write.target, b.write.offset) == b.write.new_value)
             mem.write(b.write.target, b.write.offset, b.write.old_value);
     std::erase_if(backs, [&](const RuleRuntime::PutBack &b) { return b.frame <= frame; });
+}
+
+std::optional<size_t> Engine::rule_index(uint64_t id) const
+{
+    auto i = index_of(id);
+    return i ? std::optional<size_t>(*i) : std::nullopt;
 }
 
 uint64_t Engine::rule_id(size_t index) const
@@ -353,6 +376,7 @@ void Engine::restart()
     held_firings.clear();
     held_bytes.clear();
     left_put_backs.clear();
+    rom_extent.clear();
     land_through = 0;
     code_writes = CodeWrites::Land; // whoever holds them says so before the run's first frame
     edit_count++;
@@ -368,8 +392,24 @@ void Engine::landed(uint32_t i, const std::vector<WriteEvent> &events)
         if (is_function_op(rule.op.type) && rule.op.put_back)
             runtimes[i].put_backs.push_back({ frame + rule.op.put_back, e });
     }
-    if (has_revert(rule.strength_map))
+    if (keeps_record(rule))
         runtimes[i].revert.record(events);
+    if (rule.range.target == Target::ROM)
+        rom_extent.record(ids[i], events);
+}
+
+size_t Engine::reset_rule(size_t index, MemoryAccess &mem)
+{
+    if (index >= current.rules.size() || !revert_suits(current.rules[index].range.target))
+        return 0;
+    forget_held(ids[index]);
+    edit_count++; // a test ahead has the changes still in
+    auto &rt = runtimes[index];
+    size_t back = rt.revert.revert_all(mem) + rom_extent.put_back(ids[index], mem);
+    rt.op_state = {}; // a Freeze holds what is there now, not what it held
+    rt.put_backs.clear();
+    rt.echo = {};
+    return back;
 }
 
 size_t Engine::fire_at_load(MemoryAccess &mem, const std::function<bool(Target)> &which)
@@ -463,6 +503,7 @@ void Engine::add_pins(const std::vector<Pin> &pins)
 {
     for (auto &pin : pins)
     {
+        rom_extent.forget(pin.offset); // kept: no longer the rule's to put back
         auto it = std::find_if(current.pins.begin(), current.pins.end(),
                                [&](const Pin &p) { return p.offset == pin.offset; });
         if (it != current.pins.end())
@@ -612,6 +653,9 @@ bool Engine::has_patches(Target t) const
 
 void Engine::add_patches(Target t, const std::vector<std::pair<uint32_t, uint8_t>> &bytes)
 {
+    if (t == Target::ROM)
+        for (auto &b : bytes)
+            rom_extent.forget(b.first);
     add_patch_bytes(current.patches, t, bytes);
 }
 
@@ -843,6 +887,7 @@ void Engine::swap_timeline(EngineTimeline &t)
     std::swap(held_bytes, t.held_bytes);
     std::swap(land_through, t.land_through);
     std::swap(left_put_backs, t.left_put_backs);
+    std::swap(rom_extent, t.rom_extent);
 }
 
 void Engine::on_frame(MemoryAccess &real)
@@ -1333,8 +1378,8 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
     if (index < runtimes.size())
     {
         runtimes[index].map.held = held_bits(current.rules[index].strength_map, held_inputs);
-        if (!has_revert(current.rules[index].strength_map))
-            runtimes[index].revert = {}; // nothing will put it back: no record (UX-21)
+        if (!keeps_record(current.rules[index]))
+            runtimes[index].revert = {}; // nothing will put it back that way: no record (UX-21)
     }
 }
 

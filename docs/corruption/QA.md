@@ -1511,3 +1511,14 @@ Memory page, **Pixels**, *rom*, **Row: Auto**, the Workshop at its usual size an
    - [ ] The text under the picture changes; the picture doesn't move, resize or change its row width.
 2. Pick an area, turn **Paint Mode** on, paint, erase, undo, **Apply Paint**, turn it off.
    - [ ] The picture stays exactly where it was all the way. **Value** and **Brush** are in the bar above it, with undo and the eraser.
+
+## 94. Reset and keep corrupting (UX-33)
+A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **Corrupt** (the game starts over, since the ROM is painted) and let it get messy.
+1. Press the round arrows in the *picture* rule's row.
+   - [ ] The picture is straight at once and starts bending again. The ROM line still says bytes changed.
+2. Press **Reset to Normal and Continue Corrupting**.
+   - [ ] The game plays on where it was, no reset. The ROM line drops to clean and counts up again; the bar still says *Corrupting*, its clock goes on, and the strengths haven't moved.
+3. Add a rule on *wram*.
+   - [ ] Its arrows are grey, and hovering says why.
+4. Press **Stop**.
+   - [ ] The big button greys; a rule's arrows still put its changes back.

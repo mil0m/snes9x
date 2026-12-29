@@ -13,6 +13,8 @@
 #include "corrupt/crash_guard.h"
 #include "corrupt/hook.h"
 #include "corrupt/instant_revert.h"
+#include "corrupt/live_reset.h"
+#include "corrupt/picture_chip.h"
 #include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
 #include "corrupt/try_change.h"
@@ -74,6 +76,8 @@ struct Harness
     RomTracer *tracer = nullptr;
     InstantRevert *instant = nullptr;
     std::vector<InstantRevertResult> reverts;
+    LiveReset reset; // back to normal without stopping (UX-33), wired like the app
+    std::vector<LiveReset::Done> resets;
     // Test before applying, wired like the app when set (needs the tracer and its map).
     ChangeTester *ahead = nullptr;
     CodeMap *map = nullptr;
@@ -133,9 +137,12 @@ struct Harness
                     reverts.push_back(*r);
             if (auto s = control.between_frames(engine, access, &rom); s != RunControl::Started::Nothing)
                 starts.push_back(s);
+            if (auto done = reset.between_frames(engine, rom); done.any)
+                resets.push_back(done);
             if (blame)
                 blame->collect(engine.current_frame());
             auto out = guard.between_frames(engine, access);
+            reset.after_guard(out);
             rom.after_guard(out);
             if (out.kind != GuardOutcome::Nothing)
                 outcomes.push_back(out);
@@ -884,6 +891,59 @@ TEST_SUITE("ROM corruption in the real core")
         CHECK(h.outcomes[0].kind == GuardOutcome::RolledBack);
         CHECK(h.outcomes.size() == 1); // without the undo the STP would stay and crash again
         CHECK(h.memory.read(Target::ROM, kMainWai) == 0xCB); // the WAI is back
+        CHECK(alive(h));
+    }
+
+    TEST_CASE("reset and keep corrupting: normal at once, no reboot, and a crash after it doesn't bring it back (UX-33)")
+    {
+        Recipe r;
+        r.seed = 1;
+        r.patches = { { Target::ROM, 0x3000, { 0x11, 0x22 } } }; // painted: a start power-cycles the game
+        auto every = [](Target t, uint32_t at) {
+            Rule rule;
+            rule.name = "every frame";
+            rule.range = { t, at, at };
+            rule.op = { .type = OpType::Add, .min = 1, .max = 1 };
+            rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+            return rule;
+        };
+        r.rules = { every(Target::ROM, 0x3100), every(Target::PICTURE, picture::ShiftX), every(Target::VRAM, 0x4000) };
+        Harness h(testrom::Crash::Stop, r, PolicyKind::Skip);
+        h.engine.hold_starts(true);
+        h.engine.set_active(false);
+        h.engine.set_active(true);
+        h.run(200);
+        uint8_t clean = h.rom.clean()[0x3100];
+        CHECK(h.memory.read(Target::ROM, 0x3100) != clean);
+        CHECK(h.memory.read(Target::PICTURE, picture::ShiftX) != 0);
+        CHECK(h.rom.changed() == 3);
+
+        auto timeline = h.access.timeline();
+        auto frame = h.engine.current_frame();
+        h.engine.set_rule_enabled(0, false); // so what is seen after it is the reset, not the next change
+        h.engine.set_rule_enabled(1, false);
+        h.engine.set_rule_enabled(2, false);
+        h.reset.ask_all();
+        h.run(1);
+        CHECK(h.access.timeline() == timeline); // not reset, no state loaded
+        CHECK(h.engine.current_frame() == frame + 1);
+        CHECK(h.engine.active());
+        CHECK(h.rom.changed() == 0);
+        CHECK(h.memory.read(Target::PICTURE, picture::ShiftX) == 0);
+        CHECK(h.memory.read(Target::VRAM, 0x4000) == 0);
+
+        // The game crashes soon after: the guard goes back to before the reset, and it's done again.
+        h.run(5);
+        h.memory.write(Target::WRAM, testrom::kTriggerAddr, testrom::kTriggerValue);
+        h.run(60);
+        REQUIRE_FALSE(h.outcomes.empty());
+        CHECK(h.outcomes[0].kind == GuardOutcome::RolledBack);
+        CHECK(h.outcomes[0].restored_frame < frame + 1);
+        REQUIRE(h.resets.size() == 2);
+        CHECK(h.resets[1].again);
+        CHECK(h.rom.changed() == 0);
+        CHECK(h.memory.read(Target::PICTURE, picture::ShiftX) == 0);
+        CHECK(h.memory.read(Target::VRAM, 0x4000) == 0);
         CHECK(alive(h));
     }
 

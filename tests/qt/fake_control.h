@@ -74,6 +74,8 @@ struct FakeControl : CorruptionControl
     }
     void backToNormal() override { call("back to normal"); }
     void normalHere() override { call("normal here"); }
+    void resetRule(size_t i) override { call("reset rule " + std::to_string(i)); }
+    void resetAndContinue() override { call("reset and continue"); }
     uint64_t reroll() override
     {
         call("reroll");

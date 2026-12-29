@@ -89,6 +89,7 @@ class Cockpit : public QWidget
     QPushButton *corrupt_button;
     QPushButton *back_button;
     QPushButton *here_button; // Normal, Stay Here (#70)
+    QPushButton *reset_button; // Reset to Normal and Continue Corrupting (UX-33)
     QPushButton *keep_button; // Keep This Moment, or Stop Playing while one plays (#47)
     QString shown_keep;
     IntensitySlider *chaos_slider;
@@ -121,5 +122,5 @@ class Cockpit : public QWidget
     int shown_blank = -1;
     int shown_active = -1;
 
-    enum { kOn, kName, kStrength, kMap, kRemove, kColumns };
+    enum { kOn, kName, kStrength, kMap, kReset, kRemove, kColumns };
 };

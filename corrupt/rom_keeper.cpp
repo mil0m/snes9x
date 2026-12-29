@@ -160,6 +160,18 @@ void RomKeeper::restore_clean()
     }
 }
 
+size_t RomKeeper::clean_now()
+{
+    size_t before = changed_bytes;
+    if (!loaded() || side.in)
+        return 0;
+    const uint8_t *raw = inner.data(Target::ROM);
+    for (size_t i = 0; i < clean_rom.size() && changed_bytes; i++)
+        if ((raw ? raw[i] : inner.read(Target::ROM, uint32_t(i))) != clean_rom[i])
+            write(Target::ROM, uint32_t(i), clean_rom[i]);
+    return before - changed_bytes;
+}
+
 void RomKeeper::open_side()
 {
     side = {};

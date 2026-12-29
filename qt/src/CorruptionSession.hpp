@@ -9,6 +9,7 @@
 #include "corrupt/engine.h"
 #include "corrupt/function_audition.h"
 #include "corrupt/library.h"
+#include "corrupt/live_reset.h"
 #include "corrupt/memory_watch.h"
 #include "corrupt/moment.h"
 #include "corrupt/paint_history.h"
@@ -102,6 +103,10 @@ class CorruptionSession
     // stay_here (#70): the same, but the game plays on from where it is; what the rules did to
     // RAM stays until the game writes over it.
     void backToNormal(bool stay_here = false);
+    // The same as staying here, but the corruption goes on from normal (UX-33). One rule's
+    // changes, where they can be put back safely (corrupt::revert_suits), or all of them.
+    void resetRule(size_t index);
+    void resetAndContinue();
     uint64_t reroll();   // returns the new seed
     void setSeed(uint64_t seed);
     void pressHotkey(int n);
@@ -345,6 +350,8 @@ class CorruptionSession
     corrupt::SnesCoreAccess access;
     corrupt::CrashGuard guard;
     corrupt::RunControl control;
+    corrupt::LiveReset live_reset; // back to normal without stopping (UX-33)
+    void resetNow();
     corrupt::MemoryWatch watch;
     corrupt::ValueSearch finder; // #89
     corrupt::SoundNow sound_seen;     // the Sound page's meters: the loudest since it last looked

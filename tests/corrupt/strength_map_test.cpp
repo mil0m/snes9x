@@ -409,7 +409,7 @@ TEST_SUITE("strength maps (UX-19)")
         CHECK(mem.of(Target::VRAM)[0x10] == 5);
         CHECK(mem.of(Target::VRAM)[0x20] == 5);
         CHECK(e.snapshot().runtimes[0].revert.bytes() == 1);
-        CHECK(e.snapshot().runtimes[1].revert.empty());
+        CHECK(e.snapshot().runtimes[1].revert.bytes() == 1); // for its own reset (UX-33)
 
         e.set_held_inputs(keys({ "left" }));
         e.on_frame(mem);
@@ -455,7 +455,7 @@ TEST_SUITE("strength maps (UX-19)")
             CHECK(mem.of(Target::VRAM)[o] == 0);
     }
 
-    TEST_CASE("revert is saved with its unit; a map without one keeps no record")
+    TEST_CASE("revert is saved with its unit; on the ROM a map without one keeps no record")
     {
         Recipe recipe;
         auto entry = key_entry("k", MapChange::RevertWhileHeld, 2);
@@ -475,7 +475,7 @@ TEST_SUITE("strength maps (UX-19)")
         Engine e;
         Recipe r2;
         Rule rule = mapped_rule({ entry }, 1.0);
-        rule.range = { Target::VRAM, 0x10, 0x10 };
+        rule.range = { Target::ROM, 0x10, 0x10 };
         r2.rules = { rule };
         e.set_recipe(r2);
         e.set_active(true);

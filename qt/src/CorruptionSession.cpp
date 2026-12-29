@@ -155,6 +155,7 @@ void CorruptionSession::betweenFrames()
         player.stop();
         guard.reset();
         instant.drop();
+        live_reset.forget();
         at_normal = true;
         // The panel's state bar says it's back to normal; only a half-way return needs words.
         note(moment || stay_here ? std::string() : "Only the ROM went back: there was no run start to go back to");
@@ -194,6 +195,7 @@ void CorruptionSession::betweenFrames()
     if (started != RunControl::Started::Nothing)
     {
         recorder.cut("the run started");
+        live_reset.forget(); // the run starts from normal
         audition.forget(); // the ROM is as this run starts it
         RomTracer::forget_state_reads(); // the same run aims its state jumps the same (#33)
         ram_watch.skip();
@@ -220,6 +222,7 @@ void CorruptionSession::betweenFrames()
     default:
         break;
     }
+    resetNow(); // before the guard: its checkpoint has it in
     // Which changed ROM bytes the game used this frame, for the guard to blame.
     rom_blame.collect(engine.current_frame());
     // The crash map collects this frame's writes before the guard can roll them back.
@@ -249,6 +252,7 @@ void CorruptionSession::betweenFrames()
             sound_instruments = instruments_loaded();
         sound_looks--;
     }
+    live_reset.after_guard(out);
     rom.after_guard(out); // save states don't hold the ROM: undo its edits after the checkpoint
     // The instant revert watches while a run could change the ROM (the watch costs a little on
     // every instruction), and keeps the state the next frame starts from meanwhile.
@@ -429,6 +433,7 @@ void CorruptionSession::stateLoaded()
 {
     std::lock_guard lock(mutex);
     recorder.cut("a saved state was loaded");
+    live_reset.forget(); // the state may be from before one: it's what the player wanted back
     ahead->cancel(rom); // a test of the moment before; what it held is tested from here
     player.stop();
     guard.reset();
@@ -532,6 +537,7 @@ void CorruptionSession::gameLoaded()
     audition.forget(); // a function of the game before (#95)
     ram_watch.forget();
     back_to_normal = at_normal = stay_here = false;
+    live_reset.forget();
     keep_pending = false;
     keep_news.clear();
     rom_name = std::filesystem::path(Memory.ROMFilename).stem().string();
@@ -894,6 +900,7 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     bool was_active = engine.active();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
+    live_reset.forget();
     has_recipe = true;
     untitled = false;
     recipe_generation++;
@@ -1862,6 +1869,44 @@ void CorruptionSession::backToNormal(bool stay)
     stay_here = stay;
 }
 
+void CorruptionSession::resetRule(size_t index)
+{
+    std::lock_guard lock(mutex);
+    if (game_loaded && index < engine.recipe().rules.size())
+        live_reset.ask(engine.rule_id(index));
+}
+
+void CorruptionSession::resetAndContinue()
+{
+    std::lock_guard lock(mutex);
+    if (game_loaded && engine.active())
+        live_reset.ask_all();
+}
+
+void CorruptionSession::resetNow()
+{
+    if (player.playing())
+        return; // a kept moment: its changes are the moment's
+    auto done = live_reset.between_frames(engine, rom);
+    if (!done.any)
+        return;
+    if (done.all)
+    {
+        sound_sets.clear(); // the sliders on the Sound page went back too
+        guard_dirty = true; // functions switched off are on again
+    }
+    if (done.again)
+        return; // the guard has just said why
+    auto bytes = std::to_string(done.bytes) + (done.bytes == 1 ? " byte" : " bytes");
+    if (done.all)
+        note("Back to normal, and corrupting on", bytes + " went back; the rules go on from here");
+    else if (done.bytes)
+        note("\"" + done.rule + "\" is back to normal", bytes + " it changed went back; the rule goes on from here");
+    else
+        note("\"" + done.rule + "\" had nothing to put back",
+             "It hasn't changed anything, or the game has written over it since");
+}
+
 void CorruptionSession::restoreCleanRom()
 {
     FrameGate::Outside between(gate);
@@ -1869,6 +1914,7 @@ void CorruptionSession::restoreCleanRom()
     if (!game_loaded)
         return;
     rom.restore_clean();
+    engine.forget_rom_changes();
     note("The ROM is clean again");
 }
 

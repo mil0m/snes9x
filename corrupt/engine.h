@@ -244,6 +244,14 @@ class Engine
     size_t add_rule(Rule rule); // returns its index
     void remove_rule(size_t index);
     uint64_t rule_id(size_t index) const;
+    std::optional<size_t> rule_index(uint64_t id) const; // none: removed or replaced since
+
+    // Back to normal without stopping (UX-33): what the rule changed goes back to what it was
+    // before, what's held back for it never lands, and it goes on from there. Its strength, its
+    // clock and the places a sticky rule chose stay. Only where revert_suits; elsewhere
+    // nothing happens. Call it between frames. Returns how many bytes went back.
+    size_t reset_rule(size_t index, MemoryAccess &mem);
+    void forget_rom_changes() { rom_extent.clear(); } // the ROM was put back to clean by hand
 
     // Rollback support.
     EngineSnapshot snapshot() const;
@@ -329,6 +337,7 @@ class Engine
     void landed(uint32_t rule_index, const std::vector<WriteEvent> &events);
     std::vector<RuleRuntime::PutBack> left_put_backs; // of rules edited or removed before the time was up
     void leave_put_backs(const RuleRuntime &rt);
+    RomExtent rom_extent; // which rule changed each ROM byte (UX-33); not in snapshots, on purpose
     void put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess &mem);
     std::optional<uint32_t> index_of(uint64_t rule_id) const;
     void forget_held(uint64_t rule_id);
@@ -431,6 +440,7 @@ struct EngineTimeline
     std::unordered_map<uint64_t, uint8_t> held_bytes;
     uint64_t land_through = 0;
     std::vector<RuleRuntime::PutBack> left_put_backs;
+    RomExtent rom_extent; // the test's own, from nothing: what it changes never happened
 };
 
 } // namespace corrupt

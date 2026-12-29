@@ -138,6 +138,54 @@ void RevertLog::sweep()
     history = std::move(kept);
 }
 
+void RomExtent::record(uint64_t rule_id, const std::vector<WriteEvent> &events)
+{
+    for (auto &w : events)
+    {
+        if (w.target != Target::ROM || w.old_value == w.new_value)
+            continue;
+        if (w.offset >= writer.size())
+        {
+            writer.resize(w.offset + 1);
+            original.resize(w.offset + 1);
+        }
+        if (!writer[w.offset])
+            original[w.offset] = w.old_value;
+        writer[w.offset] = uint32_t(rule_id);
+    }
+}
+
+size_t RomExtent::put_back(uint64_t rule_id, MemoryAccess &mem)
+{
+    size_t back = 0, size = mem.size(Target::ROM);
+    for (uint32_t o = 0; o < writer.size() && o < size; o++)
+        if (writer[o] == uint32_t(rule_id))
+        {
+            if (mem.read(Target::ROM, o) == original[o])
+                continue;
+            mem.write(Target::ROM, o, original[o]);
+            back++;
+        }
+    return back;
+}
+
+void RomExtent::rename(uint64_t rule_id, uint64_t to)
+{
+    std::replace(writer.begin(), writer.end(), uint32_t(rule_id), uint32_t(to));
+}
+
+void RomExtent::forget(uint32_t offset)
+{
+    if (offset < writer.size())
+        writer[offset] = 0;
+}
+
+void RomExtent::clear()
+{
+    writer.clear();
+    original.clear();
+}
+
 bool revert_suits(Target t)
 {
     switch (t)

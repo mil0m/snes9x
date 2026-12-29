@@ -39,6 +39,7 @@
 #include <QScrollBar>
 #include <QSpinBox>
 #include <QTableWidget>
+#include <QToolButton>
 #include <QTimer>
 
 #include <functional>
@@ -630,6 +631,33 @@ void CorruptionDock::tour(const QString &dir)
         openWorkshop(WorkshopPage::Rom);
     });
     steps->push_back([=, this] { shot(workshop, "08-workshop-rom"); });
+    // Back to normal without stopping (UX-33), by the panel's own buttons: everything, then a rule.
+    auto resets = [=, this](const char *when) {
+        auto status = CorruptionSession::get().status();
+        log(QString("reset, %1: %2 changed, frame %3, %4 changes made, %5, \"%6\"")
+                .arg(when)
+                .arg(status.rom_changed)
+                .arg(status.engine.frame)
+                .arg(status.engine.firings)
+                .arg(status.engine.active ? "corrupting" : "stopped", QString::fromStdString(status.message)));
+    };
+    steps->push_back([=, this] {
+        resets("before");
+        if (auto all = cockpit->findChild<QPushButton *>("reset_and_continue"))
+            all->click();
+    });
+    steps->push_back([=, this] {
+        resets("everything");
+        cockpit->refresh();
+        shot(cockpit, "08a-cockpit-reset-and-on");
+    });
+    steps->push_back([] {}); // it changes some more
+    steps->push_back([=, this] {
+        resets("before the rule's");
+        if (auto one = cockpit->findChild<QToolButton *>("reset_rule_0"))
+            one->click();
+    });
+    steps->push_back([=] { resets("the rule's"); });
     steps->push_back([=] { CorruptionSession::get().backToNormal(); });
     steps->push_back([=, this] {
         cockpit->refresh();

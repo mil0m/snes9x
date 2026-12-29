@@ -59,6 +59,9 @@ class RomKeeper : public MemoryAccess
     void settle(const std::vector<std::pair<uint32_t, uint8_t>> &bytes);
 
     void restore_clean();               // the run starts over: every edit undone, the journal emptied
+    // The same while the run goes on (UX-33): journalled like any edit, so a rollback to before
+    // it has the ROM as it was then. Returns how many bytes went back.
+    size_t clean_now();
     void revert_after(uint64_t frame);  // undo the edits made after `frame`, newest first
     void after_guard(const GuardOutcome &out); // a rollback reverts; giving up restores the clean ROM
 

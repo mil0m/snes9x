@@ -248,6 +248,14 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     run_row->addWidget(back_button, 0, 1);
     run_row->addWidget(keep_button, 1, 0);
     run_row->addWidget(here_button, 1, 1);
+    // Normal, but it doesn't stop (UX-33). Each rule has its own in its row.
+    reset_button = button(tr("Reset to Normal and Continue Corrupting"), this, "refresh");
+    reset_button->setObjectName("reset_and_continue");
+    reset_button->setToolTip(tr("Put everything back as Normal, Stay Here does, painted ROM bytes too, but keep the "
+                                "corruption running: the rules start messing it up again from clean. The game isn't "
+                                "reset, and the strengths stay where they are. What it did to RAM stays until the "
+                                "game writes over it."));
+    run_row->addWidget(reset_button, 2, 0, 1, 2);
     run_row->setColumnStretch(0, 1);
     run_row->setColumnStretch(1, 1);
     layout->addLayout(run_row);
@@ -301,6 +309,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
         refresh();
     });
     connect(here_button, &QPushButton::clicked, this, [this] { this->control.normalHere(); });
+    connect(reset_button, &QPushButton::clicked, this, [this] { this->control.resetAndContinue(); });
     connect(reroll_button, &QPushButton::clicked, this,
             [this] { showSeed(QString::number(this->control.reroll())); });
     connect(seed_edit, &QLineEdit::returnPressed, this, [this] {
@@ -352,7 +361,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_layout->addLayout(rules_head);
     rules_table = new QTableWidget(0, kColumns, rules_box);
     rules_table->setObjectName("rules");
-    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength"), QString(), QString() });
+    rules_table->setHorizontalHeaderLabels({ tr("On"), tr("Rule"), tr("Strength"), QString(), QString(), QString() });
     rules_table->horizontalHeaderItem(kStrength)->setToolTip(tr("How hard each rule hits, times Strength, all rules. Hover a slider to see what it means for that rule."));
     rules_table->verticalHeader()->setVisible(false);
     auto header = rules_table->horizontalHeader();
@@ -361,6 +370,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     header->setSectionResizeMode(kStrength, QHeaderView::Fixed);
     header->setSectionResizeMode(kRemove, QHeaderView::Fixed);
     header->setSectionResizeMode(kMap, QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(kReset, QHeaderView::ResizeToContents);
     header->setHighlightSections(false);
     rules_table->setColumnWidth(kStrength, fontMetrics().horizontalAdvance("100%") + 72);
     rules_table->setColumnWidth(kRemove, ui::rowBinWidth(rules_table));
@@ -396,7 +406,7 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     rules_layout->addLayout(missing_row);
     layout->addWidget(rules_box);
     connect(rules_table, &QTableWidget::cellDoubleClicked, this, [this](int row, int column) {
-        if (column != kOn && column != kStrength && column != kMap && column != kRemove)
+        if (column != kOn && column != kStrength && column != kMap && column != kReset && column != kRemove)
             this->actions.editRule(row);
     });
     connect(rules_table, &QTableWidget::itemChanged, this, [this](QTableWidgetItem *item) {
@@ -647,6 +657,12 @@ void Cockpit::refresh()
     }
     back_button->setEnabled(status.can_go_back || status.engine.active);
     here_button->setEnabled(status.engine.active || status.rom_changed > 0);
+    reset_button->setEnabled(on && !status.starting && !status.moment_playing);
+    // A rule's own reset: also after Stop, while its changes are still in the game.
+    bool changes_in = (on || (status.can_go_back && !status.back_to_normal)) && !status.moment_playing;
+    for (size_t i = 0; i < status.rules.size(); i++)
+        if (auto reset = qobject_cast<QToolButton *>(rules_table->cellWidget(int(i), kReset)))
+            reset->setEnabled(changes_in && revert_suits(status.rules[i].range.target));
     if (!seed_edit->hasFocus())
         showSeed(status.has_recipe ? QString::number(status.engine.seed) : QString());
 
@@ -859,6 +875,18 @@ void Cockpit::rebuildRules(const PanelStatus &status)
                                                  : tr("Strength Map: %1 inputs move this rule's strength").arg(inputs.size()));
         connect(map, &QToolButton::clicked, this, [this, i] { openStrengthMap(i); }, Qt::QueuedConnection);
         rules_table->setCellWidget(i, kMap, map);
+        // UX-33: this rule's changes back to normal, and on it goes.
+        auto reset = new QToolButton(rules_table);
+        reset->setIcon(ui::icon("refresh"));
+        reset->setObjectName(QString("reset_rule_%1").arg(i));
+        reset->setAccessibleName(tr("Reset what %1 changed").arg(qs(r.name)));
+        reset->setToolTip(revert_suits(r.range.target)
+                              ? tr("Reset to normal and continue: what \"%1\" has changed goes back, and the rule goes on "
+                                   "from there").arg(qs(r.name))
+                              : tr("Can't be reset: \"%1\" changes RAM, where putting an old value back can crash the "
+                                   "game").arg(qs(r.name)));
+        connect(reset, &QToolButton::clicked, this, [this, i] { control.resetRule(size_t(i)); }, Qt::QueuedConnection);
+        rules_table->setCellWidget(i, kReset, reset);
         // UX-5: its own bin; the question is RecipeActions'.
         auto bin = ui::rowBin(tr("Remove the rule \"%1\" from the recipe (asks first)").arg(qs(r.name)), rules_table);
         bin->setObjectName(QString("remove_rule_%1").arg(i));

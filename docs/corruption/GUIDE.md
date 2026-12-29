@@ -18,6 +18,7 @@ seems to happen
 4. **Re-roll** (next to **Seed**) for different dice: the same recipe, different glitches.
 5. **Back to Normal** puts everything back as it was when you pressed Corrupt.
    **Normal, Stay Here** (under it) stops and cleans the ROM but keeps you where you are.
+   **Reset to Normal and Continue Corrupting** (under those) cleans up the same way, and the rules go on from there.
 
 That's all you need. The rest of this guide is for when you want more.
 
@@ -121,6 +122,8 @@ There are four ways to undo something. Only one of them undoes everything.
 | **Stop** (Corrupt, while it runs) | Stops corrupting. What it already changed **stays**: the game keeps running, glitched. |
 | **Back to Normal** | Stops, puts the game's ROM back to clean, and takes the game back to the moment you pressed Corrupt. Everything it did is gone (and so is your play since then). |
 | **Normal, Stay Here** | Stops and puts the ROM back to clean, but the game plays on from where you are: your progress stays. What the rules did to RAM (a health value, a position) stays too, until the game writes over it. The panel says *ROM clean, playing on from here*. Also on the remote page. |
+| **Reset to Normal and Continue Corrupting** | Cleans up as *Normal, Stay Here* does, but the corruption keeps running: the rules start again from a clean ROM, picture and sound. The game isn't reset, the clock and the strengths go on. Painted ROM bytes, kept lines and switched-off functions go back too, until the next **Corrupt**. |
+| The round arrows in a rule's row | The same for one rule: what it changed goes back, and it goes on from there. The other rules' changes stay. Not for rules on RAM, where putting an old value back can crash the game. |
 | **Restore Clean ROM** | Puts only the ROM back. What corruption did to RAM stays. |
 | **Restore This Save…** (Game Save Backups) | Has nothing to do with corruption: it restores your **in-game save** (the cartridge's battery save) from a copy and restarts the game. |
 

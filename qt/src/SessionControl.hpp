@@ -15,6 +15,8 @@ class SessionControl : public CorruptionControl
     void setActive(bool on) override;
     void backToNormal() override;
     void normalHere() override;
+    void resetRule(size_t index) override;
+    void resetAndContinue() override;
     uint64_t reroll() override;
     void setSeed(uint64_t seed) override;
     void pressButton(int key) override;
