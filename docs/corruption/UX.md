@@ -140,7 +140,13 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-34: corrupt without resetting the game
+- **Who:** Erik, with Claude (2026-12-29)
+- **What:** a recipe that changes the ROM as it starts (paint, kept lines, *as the run starts* rules) resets the game, so
+  it boots from the changed ROM. A tick box in the panel, only there for such a recipe, on as before; off, the game plays
+  on from where it is. Kept in the recipe (`"reset_at_start": false`), so it goes along when shared. No restart when
+  changed: it counts from the next start.
+- **Files:** `corrupt/{recipe,recipe_json,engine,run_control}`, `qt/src/{CorruptionSession,CorruptionControl,SessionControl,Cockpit}`
 
 ## Done
 
