@@ -140,7 +140,22 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-33: back to normal without stopping (Erik, 2026-12-29)
+
+- **Taken:** Erik, 2026-12-29. Files: `corrupt/engine`, `revert_log`, `rom_keeper`, new
+  `corrupt/live_reset`, `CorruptionSession`, `Cockpit`.
+- **A rule's own reset**, a button in its row in the panel: what that rule changed goes back
+  to what it was before the rules touched it, and the rule goes on from there. For the
+  memories where that is safe (`revert_suits`: ROM, picture, sound, vram, cgram, oam); greyed
+  on the RAMs, where an old value in a live variable can crash the game.
+- **The big one**, *Reset To Normal And Continue Corrupting*, under *Normal, Stay Here*: all
+  of that for every rule, plus the whole ROM clean (paint, kept lines and switched-off
+  functions included, as *Normal, Stay Here* does) and the picture and sound settings at 0.
+  The rules, their strengths and the clock go on; the game isn't reset.
+- **How:** no restart of the run (a start with painted ROM bytes power-cycles the game). Who
+  changed each ROM byte is kept beside the run, not in the checkpoints, so it costs the same
+  however much a rule changes. The ROM's put-backs are journalled, so a crash guard rollback
+  stays exact; one to before a reset does the reset again.
 
 ## Done
 
