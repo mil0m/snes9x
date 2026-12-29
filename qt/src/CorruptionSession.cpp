@@ -480,6 +480,13 @@ void CorruptionSession::setTestFirstSeconds(double seconds)
     configureGuard();
 }
 
+void CorruptionSession::setResetAtStart(bool on)
+{
+    std::lock_guard lock(mutex);
+    if (has_recipe)
+        engine.set_reset_at_start(on);
+}
+
 void CorruptionSession::setInstantEnabled(bool enabled)
 {
     std::lock_guard lock(mutex);
@@ -1792,6 +1799,8 @@ CorruptionSession::Status CorruptionSession::status()
         s.buttons = recipe_buttons(engine.recipe(), bs);
         s.kept = recipe_kept(engine.recipe(), bs);
     }
+    s.rom_at_start = rom_at_start(engine.recipe());
+    s.reset_at_start = engine.recipe().reset_at_start;
     s.policy = guard.get_policy();
     s.policy_overridden = policy_override.has_value();
     s.detection_enabled = detection_enabled;

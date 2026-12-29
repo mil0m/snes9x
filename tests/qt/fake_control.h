@@ -164,6 +164,11 @@ struct FakeControl : CorruptionControl
         this->s.test_first_seconds = s;
     }
     void setTestFirstEnabled(bool on) override { call(on ? "test first on" : "test first off"); }
+    void setResetAtStart(bool on) override
+    {
+        call(on ? "reset at start on" : "reset at start off");
+        s.reset_at_start = on;
+    }
     void setInstantEnabled(bool on) override { call(on ? "instant on" : "instant off"); }
     void setPolicyOverride(std::optional<corrupt::PolicyKind> p) override
     {

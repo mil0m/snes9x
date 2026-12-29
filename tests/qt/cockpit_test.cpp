@@ -701,6 +701,27 @@ TEST_SUITE("cockpit")
         CHECK(ui::audit(f.cockpit.get()).isEmpty());
     }
 
+    TEST_CASE("Start by resetting the game: only for a recipe that changes the ROM as it starts (UX-34)")
+    {
+        Fixture f;
+        f.control.running(1);
+        f.cockpit->refresh();
+        auto box = child<QCheckBox>(*f.cockpit, "reset_at_start");
+        CHECK(box->isHidden());
+        f.control.s.rom_at_start = true;
+        f.cockpit->refresh();
+        CHECK_FALSE(box->isHidden());
+        CHECK(box->isChecked());
+        CHECK_FALSE(box->toolTip().isEmpty());
+        box->click();
+        CHECK(f.control.calls.back() == "reset at start off");
+        f.cockpit->refresh();
+        CHECK_FALSE(box->isChecked());
+        CHECK(child<QPushButton>(*f.cockpit, "corrupt")->isEnabled());
+        box->click();
+        CHECK(f.control.calls.back() == "reset at start on");
+    }
+
     TEST_CASE("Reset to normal and keep corrupting: one rule in its row, or everything under Stay Here (UX-33)")
     {
         Fixture f;

@@ -1192,7 +1192,8 @@ void RuleEditor::buildForm()
     hotkey->setToolTip(tr("Fires each time you press this button: the Buttons in the corruption panel, or on the remote page"));
     when_page(tr("Button"), hotkey);
     auto at_load_note = hint_label(tr("Fires once as the run starts. On the ROM, the console then restarts, "
-                                      "so the game boots from the corrupted ROM."),
+                                      "so the game boots from the corrupted ROM, unless the panel's Start by "
+                                      "resetting the game is unticked."),
                                    when_box);
     when_page({}, at_load_note);
 

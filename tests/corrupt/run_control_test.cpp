@@ -332,6 +332,53 @@ TEST_SUITE("ROM runs")
         CHECK(rig.rom.changed() == 0);
     }
 
+    TEST_CASE("a recipe can start without the power cycle: the changed ROM goes under the running game (UX-34)")
+    {
+        auto recipe = classic();
+        recipe.patches = { { Target::ROM, 0x4000, { 0x11 } } };
+        recipe.reset_at_start = false;
+        RomRig rig(recipe);
+        rig.frames(5);
+        rig.game.mem.of(Target::WRAM)[0x100] = 0x42; // where the player got to
+        rig.engine.set_active(true);
+        rig.frames(1);
+        REQUIRE(rig.started == std::vector{ RunControl::Started::Fresh });
+        CHECK(rig.game.resets == 0);
+        CHECK(rig.game.mem.of(Target::WRAM)[0x100] == 0x42);
+        CHECK(rig.game.mem.of(Target::ROM)[0x4000] == 0x11);
+        CHECK(rig.rom.changed() > 32);
+        CHECK(rig.engine.current_frame() == 0);
+        FakeGame anchor_view; // Back to Normal goes to where Corrupt was pressed
+        REQUIRE(anchor_view.load_state(rig.control.anchor()));
+        CHECK(anchor_view.mem.of(Target::WRAM)[0x100] == 0x42);
+
+        // Turned on while it runs: nothing restarts, the next start resets.
+        rig.engine.set_reset_at_start(true);
+        rig.frames(3);
+        CHECK(rig.started.size() == 1);
+        rig.engine.set_active(false);
+        rig.engine.set_active(true);
+        rig.frames(1);
+        CHECK(rig.game.resets == 1);
+    }
+
+    TEST_CASE("which recipes change the ROM as they start (UX-34)")
+    {
+        CHECK(rom_at_start(classic()));
+        CHECK_FALSE(rom_at_start(classic(false))); // a live ROM rule doesn't
+        auto off = classic();
+        off.rules[0].enabled = false;
+        CHECK_FALSE(rom_at_start(off));
+        Recipe paint;
+        paint.patches = { { Target::VRAM, 0, { 1 } } };
+        CHECK_FALSE(rom_at_start(paint));
+        paint.patches.push_back({ Target::ROM, 0, { 1 } });
+        CHECK(rom_at_start(paint));
+        Recipe kept;
+        kept.pins = { { .offset = 5, .value = 1, .was = 0 } };
+        CHECK(rom_at_start(kept));
+    }
+
     TEST_CASE("without a ROM keeper, at_load rules don't fire (older callers)")
     {
         Rig rig;

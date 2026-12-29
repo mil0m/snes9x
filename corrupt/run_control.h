@@ -10,6 +10,9 @@
 namespace corrupt
 {
 
+// Whether starting it changes the ROM: at_load ROM rules, painted ROM bytes or pins.
+bool rom_at_start(const Recipe &recipe);
+
 // Starts runs at a frame boundary. With the engine holding its starts
 // (Engine::hold_starts), every (re)start waits until between_frames(), which
 // snapshots the state there, or loads a saved one, and then lets frame 1 run.
@@ -18,7 +21,8 @@ namespace corrupt
 //
 // With a RomKeeper, a start also sets up the ROM: back to the clean ROM, then the
 // recipe's at_load ROM rules, then (when there were any, and no saved moment is
-// loaded) a power cycle so the game boots from that ROM. The anchor is taken after
+// loaded, and the recipe's reset_at_start is on) a power cycle so the game boots from that ROM.
+// Without the power cycle the game plays on, over the changed ROM. The anchor is taken after
 // that, and the at_load rules on other targets fire last, so a replay from the anchor
 // gets the same ROM and the same RAM.
 class RunControl

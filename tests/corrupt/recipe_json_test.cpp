@@ -286,6 +286,21 @@ TEST_CASE("the instant revert switch round-trips, and is left out when unset")
     CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"instant_revert":"yes"})", {}).recipe);
 }
 
+TEST_CASE("reset_at_start: on unless the recipe says no, and only written then (UX-34)")
+{
+    auto plain = parse_recipe(R"({"format":1,"rules":[]})", {});
+    REQUIRE(plain.recipe);
+    CHECK(plain.recipe->reset_at_start);
+    CHECK(write_recipe(*plain.recipe).find("reset_at_start") == std::string::npos);
+    auto r = parse_recipe(R"({"format":1,"rules":[],"reset_at_start":false})", {});
+    REQUIRE(r.recipe);
+    CHECK_FALSE(r.recipe->reset_at_start);
+    auto again = parse_recipe(write_recipe(*r.recipe), {});
+    REQUIRE(again.recipe);
+    CHECK_FALSE(again.recipe->reset_at_start);
+    CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"reset_at_start":"no"})", {}).recipe);
+}
+
 TEST_CASE("a rule's test_first: always, never or left out; only for the ROM")
 {
     auto recipe = [](const std::string &target, const std::string &more) {

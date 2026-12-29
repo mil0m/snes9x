@@ -189,12 +189,10 @@ void start_run()
     engine.hold_starts(false);
 }
 
+// Whether the run starts with a power cycle, as in the app.
 bool classic(const Recipe &recipe)
 {
-    for (auto &r : recipe.rules)
-        if (r.enabled && r.when.type == TriggerType::AtLoad && r.range.target == Target::ROM)
-            return true;
-    return false;
+    return recipe.reset_at_start && rom_at_start(recipe);
 }
 
 // With `blame` (the default), changed ROM bytes are blamed by use, as in the app: the

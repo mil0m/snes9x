@@ -44,6 +44,7 @@ class SessionControl : public CorruptionControl
     std::string removeKept(const corrupt::KeptItem &item) override;
 
     void setDetectionEnabled(bool on) override;
+    void setResetAtStart(bool on) override;
     void setTestFirstEnabled(bool on) override;
     void setTestFirstSeconds(double seconds) override;
     void setInstantEnabled(bool on) override;

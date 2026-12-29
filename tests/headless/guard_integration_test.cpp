@@ -695,6 +695,27 @@ TEST_SUITE("ROM corruption in the real core")
         CHECK(h.memory.read(Target::ROM, kNmiInc) == 0xE6);
     }
 
+    TEST_CASE("the same patch without the reset: the game plays on and runs the changed ROM (UX-34)")
+    {
+        auto recipe = one(poke_rom(kNmiInc, 0xC6, { .type = TriggerType::AtLoad }));
+        recipe.reset_at_start = false;
+        Harness h(testrom::Crash::None, recipe, PolicyKind::Skip);
+        h.engine.hold_starts(true);
+        h.engine.set_active(false);
+        h.run(30);
+        uint8_t a = h.wram(testrom::kFrameCounterAddr);
+        h.engine.set_active(true);
+        h.run(1);
+        REQUIRE(h.starts.size() == 1);
+        CHECK(h.memory.read(Target::ROM, kNmiInc) == 0xC6);
+        uint8_t started = h.wram(testrom::kFrameCounterAddr);
+        CHECK(uint8_t(started - a + 1) <= 2); // on from where it was, not a boot's 0x55
+        h.run(10);
+        CHECK(uint8_t(started - h.wram(testrom::kFrameCounterAddr)) == 10); // down now
+        CHECK(alive(h));
+        CHECK(h.outcomes.empty());
+    }
+
     TEST_CASE("Export ROM: the corrupted bytes, with a checksum that matches them")
     {
         Harness h(testrom::Crash::None, one(poke_rom(kNmiInc, 0xC6, { .type = TriggerType::AtLoad })), PolicyKind::Skip);

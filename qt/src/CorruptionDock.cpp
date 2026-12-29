@@ -658,6 +658,39 @@ void CorruptionDock::tour(const QString &dir)
             one->click();
     });
     steps->push_back([=] { resets("the rule's"); });
+    // Corrupting without a reset (UX-34): a rule that changes the ROM at the start, the box
+    // unticked, and most of the RAM as it was a moment before.
+    auto ram_before = std::make_shared<std::vector<uint8_t>>();
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        session.setActive(false);
+        Rule rule = default_rule();
+        rule.name = "at the start";
+        auto size = uint32_t(session.status().sizes[size_t(Target::ROM)]);
+        rule.range = { Target::ROM, size - 0x100, size - 1 };
+        rule.when.type = TriggerType::AtLoad;
+        rule.count = 4;
+        log(QString("rule at the start: %1").arg(qs(session.addRule(rule))));
+        cockpit->refresh();
+        if (auto box = cockpit->findChild<QCheckBox *>("reset_at_start"); box && !box->isHidden())
+            box->click();
+        cockpit->refresh();
+        shot(cockpit, "08b-cockpit-start-without-reset");
+        *ram_before = session.readMemory(Target::WRAM, 0, 0x20000);
+        session.setActive(true);
+    });
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto now = session.readMemory(Target::WRAM, 0, 0x20000);
+        size_t differ = 0;
+        for (size_t i = 0; i < std::min(now.size(), ram_before->size()); i++)
+            differ += now[i] != (*ram_before)[i];
+        auto status = session.status();
+        log(QString("start without a reset: frame %1, %2 ROM bytes changed, %3 of %4 RAM bytes differ")
+                .arg(status.engine.frame).arg(status.rom_changed).arg(differ).arg(now.size()));
+        session.removeRule(status.rules.size() - 1);
+        session.setResetAtStart(true);
+    });
     steps->push_back([=] { CorruptionSession::get().backToNormal(); });
     steps->push_back([=, this] {
         cockpit->refresh();

@@ -95,6 +95,7 @@ class Engine
     // How far ahead live ROM changes are tested (#52), in seconds: 0 to 30, 0: not. No restart;
     // whoever tests is given it separately (ahead_config).
     void set_test_first(double seconds);
+    void set_reset_at_start(bool on) { current.reset_at_start = on; } // UX-34; counts from the next start
     void set_anchor_state(std::string file);            // the saved moment's file name; no restart
     void rename_region(const std::string &from, const std::string &to); // empty `to`: unnamed; no restart
     void rename_trigger(const std::string &from, const std::string &to); // gates and map inputs follow (UX-25)

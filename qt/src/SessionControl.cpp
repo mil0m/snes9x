@@ -79,6 +79,7 @@ std::string SessionControl::removeRule(size_t index) { return session().removeRu
 std::string SessionControl::removeKept(const KeptItem &item) { return session().removeKept(item); }
 
 void SessionControl::setDetectionEnabled(bool on) { session().setDetectionEnabled(on); }
+void SessionControl::setResetAtStart(bool on) { session().setResetAtStart(on); }
 void SessionControl::setTestFirstEnabled(bool on) { session().setTestFirstEnabled(on); }
 void SessionControl::setTestFirstSeconds(double seconds) { session().setTestFirstSeconds(seconds); }
 void SessionControl::setInstantEnabled(bool on) { session().setInstantEnabled(on); }

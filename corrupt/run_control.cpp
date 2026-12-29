@@ -1,8 +1,20 @@
 #include "run_control.h"
 #include "chips.h"
 
+#include <algorithm>
+
 namespace corrupt
 {
+
+bool rom_at_start(const Recipe &recipe)
+{
+    auto rom_rule = [](const Rule &r) {
+        return r.enabled && r.when.type == TriggerType::AtLoad && r.range.target == Target::ROM;
+    };
+    auto rom_paint = [](const Patch &p) { return p.target == Target::ROM; };
+    return !recipe.pins.empty() || std::any_of(recipe.rules.begin(), recipe.rules.end(), rom_rule) ||
+           std::any_of(recipe.patches.begin(), recipe.patches.end(), rom_paint);
+}
 
 RunControl::Started RunControl::between_frames(Engine &engine, CoreAccess &core, RomKeeper *rom)
 {
@@ -39,7 +51,7 @@ RunControl::Started RunControl::between_frames(Engine &engine, CoreAccess &core,
     }
     if (!from_saved)
     {
-        if (classic)
+        if (classic && engine.recipe().reset_at_start)
             core.reset_console();
         current = core.save_state();
     }

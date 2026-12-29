@@ -47,6 +47,9 @@ struct PanelStatus
     std::filesystem::path rom_file;  // the game's file, for the explorer (#45)
     bool paused = false;             // the emulation is paused (the app's, not the session's)
 
+    bool rom_at_start = false;       // the recipe changes the ROM as it starts (UX-34)...
+    bool reset_at_start = true;      // ...and resets the game then, to boot from it
+
     // Crash guard.
     corrupt::PolicyKind policy = corrupt::PolicyKind::Reroll;
     bool policy_overridden = false;
@@ -192,6 +195,9 @@ class CorruptionControl
     virtual std::string replaceRule(size_t index, const corrupt::Rule &rule) = 0;
     virtual std::string removeRule(size_t index) = 0;
     virtual std::string removeKept(const corrupt::KeptItem &item) = 0;
+
+    // The recipe's (UX-34): whether a start that changes the ROM resets the game. From the next start.
+    virtual void setResetAtStart(bool on) = 0;
 
     // Safety.
     virtual void setDetectionEnabled(bool on) = 0;

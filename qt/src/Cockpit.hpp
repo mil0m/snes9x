@@ -96,6 +96,7 @@ class Cockpit : public QWidget
     QLineEdit *seed_edit;
     QPushButton *reroll_button;
     QWidget *run_controls;
+    class QCheckBox *reset_check; // UX-34
     QPushButton *mark_button;
     QPushButton *soft_lock_button;
     QWidget *buttons_box;

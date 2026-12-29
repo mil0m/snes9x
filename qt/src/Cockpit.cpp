@@ -6,6 +6,7 @@
 #include "UiKit.hpp"
 #include "corrupt/rule_text.h"
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QEvent>
 #include <QFormLayout>
@@ -279,6 +280,14 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
         for (auto slider : rule_sliders)
             slider->redescribe();
     };
+    reset_check = new QCheckBox(tr("Start by resetting the game"), this);
+    reset_check->setObjectName("reset_at_start");
+    reset_check->setToolTip(tr("This recipe changes the ROM as it starts. Ticked: the game is reset, so it boots from "
+                               "the changed ROM. Unticked: it plays on from where you are, and a change in "
+                               "something it reads only while booting or loading shows the next time it does. "
+                               "Counts from the next start, and is saved with the recipe."));
+    connect(reset_check, &QCheckBox::clicked, this, [this](bool on) { this->control.setResetAtStart(on); });
+    run_form->addRow(reset_check);
     run_form->addRow(tr("Strength, all rules"), chaos_slider);
     auto seed_row = new QHBoxLayout;
     seed_edit = new QLineEdit(this);
@@ -578,6 +587,8 @@ void Cockpit::refresh()
 
     save_button->setEnabled(usable && (status.edited || status.new_moment || status.recipe_path.empty()));
     run_controls->setVisible(usable); // hidden rather than greyed out
+    reset_check->setVisible(status.rom_at_start); // for the others a start never resets
+    reset_check->setChecked(status.reset_at_start);
     mark_button->setVisible(usable);
     soft_lock_button->setVisible(usable);
     chaos_slider->refresh(status.intensity);

@@ -48,6 +48,10 @@ struct Recipe
     std::vector<Protect> protects; // functions guarded from every rule and from paint (#58)
     std::vector<Change> changes;   // changes in functions (#60): toggled by their hotkeys, most on from the start
 
+    // When the recipe changes the ROM as it starts (rom_at_start, run_control.h): reset the game, so it
+    // boots from the changed ROM. False: the changes go in under the running game (UX-34).
+    bool reset_at_start = true;
+
     // Unset means "use the session's choice" (default policy, default detection).
     std::optional<PolicyKind> crash_policy;
     std::optional<RomPolicy> rom_policy; // for changed ROM bytes blamed by use

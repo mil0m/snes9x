@@ -113,6 +113,16 @@ library) or *remote on*. No words means nothing to report.
 - **Find**: where the game keeps a number or a flag. **Triggers**: names for what its memory says,
   for rules and strengths to follow.
 
+## Starting without a reset
+
+Most recipes start right where you are. One that changes the ROM *as it starts* (painted ROM bytes, kept lines, or a
+ROM rule set to *Once, when the run starts*) resets the game, so that it boots from the changed ROM. For such a recipe
+the panel has a tick box, **Start by resetting the game**. Untick it, and **Corrupt** and **Re-roll** play on from where you are.
+**Back to Normal** then goes back to where you pressed Corrupt.
+
+What a game reads only while it boots, or as a level loads, shows no change until it reads it again. The choice is saved
+with the recipe. A recipe with a saved moment starts from that moment when you pick it, without a reset either way.
+
 ## Getting back to normal
 
 There are four ways to undo something. Only one of them undoes everything.

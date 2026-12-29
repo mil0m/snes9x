@@ -1075,6 +1075,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
     }
     check_keys(ctx, doc, "recipe", { "format", "name", "notes", "game", "seed", "intensity", "anchor_state", "rules", "areas",
                                      "patches", "pins", "switches", "changes", "protect", "crash_policy", "rom_policy", "instant_revert", "test_first",
+                                     "reset_at_start",
                                      "crash_detection" });
 
     if (!doc.contains("format") || !doc["format"].is_number_integer() || doc["format"].get<int>() != Recipe::kFormat)
@@ -1433,6 +1434,14 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
             ctx.fail("recipe.rom_policy", "expected revert or reroll");
     }
 
+    if (doc.contains("reset_at_start"))
+    {
+        if (doc["reset_at_start"].is_boolean())
+            recipe.reset_at_start = doc["reset_at_start"].get<bool>();
+        else
+            ctx.fail("recipe.reset_at_start", "expected true or false");
+    }
+
     if (doc.contains("instant_revert"))
     {
         if (doc["instant_revert"].is_boolean())
@@ -1670,6 +1679,8 @@ std::string write_recipe(const Recipe &recipe)
         }
         doc["protect"] = ps;
     }
+    if (!recipe.reset_at_start)
+        doc["reset_at_start"] = false;
     if (recipe.crash_policy)
         doc["crash_policy"] = policy_name(*recipe.crash_policy);
     if (recipe.rom_policy)

@@ -1522,3 +1522,15 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
    - [ ] Its arrows are grey, and hovering says why.
 4. Press **Stop**.
    - [ ] The big button greys; a rule's arrows still put its changes back.
+
+## 95. Corrupt without a reset (UX-34)
+1. Pick a recipe with only live rules.
+   - [ ] There is no *Start by resetting the game* in the panel.
+2. Pick one with painted ROM bytes, play into a level, untick **Start by resetting the game**, press **Corrupt**.
+   - [ ] The game plays on in the level, and the ROM line says bytes changed. What it reads all the time looks or acts wrong at once.
+3. Play on, then press **Back to Normal**.
+   - [ ] You're where you pressed Corrupt, with a clean ROM.
+4. Tick it again and press **Corrupt**.
+   - [ ] The game starts over.
+5. Untick it, **Save**, pick another recipe and come back.
+   - [ ] It's still unticked.
