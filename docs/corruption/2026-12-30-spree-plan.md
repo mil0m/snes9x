@@ -498,5 +498,8 @@ session's part is checked by reading only: it has no fake.
 - **Skipping beside a try (#106, #108, #109)**: the tries began from the ROM with the skipped function's return in it, so
   every line in that function did "the same". `Engine::undo_put_backs` takes it off the copy they begin from.
 - **Change It** kept what you were typing only until *What Does Each Line Do?* ended. It stays now.
+- The tour also gives one of a surprise's lines a button and presses again: the line stays, the other two go. But that
+  line left the game so odd that nothing else showed, and the search took over 150 s. It gives up on a list after 24
+  lines that do nothing now. Six timed presses in the app, Goof Troop, functions already looked at: 18 to 67 s.
 - Older: a test 5 seconds ahead filters every write after its frame, also the one that turns a function back on, so a
   short *Back on after* was judged as off for good.

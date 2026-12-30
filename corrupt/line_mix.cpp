@@ -104,7 +104,7 @@ bool LineMix::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> 
         for (; alone < probe.effects.size(); alone++)
             if (auto &e = probe.effects[alone]; shows_and_goes_on(e))
                 good.push_back({ alone, e.apart });
-        if (!done && good.size() < cfg.enough)
+        if (!done && good.size() < cfg.enough && !(good.empty() && alone >= cfg.hopeless))
             return false;
         if (begin_sets(core, rom))
             return false;

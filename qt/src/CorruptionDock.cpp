@@ -1196,7 +1196,10 @@ void CorruptionDock::tour(const QString &dir)
     auto until_surprised = std::make_shared<std::function<void()>>();
     *until_surprised = [=, this] {
         *looked_for = looking_since->elapsed() / 1000.0; // to a step
-        if (CorruptionSession::get().surprised().looking && ++*surprised < 60)
+        auto s = CorruptionSession::get().surprised();
+        if (*surprised % 5 == 4)
+            log(QString("surprise at %1 s: %2").arg(*looked_for).arg(qs(s.doing)));
+        if (s.looking && ++*surprised < 100)
             steps->insert(steps->begin(), *until_surprised);
     };
     steps->push_back(*until_surprised);
@@ -1308,6 +1311,34 @@ void CorruptionDock::tour(const QString &dir)
         auto &session = CorruptionSession::get();
         auto s = session.surprised();
         log(QString("surprise from nothing: %1 lines after %2 s, corrupting=%3 %4").arg(s.what.size()).arg(*looked_for).arg(int(session.status().engine.active)).arg(qs(s.news)));
+        // One of its lines gets a button and is yours now: the next surprise leaves it alone.
+        for (auto &row : session.functions())
+            if (!row.changes.empty())
+            {
+                auto mine = row.changes.front();
+                mine.hotkey = 3;
+                log(QString("a surprise's line kept with button 3: $%1 %2").arg(mine.at, 0, 16).arg(qs(session.keepChange(mine))));
+                break;
+            }
+        session.surprise();
+        *surprised = 0;
+        looking_since->start();
+    });
+    steps->push_back(*until_surprised);
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto s = session.surprised();
+        QStringList kept;
+        size_t bytes = 0;
+        for (auto &row : session.functions())
+            for (auto &c : row.changes)
+            {
+                kept << QString("$%1%2").arg(c.at, 0, 16).arg(c.hotkey ? QString(" (button %1)").arg(c.hotkey) : QString());
+                for (size_t i = 0; i < c.value.size(); i++)
+                    bytes += c.value[i] != c.was[i];
+            }
+        log(QString("the next surprise: %1 lines after %2 s, in the recipe %3, %4 bytes; %5 bytes of the ROM changed; %6")
+                .arg(s.what.size()).arg(*looked_for).arg(kept.join(", ")).arg(bytes).arg(session.status().rom_changed).arg(qs(s.news)));
         session.surprise(); // and one that Back to Normal ends
     });
     steps->push_back([=, this] { CorruptionSession::get().backToNormal(); });

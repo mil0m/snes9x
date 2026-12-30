@@ -1092,7 +1092,7 @@ seconds: go to a fight to find out what the fighting code does.
 that do something you can see or hear, checks unseen that the game goes on with all three for ten seconds, and changes
 them. The message says which ones, and they are in your recipe like any change you made yourself: save it, or open
 **Change It** to take one out. Press it again and three others take their place, unless you gave one a
-button or a timer. It takes some twenty to thirty seconds, longer the first time in a new place; you play on meanwhile.
+button or a timer. It takes from twenty seconds to a minute, longer the first time in a new place; you play on meanwhile.
 Turning corruption off ends the search. In tests 93 of 96 surprises kept the game moving for 20 seconds without the crash
 guard's help. Go where the action is first: in a menu you get a surprise about menus.
 

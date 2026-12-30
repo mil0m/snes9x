@@ -108,6 +108,18 @@ TEST_SUITE("line mix")
             CHECK_FALSE((got.count(0) && got.count(1)));
         }
     }
+    TEST_CASE("it gives up when none of the first ones does anything")
+    {
+        Lines game;
+        LineMixConfig cfg;
+        cfg.hopeless = 3;
+        LineMix mix(cfg);
+        REQUIRE(mix.start(game, all_lines({ 3, 3, 3, 3, 3, 3, 3, 7 }), game.rom));
+        CHECK(run(game, mix, 10).empty());
+        CHECK(mix.tried() < 7);
+        REQUIRE(mix.start(game, all_lines({ 3, 3, 7, 3, 3, 3 }), game.rom)); // one is enough to go on
+        CHECK(run(game, mix, 10) == std::set<int>{ 7 });
+    }
     TEST_CASE("it stops trying lines once enough do something")
     {
         Lines game;

@@ -18,6 +18,7 @@ struct LineMixConfig
 {
     size_t many = 3;         // lines changed at once
     size_t enough = 12;      // that do something: then no more are tried
+    size_t hopeless = 24;    // tried without one that does anything: no more either (about half do, #108)
     size_t sets = 8;         // tried together at most
     uint32_t together = 600; // frames a set is played
     double drowned = 0.6;    // more of the picture than this: only when there's nothing gentler
