@@ -1,5 +1,6 @@
 #pragma once
 #include "crash_guard.h"
+#include "patches.h"
 #include "rom_keeper.h"
 
 #include <optional>
@@ -44,9 +45,11 @@ class RomBlame : public ByteBlame
 
     // Bytes kept on purpose (the recipe's pins): never watched, so never blamed.
     void set_pinned(const std::vector<uint32_t> &offsets);
-    // Bytes you changed yourself (Change It, the recipe's changes): still watched and blamed,
-    // but a crash they're blamed for goes back to before the game first used them.
-    void set_own(const std::vector<uint32_t> &offsets) { own = { offsets.begin(), offsets.end() }; }
+    // The changes you made yourself (Change It, the recipe's): still watched and blamed, but a
+    // crash they're blamed for goes back to before the game first used them, and each goes back as
+    // a whole. Half of a redirected call is a call to an address nobody chose. A repeat's stub
+    // (#97) stays when its change goes back, since the CPU may be in it.
+    void set_changes(const std::vector<Change> &changes);
 
     void collect(uint64_t frame); // after every frame, before the guard
     // The changed bytes the last collect found used (it cleared their touched bits), for
@@ -91,6 +94,7 @@ class RomBlame : public ByteBlame
     std::vector<uint32_t> survivals;
     std::unordered_set<uint32_t> pinned;
     std::unordered_set<uint32_t> own;
+    std::unordered_map<uint32_t, std::vector<uint32_t>> whole; // a change's byte (its stub's too): the bytes that go back
 };
 
 } // namespace corrupt

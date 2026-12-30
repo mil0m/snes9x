@@ -61,6 +61,10 @@ struct FunctionSource
     virtual std::vector<corrupt::ChangeOption> changeOptions(uint32_t entry) = 0;
     // What each of those options' value feeds into (#77), in the same order; empty: unknown.
     virtual std::vector<corrupt::FeedReading> changeFeeds(uint32_t /*entry*/) { return {}; }
+    // Run the whole function again at each call (#97): the change for `times` in all, or nothing, with
+    // `why` it can't (empty: nothing to say). And how often it runs now, 1 when nobody changed that.
+    virtual std::optional<corrupt::Change> repeatChange(uint32_t /*entry*/, int /*times*/, std::string & /*why*/) { return std::nullopt; }
+    virtual int runsNow(uint32_t /*entry*/) { return 1; }
     // The bytes there now, and in the clean ROM.
     virtual std::vector<uint8_t> romNow(uint32_t at, size_t n) = 0;
     virtual std::vector<uint8_t> romClean(uint32_t at, size_t n) = 0;

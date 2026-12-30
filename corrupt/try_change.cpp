@@ -127,7 +127,7 @@ TryResult try_change(RunAhead &runner, Engine &engine, RomKeeper &rom, CoreAcces
     auto queued = engine.pending_flips();
     auto run = [&](bool on) {
         engine.set_pending_flips(queued);
-        engine.flip_bytes({ c.at, c.value, c.was, on ? Engine::Flip::How::On : Engine::Flip::How::Off });
+        engine.flip_bytes(Engine::flip_of(c, on ? Engine::Flip::How::On : Engine::Flip::How::Off));
         auto v = runner.play(engine, rom, core, flags, hooks, spec);
         engine.set_pending_flips(queued);
         return v;

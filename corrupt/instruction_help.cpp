@@ -241,6 +241,9 @@ std::string explain_change(ChangeKind kind)
         return "Skips the call: the function it calls doesn't run from here (it still can from elsewhere).";
     case ChangeKind::Redirect:
         return "Sends the call to another function of the game: that one runs here instead.";
+    case ChangeKind::Repeat:
+        return "Runs the whole function again each time the game calls it: everything it does happens twice. Things "
+               "fall faster, timers count double, enemies take two steps.";
     }
     return {};
 }

@@ -82,6 +82,7 @@
 #include "corrupt/calls.h"
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
+#include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
 #include "corrupt/try_change.h"
 #include "corrupt/jump_tables.h"
@@ -229,12 +230,8 @@ int run_guarded(const Recipe &recipe, int frames, bool blame_by_use)
     CrashGuard guard;
     if (blame.active())
         guard.set_byte_blame(&blame);
-    std::vector<uint32_t> changed_by_you; // the recipe's changes: a crash they cause goes back to before them
-    for (auto &c : recipe.changes)
-        for (size_t i = 0; i < c.value.size(); i++)
-            changed_by_you.push_back(uint32_t(c.at + i));
-    if (!getenv("CORRUPT_OWN_OFF"))
-        blame.set_own(changed_by_you);
+    if (!getenv("CORRUPT_OWN_OFF")) // the recipe's changes: a crash they cause goes back to before them
+        blame.set_changes(recipe.changes);
     guard.set_policy(recipe.crash_policy.value_or(PolicyKind::Reroll));
     guard.set_detector_config(recipe.crash_detection.value_or(DetectorConfig{}));
     int journal_lines = 0;
@@ -5815,6 +5812,165 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
     return 0;
 }
 
+// --repeat [count=24] [dir]: running one function twice (#97), from the moment and with the buttons
+// of --clip, so a recipe written into `dir` (one per function that did something) can be filmed
+// with it. Of the 64 busiest functions, `count` that run in the scene and can be repeated each get
+// three runs of `frames` frames, unguarded: twice, the same function off (#34), and clean once for all.
+// Says why the others can't be repeated.
+int run_repeat(int frames, int count, const char *dir)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800)), menus = int(lead * env("CORRUPT_CLIP_MENUS", 0.5));
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < menus;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    PseudoPlayer p(4242);
+    p.menus = false;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(p.next());
+
+    struct Run
+    {
+        bool moving = false;
+        std::vector<Picture> pictures; // every tenth
+        std::vector<uint8_t> code;
+    };
+    auto play = [&](CallKeeper *learn) {
+        Run r;
+        CodeMap seen(Memory.CalculatedSize);
+        RomTracer tracer;
+        tracer.start(seen, nullptr, learn ? &learn->mine() : nullptr);
+        uint32_t reboots = access.sample().reboots;
+        uint64_t picture = 0;
+        int moving_late = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            if (learn)
+                learn->end_frame();
+            auto signals = access.sample();
+            if (signals.picture_valid)
+            {
+                moving_late += i >= frames - 300 && signals.picture_hash != picture;
+                picture = signals.picture_hash;
+            }
+            if (i % 10 == 9)
+            {
+                Picture pic;
+                access.picture(pic, false);
+                r.pictures.push_back(std::move(pic));
+            }
+        }
+        tracer.stop();
+        auto end = access.sample();
+        r.moving = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && moving_late >= 3;
+        r.code = seen.flags();
+        return r;
+    };
+    CallKeeper scene;
+    Run clean_run = play(&scene);
+    auto functions = busiest(calls.functions(), 64);
+    auto in_scene = scene.functions();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    std::map<std::string, int> refused;
+    std::vector<std::pair<Function, Change>> can;
+    int elsewhere = 0;
+    for (auto &f : functions)
+    {
+        auto plan = plan_repeat(f, function_body(clean, map.flags(), f.entry, where), 2, clean, map.flags(), where, rom.locked_mask());
+        if (!plan.change)
+            refused[plan.why]++;
+        else if (std::none_of(in_scene.begin(), in_scene.end(), [&](const Function &g) { return g.entry == f.entry; }))
+            elsewhere++;
+        else
+            can.push_back({ f, *plan.change });
+    }
+    printf("repeat   %zu busiest functions: %zu can run twice and are in the scene, %d can but aren't in it; clean %s\n",
+           functions.size(), can.size(), elsewhere, clean_run.moving ? "moving" : "STILL");
+    for (auto &[why, n] : refused)
+        printf("  %2d can't: %s\n", n, why.c_str());
+    Rng rng(0x9E3779B97F4A7C15ULL);
+    for (size_t i = can.size(); i > 1; i--)
+        std::swap(can[i - 1], can[size_t(rng.range(0, int64_t(i) - 1))]);
+    can.resize(std::min(can.size(), size_t(count)));
+    struct Arm
+    {
+        const char *name;
+        int moving = 0, visible = 0, acting = 0, good = 0;
+    };
+    Arm arms[2] = { { "twice" }, { "off" } };
+    int only[2] = {};
+    if (dir)
+        std::filesystem::create_directories(dir);
+    for (auto &[f, change] : can)
+    {
+        bool good[2];
+        for (int a = 0; a < 2; a++)
+        {
+            headless::load_state(start);
+            rom.restore_clean();
+            if (a == 0)
+            {
+                for (size_t i = 0; i < change.stub.size(); i++)
+                    rom.write(Target::ROM, change.stub_at + uint32_t(i), change.stub[i]);
+                for (size_t i = 0; i < change.value.size(); i++)
+                    rom.write(Target::ROM, change.at + uint32_t(i), change.value[i]);
+            }
+            else
+                rom.write(Target::ROM, f.entry, return_byte(f.type));
+            Run r = play(nullptr);
+            double apart = 0;
+            for (size_t i = 0; i < r.pictures.size(); i++)
+                apart += differing_share(clean_run.pictures[i], r.pictures[i]) / double(r.pictures.size());
+            bool acts = false; // code the clean run never ran, the stub aside
+            for (size_t o = 0; o < r.code.size() && !acts; o++)
+                acts = (r.code[o] & codeflag::Opcode) && !(clean_run.code[o] & codeflag::Opcode) &&
+                       !(o >= change.stub_at && o < change.stub_at + change.stub.size());
+            bool visible = apart > kVisible;
+            good[a] = r.moving && visible;
+            arms[a].moving += r.moving;
+            arms[a].visible += visible;
+            arms[a].acting += acts;
+            arms[a].good += good[a];
+            if (getenv("CORRUPT_REPEAT_VERBOSE"))
+                printf("  $%s %-5s %s, %4.1f%% apart%s\n", hex(where.cpu_address(f.entry).value_or(0)).c_str(), arms[a].name,
+                       r.moving ? "moving" : "still ", 100 * apart, acts ? ", new code" : "");
+            if (a == 0 && dir && good[a])
+            {
+                Recipe out;
+                out.name = "twice " + hex(where.cpu_address(f.entry).value_or(0));
+                out.changes = { change };
+                std::ofstream(std::string(dir) + "/" + hex(where.cpu_address(f.entry).value_or(0)) + ".json") << write_recipe(out);
+            }
+        }
+        only[0] += good[0] && !good[1];
+        only[1] += good[1] && !good[0];
+    }
+    rom.restore_clean();
+    for (auto &a : arms)
+        printf("%-6s of %zu: %2d moving, %2d visible, %2d ran new code, %2d MOVING AND VISIBLE\n", a.name, can.size(), a.moving,
+               a.visible, a.acting, a.good);
+    printf("paired only twice moves and shows %d, only off %d\n", only[0], only[1]);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -5968,6 +6124,8 @@ int main(int argc, char **argv)
         return run_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--kill")
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--repeat")
+        return run_repeat(frames, argc > 6 ? atoi(argv[6]) : 24, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--calls")
         return run_calls(frames);
     if (argc > 5 && (std::string(argv[5]) == "--risk" || std::string(argv[5]) == "--foresee" || std::string(argv[5]) == "--try"))

@@ -15,6 +15,7 @@ const char *feed_name(Feed f)
     switch (f)
     {
     case Feed::Variable: return "variable";
+    case Feed::WholeFunction: return "whole-function";
     case Feed::Scratch: return "scratch";
     case Feed::Hardware: return "hardware";
     case Feed::Index: return "index";
@@ -453,6 +454,7 @@ int measured_failures(Feed f)
     case Feed::LoopBranch: return 10;    // 52
     case Feed::WaitLoop: return 10;      // 74
     case Feed::WidthPath: return 0;      // 12
+    case Feed::WholeFunction: return 6;  // 77, on four games, 20 s each (corrupt-smoke --repeat)
     case Feed::Unknown: return 10;       // 120
     case Feed::Scratch: return 16;       // 45
     case Feed::Index: return 21;         // 110

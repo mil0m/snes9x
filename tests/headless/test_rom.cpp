@@ -549,6 +549,57 @@ std::vector<uint8_t> build_bodies()
     return rom;
 }
 
+std::vector<uint8_t> build_repeat()
+{
+    auto rom = build(Crash::None);
+    put(rom, 0x8011, { 0xCB, 0x4C, 0xC0, 0x80 }); // WAI; JMP $80C0
+    put(rom, 0x80C0, {
+        0xC2, 0x10,             // REP #$10
+        0xA2, 0x02, 0x01,       // LDX #$0102
+        0xA0, 0x04, 0x03,       // LDY #$0304
+        0xA9, 0x07,             // LDA #$07
+        0x38,                   // SEC
+        0x20, 0x00, 0x81,       // JSR near
+        0xE2, 0x20,             // SEP #$20
+        0x85, 0x30,             // STA $30
+        0xC2, 0x10,             // REP #$10
+        0xA2, 0x02, 0x01,       // LDX #$0102
+        0xA0, 0x04, 0x03,       // LDY #$0304
+        0xA9, 0x07,             // LDA #$07
+        0x38,                   // SEC
+        0x22, 0x40, 0x81, 0x00, // JSL far
+        0xE2, 0x30,             // SEP #$30
+        0x85, 0x31,             // STA $31
+        0x4C, 0x11, 0x80,       // JMP main
+    });
+    auto picky = [&](uint16_t at, uint8_t zp, uint8_t ret) {
+        put(rom, at, {
+            0x65, zp,                // ADC zp        A and the carry
+            0x85, zp,                // STA zp
+            0xC2, 0x20,              // REP #$20
+            0x8A,                    // TXA
+            0x18,                    // CLC
+            0x65, uint8_t(zp + 2),   // ADC zp+2
+            0x85, uint8_t(zp + 2),   // STA zp+2
+            0xE2, 0x30,              // SEP #$30      8-bit A, X and Y: not as it was called
+            0xE6, uint8_t(zp + 4),   // INC zp+4
+            0xA2, 0x02,              // LDX #$02
+            0xCA,                    // DEX           a loop inside it
+            0xD0, 0xFD,              // BNE -3
+            0xA0, 0x00,              // LDY #$00
+            0xA9, 0x55,              // LDA #$55
+            0x18,                    // CLC
+            ret,
+        });
+    };
+    picky(0x8100, 0x20, 0x60);
+    picky(0x8140, 0x28, 0x6B);
+    for (uint32_t a = 0x9000; a < 0x9200; a++)
+        put(rom, uint16_t(a), { 0xFF });
+    fix_checksum(rom);
+    return rom;
+}
+
 std::vector<uint8_t> build_no_nmi()
 {
     auto rom = build(Crash::None);

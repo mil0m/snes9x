@@ -47,7 +47,7 @@ class FunctionEditor : public QDialog
     void keep();
     void forget();
     void say(const QString &text, int tone = 0);
-    const corrupt::Change *kept(uint32_t at) const;
+    const corrupt::Change *kept(const corrupt::ChangeOption &o) const;
 
     FunctionSource &source;
     FunctionRow function;
@@ -58,6 +58,7 @@ class FunctionEditor : public QDialog
     ui::StatusLine *not_running;
     QLabel *function_note; // the busiest functions break more easily (#77)
     QLabel *empty_label;
+    QLabel *repeat_note; // why the whole function can't run twice (#97)
     QTableWidget *table;
     QWidget *editor;
     QStackedWidget *pages;
@@ -70,6 +71,7 @@ class FunctionEditor : public QDialog
     std::optional<corrupt::Change> try_shown; // the change try_line answers for
     QPushButton *try_button;
     QLabel *math_label;
+    QComboBox *repeat; // how many times the whole function runs
     QComboBox *call;
     std::vector<uint8_t> kept_call; // a kept redirect to a function that isn't in the list: its bytes
     QComboBox *hotkey;

@@ -133,6 +133,25 @@ struct FakeFunctions : FunctionSource
                  { Feed::Variable, "changes the memory directly: stored into $7E:0020" },
                  { Feed::Unknown, "can't tell whether the caller uses the result" } };
     }
+    // Running it again (#97): a jump in its first four bytes, the stub outside the fake ROM.
+    bool repeats = false;
+    std::string cant_repeat;
+    int runs = 1;
+    std::optional<Change> repeatChange(uint32_t entry, int times, std::string &why) override
+    {
+        why = cant_repeat;
+        if (!repeats || entry != 0x0019EE)
+            return std::nullopt;
+        Change c;
+        c.function = c.at = entry;
+        c.kind = ChangeKind::Repeat;
+        c.value = { 0x4C, uint8_t(times), 0xFF, 0xEA };
+        c.was = { 0xA9, 0x04, 0x69, 0x01 };
+        c.stub_at = 0x7F00;
+        c.stub = std::vector<uint8_t>(size_t(times), 0xEA);
+        return c;
+    }
+    int runsNow(uint32_t) override { return runs; }
     std::vector<uint8_t> romNow(uint32_t at, size_t n) override { return { now.begin() + at, now.begin() + at + n }; }
     std::vector<uint8_t> romClean(uint32_t at, size_t n) override { return { clean.begin() + at, clean.begin() + at + n }; }
     std::optional<std::vector<uint8_t>> redirectBytes(const ChangeOption &o, uint32_t entry) override

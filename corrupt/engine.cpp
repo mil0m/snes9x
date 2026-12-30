@@ -528,6 +528,31 @@ std::optional<bool> Engine::queued_state(uint32_t at, bool on_now) const
     return state;
 }
 
+Engine::Flip Engine::flip_of(const Change &c, Flip::How how, bool ours_only)
+{
+    return { c.at, c.value, c.was, how, ours_only, c.stub_at, c.stub };
+}
+
+// Whether a stub can go there: the bytes are the stub's already, or filler, and none is locked.
+static bool stub_fits(const MemoryAccess &mem, const HotMask &locked, uint32_t at, const std::vector<uint8_t> &stub)
+{
+    if (stub.empty())
+        return true;
+    if (at + stub.size() > mem.size(Target::ROM))
+        return false;
+    uint8_t fill = mem.read(Target::ROM, at);
+    bool ours = true, free = fill == 0x00 || fill == 0xFF;
+    for (size_t i = 0; i < stub.size(); i++)
+    {
+        uint8_t now = mem.read(Target::ROM, uint32_t(at + i));
+        ours &= now == stub[i];
+        free &= now == fill;
+        if (locked.is_hot(Target::ROM, uint32_t(at + i)))
+            return false;
+    }
+    return ours || free;
+}
+
 void Engine::flip_bytes(Flip f)
 {
     if (is_active && !f.on.empty() && f.on.size() == f.off.size())
@@ -568,11 +593,13 @@ Engine::PinsApplied Engine::apply_changes(MemoryAccess &mem)
         }
         if (locked_byte || is_value)
             continue;
-        if (!is_was)
+        if (!is_was || !stub_fits(mem, locked, c.stub_at, c.stub))
         {
             out.mismatched++;
             continue;
         }
+        for (size_t i = 0; i < c.stub.size(); i++)
+            mem.write_at_start(Target::ROM, uint32_t(c.stub_at + i), c.stub[i]);
         for (size_t i = 0; i < c.value.size(); i++)
             mem.write_at_start(Target::ROM, uint32_t(c.at + i), c.value[i]);
         out.written++;
@@ -917,21 +944,22 @@ void Engine::on_frame(MemoryAccess &real)
             flipping.push_back({ s.entry, { s.ret }, { s.was } });
     for (auto &c : current.changes)
         if (c.hotkey >= 1 && c.hotkey <= 9 && (hotkeys & hotkey_bit(c.hotkey)))
-            flipping.push_back({ c.at, c.value, c.was });
+            flipping.push_back(flip_of(c));
     // Timers (#61), from the run's start: at the start of each cycle, then after `for_frames`.
-    auto timed = [&](uint32_t at, std::vector<uint8_t> on, std::vector<uint8_t> off, uint32_t every, uint32_t for_frames) {
+    auto timed = [&](Flip f, uint32_t every, uint32_t for_frames) {
         if (!every || !for_frames || for_frames >= every)
             return;
         uint64_t phase = (frame - 1) % every;
-        if (phase == 0)
-            flipping.push_back({ at, std::move(on), std::move(off), Flip::How::On, true });
-        else if (phase == for_frames)
-            flipping.push_back({ at, std::move(on), std::move(off), Flip::How::Off, true });
+        if (phase != 0 && phase != for_frames)
+            return;
+        f.how = phase == 0 ? Flip::How::On : Flip::How::Off;
+        f.ours_only = true;
+        flipping.push_back(std::move(f));
     };
     for (auto &s : current.switches)
-        timed(s.entry, { s.ret }, { s.was }, s.every, s.for_frames);
+        timed({ s.entry, { s.ret }, { s.was } }, s.every, s.for_frames);
     for (auto &c : current.changes)
-        timed(c.at, c.value, c.was, c.every, c.for_frames);
+        timed(flip_of(c), c.every, c.for_frames);
 
     bool quiet = quiet_from && frame > *quiet_from;
     bool vetoes_now = quiet || std::any_of(vetoed.begin(), vetoed.end(), [&](const Veto &v) { return v.frame == frame; });
@@ -966,8 +994,11 @@ void Engine::on_frame(MemoryAccess &real)
         case Flip::How::On: to = &f.on; break;
         case Flip::How::Off: to = &f.off; break;
         }
-        if (!to)
+        if (!to || (to == &f.on && !stub_fits(mem, locked, f.stub_at, f.stub)))
             continue;
+        if (to == &f.on)
+            for (size_t i = 0; i < f.stub.size(); i++)
+                mem.write(Target::ROM, uint32_t(f.stub_at + i), f.stub[i]);
         for (size_t i = 0; i < n; i++)
             mem.write(Target::ROM, uint32_t(f.at + i), (*to)[i]);
         // The bytes are the flip's now: a rule that had turned the function off for a while

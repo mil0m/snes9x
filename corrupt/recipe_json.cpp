@@ -1290,7 +1290,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 const json &j = cs[i];
                 if (!require_object(ctx, j, path))
                     continue;
-                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for" });
+                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for", "stub_at", "stub" });
                 if (!j.contains("function") || !j.contains("at") || !j.contains("kind") || !j.contains("value") ||
                     !j.contains("was"))
                 {
@@ -1304,13 +1304,13 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 auto kind = j["kind"].is_string() ? parse_change_kind(j["kind"].get<std::string>()) : std::nullopt;
                 if (!kind)
                 {
-                    ctx.fail(path + ".kind", "expected number, branch, math, skip or redirect");
+                    ctx.fail(path + ".kind", "expected number, branch, math, skip, redirect or repeat");
                     continue;
                 }
-                auto hex_bytes = [&](const char *key) -> std::optional<std::vector<uint8_t>> {
+                auto hex_bytes = [&](const char *key, size_t most = 4) -> std::optional<std::vector<uint8_t>> {
                     std::string hexs = j[key].is_string() ? j[key].get<std::string>() : "";
                     std::vector<uint8_t> bytes;
-                    bool good = !hexs.empty() && hexs.size() % 2 == 0 && hexs.size() <= 8;
+                    bool good = !hexs.empty() && hexs.size() % 2 == 0 && hexs.size() <= most * 2;
                     for (size_t k = 0; good && k < hexs.size(); k += 2)
                     {
                         char *end = nullptr;
@@ -1321,7 +1321,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     }
                     if (!good)
                     {
-                        ctx.fail(path + "." + key, "expected 1 to 4 bytes as pairs of hex digits, like \"6903\"");
+                        ctx.fail(path + "." + key, "expected 1 to " + std::to_string(most) + " bytes as pairs of hex digits, like \"6903\"");
                         return std::nullopt;
                     }
                     return bytes;
@@ -1341,6 +1341,20 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 c.kind = *kind;
                 c.value = *value;
                 c.was = *was;
+                if (c.kind == ChangeKind::Repeat)
+                {
+                    if (!j.contains("stub_at") || !j.contains("stub"))
+                    {
+                        ctx.fail(path, "a repeat needs stub_at and stub");
+                        continue;
+                    }
+                    auto stub_at = get_int_in(ctx, j["stub_at"], path + ".stub_at", 0, 0xFFFFFF);
+                    auto stub = hex_bytes("stub", 256);
+                    if (!stub_at || !stub)
+                        continue;
+                    c.stub_at = uint32_t(*stub_at);
+                    c.stub = *stub;
+                }
                 if (j.contains("hotkey"))
                 {
                     auto key = get_int_in(ctx, j["hotkey"], path + ".hotkey", 0, 9);
@@ -1652,6 +1666,11 @@ std::string write_recipe(const Recipe &recipe)
                         { "kind", change_kind_name(c.kind) },
                         { "value", hexs(c.value) },
                         { "was", hexs(c.was) } };
+            if (!c.stub.empty())
+            {
+                j["stub_at"] = hex_addr(c.stub_at);
+                j["stub"] = hexs(c.stub);
+            }
             if (c.hotkey)
                 j["hotkey"] = c.hotkey;
             if (!c.start_on)

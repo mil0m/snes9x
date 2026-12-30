@@ -30,6 +30,7 @@
 #include "corrupt/memory_watch.h"
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
+#include "corrupt/function_repeat.h"
 #include "corrupt/paint_history.h"
 #include "corrupt/paint_store.h"
 #include "corrupt/paint_watch.h"
@@ -2342,6 +2343,131 @@ TEST_SUITE("function changes")
         c.h.rom.revert_after(before);
         CHECK_FALSE(change_on(change, c.h.memory));
         CHECK(c.h.memory.read(Target::ROM, adc.at + 1) == 0x01);
+    }
+}
+
+TEST_SUITE("run a function twice (#97)")
+{
+    namespace rp = testrom::repeat;
+
+    struct Repeating
+    {
+        Harness h{ testrom::build_repeat(), Recipe{}, PolicyKind::Skip };
+        CodeMap map{ 0 };
+        CallKeeper calls;
+        RomTracer tracer;
+
+        Repeating()
+        {
+            map = CodeMap(Memory.CalculatedSize);
+            REQUIRE(tracer.start(map, nullptr, &calls.mine()));
+            for (int i = 0; i < 30; i++)
+            {
+                h.run(1);
+                calls.end_frame();
+            }
+        }
+        RepeatPlan plan(uint32_t entry, int times)
+        {
+            auto where = SnesCoreAccess::rom_addresses();
+            for (auto &f : calls.functions())
+                if (f.entry == entry)
+                    return plan_repeat(f, function_body(h.rom.clean(), map.flags(), entry, where), times, h.rom.clean(),
+                                       map.flags(), where, h.rom.locked_mask());
+            return {};
+        }
+        uint32_t word(uint32_t a) { return h.wram(a) | (h.wram(a + 1) << 8); }
+    };
+
+    TEST_CASE("near and far run as many times as asked, each run called exactly as the game called it")
+    {
+        for (int times = 2; times <= kMaxRepeats; times++)
+        {
+            CAPTURE(times);
+            Repeating r;
+            auto near = r.plan(rp::kNear, times), far = r.plan(rp::kFar, times);
+            REQUIRE_MESSAGE(near.change, near.why);
+            REQUIRE_MESSAGE(far.change, far.why);
+            CHECK(repeat_times(*near.change) == times);
+            CHECK(repeat_times(*far.change) == times);
+            CHECK(near.change->stub_at >= rp::kRoom);
+            CHECK(near.change->stub_at + near.change->stub.size() <= rp::kRoomEnd);
+            r.h.engine.add_change(*near.change); // the next one keeps clear of it
+            auto taken = stub_bytes(r.h.engine.recipe().changes);
+            auto where = SnesCoreAccess::rom_addresses();
+            for (auto &f : r.calls.functions())
+                if (f.entry == rp::kFar)
+                    far = plan_repeat(f, function_body(r.h.rom.clean(), r.map.flags(), rp::kFar, where), times,
+                                      r.h.rom.clean(), r.map.flags(), where, r.h.rom.locked_mask(), taken);
+            REQUIRE(far.change);
+            CHECK_FALSE(changes_overlap(*near.change, *far.change));
+            r.h.engine.flip_bytes(Engine::flip_of(*near.change, Engine::Flip::How::On));
+            r.h.engine.flip_bytes(Engine::flip_of(*far.change, Engine::Flip::How::On));
+            r.h.run(1);
+            uint8_t sum = r.h.wram(rp::kNearSum), runs = r.h.wram(rp::kNearRuns);
+            uint8_t far_sum = r.h.wram(rp::kFarSum), far_runs = r.h.wram(rp::kFarRuns);
+            uint32_t x = r.word(rp::kNearX), far_x = r.word(rp::kFarX);
+            r.h.run(10);
+            CHECK(r.h.wram(rp::kNearRuns) == uint8_t(runs + 10 * times));
+            CHECK(r.h.wram(rp::kFarRuns) == uint8_t(far_runs + 10 * times));
+            CHECK(r.h.wram(rp::kNearSum) == uint8_t(sum + 10 * times * 8)); // A = 7 and the carry, every run
+            CHECK(r.h.wram(rp::kFarSum) == uint8_t(far_sum + 10 * times * 8));
+            CHECK(r.word(rp::kNearX) == ((x + 10 * times * 0x102) & 0xFFFF)); // all 16 bits of X
+            CHECK(r.word(rp::kFarX) == ((far_x + 10 * times * 0x102) & 0xFFFF));
+            CHECK(r.h.wram(rp::kNearA) == 0x55); // the last run's answer
+            CHECK(r.h.wram(rp::kFarA) == 0x55);
+            CHECK(alive(r.h));
+        }
+    }
+
+    TEST_CASE("put back, it runs once again; on its hotkey it toggles; a rollback takes the stub out too")
+    {
+        Repeating r;
+        auto plan = r.plan(rp::kNear, 2);
+        REQUIRE(plan.change);
+        auto change = *plan.change;
+        change.hotkey = 5;
+        r.h.engine.add_change(change);
+        uint64_t before = r.h.engine.current_frame();
+        auto runs_in_ten = [&] {
+            uint8_t n = r.h.wram(rp::kNearRuns);
+            r.h.run(10);
+            return uint8_t(r.h.wram(rp::kNearRuns) - n);
+        };
+        CHECK(runs_in_ten() == 10);
+        r.h.engine.press_hotkey(5);
+        r.h.run(1);
+        CHECK(change_on(change, r.h.memory));
+        CHECK(runs_in_ten() == 20);
+        r.h.engine.press_hotkey(5);
+        r.h.run(1);
+        CHECK_FALSE(change_on(change, r.h.memory));
+        CHECK(runs_in_ten() == 10);
+        CHECK(r.h.memory.read(Target::ROM, change.stub_at) == change.stub[0]); // it stays: the CPU may be in it
+        r.h.engine.press_hotkey(5); // over its own stub
+        r.h.run(1);
+        CHECK(runs_in_ten() == 20);
+        r.h.rom.revert_after(before);
+        CHECK(r.h.memory.read(Target::ROM, change.stub_at) == 0xFF);
+        CHECK(r.h.memory.read(Target::ROM, change.at) == change.was[0]);
+    }
+
+    TEST_CASE("the landing watch sees nothing wrong with a stub")
+    {
+        Repeating r;
+        DerailWatch watch;
+        r.tracer.watch_derails(&watch);
+        RomBlame blame(r.h.rom); // marks what changed, which opens the watch's window
+        blame.attach(r.map.data(), r.map.size());
+        auto plan = r.plan(rp::kFar, 3);
+        REQUIRE(plan.change);
+        r.h.engine.flip_bytes(Engine::flip_of(*plan.change, Engine::Flip::How::On));
+        for (int i = 0; i < 20; i++)
+        {
+            r.h.run(1);
+            CHECK_FALSE(r.tracer.take_derail());
+        }
+        r.tracer.watch_derails(nullptr);
     }
 }
 

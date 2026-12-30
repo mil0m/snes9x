@@ -67,6 +67,7 @@ enum class ChangeKind : uint8_t
     Math,     // ADC <-> SBC and the other pairs
     Skip,     // a call becomes NOPs
     Redirect, // a call goes to another function (#35)
+    Repeat,   // the whole function runs again at each call (#97), through a stub
 };
 struct Change
 {
@@ -78,6 +79,10 @@ struct Change
     int hotkey = 0; // 0: none
     bool start_on = true;
     std::string note;
+    // Repeat: new instructions in bytes the game doesn't use, which `value` jumps to. Written before
+    // `value` whenever the change goes on, and left there when it goes off: the CPU may be in them.
+    uint32_t stub_at = 0;
+    std::vector<uint8_t> stub;
     uint32_t every = 0;      // a timer (#61): on for `for_frames` out of every `every` frames
     uint32_t for_frames = 0;
 };

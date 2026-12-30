@@ -90,6 +90,24 @@ void RomBlame::set_pinned(const std::vector<uint32_t> &offsets)
             changed(o, false); // stop watching it
 }
 
+void RomBlame::set_changes(const std::vector<Change> &changes)
+{
+    own.clear();
+    whole.clear();
+    for (auto &c : changes)
+    {
+        std::vector<uint32_t> site;
+        for (size_t i = 0; i < c.value.size(); i++)
+            site.push_back(uint32_t(c.at + i));
+        for (uint32_t o : site)
+            whole[o] = site;
+        for (size_t i = 0; i < c.stub.size(); i++)
+            whole[uint32_t(c.stub_at + i)] = site;
+    }
+    for (auto &[o, site] : whole)
+        own.insert(o);
+}
+
 void RomBlame::collect(uint64_t now)
 {
     if (now < frame) // rolled back: what the timeline thrown away used, nobody has used now
@@ -215,13 +233,22 @@ ByteBlameResult RomBlame::fix(const std::vector<uint32_t> &bytes)
     ByteBlameResult out;
     std::vector<std::pair<uint32_t, uint8_t>> writes;
     const auto &clean = rom.clean();
+    std::vector<uint32_t> all; // a change's bytes stand for the whole of it
+    std::unordered_set<uint32_t> once;
     for (uint32_t o : bytes)
+    {
+        auto it = whole.find(o);
+        for (uint32_t b : it == whole.end() ? std::vector<uint32_t>{ o } : it->second)
+            if (once.insert(b).second)
+                all.push_back(b);
+    }
+    for (uint32_t o : all)
     {
         if (!index.count(o) || o >= clean.size())
             continue; // not changed (any more), or not ours to touch
         out.offsets.push_back(o);
         uint8_t value = clean[o];
-        if (pol == RomPolicy::Reroll)
+        if (pol == RomPolicy::Reroll && !whole.count(o)) // another address or opcode would be anything
         {
             uint8_t bad = rom.read(Target::ROM, o);
             Rng rng(seed ^ (uint64_t(o) * 0x9e3779b97f4a7c15ULL) ^ (++rerolls << 32));
@@ -235,7 +262,7 @@ ByteBlameResult RomBlame::fix(const std::vector<uint32_t> &bytes)
         return out;
     rom.settle(writes); // reverted bytes stop being watched
     if (pol == RomPolicy::Reroll)
-        for (auto [o, value] : writes)
+        for (auto [o, value] : writes) // (those that went back aren't watched any more)
             if (auto it = index.find(o); it != index.end())
             {
                 ByteUse fresh_use;

@@ -191,16 +191,24 @@ const char *change_kind_name(ChangeKind k)
     case ChangeKind::Math: return "math";
     case ChangeKind::Skip: return "skip";
     case ChangeKind::Redirect: return "redirect";
+    case ChangeKind::Repeat: return "repeat";
     }
     return "number";
 }
 
 std::optional<ChangeKind> parse_change_kind(std::string_view name)
 {
-    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect })
+    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat })
         if (name == change_kind_name(k))
             return k;
     return std::nullopt;
+}
+
+bool changes_overlap(const Change &a, const Change &b)
+{
+    auto meet = [](uint32_t at, size_t n, uint32_t other, size_t m) { return n && m && at < other + m && other < at + n; };
+    return meet(a.at, a.value.size(), b.at, b.value.size()) || meet(a.stub_at, a.stub.size(), b.stub_at, b.stub.size()) ||
+           meet(a.at, a.value.size(), b.stub_at, b.stub.size()) || meet(a.stub_at, a.stub.size(), b.at, b.value.size());
 }
 
 bool change_on(const Change &c, const MemoryAccess &mem)

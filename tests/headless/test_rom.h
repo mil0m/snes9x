@@ -238,4 +238,19 @@ constexpr int kCommandsA = 13;        // in script A, the restart included
 constexpr int kCommandsB = 12;
 } // namespace script
 
+// Crash::None, for running functions twice (#97). Every frame main calls, with 16-bit index
+// registers, near(X = $0102, A = 7, carry set) and far (JSL, the same), which are picky: each adds
+// A and the carry to its byte, counts X's 16 bits into its word, then wrecks A, X, Y, the widths and
+// the carry. near branches back over itself once a call, but not to its first instructions. After
+// each, main notes A, which the last run leaves as $55. $FF from $9000 to $91FF: room for stubs.
+std::vector<uint8_t> build_repeat();
+namespace repeat
+{
+constexpr uint32_t kNear = 0x0100, kFar = 0x0140; // ROM offsets
+constexpr uint32_t kRoom = 0x1000, kRoomEnd = 0x1200;
+// WRAM: near's sum, X's word and runs; far's; what each returned.
+constexpr uint32_t kNearSum = 0x20, kNearX = 0x22, kNearRuns = 0x24, kFarSum = 0x28, kFarX = 0x2A, kFarRuns = 0x2C;
+constexpr uint32_t kNearA = 0x30, kFarA = 0x31;
+} // namespace repeat
+
 } // namespace testrom

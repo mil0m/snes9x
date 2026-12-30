@@ -3,6 +3,7 @@
 #include "corrupt/instruction_help.h"
 
 #include "corrupt/code_aim.h"
+#include "corrupt/function_repeat.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -42,6 +43,7 @@ enum Page
     BranchPage,
     MathPage,
     CallPage,
+    RepeatPage,
 };
 
 QString cpu(std::optional<uint32_t> address, uint32_t offset)
@@ -69,6 +71,8 @@ QString becomes(const ChangeOption &o)
     case ChangeKind::Skip:
     case ChangeKind::Redirect:
         return QObject::tr("skipped, or a call to another function");
+    case ChangeKind::Repeat:
+        return QObject::tr("run 2, 3 or 4 times");
     }
     return {};
 }
@@ -138,6 +142,7 @@ QString feed_words(Feed f)
     case Feed::WaitLoop: return QObject::tr("a wait");
     case Feed::WidthPath: return QObject::tr("the register width");
     case Feed::StackPath: return QObject::tr("the stack");
+    case Feed::WholeFunction: return QObject::tr("it all runs again");
     case Feed::Unknown: return QObject::tr("can't tell");
     }
     return {};
@@ -159,6 +164,10 @@ QString risk_story(const FeedReading &r)
     if (r.feed == Feed::UnseenPath)
         measured += QObject::tr(" Several such changes together add up, though: each sends the game down code it "
                                 "has never run, so it counts as medium.");
+    if (r.feed == Feed::WholeFunction)
+        measured = QObject::tr("In tests on four games, about %1 in 100 functions run twice stopped the game within 20 seconds. "
+                               "Three times and four weren't measured.")
+                       .arg(failed);
     return level + " " + why.toHtmlEscaped() + ". " + measured;
 }
 
@@ -180,7 +189,8 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     layout->addWidget(ui::heading(tr("Change %1").arg(function_label(row)), this));
     auto intro = new QLabel(tr("Its code, line by line, and what each line can become without breaking the shape of "
                                "the code: another number, the opposite decision, the other half of a sum, or a call "
-                               "skipped or sent to another function. <b>Apply</b> changes it at the next frame; "
+                               "skipped or sent to another function. The first line is the whole function: it can run "
+                               "more than once each time it's called. <b>Apply</b> changes it at the next frame; "
                                "<b>Put Back</b> undoes it. If a change breaks the game, the crash guard goes back to "
                                "before the game first ran it and puts it back. Nothing else corrupts this function while you change it. <b>Risk</b> says how often a change "
                                "like it stopped the game in tests, from where the changed value goes next; <b>Try 5 s "
@@ -201,6 +211,12 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     not_running->setMessage(tr("Changes work while corruption is on: press Corrupt (F7) in the panel first."),
                             ui::Tone::Warning);
     layout->addWidget(not_running);
+
+    repeat_note = new QLabel(this);
+    repeat_note->setObjectName("repeat_note");
+    repeat_note->setWordWrap(true);
+    ui::setTone(repeat_note, ui::Tone::Secondary);
+    layout->addWidget(repeat_note);
 
     empty_label = new QLabel(tr("Nothing in its code can change safely yet: no numbers, decisions, sums or calls "
                                 "the code map has seen run. Play on and look again."),
@@ -287,6 +303,23 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     call_label->setBuddy(call);
     call_form->addRow(call_label, ui::row(call));
     pages->addWidget(call_page);
+
+    auto repeat_page = new QWidget(pages);
+    auto repeat_form = ui::form(repeat_page);
+    repeat_form->setContentsMargins(0, 0, 0, 0);
+    repeat = new QComboBox(repeat_page);
+    repeat->setObjectName("repeat");
+    repeat->setAccessibleName(tr("How many times it runs"));
+    repeat->setToolTip(tr("How many times the whole function runs each time the game calls it. Every run starts with "
+                          "the same registers; what it did to memory adds up."));
+    for (int times = 2; times <= kMaxRepeats; times++)
+        repeat->addItem(times == 2 ? tr("Twice") : tr("%1 times").arg(times), times);
+    ui::itemTips(repeat, { tr("It runs, then runs again: what it adds is added twice"),
+                           tr("It runs three times at each call"), tr("It runs four times at each call; a slow function can slow the game down") });
+    auto repeat_label = new QLabel(tr("&Runs"), repeat_page);
+    repeat_label->setBuddy(repeat);
+    repeat_form->addRow(repeat_label, ui::row(repeat));
+    pages->addWidget(repeat_page);
     editor_layout->addWidget(pages);
     // Why the selected line is as risky as it is (#77), always in view, not in a tooltip.
     risk_note = new QLabel(editor);
@@ -406,6 +439,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     connect(swap_math, &QCheckBox::toggled, this, &FunctionEditor::forgetTry);
     connect(branch, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
     connect(call, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
+    connect(repeat, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
     connect(put_back_button, &QPushButton::clicked, this, &FunctionEditor::putBack);
     connect(keep_button, &QPushButton::clicked, this, &FunctionEditor::keep);
     connect(forget_button, &QPushButton::clicked, this, &FunctionEditor::forget);
@@ -431,10 +465,11 @@ void FunctionEditor::say(const QString &text, int tone)
     message->show();
 }
 
-const Change *FunctionEditor::kept(uint32_t at) const
+// The whole function's line and its first instruction's start at the same byte.
+const Change *FunctionEditor::kept(const ChangeOption &o) const
 {
     for (auto &c : function.changes)
-        if (c.at == at)
+        if (c.at == o.at && (c.kind == ChangeKind::Repeat) == (o.kind == ChangeKind::Repeat))
             return &c;
     return nullptr;
 }
@@ -462,6 +497,22 @@ void FunctionEditor::refresh()
     }
     if (feeds.size() != options.size())
         feeds.assign(options.size(), FeedReading{});
+    // The whole function first (#97), or why it can't run twice.
+    std::string why_not;
+    if (auto c = source.repeatChange(function.f.entry, 2, why_not))
+    {
+        ChangeOption all;
+        all.at = c->at;
+        all.address = function.address;
+        all.length = uint8_t(c->value.size());
+        all.opcode = c->was.empty() ? 0 : c->was[0];
+        all.kind = ChangeKind::Repeat;
+        all.text = tr("the whole function").toStdString();
+        options.insert(options.begin(), all);
+        feeds.insert(feeds.begin(), { Feed::WholeFunction, "everything it does to memory happens again" });
+    }
+    repeat_note->setText(tr("The whole function can't run twice: %1.").arg(QString::fromStdString(why_not)));
+    repeat_note->setVisible(!why_not.empty());
     table->setSortingEnabled(false);
     for (auto &r : source.functions())
         if (r.f.entry == function.f.entry)
@@ -472,7 +523,7 @@ void FunctionEditor::refresh()
     {
         auto &o = options[i];
         auto set = [&](int col, const QString &text, bool mono) {
-            auto *it = new KeyedItem(text, qint64(o.at));
+            auto *it = new KeyedItem(text, qint64(o.at) * 2 + (o.kind != ChangeKind::Repeat)); // the whole function first
             if (mono)
                 it->setFont(fixed);
             table->setItem(int(i), col, it);
@@ -481,7 +532,8 @@ void FunctionEditor::refresh()
         set(InstructionCol, QString::fromStdString(o.text), true);
         set(Becomes, becomes(o), false);
         // What it means, for players who don't read assembly (#71).
-        table->item(int(i), InstructionCol)->setToolTip(QString::fromStdString(explain_instruction(o.opcode, o.text)));
+        table->item(int(i), InstructionCol)->setToolTip(o.kind == ChangeKind::Repeat ? tr("All of its code, from its first instruction to its return")
+                                                                                     : QString::fromStdString(explain_instruction(o.opcode, o.text)));
         table->item(int(i), Becomes)->setToolTip(QString::fromStdString(explain_change(o.kind)));
         set(Now, QString(), false);
         table->item(int(i), Address)->setData(Qt::UserRole, int(i)); // the option, however the rows are sorted
@@ -516,6 +568,11 @@ void FunctionEditor::update()
         close();
         return;
     }
+    int runs = source.runsNow(function.f.entry);
+    uint32_t jump_end = 0; // while it runs again, its first bytes are a jump
+    for (auto &o : options)
+        if (o.kind == ChangeKind::Repeat && runs > 1)
+            jump_end = o.at + o.length;
     for (int row = 0; row < table->rowCount(); row++)
     {
         int i = optionAt(row);
@@ -525,9 +582,16 @@ void FunctionEditor::update()
         auto now = source.romNow(o.at, o.length);
         auto clean = source.romClean(o.at, o.length);
         QStringList parts;
-        if (now != clean)
+        if (o.kind == ChangeKind::Repeat)
+        {
+            if (runs > 1)
+                parts << tr("runs %1 times").arg(runs);
+        }
+        else if (o.at < jump_end)
+            parts << tr("moved, still runs");
+        else if (now != clean)
             parts << tr("now %1").arg(text_of(o, now));
-        if (auto *k = kept(o.at))
+        if (auto *k = kept(o))
             parts << (k->hotkey ? tr("kept, button %1").arg(k->hotkey) : tr("kept")) +
                          (k->start_on ? tr(", starts on") : QString()) +
                          (k->every ? tr(", on %1 s every %2 s").arg(k->for_frames / 60.0).arg(k->every / 60.0) : QString());
@@ -568,7 +632,7 @@ void FunctionEditor::showTry(const TriedChange &t)
 {
     QString why;
     auto c = wanted(why);
-    if (!c || c->at != t.change.at || c->value != t.change.value)
+    if (!c || c->at != t.change.at || c->value != t.change.value || c->stub != t.change.stub)
     {
         try_line->hide(); // another line or choice since: not this one's answer
         try_shown.reset();
@@ -593,7 +657,7 @@ void FunctionEditor::forgetTry()
         return; // the answer decides when it comes
     QString why;
     auto c = wanted(why);
-    if (try_shown && c && c->at == try_shown->at && c->value == try_shown->value)
+    if (try_shown && c && c->at == try_shown->at && c->value == try_shown->value && c->stub == try_shown->stub)
         return; // still the choice it answers for
     try_line->hide();
     try_shown.reset();
@@ -623,7 +687,7 @@ void FunctionEditor::selectionChanged()
     if (row < 0)
         return;
     auto &o = options[size_t(row)];
-    auto *k = kept(o.at);
+    auto *k = kept(o);
     risk_note->setText(risk_story(feeds[size_t(row)]));
     forgetTry();
     switch (o.kind)
@@ -656,6 +720,10 @@ void FunctionEditor::selectionChanged()
         pages->setCurrentIndex(MathPage);
         math_label->setText(tr("%1 becomes %2: the sum goes the other way.")
                                 .arg(QString::fromStdString(o.text), mnemonic(o.other)));
+        break;
+    case ChangeKind::Repeat:
+        pages->setCurrentIndex(RepeatPage);
+        repeat->setCurrentIndex(k ? std::clamp(repeat_times(*k) - 2, 0, kMaxRepeats - 2) : 0);
         break;
     case ChangeKind::Skip:
     case ChangeKind::Redirect: {
@@ -716,8 +784,21 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
     auto &o = options[size_t(row)];
     ChangeKind kind = o.kind;
     std::vector<uint8_t> value;
+    Change c;
     switch (o.kind)
     {
+    case ChangeKind::Repeat: {
+        std::string why_not;
+        auto again = source.repeatChange(function.f.entry, repeat->currentData().toInt(), why_not);
+        if (!again)
+        {
+            why = QString::fromStdString(why_not);
+            return std::nullopt;
+        }
+        c = *again;
+        value = c.value;
+        break;
+    }
     case ChangeKind::Number:
         value = number_bytes(o, uint32_t(number->value()));
         if (swap_math->isVisible() && swap_math->isChecked())
@@ -754,7 +835,6 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
         }
         break;
     }
-    Change c;
     c.function = function.f.entry;
     c.at = o.at;
     c.kind = kind;
@@ -810,6 +890,7 @@ void FunctionEditor::putBack()
     c.at = o.at;
     c.was = source.romClean(o.at, o.length);
     c.value = source.romNow(o.at, o.length);
+    c.kind = o.kind;
     if (c.value == c.was)
         return say(tr("It's the game's own instruction already."));
     auto err = source.applyChange(c, false);

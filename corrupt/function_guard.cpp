@@ -81,8 +81,12 @@ HotMask own_bytes(const Recipe &recipe, const std::vector<uint32_t> &window_off,
         own.add(Target::ROM, e);
     for (auto *list : { &recipe.changes, &window_changes })
         for (auto &c : *list)
+        {
             for (size_t i = 0; i < c.value.size(); i++)
                 own.add(Target::ROM, uint32_t(c.at + i));
+            for (size_t i = 0; i < c.stub.size(); i++)
+                own.add(Target::ROM, uint32_t(c.stub_at + i));
+        }
     return own;
 }
 

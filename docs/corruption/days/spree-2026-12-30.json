@@ -1,0 +1,48 @@
+{
+ "date": "2026-12-30",
+ "title": "Five hours, 30 December",
+ "lead": "New ways to corrupt a game, and tools for finding and sharing the good ones, on the branch spree-2026-12-30. A card for each piece: open it for the clip, how it was tested, and a question for you. Nothing is on master until you say so.",
+ "log": [
+  [
+   "08:33",
+   "Started. Branch spree-2026-12-30 from the latest master, in a folder of its own."
+  ],
+  [
+   "08:53",
+   "Run a function twice works on real games. Measured on 77 functions."
+  ]
+ ],
+ "entries": [
+  {
+   "id": "run-it-twice",
+   "kind": "rom",
+   "state": "works",
+   "title": "Run a function twice",
+   "say": "The opposite of turning a function off: it runs again every time the game calls it. In Goof Troop you walk twice as fast.",
+   "videos": [
+    [
+     "twice-goof.mp4",
+     "Goof Troop, clean on the left. The same buttons on both sides: on the right one function runs twice, so the walk is faster and he leaves the first screen."
+    ],
+    [
+     "twice-fe4.mp4",
+     "Fire Emblem 4: the story scrolls at double speed."
+    ],
+    [
+     "twice-ff6.mp4",
+     "Final Fantasy 6: the opening camera runs ahead."
+    ]
+   ],
+   "shots": [
+    [
+     "twice-window.png",
+     "The first line of Change It is now the whole function. (The function here is the test's made-up one.)"
+    ]
+   ],
+   "still": 6.8,
+   "body": "## What it does\n\nOpen a function in **Workshop, Functions, Change It**. The first line is now *the whole function*, and it can run 2, 3 or 4 times at each call. It works live, on a button, on a timer and kept in a recipe, like the other changes. When a function can't do it, the window says why.\n\n## How it was tested\n\n77 busy functions on Goof Troop, Pocky & Rocky, FE4 and FF6, one at a time, 20 seconds each with no crash guard:\n\n| | Still moving | Looked different |\n|---|---|---|\n| Run twice | 72 of 77 | 14 |\n| Turned off | 64 of 77 | 28 |\n\nSo it is gentler than turning a function off, and shows something half as often. They find different things: in 8 cases only running it twice gave something you could see in a game that still moved.\n\n## What it can't do\n\nIt needs a little unused space in the same bank of the ROM. Goof Troop has none in one busy bank, so half of its busiest functions can't be repeated.\n\n## A bug fixed on the way\n\nThe crash guard could undo only half of a change to a function, leaving a broken instruction. It now undoes the whole change.",
+   "ask": "Merge it?",
+   "at": "08:53"
+  }
+ ]
+}

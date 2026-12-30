@@ -69,9 +69,12 @@ std::optional<std::vector<uint8_t>> redirect_bytes(const ChangeOption &o, uint32
 Change make_change(uint32_t function, const ChangeOption &o, ChangeKind kind, std::vector<uint8_t> value,
                    std::span<const uint8_t> clean_rom);
 
-// "number", "branch", "math", "skip", "redirect".
+// "number", "branch", "math", "skip", "redirect", "repeat".
 const char *change_kind_name(ChangeKind k);
 std::optional<ChangeKind> parse_change_kind(std::string_view name);
+
+// Whether two changes write some of the same bytes: only one of them can be on.
+bool changes_overlap(const Change &a, const Change &b);
 
 // A change is on while the ROM holds its value.
 bool change_on(const Change &c, const MemoryAccess &mem);

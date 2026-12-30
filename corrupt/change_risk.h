@@ -34,6 +34,7 @@ enum class Feed : uint8_t
     StackPath,    // the block it skips or loops over leaves the stack deeper or shallower
     ResultUsed,   // a skipped call whose result (A, X, Y, flags) the caller reads straight after
     ResultUnused, // a skipped call whose caller sets what it needs again
+    WholeFunction,// the function runs again at each call (#97)
     Unknown,      // the trail goes cold (a branch, a jump, or too far)
 };
 

@@ -7,6 +7,8 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include <QEventLoop>
+#include <QTimer>
 #include <QDir>
 #include <QLabel>
 #include <QPushButton>
@@ -27,6 +29,13 @@ W *child(QWidget &w, const char *name)
 QString message(QWidget &w)
 {
     return static_cast<ui::StatusLine *>(child<QWidget>(w, "message"))->text();
+}
+
+void wait(int ms)
+{
+    QEventLoop loop;
+    QTimer::singleShot(ms, &loop, &QEventLoop::quit);
+    loop.exec();
 }
 
 // The busy function, with two more near functions in its bank to call instead.
@@ -322,4 +331,64 @@ TEST_CASE("Try 5 s Ahead asks for this choice, waits, and shows what happened un
     e.src.on = false;
     e.editor->refresh();
     CHECK_FALSE(button->isEnabled());
+}
+
+TEST_CASE("Change It runs the whole function again (#97)")
+{
+    Editing e;
+    e.src.repeats = true;
+    FunctionEditor editor(e.src, e.src.rows[0]);
+    editor.show();
+    QApplication::processEvents();
+    auto t = child<QTableWidget>(editor, "lines");
+    REQUIRE(t->rowCount() == 6);
+    CHECK(t->item(0, 1)->text() == "the whole function");
+    CHECK(t->item(1, 1)->text() == "LDA #$04"); // the same address, after it
+    CHECK_FALSE(child<QLabel>(editor, "repeat_note")->isVisible());
+    t->selectRow(0);
+    QApplication::processEvents();
+    auto repeat = child<QComboBox>(editor, "repeat");
+    CHECK(repeat->isVisible());
+    CHECK(child<QLabel>(editor, "risk_note")->text().contains("four games"));
+    repeat->setCurrentIndex(1);
+    child<QPushButton>(editor, "apply")->click();
+    REQUIRE(e.src.applied.size() == 1);
+    auto &c = e.src.applied[0].first;
+    CHECK(c.kind == ChangeKind::Repeat);
+    CHECK(c.stub.size() == 3);
+    CHECK(c.at == 0x19EE);
+    e.src.runs = 3;
+    wait(700); // the window looks twice a second
+    if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+        editor.grab().save(QString::fromLocal8Bit(dir) + "/change-it-repeat.png");
+    child<QComboBox>(editor, "hotkey")->setCurrentIndex(4);
+    child<QPushButton>(editor, "keep")->click();
+    REQUIRE(e.src.kept_changes.size() == 1);
+    CHECK(e.src.kept_changes[0].hotkey == 4);
+    CHECK(e.src.kept_changes[0].stub_at == 0x7F00);
+    CHECK(t->item(0, 4)->text().contains("runs 3 times"));
+    CHECK(t->item(0, 4)->text().contains("kept, button 4"));
+    CHECK(t->item(1, 4)->text() == "moved, still runs");
+    // The first instruction's own line doesn't take the repeat for its change.
+    t->selectRow(1);
+    CHECK_FALSE(child<QPushButton>(editor, "forget")->isEnabled());
+    t->selectRow(0);
+    CHECK(child<QPushButton>(editor, "forget")->isEnabled());
+    child<QPushButton>(editor, "put_back")->click();
+    REQUIRE(e.src.applied.size() == 2);
+    CHECK_FALSE(e.src.applied[1].second);
+    CHECK(e.src.applied[1].first.kind == ChangeKind::Repeat);
+}
+
+TEST_CASE("Change It says why the whole function can't run twice (#97)")
+{
+    Editing e;
+    e.src.cant_repeat = "it begins with a branch";
+    FunctionEditor editor(e.src, e.src.rows[0]);
+    editor.show();
+    QApplication::processEvents();
+    CHECK(child<QTableWidget>(editor, "lines")->rowCount() == 5);
+    auto note = child<QLabel>(editor, "repeat_note");
+    CHECK(note->isVisible());
+    CHECK(note->text() == "The whole function can't run twice: it begins with a branch.");
 }

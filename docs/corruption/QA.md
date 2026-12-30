@@ -1534,3 +1534,14 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
    - [ ] The game starts over.
 5. Untick it, **Save**, pick another recipe and come back.
    - [ ] It's still unticked.
+
+## 96. Run a function twice (#97)
+Goof Troop, in a level, corruption on. Workshop, **Functions**, a function that runs every frame, **Change It…**
+1. Select the first line, *the whole function*, choose **Twice**, press **Apply**. Try a few functions.
+   - [ ] For some, something in the game goes faster or happens twice. *Now* says *runs 2 times*.
+2. Select the line of its first instruction and press **Apply**.
+   - [ ] It says that the whole function running again is in the way.
+3. Choose **4 times**, **Button 5**, **Keep in Recipe**. Press button 5 in the panel a few times.
+   - [ ] It goes on and off, and the game plays on.
+4. Open a function whose code begins with a branch.
+   - [ ] There is no such line; the text above the table says why it can't run twice.

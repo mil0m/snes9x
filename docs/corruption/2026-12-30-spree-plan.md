@@ -1,0 +1,66 @@
+# A day of new corruption: the spree of 30 December (#97 and on)
+
+**Status (2026-12-30):** on the branch `spree-2026-12-30`. Each piece has a card on the day page
+(`docs/corruption/days/spree-2026-12-30.json`, built by `tools/site/day_page.py`); Mikael says
+per card whether it goes to `master`. A section here per piece: the choices first, *How it went*
+after.
+
+## #97 Run a function twice
+
+The kill switch (#34) turns a function off. The opposite is just as valid: **the whole function
+runs again** each time the game calls it. Gravity is added twice, a timer counts double, an enemy
+takes two steps. The game does the wrong thing with its own working parts, so it should survive
+about as well as a switch does.
+
+- **How.** The function's first instructions (3 bytes or more) give way to a `JMP` to a *stub*: a
+  few new instructions in bytes the game doesn't use. The stub saves A, X, Y and the flags, runs
+  the function, puts the registers back as the caller had them, and runs it again. The second
+  run's result is what the caller gets. The instructions that gave way run from the stub.
+
+  ```
+  entry:  JMP stub
+  stub:   PHP; REP #$30; PHA; PHX; PHY           save
+          (for each extra run)
+          REP #$30; LDA 3,S; TAX; LDA 1,S; TAY   the registers as the caller had them
+          SEP #$20; LDA 7,S; PHA; REP #$20; LDA 6,S; PLP
+          JSR body                               PHK first when it returns with RTL
+          (then)
+          REP #$30; PLY; PLX; PLA; PLP
+  body:   the instructions that gave way; JMP entry+n
+  ```
+- **At the entry, not at a call.** One place catches every caller, jump tables included.
+- **Where the stub goes.** The same half bank as the function (`JMP` and `JSR` stay in their
+  bank), in the longest run of `$FF` or `$00` the code map has never seen used, locked bytes and
+  other stubs left out.
+- **When it can't.** Said in words: called both near and long; a branch among its first
+  instructions, or back into them; it reads or drops its caller's stack; no free bytes. Those are
+  what a static look can tell.
+- **It is a change (#60)** of a new kind, `repeat`, with its stub beside it, so the hotkey, the
+  timer, *Keep in Recipe*, the guard, the blame and *Try 5 s Ahead* are the ones that exist. The
+  stub is written before the entry and stays when the change is put back: the CPU may be in it.
+- **In the app:** the first line of *Change It…*, *the whole function*: runs twice, 3 or 4 times.
+
+**The bar, set before the numbers** (`corrupt-smoke --repeat`): on Goof Troop, Pocky & Rocky, FE4
+and FF6, single functions of the 64 busiest run twice for 20 s from the same moment, unguarded,
+against the same function switched off and a clean run. It's worth having if it keeps the game
+moving at least about as often as the switch, and the picture ends up different from clean in a
+good share of the runs. How many functions can't be repeated, and why, is reported too.
+
+### How it went (2026-12-30)
+
+`corrupt-smoke --repeat 24` on the four games, 77 functions, one at a time, 20 s each:
+
+| | Still moving | Picture visibly different | Both |
+|---|---|---|---|
+| Run twice | 72 of 77 | 14 | 9 |
+| Switched off | 64 of 77 | 28 | 16 |
+
+- **The first half of the bar is met, the second only partly.** It is gentler than a switch, and
+  shows half as often. Many functions set things rather than add to them, and setting twice is the same.
+- **It finds other things.** In 8 runs only *twice* moved and showed, in 15 only *off*. What it
+  shows is speed: Goof Troop's walk, FE4's scrolling story and FF6's opening camera go faster.
+- **Can't be repeated:** 70 of the 256 busiest. 44 of them because their bank has no unused bytes
+  (32 on Goof Troop alone), 17 begin with a branch, 9 for the other reasons.
+- **Fixed on the way:** the crash guard could put back half of a change's bytes. A blamed change
+  now goes back whole.
+- The scenes are the pseudo-player's, not picked ones.

@@ -104,6 +104,7 @@ const char *change_words(ChangeKind k)
     case ChangeKind::Math: return "a math step";
     case ChangeKind::Skip: return "a skipped call";
     case ChangeKind::Redirect: return "a call sent elsewhere";
+    case ChangeKind::Repeat: return "runs again at each call";
     }
     return "a change";
 }

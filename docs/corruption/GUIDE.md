@@ -936,7 +936,10 @@ that kind of change does to the game:
   or *always*, or *never*;
 - **a sum**: `ADC` ⇄ `SBC`, `INC` ⇄ `DEC`, `ASL` ⇄ `LSR`…: the speed goes the other way;
 - **a call**: skipped, or sent to another function of the game: the enemy runs the player's
-  movement.
+  movement;
+- **the whole function** (the first line): it runs 2, 3 or 4 times each time the game calls it.
+  What it adds is added twice, so things speed up: in Goof Troop the walk, in FE4 the scrolling
+  story. Some functions can't, and the text above the lines says why.
 
 **Apply** changes it at the next frame (corruption on); **Put Back** undoes it. **Keep in
 Recipe** keeps it, on a button that toggles it if you like, starting on or not, and with a

@@ -1,6 +1,7 @@
 #include "CorruptionSession.hpp"
 #include <span>
 #include "corrupt/change_risk.h"
+#include "corrupt/function_repeat.h"
 #include "EmuConfig.hpp"
 #include "corrupt/hook.h"
 #include "corrupt/chips.h"
@@ -2599,6 +2600,8 @@ std::string CorruptionSession::flipFunction(uint32_t entry)
                 return "it's called both near and long";
             if (entry >= rom.clean().size() || rom.locked_mask().is_hot(Target::ROM, entry))
                 return "that byte can't be changed";
+            if (uint8_t now = memory.read(Target::ROM, entry); now != ret && now != rom.clean()[entry])
+                return "a change has its first instruction: put that back first, in Change It";
             engine.flip_function(entry, ret, rom.clean()[entry]);
             if (std::find(window_off.begin(), window_off.end(), entry) == window_off.end())
                 window_off.push_back(entry); // in play while it's off (#58)
@@ -2697,6 +2700,90 @@ std::vector<FeedReading> CorruptionSession::changeFeeds(uint32_t entry)
     return out;
 }
 
+std::vector<Change> CorruptionSession::allChanges() const
+{
+    auto all = engine.recipe().changes;
+    all.insert(all.end(), window_changes.begin(), window_changes.end());
+    return all;
+}
+
+std::string CorruptionSession::changeInTheWay(const Change &c, bool kept)
+{
+    for (auto &o : kept ? engine.recipe().changes : allChanges())
+    {
+        if (!changes_overlap(c, o) || (kept ? o.at == c.at : !change_on(o, memory)))
+            continue;
+        if (!kept && o.at == c.at && o.value.size() == c.value.size())
+            continue; // the very same bytes: one takes the other's place whole
+        if (o.kind == ChangeKind::Repeat)
+            return "it's in the way of the whole function running again: put that back first";
+        return "another change there is in the way: put that back first";
+    }
+    return {};
+}
+
+std::optional<Change> CorruptionSession::repeatChange(uint32_t entry, int times, std::string &why)
+{
+    std::lock_guard lock(mutex);
+    why.clear();
+    auto body = bodies.find(entry);
+    if (!game_loaded || body == bodies.end())
+        return std::nullopt;
+    auto functions = call_log.functions();
+    auto f = std::find_if(functions.begin(), functions.end(), [&](const Function &g) { return g.entry == entry; });
+    if (f == functions.end())
+        return std::nullopt;
+    auto all = allChanges();
+    TakenBytes taken;
+    for (auto &c : all)
+    {
+        if (c.kind != ChangeKind::Repeat)
+            continue;
+        if (c.function == entry && repeat_times(c) == times)
+        {
+            Change again = c; // the stub it has already
+            again.hotkey = 0;
+            again.every = again.for_frames = 0;
+            return again;
+        }
+        taken.push_back({ c.stub_at, uint32_t(c.stub_at + c.stub.size() - 1) });
+    }
+    auto flags = code_map.combined().flags();
+    for (int tries = 0; tries < 16; tries++)
+    {
+        auto plan = plan_repeat(*f, body->second, times, rom.clean(), flags, rom_where, rom.locked_mask(), taken);
+        if (!plan.change)
+        {
+            why = plan.why;
+            return std::nullopt;
+        }
+        // Something else may be there by now: another stub that was put back, or corrupted filler.
+        auto &c = *plan.change;
+        bool free = true, ours = true;
+        for (size_t i = 0; i < c.stub.size(); i++)
+        {
+            uint8_t now = memory.read(Target::ROM, uint32_t(c.stub_at + i));
+            free &= now == rom.clean()[c.stub_at + i];
+            ours &= now == c.stub[i];
+        }
+        if (free || ours)
+            return plan.change;
+        taken.push_back({ c.stub_at, uint32_t(c.stub_at + c.stub.size() - 1) });
+    }
+    why = "its bank has no unused bytes left for it";
+    return std::nullopt;
+}
+
+int CorruptionSession::runsNow(uint32_t entry)
+{
+    std::lock_guard lock(mutex);
+    if (game_loaded)
+        for (auto &c : allChanges())
+            if (c.kind == ChangeKind::Repeat && c.function == entry && change_on(c, memory))
+                return std::max(1, repeat_times(c));
+    return 1;
+}
+
 std::vector<uint8_t> CorruptionSession::romBytes(uint32_t at, size_t n, bool clean)
 {
     std::lock_guard lock(mutex);
@@ -2724,7 +2811,9 @@ std::string CorruptionSession::applyChange(const Change &c, bool on)
     for (size_t i = 0; i < c.was.size(); i++)
         if (rom.clean()[c.at + i] != c.was[i] || rom.locked_mask().is_hot(Target::ROM, uint32_t(c.at + i)))
             return "those bytes can't be changed";
-    engine.flip_bytes({ c.at, c.value, c.was, on ? Engine::Flip::How::On : Engine::Flip::How::Off });
+    if (auto why = changeInTheWay(c, false); !why.empty())
+        return why;
+    engine.flip_bytes(Engine::flip_of(c, on ? Engine::Flip::How::On : Engine::Flip::How::Off));
     std::erase_if(window_changes, [&](const Change &w) { return w.at == c.at; });
     if (on)
         window_changes.push_back(c); // in play while it's on (#58)
@@ -2742,6 +2831,8 @@ std::string CorruptionSession::tryChange(const Change &c)
     for (size_t i = 0; i < c.was.size(); i++)
         if (rom.clean()[c.at + i] != c.was[i] || rom.locked_mask().is_hot(Target::ROM, uint32_t(c.at + i)))
             return "those bytes can't be changed";
+    if (auto why = changeInTheWay(c, false); !why.empty())
+        return why;
     pending_try = c;
     return {};
 }
@@ -3077,6 +3168,8 @@ std::string CorruptionSession::keepChange(const Change &c)
         return "No game loaded";
     if (c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > rom.clean().size())
         return "that change doesn't fit the ROM";
+    if (auto why = changeInTheWay(c, true); !why.empty())
+        return why;
     if (!has_recipe)
         newRecipeLocked({});
     Change kept = c;
@@ -3313,12 +3406,12 @@ void CorruptionSession::rebuildGuard()
     // Your own bytes stay as you made them: the recipe's, and what the window did.
     HotMask own = own_bytes(engine.recipe(), window_off, window_changes);
     // A crash blamed on a change you made goes back to before the game first ran it.
-    std::vector<uint32_t> changed_by_you;
-    for (const std::vector<Change> *list : { &engine.recipe().changes, static_cast<const std::vector<Change> *>(&window_changes) })
-        for (auto &c : *list)
-            for (size_t i = 0; i < c.value.size(); i++)
-                changed_by_you.push_back(uint32_t(c.at + i));
-    rom_blame.set_own(changed_by_you);
+    auto changed_by_you = engine.recipe().changes;
+    changed_by_you.insert(changed_by_you.end(), window_changes.begin(), window_changes.end());
+    rom_blame.set_changes(changed_by_you);
+    for (auto &[first, last] : stub_bytes(changed_by_you)) // a repeat's stub is the function's too (#97)
+        for (uint32_t o = first; o <= last; o++)
+            mask.add(Target::ROM, o);
     if (const uint8_t *now = memory.data(Target::ROM))
     {
         auto fix = guard_cleanup(mask, own, rom.clean(), { now, size });

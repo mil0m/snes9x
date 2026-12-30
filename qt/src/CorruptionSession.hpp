@@ -284,6 +284,9 @@ class CorruptionSession
     // Change a function (#60): see FunctionSource. Applying needs corruption on, like a flip.
     std::vector<corrupt::ChangeOption> changeOptions(uint32_t entry);
     std::vector<corrupt::FeedReading> changeFeeds(uint32_t entry); // #77, in changeOptions' order
+    // The change that makes the function run `times` times at each call (#97), or why it can't.
+    std::optional<corrupt::Change> repeatChange(uint32_t entry, int times, std::string &why);
+    int runsNow(uint32_t entry); // at each call: 1, or what a repeat change that's on makes it
     std::vector<uint8_t> romBytes(uint32_t at, size_t n, bool clean);
     std::optional<std::vector<uint8_t>> redirectBytes(const corrupt::ChangeOption &o, uint32_t entry);
     std::string applyChange(const corrupt::Change &c, bool on);
@@ -419,6 +422,10 @@ class CorruptionSession
     void watchTouched();
     void saveStateLog();
     corrupt::CallKeeper call_log;           // ...and calls (#26): the functions kill switches turn off
+    // The changes there are, the recipe's and the window's; and why `c` can't go where another change
+    // that's on (or, `kept`, in the recipe) has some of the same bytes. The mutex is held.
+    std::vector<corrupt::Change> allChanges() const;
+    std::string changeInTheWay(const corrupt::Change &c, bool kept);
     corrupt::FunctionBodies bodies;         // each function's code (#58), from everyone's map, every few seconds
     uint64_t bodies_print = ~uint64_t(0);
     corrupt::FunctionNames names;           // everyone's names for the functions (#59)

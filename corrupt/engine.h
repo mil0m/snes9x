@@ -207,7 +207,12 @@ class Engine
         std::vector<uint8_t> off;
         How how = How::Toggle;
         bool ours_only = false; // On/Off only over bytes holding `on` or `off` (a timer's flips)
+        // Written before `on` and left there after: a repeat's stub (#97). Only over filler (one
+        // byte again and again) or itself; else the flip doesn't happen.
+        uint32_t stub_at = 0;
+        std::vector<uint8_t> stub;
     };
+    static Flip flip_of(const Change &c, Flip::How how = Flip::How::Toggle, bool ours_only = false);
     void flip_function(uint32_t entry, uint8_t ret, uint8_t clean);
     void flip_bytes(Flip f); // a change (#60): queued like a switch's flip
     // Flips asked for and not done yet (a snapshot doesn't hold them; a run ahead must).
