@@ -1085,6 +1085,36 @@ void CorruptionDock::tour(const QString &dir)
             CorruptionSession::get().removeRule(CorruptionSession::get().status().rules.size() - 1);
         openWorkshop(WorkshopPage::Functions);
     });
+    // A rule that picks from the functions that show finds them out by itself (#107).
+    steps->push_back([=] { load(":/corruption-examples/rom-skipped-beats.json"); });
+    for (int i = 0; i < 12; i++)
+        steps->push_back([] {});
+    steps->push_back([=, this] {
+        cockpit->refresh();
+        shot(cockpit, "17r-cockpit-skipped-beats");
+        auto status = CorruptionSession::get().status();
+        auto e = CorruptionSession::get().effects();
+        size_t showing = 0;
+        for (auto &r : CorruptionSession::get().functions())
+            showing += r.effect && shows_and_goes_on(*r.effect);
+        log(QString("skipped beats: %1 bytes changed now, %2 crashes, %3 functions show, finding %4 (%5 of %6)")
+                .arg(status.rom_changed)
+                .arg(status.crashes)
+                .arg(showing)
+                .arg(e.looking ? "on" : "done")
+                .arg(e.tried)
+                .arg(e.of));
+        if (!status.rules.empty())
+        {
+            SizedMemory sizes;
+            sizes.sizes = status.sizes;
+            RuleEditor editor(status.rules[0], CorruptionSession::get().regions(), sizes, this);
+            editor.show();
+            editor.adjustSize();
+            shot(&editor, "17s-rule-editor-showing");
+        }
+        load(":/corruption-examples/gentle-wram-noise.json");
+    });
     // What does each function do (#106), in the same scene.
     steps->push_back([=, this] {
         workshop->functionsPage()->refresh();

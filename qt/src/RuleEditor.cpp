@@ -1035,7 +1035,7 @@ void RuleEditor::buildForm()
     auto kill_page = page(f);
     f->addRow(hint_label(tr("Each picked function of the game gets a return at its start, so the game skips it: "
                             "gravity, collision, an enemy's brain. Picked from the functions it has seen the game "
-                            "call, the busiest first. Play a while first; the Functions window lists them."),
+                            "call, so play a while first; the Functions page lists them."),
                          kill_page));
     kill_from = new QComboBox(kill_page);
     kill_from->setObjectName("kill_from");
@@ -1050,12 +1050,13 @@ void RuleEditor::buildForm()
     kill_back = new CompactSpinBox(kill_page);
     kill_back->setObjectName("kill_back");
     kill_back->setRange(0, 600);
-    kill_back->setDecimals(1);
+    kill_back->setDecimals(2); // down to a single frame, 0.02 s (#105)
     kill_back->setSingleStep(1);
     kill_back->setSuffix(tr(" s"));
     kill_back->setSpecialValueText(tr("Never: they stay off"));
     kill_back->setToolTip(tr("Each function comes back on after this long. With a trigger every 10 s and 5 s here, "
-                             "a different function is missing half the time."));
+                             "a different function is missing half the time. 0.02 s is one frame: with a trigger "
+                             "every frame, functions are skipped now and then."));
     f->addRow(tr("Back on after"), kill_back);
 
     // Script ops (#44).
@@ -1671,8 +1672,8 @@ void RuleEditor::load(const Rule &r)
         break;
     case OpType::Kill:
         kill_from->setCurrentIndex(op.any ? 1 : op.showing ? 2 : 0);
-        if (op.put_back) // under a tenth isn't "never"
-            kill_back->setValue(std::max(0.1, op.put_back / 60.0));
+        if (op.put_back) // a frame isn't "never"
+            kill_back->setValue(std::max(0.02, op.put_back / 60.0));
         else
             kill_back->setValue(0);
         kill_back_shown = kill_back->value();

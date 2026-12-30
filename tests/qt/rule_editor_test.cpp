@@ -1094,6 +1094,34 @@ TEST_CASE("under Strength, a line says what the rule does at it, times all rules
     CHECK(note->text().contains("1 in 4 of its chances"));
 }
 
+TEST_CASE("turning functions off: what it picks from, and back on after a single frame (#105, #107)")
+{
+    SizedMemory sizes;
+    Rule rule;
+    rule.name = "skips";
+    rule.range = { Target::ROM, 0, 0x7FFF };
+    rule.op.type = OpType::Kill;
+    rule.op.put_back = 1;
+    rule.op.showing = true;
+    RuleEditor e(rule, {}, sizes);
+    e.show();
+    auto from = child<QComboBox>(e, "kill_from");
+    auto back = child<QDoubleSpinBox>(e, "kill_back");
+    CHECK(from->currentIndex() == 2);
+    CHECK(back->value() == doctest::Approx(0.02));
+    CHECK(e.rule().op.showing);
+    CHECK(e.rule().op.put_back == 1);
+    back->setValue(0);
+    CHECK(e.rule().op.put_back == 0);
+    back->setValue(0.02);
+    CHECK(e.rule().op.put_back == 1);
+    from->setCurrentIndex(1);
+    CHECK(e.rule().op.any);
+    CHECK_FALSE(e.rule().op.showing);
+    from->setCurrentIndex(0);
+    CHECK_FALSE(e.rule().op.any);
+}
+
 TEST_CASE("script ops pick an engine of the game's, or any; without one the page says to play a while (#44)")
 {
     SizedMemory sizes;
