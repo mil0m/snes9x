@@ -864,6 +864,7 @@ void RuleEditor::buildForm()
     follow_high = spin(follow_page, "follow_high", 0, 65535);
     follow_times = new QDoubleSpinBox(follow_page);
     follow_times->setObjectName("follow_times");
+    follow_times->setDecimals(4); // a sixteenth is 0.0625 (#104)
     follow_times->setRange(-16, 16);
     follow_times->setSingleStep(0.5);
     follow_area->setToolTip(tr("The number in the game to follow: a value you named for this game, or any address. "
@@ -1626,6 +1627,7 @@ void RuleEditor::load(const Rule &r)
         follow_low->setValue(op.low.value_or(0));
         follow_high->setValue(op.high.value_or(op.width == 2 ? 0xFFFF : 0xFF));
         follow_times->setValue(op.amount);
+        follow_times_shown = follow_times->value();
         break;
     case OpType::Freeze:
         select(freeze_mode, op.value ? "value" : "hit");
@@ -2021,15 +2023,19 @@ RuleEditor::Built RuleEditor::build() const
         op.amount = 1;
         op.max = 255;
         if (op.follow == FollowHow::Moves)
-            op.amount = follow_times->value();
+            op.amount = follow_times->value() == follow_times_shown ? original.op.amount : follow_times->value();
         if (op.follow == FollowHow::Scaled)
         {
             op.min = follow_min->value();
             op.max = follow_max->value();
             if (!follow_learn->isChecked())
             {
-                op.low = follow_low->value();
-                op.high = follow_high->value();
+                // A file may give only one end and learn the other: it stays that way until its field is changed.
+                bool one = original.op.type == OpType::Follow && !original.op.low != !original.op.high;
+                if (!one || original.op.low || follow_low->value() != 0)
+                    op.low = follow_low->value();
+                if (!one || original.op.high || follow_high->value() != (original.op.width == 2 ? 0xFFFF : 0xFF))
+                    op.high = follow_high->value();
             }
         }
         break;

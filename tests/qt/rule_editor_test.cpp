@@ -118,10 +118,17 @@ std::vector<Rule> sample_rules()
     r.op = { .type = OpType::Follow, .min = 200, .max = -3, .width = 1, .amount = 1, .from = AddressRange{ Target::WRAM, 0x123, 0x123 } };
     rules.push_back(r);
     r.op.low = 4;
+    rules.push_back(r); // the high end is learned
     r.op.high = 90;
+    rules.push_back(r);
+    r.op.low.reset();
     rules.push_back(r);
     r.op = { .type = OpType::Follow, .max = 255, .width = 2, .amount = -1.5, .from = AddressRange{ Target::WRAM, 0x123, 0x124 },
              .follow = FollowHow::Moves };
+    rules.push_back(r);
+    r.op.amount = 1.0 / 16; // a character's steps in sixteenths (#104)
+    rules.push_back(r);
+    r.op.amount = 0.00390625; // finer than the field shows
     rules.push_back(r);
     r.op.follow = FollowHow::Same;
     r.op.amount = 1;

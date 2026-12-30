@@ -210,12 +210,13 @@ struct FakeControl : CorruptionControl
         return {};
     }
     void stopMoment() override { call("stop moment"); }
-    std::string renameMoment(const std::filesystem::path &path, const std::string &name) override
+    std::string renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now) override
     {
+        now = path.parent_path() / (name + ".s9xmoment");
         call("rename " + path.filename().string() + " to " + name);
         for (auto &m : moment_list)
             if (m.path == path)
-                m.name = name;
+                m.name = name, m.path = now;
         return {};
     }
     std::string deleteMoment(const std::filesystem::path &path) override

@@ -103,7 +103,7 @@ struct FakeFunctions : FunctionSource
     // Both answered: without the first the game's picture has a black square, the second does nothing.
     void effects_found()
     {
-        looking = { .tried = 2, .of = 2, .looks = looking.looks + 1 };
+        looking = { .tried = 2, .of = 2, .different = 1, .looks = looking.looks + 1 };
         FunctionEffect a{ .entry = rows[0].f.entry, .kind = FunctionEffect::Shows, .apart = 0.013, .from = 10, .sound = true };
         a.without.w = a.with.w = 256, a.without.h = a.with.h = 224;
         a.without.rgb.assign(256 * 224 * 3, 200);

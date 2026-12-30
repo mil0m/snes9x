@@ -1,7 +1,9 @@
 #include "engine.h"
+#include "function_change.h"
 #include "recipe_areas.h"
 
 #include <algorithm>
+#include <utility>
 #include <cmath>
 
 namespace corrupt
@@ -109,6 +111,47 @@ void Engine::put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess
             mem.read(b.write.target, b.write.offset) == b.write.new_value)
             mem.write(b.write.target, b.write.offset, b.write.old_value);
     std::erase_if(backs, [&](const RuleRuntime::PutBack &b) { return b.frame <= frame; });
+}
+
+void Engine::forget_put_backs()
+{
+    left_put_backs.clear();
+    for (auto &rt : runtimes)
+        rt.put_backs.clear();
+}
+
+void Engine::put_back_all(MemoryAccess &mem)
+{
+    auto all = std::exchange(left_put_backs, {});
+    for (auto &rt : runtimes)
+    {
+        all.insert(all.end(), rt.put_backs.begin(), rt.put_backs.end());
+        rt.put_backs.clear();
+    }
+    for (auto &b : all)
+        b.frame = 0;
+    put_back_due(all, mem);
+}
+
+bool Engine::change_in(const Change &c, const MemoryAccess &mem) const
+{
+    if (change_on(c, mem))
+        return true;
+    if (c.value.empty() || c.at + c.value.size() > mem.size(Target::ROM))
+        return false;
+    std::vector<uint8_t> now;
+    for (size_t i = 0; i < c.value.size(); i++)
+        now.push_back(mem.read(Target::ROM, uint32_t(c.at + i)));
+    auto under = [&](const std::vector<RuleRuntime::PutBack> &backs) {
+        for (auto &b : backs)
+            if (b.write.target == Target::ROM && b.write.offset >= c.at && b.write.offset - c.at < now.size() &&
+                now[b.write.offset - c.at] == b.write.new_value)
+                now[b.write.offset - c.at] = b.write.old_value;
+    };
+    under(left_put_backs);
+    for (auto &rt : runtimes)
+        under(rt.put_backs);
+    return now == c.value;
 }
 
 std::optional<size_t> Engine::rule_index(uint64_t id) const
@@ -919,6 +962,8 @@ void Engine::swap_timeline(EngineTimeline &t)
 
 void Engine::on_frame(MemoryAccess &real)
 {
+    if (!is_active)
+        put_back_all(real); // turned off for a moment, not for good (#105)
     if (!is_active || waiting())
         return;
 
@@ -982,6 +1027,12 @@ void Engine::on_frame(MemoryAccess &real)
     };
     FilteredMemory filtered(real, is_vetoed);
     MemoryAccess &mem = vetoes_now ? static_cast<MemoryAccess &>(filtered) : real;
+
+    // What rules turned off for a while comes back on first (#61, not a rule's write): a flip below
+    // would find neither the change nor the game's own bytes under a skipped function (#105).
+    put_back_due(left_put_backs, mem); // of rules edited or removed since
+    for (auto &rt : runtimes)
+        put_back_due(rt.put_backs, mem);
 
     // Kill switches and changes first: the frame runs with them as asked.
     for (auto &f : flipping)
@@ -1050,12 +1101,9 @@ void Engine::on_frame(MemoryAccess &real)
         rebuild_held_bytes();
     }
 
-    put_back_due(left_put_backs, mem); // of rules edited or removed since
     for (uint32_t i = 0; i < current.rules.size(); i++)
     {
         auto &rule = current.rules[i];
-        // A kill's functions put back on when their time is up (#61): not a rule's write.
-        put_back_due(runtimes[i].put_backs, mem);
         // Revert (UX-21): the rule's changes put back, newest first, and no firing this frame.
         auto &map_state = runtimes[i].map;
         auto &record = runtimes[i].revert;

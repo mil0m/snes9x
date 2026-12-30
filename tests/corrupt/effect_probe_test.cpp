@@ -90,7 +90,7 @@ std::vector<FunctionToTry> all()
 {
     std::vector<FunctionToTry> f;
     for (uint32_t i = 0; i < 6; i++)
-        f.push_back({ i * 16, kReturn });
+        f.push_back({ i * 16, { kReturn } });
     return f;
 }
 } // namespace
@@ -141,6 +141,22 @@ TEST_SUITE("effect probe")
         }
     }
 
+    TEST_CASE("a patch of several bytes is put in whole and taken out whole (#108)")
+    {
+        Toy toy;
+        auto rom = toy.rom;
+        EffectProbe probe;
+        // Over function 1 and up to the last byte; one that doesn't fit isn't tried.
+        REQUIRE(probe.start(toy, { { 15, { 1, 2, 3 } }, { 0xFE, { 9, 9 } }, { 0xFF, { 9, 9 } } }, toy.rom));
+        CHECK(probe.of() == 2);
+        while (!probe.step(toy, toy.rom, {}, 7))
+            CHECK(toy.rom == rom);
+        CHECK(toy.rom == rom);
+        CHECK(probe.effects[0].entry == 15);
+        CHECK(probe.effects[0].kind == FunctionEffect::Shows);
+        CHECK(probe.effects[1].kind == FunctionEffect::Nothing);
+    }
+
     TEST_CASE("the game and its ROM go on changing between two steps; the answers stay the same")
     {
         Toy toy;
@@ -181,7 +197,7 @@ TEST_SUITE("effect probe")
         CHECK(probe.effects.empty());
         CHECK_FALSE(probe.looking());
         toy.broken = false;
-        CHECK(probe.start(toy, { { 0x9000, kReturn } }, toy.rom)); // past the end: nothing to try
+        CHECK(probe.start(toy, { { 0x9000, { kReturn } } }, toy.rom)); // past the end: nothing to try
         while (!probe.step(toy, toy.rom, {}, 1000))
             ;
         CHECK(probe.effects.empty());

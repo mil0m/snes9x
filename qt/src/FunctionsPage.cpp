@@ -872,6 +872,14 @@ void FunctionsPage::updateRows()
             shown[i] = *it->second;
             fill(int(i), shown[i]);
         }
+    // Its rule's Strength may have been changed in the panel, or the rule taken out (#105).
+    if (int row = selectedRow(); row >= 0 && !skip_slider->isSliderDown() && skip_slider->value() != shown[size_t(row)].skips)
+    {
+        QSignalBlocker block(skip_slider);
+        int skips = shown[size_t(row)].skips;
+        skip_slider->setValue(skips);
+        skip_text->setText(skips ? tr("%1% of frames").arg(skips) : tr("Never"));
+    }
     if (std::exchange(without_grew, false))
         table->resizeColumnToContents(Without);
     if (in_play_grew) // a switch kept or a function protected since the last re-sort
@@ -911,13 +919,10 @@ void FunctionsPage::updateEffects()
         return; // finished before the page was here
     table->resizeColumnToContents(Without);
     applyFilter(); // "Does something" has more to show now
-    size_t doing = 0;
-    for (auto &r : shown)
-        doing += shows(r, ShowEffect);
     if (!e.news.empty())
         say(QString::fromStdString(e.news), int(ui::Tone::Warning));
-    else
-        say(tr("Tried %1. Without %2 of them something was different: choose Does something in the list above.").arg(e.of).arg(doing),
+    else if (e.of) // else another game was loaded meanwhile
+        say(tr("Tried %1. Without %2 of them something was different: choose Does something in the list above.").arg(e.of).arg(e.different),
             int(ui::Tone::Ok));
 }
 

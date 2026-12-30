@@ -83,6 +83,19 @@ const CauseRunner::Answer *CauseRunner::answer(const std::filesystem::path &mome
     return it == answers.end() ? nullptr : &it->second;
 }
 
+void CauseRunner::renamed(const std::filesystem::path &from, const std::filesystem::path &to)
+{
+    if (from == to)
+        return;
+    if (auto node = answers.extract(from))
+    {
+        node.key() = to;
+        answers.insert(std::move(node));
+    }
+    if (asked == from)
+        asked = to; // it read the file when it began
+}
+
 void CauseRunner::readLines()
 {
     pending += process->readAll();
@@ -119,7 +132,7 @@ void CauseRunner::finished(bool ok)
         dirs.push_back(std::move(dir)); // the files stay until the app closes
     }
     else
-        err = last_line.isEmpty() ? tr("It stopped unexpectedly") : last_line;
+        failed = moment, err = last_line.isEmpty() ? tr("It stopped unexpectedly") : last_line;
     dir.reset();
     if (changed)
         changed();

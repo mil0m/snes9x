@@ -156,9 +156,9 @@ void SessionControl::keepMoment() { session().keepMoment(); }
 std::vector<MomentInfo> SessionControl::moments() { return session().moments(); }
 std::string SessionControl::playMoment(const std::filesystem::path &path) { return session().playMoment(path); }
 void SessionControl::stopMoment() { session().stopMoment(); }
-std::string SessionControl::renameMoment(const std::filesystem::path &path, const std::string &name)
+std::string SessionControl::renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now)
 {
-    return session().renameMoment(path, name);
+    return session().renameMoment(path, name, now);
 }
 std::string SessionControl::deleteMoment(const std::filesystem::path &path) { return session().deleteMoment(path); }
 std::vector<corrupt::Library::ExplorationEntry> SessionControl::explorations() { return session().explorations(); }

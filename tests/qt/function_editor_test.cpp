@@ -333,6 +333,18 @@ TEST_CASE("Try 5 s Ahead asks for this choice, waits, and shows what happened un
     CHECK_FALSE(button->isEnabled());
 }
 
+TEST_CASE("running three times already, that is what Change It shows and asks about: a second stub may not fit")
+{
+    Editing e;
+    e.src.repeats = true;
+    e.src.runs = 3;
+    e.editor->refresh();
+    auto t = child<QTableWidget>(*e.editor, "lines");
+    REQUIRE(t->item(0, 1)->text() == "the whole function");
+    t->selectRow(0);
+    CHECK(child<QComboBox>(*e.editor, "repeat")->currentData().toInt() == 3);
+}
+
 TEST_CASE("Change It runs the whole function again (#97)")
 {
     Editing e;

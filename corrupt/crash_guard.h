@@ -189,6 +189,7 @@ class CrashGuard
         uint64_t frame;
         std::vector<uint8_t> state;
         EngineSnapshot engine;
+        std::vector<Note> notes; // started, and not counted by the engine yet (#99)
     };
 
     GuardOutcome handle(const CrashVerdict &verdict, Engine &engine, CoreAccess &core);

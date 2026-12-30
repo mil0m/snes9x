@@ -252,7 +252,8 @@ class CorruptionControl
     virtual std::vector<corrupt::MomentInfo> moments() = 0; // this game's, newest first
     virtual std::string playMoment(const std::filesystem::path &path) = 0;
     virtual void stopMoment() = 0;
-    virtual std::string renameMoment(const std::filesystem::path &path, const std::string &name) = 0;
+    // Error or empty; `now`: where its file is from now on.
+    virtual std::string renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now) = 0;
     virtual std::string deleteMoment(const std::filesystem::path &path) = 0;
 
     // Explorations (#45, #46): what snes9x-explore found from a kept moment, everyone's, newest

@@ -83,6 +83,7 @@
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
 #include "corrupt/effect_probe.h"
+#include "corrupt/line_tries.h"
 #include "showing.h"
 #include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
@@ -1136,7 +1137,7 @@ int run_kill(int frames, int seeds, int count)
     {
         std::vector<FunctionToTry> asked;
         for (auto &f : functions)
-            asked.push_back({ f.entry, return_byte(f.type) });
+            asked.push_back({ f.entry, { return_byte(f.type) } });
         EffectProbe probe;
         headless::load_state(start);
         if (probe.start(access, asked, { Memory.ROM, size_t(Memory.CalculatedSize) }))
@@ -4899,7 +4900,7 @@ int run_effects(int count)
     std::vector<FunctionToTry> asked;
     auto functions = busiest(calls.functions(), size_t(count));
     for (auto &f : functions)
-        asked.push_back({ f.entry, return_byte(f.type) });
+        asked.push_back({ f.entry, { return_byte(f.type) } });
     std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
     std::vector<uint8_t> rom_before(live.begin(), live.end()), state_before = headless::save_state();
     auto t = std::chrono::steady_clock::now();
@@ -4933,6 +4934,99 @@ int run_effects(int count)
     for (int k = 0; k < 5; k++)
         printf(" %d %s", kinds[k], names[k]);
     printf("\n");
+    return 0;
+}
+
+// Every line of the functions that show (#108): each change the editor offers (a number to a quarter and
+// three times its size, the opposite branch, the other half of a pair, a call skipped), one at a time,
+// 150 frames ahead from one moment. How many show and go on. CORRUPT_STEER_PNG=<dir>: the pictures.
+int run_lines(int most)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto functions = calls.functions();
+    auto showing = showing_here(access, functions);
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    struct Try
+    {
+        uint32_t function;
+        ChangeOption o;
+        std::string what;
+        std::vector<uint8_t> bytes;
+    };
+    std::vector<Try> tries;
+    std::set<uint32_t> seen;
+    for (uint32_t entry : showing)
+    {
+        auto options = change_options(function_body(clean, map.flags(), entry, where), clean, map.flags(), where);
+        std::erase_if(options, [&](const ChangeOption &o) { return !seen.insert(o.at).second; });
+        for (auto &t : line_tries(options))
+        {
+            auto &o = options[t.option];
+            std::string what = change_kind_name(t.kind);
+            if (t.kind == ChangeKind::Number)
+                what = uint32_t(t.bytes[1] | (o.width == 2 ? t.bytes[2] << 8 : 0)) < o.value ? "less" : "more";
+            tries.push_back({ entry, o, what, t.bytes });
+        }
+    }
+    size_t offered = tries.size();
+    if (tries.size() > size_t(most))
+    {
+        Rng rng(7);
+        for (size_t i = tries.size(); i > 1; i--)
+            std::swap(tries[i - 1], tries[size_t(rng.range(0, int64_t(i) - 1))]);
+        tries.resize(size_t(most));
+    }
+    std::vector<FunctionToTry> asked;
+    for (auto &c : tries)
+        asked.push_back({ c.o.at, c.bytes });
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    auto t = std::chrono::steady_clock::now();
+    EffectProbe probe;
+    if (!probe.start(access, asked, live))
+        return 1;
+    while (!probe.step(access, live, {}, 1000000))
+        ;
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+    std::map<std::string, std::array<int, 5>> by;
+    for (size_t i = 0; i < probe.effects.size(); i++)
+    {
+        auto &c = tries[i];
+        auto &e = probe.effects[i];
+        by[c.what][size_t(e.kind)]++;
+        by["all"][size_t(e.kind)]++;
+        if (!shows_and_goes_on(e))
+            continue;
+        std::string name = hex(where.cpu_address(c.o.at).value_or(0));
+        printf("  $%s in $%s %-9s %-16s %5.1f%%%s\n", name.c_str(), hex(where.cpu_address(c.function).value_or(0)).c_str(), c.what.c_str(),
+               c.o.text.c_str(), 100 * e.apart, e.sound ? " and the sound" : "");
+        if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && !e.with.empty())
+        {
+            headless::write_png(std::string(dir) + "/" + name + "-" + c.what + "-with.png", e.with);
+            headless::write_png(std::string(dir) + "/" + name + "-" + c.what + "-without.png", e.without);
+        }
+    }
+    printf("lines    %zu of %zu changes in %zu functions tried, %.0f ms\n", probe.effects.size(), offered, showing.size(), ms);
+    for (auto &[what, k] : by)
+        printf("   %-9s %4d the same, %4d show, %4d only sound, %4d stand still, %4d crash\n", what.c_str(), k[FunctionEffect::Nothing],
+               k[FunctionEffect::Shows], k[FunctionEffect::Sound], k[FunctionEffect::Freezes], k[FunctionEffect::Crashes]);
     return 0;
 }
 
@@ -6640,6 +6734,8 @@ int main(int argc, char **argv)
         return run_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--kill")
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--lines")
+        return run_lines(argc > 6 ? atoi(argv[6]) : 400);
     if (argc > 5 && std::string(argv[5]) == "--effects")
         return run_effects(argc > 6 ? atoi(argv[6]) : 64);
     if (argc > 5 && std::string(argv[5]) == "--repeat")

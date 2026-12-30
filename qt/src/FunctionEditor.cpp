@@ -499,7 +499,11 @@ void FunctionEditor::refresh()
         feeds.assign(options.size(), FeedReading{});
     // The whole function first (#97), or why it can't run twice.
     std::string why_not;
-    if (auto c = source.repeatChange(function.f.entry, 2, why_not))
+    int runs = source.runsNow(function.f.entry); // the place it has now, when it has one: another may not fit beside it
+    for (auto &c : function.changes)
+        if (runs < 2 && c.kind == ChangeKind::Repeat)
+            runs = repeat_times(c);
+    if (auto c = source.repeatChange(function.f.entry, std::clamp(runs, 2, kMaxRepeats), why_not))
     {
         ChangeOption all;
         all.at = c->at;
@@ -723,7 +727,7 @@ void FunctionEditor::selectionChanged()
         break;
     case ChangeKind::Repeat:
         pages->setCurrentIndex(RepeatPage);
-        repeat->setCurrentIndex(k ? std::clamp(repeat_times(*k) - 2, 0, kMaxRepeats - 2) : 0);
+        repeat->setCurrentIndex(std::clamp((k ? repeat_times(*k) : source.runsNow(function.f.entry)) - 2, 0, kMaxRepeats - 2));
         break;
     case ChangeKind::Skip:
     case ChangeKind::Redirect: {

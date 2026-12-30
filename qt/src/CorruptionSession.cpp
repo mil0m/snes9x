@@ -453,6 +453,7 @@ void CorruptionSession::stateLoaded()
     player.stop();
     guard.reset();
     instant.drop();
+    access.set_notes_waiting({}); // of the moment before
     call_log.forget_now(); // what ran a moment ago is from another moment of the game
     RomTracer::forget_state_reads();
     ram_watch.skip();
@@ -617,8 +618,9 @@ void CorruptionSession::gameLoaded()
     engine.set_functions([this] { return call_log.functions(); }); // what kill ops pick from (#34)
     engine.set_showing([this] {                                    // or only those that show something (#107)
         std::vector<uint32_t> entries;
+        // Not the first few of a look that goes on: the rule would keep to those.
         for (auto &[entry, e] : effects_known)
-            if (shows_and_goes_on(*e))
+            if (!effects_asked && shows_and_goes_on(*e))
                 entries.push_back(entry);
         return entries;
     });
@@ -2054,8 +2056,14 @@ void CorruptionSession::steer(SteerAxis axis, int width)
     FrameGate::Frame frame(gate); // it plays frames: the window's thread waits as for any other
     std::lock_guard lock(mutex);
     steering = false;
-    if (!game_loaded || checking || running_ahead || (finder.started() && finder.bits()))
+    if (!game_loaded || (finder.started() && finder.bits()))
         return;
+    if (checking || running_ahead)
+    {
+        steer_failed = true;
+        steer_news = "The game was busy with something unseen just then. Press it again.";
+        return;
+    }
     SteerResult r;
     aside([&] {
         r = SteerProbe().press(access, { Memory.RAM, memory.size(Target::WRAM) },
@@ -2090,6 +2098,11 @@ void CorruptionSession::steer(SteerAxis axis, int width)
                      "little, unseen. Check it with Set Now, or try again somewhere with room to walk both ways.";
     else if (left)
         steer_news = "These move with you, but none stayed where it was put: they may all be copies.";
+    else
+    {
+        steer_failed = true;
+        steer_news = "Some places moved with the buttons, but none of them was still in the search.";
+    }
 }
 
 CastState CorruptionSession::castState()
@@ -2133,11 +2146,10 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
         return;
     std::span<uint8_t> flags{ code_map.mine().data(), code_map.mine().size() };
     std::span<uint8_t> ram{ Memory.RAM, memory.size(Target::WRAM) };
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
     bool ok = true, done = false;
     if (!cast_probe.looking())
     {
-        if (!access.picture(cast_picture, false))
-            cast_picture = {};
         cast_sizes = SnesCoreAccess::sprite_sizes();
         aside([&] {
             std::vector<uint8_t> before(flags.begin(), flags.end());
@@ -2146,14 +2158,31 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
             cast_you.clear();
             for (auto &s : SteerProbe().press(access, ram, flags).found)
                 cast_you.push_back(s.offset);
-            ok = cast_probe.start(access, reads, ram.size());
+            ok = cast_probe.start(access, reads, ram.size(), bytes);
+            // The picture the sprites are cut out of: drawn at the same frame they're looked at in, from the
+            // same instant. The screen may still hold another look's (#106) while the game is paused.
+            cast_picture = {};
+            std::vector<uint8_t> here;
+            if (!ok || !access.save_state_into(here))
+                return;
+            Pads held = access.pads();
+            access.begin_unseen();
+            access.set_pads({});
+            for (uint32_t f = 1, last = CastConfig{}.settle; f <= last; f++)
+                access.run_unseen_frame(f == last);
+            if (!access.picture(cast_picture, false))
+                cast_picture = {};
+            access.load_state(here);
+            access.end_unseen();
+            access.set_pads(held);
+            std::copy(before.begin(), before.end(), flags.begin());
         });
     }
     else
         aside([&] {
             auto until = std::chrono::steady_clock::now() + time;
             while (!done && std::chrono::steady_clock::now() < until)
-                done = cast_probe.step(access, ram, SnesCoreAccess::sprite_table, flags, 16);
+                done = cast_probe.step(access, ram, SnesCoreAccess::sprite_table, flags, 16, bytes);
         });
     cast_state.done = cast_probe.done();
     if (ok && !done)
@@ -2919,7 +2948,7 @@ std::string CorruptionSession::findEffectsLocked()
     effect_probe.stop();
     effects_asked = true;
     effects_state.looking = true;
-    effects_state.tried = effects_state.of = 0;
+    effects_state.tried = effects_state.of = effects_state.different = 0;
     effects_state.news.clear();
     return {};
 }
@@ -2974,7 +3003,7 @@ void CorruptionSession::effectsStep(std::chrono::milliseconds time)
                 running.push_back(f);
         std::vector<FunctionToTry> asked;
         for (auto &f : busiest(std::move(running), kMostEffects))
-            asked.push_back({ f.entry, return_byte(f.type) });
+            asked.push_back({ f.entry, { return_byte(f.type) } });
         effects_state.of = asked.size();
         bool any = !asked.empty();
         if (any && effect_probe.start(access, std::move(asked), bytes))
@@ -2993,9 +3022,13 @@ void CorruptionSession::effectsStep(std::chrono::milliseconds time)
     });
     double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
+    size_t different = 0;
+    for (size_t i = had; i < effect_probe.effects.size(); i++)
+        different += effect_probe.effects[i].kind != FunctionEffect::Nothing;
     for (size_t i = had; i < effect_probe.effects.size(); i++)
         effects_known[effect_probe.effects[i].entry] = std::make_shared<const FunctionEffect>(std::move(effect_probe.effects[i]));
     effects_state.tried = effect_probe.effects.size();
+    effects_state.different += different;
     if (!done)
         return;
     effects_asked = effects_state.looking = false;
@@ -3095,7 +3128,8 @@ std::string CorruptionSession::changeInTheWay(const Change &c, bool kept)
 {
     for (auto &o : kept ? engine.recipe().changes : allChanges())
     {
-        if (!changes_overlap(c, o) || (kept ? o.at == c.at : !change_on(o, memory)))
+        if (!changes_overlap(c, o) || (kept ? o.at == c.at && (o.kind == ChangeKind::Repeat) == (c.kind == ChangeKind::Repeat)
+                                               : !engine.change_in(o, memory)))
             continue;
         if (!kept && o.at == c.at && o.value.size() == c.value.size())
             continue; // the very same bytes: one takes the other's place whole
@@ -3163,7 +3197,7 @@ int CorruptionSession::runsNow(uint32_t entry)
     std::lock_guard lock(mutex);
     if (game_loaded)
         for (auto &c : allChanges())
-            if (c.kind == ChangeKind::Repeat && c.function == entry && change_on(c, memory))
+            if (c.kind == ChangeKind::Repeat && c.function == entry && engine.change_in(c, memory))
                 return std::max(1, repeat_times(c));
     return 1;
 }
@@ -3397,6 +3431,7 @@ void CorruptionSession::startPending()
     Moment m = std::move(*play_pending);
     play_pending.reset();
     engine.set_active(false); // a playback is what happened then, not the recipe now
+    engine.forget_put_backs();
     guard.reset();
     instant.drop();
     std::string name = m.name;
@@ -3450,12 +3485,14 @@ void CorruptionSession::stopMoment()
     }
 }
 
-std::string CorruptionSession::renameMoment(const fs::path &path, const std::string &name)
+std::string CorruptionSession::renameMoment(const fs::path &path, const std::string &name, fs::path &now)
 {
     std::lock_guard lock(mutex);
     if (name.empty())
         return "A moment needs a name";
-    return Library(library_root).rename_moment(path, name).error;
+    auto saved = Library(library_root).rename_moment(path, name);
+    now = saved.path;
+    return saved.error;
 }
 
 std::string CorruptionSession::deleteMoment(const fs::path &path)
@@ -3797,7 +3834,7 @@ void CorruptionSession::rebuildGuard()
         return !engine.queued_state(e, off).value_or(off);
     });
     std::erase_if(window_changes, [&](const Change &c) {
-        bool on = change_on(c, memory);
+        bool on = engine.change_in(c, memory);
         return !engine.queued_state(c.at, on).value_or(on);
     });
     auto playing = window_off;

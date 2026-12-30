@@ -75,11 +75,13 @@ std::vector<CastMember> group_cast(const std::vector<Mover> &movers, const Sprit
     return out;
 }
 
-bool CastProbe::start(CoreAccess &core, std::span<const uint32_t> candidates, size_t ram_size)
+bool CastProbe::start(CoreAccess &core, std::span<const uint32_t> candidates, size_t ram_size,
+                      std::span<const uint8_t> rom)
 {
     stop();
     if (!core.save_state_into(origin))
         return false;
+    origin_rom.assign(rom.begin(), rom.end());
     std::vector<Nudge> all;
     for (int width : { 1, 2 })
         for (size_t i = 0; i < candidates.size(); i++)
@@ -105,7 +107,7 @@ bool CastProbe::start(CoreAccess &core, std::span<const uint32_t> candidates, si
 
 void CastProbe::stop()
 {
-    movers.clear(), cast.clear(), nudges.clear(), left.clear(), origin.clear();
+    movers.clear(), cast.clear(), nudges.clear(), left.clear(), origin.clear(), origin_rom.clear();
     started = have_still = second_round = false;
     played = 0;
     piles = 0;
@@ -145,14 +147,20 @@ Mover CastProbe::judge(const Nudge &n, const SpriteSpots &now, int by) const
     return m;
 }
 
-bool CastProbe::step(CoreAccess &core, std::span<uint8_t> ram, const Oam &oam, std::span<uint8_t> flags, uint32_t frames)
+bool CastProbe::step(CoreAccess &core, std::span<uint8_t> ram, const Oam &oam, std::span<uint8_t> flags, uint32_t frames,
+                     std::span<uint8_t> rom)
 {
     if (!looking())
         return true;
     std::vector<uint8_t> now_state;
     if (!core.save_state_into(now_state))
         return true;
-    std::vector<uint8_t> flags_before(flags.begin(), flags.end());
+    std::vector<uint8_t> flags_before(flags.begin(), flags.end()), live_rom;
+    if (!rom.empty() && rom.size() == origin_rom.size() && !std::equal(rom.begin(), rom.end(), origin_rom.begin()))
+    {
+        live_rom.assign(rom.begin(), rom.end());
+        std::copy(origin_rom.begin(), origin_rom.end(), rom.begin());
+    }
     Pads held = core.pads();
     core.begin_unseen();
     core.set_pads({});
@@ -231,12 +239,13 @@ bool CastProbe::step(CoreAccess &core, std::span<uint8_t> ram, const Oam &oam, s
     core.end_unseen();
     core.set_pads(held);
     std::copy(flags_before.begin(), flags_before.end(), flags.begin());
+    std::copy(live_rom.begin(), live_rom.end(), rom.begin());
     if (!left.empty() || !second_round)
         return false;
     std::sort(movers.begin(), movers.end(),
               [](const Mover &a, const Mover &b) { return a.width != b.width ? a.width < b.width : a.offset < b.offset; });
     cast = group_cast(movers, still);
-    origin.clear();
+    origin.clear(), origin_rom.clear();
     return true;
 }
 

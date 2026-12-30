@@ -321,6 +321,11 @@ TEST_CASE("the skip slider makes a rule, moves its strength, and takes it out ag
     table->selectRow(0);
     CHECK(slider->value() == 50);
     CHECK(src.skipped.size() == 2);
+    src.rows[0].skips = 25; // its rule's Strength, moved in the panel
+    d.updateRows();
+    CHECK(slider->value() == 25);
+    CHECK(child<QLabel>(d, "skip_text")->text() == "25% of frames");
+    CHECK(src.skipped.size() == 2);
     slider->setValue(0);
     CHECK(src.skipped.back().second == 0);
     table->selectRow(2); // called both ways: it can't be

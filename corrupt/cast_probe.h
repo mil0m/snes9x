@@ -57,7 +57,8 @@ struct CastConfig
 // game that plays on, or all at once. Every try is from the instant it started at. `ram` is the core's
 // work RAM itself, `candidates` the places worth trying (what the game reads in a frame), `oam`
 // gives the sprite table's 544 bytes. After each step the core is as it was before it; the engine
-// must not run meanwhile.
+// must not run meanwhile. Given the ROM, every try plays with it as it was at the start: rules that
+// change it go on between two steps.
 class CastProbe
 {
   public:
@@ -65,9 +66,11 @@ class CastProbe
 
     explicit CastProbe(CastConfig config = {}) : cfg(config) {}
 
-    bool start(CoreAccess &core, std::span<const uint32_t> candidates, size_t ram_size); // false: no state to be had
+    bool start(CoreAccess &core, std::span<const uint32_t> candidates, size_t ram_size,
+               std::span<const uint8_t> rom = {}); // false: no state to be had
     // Tries until `frames` more have been played. True when it is done (or was never started).
-    bool step(CoreAccess &core, std::span<uint8_t> ram, const Oam &oam, std::span<uint8_t> flags, uint32_t frames);
+    bool step(CoreAccess &core, std::span<uint8_t> ram, const Oam &oam, std::span<uint8_t> flags, uint32_t frames,
+              std::span<uint8_t> rom = {});
     void stop();
     const SpriteSpots &still_sprites() const { return still; }
     bool looking() const { return !left.empty() || (started && !second_round); }
@@ -87,7 +90,7 @@ class CastProbe
     Mover judge(const Nudge &n, const SpriteSpots &now, int by) const;
 
     CastConfig cfg;
-    std::vector<uint8_t> origin;
+    std::vector<uint8_t> origin, origin_rom;
     std::vector<Nudge> nudges;
     std::vector<std::pair<size_t, size_t>> left; // runs of nudges still to try: from, how many
     size_t piles = 0;

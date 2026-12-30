@@ -21,6 +21,7 @@ std::optional<InstantRevertResult> InstantRevert::after_frame(std::optional<Dera
             culprits.push_back(o);
     if (culprits.empty() || !core.load_state(state))
         return std::nullopt;
+    core.set_notes_waiting(notes); // the thrown-away frame's start again
     auto fixed = blame.fix(culprits);
     row++;
     count++;
@@ -62,7 +63,10 @@ void InstantRevert::keep(CoreAccess &core, uint64_t frame, bool protect)
         return;
     }
     if (core.save_state_into(state))
+    {
         state_frame = frame;
+        notes = core.notes_waiting();
+    }
     else
         drop();
 }

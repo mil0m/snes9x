@@ -378,3 +378,60 @@ picture on average.
 - FF6's opening ran into a battle with somebody who has no business there yet, menus and all.
 - Off for good on Pocky & Rocky got worse, 2 of 8 still moving against 6: a function it can miss
   for 2.5 s isn't always one it can miss for 30.
+
+## #108 What does each line do?
+
+*What Do They Do?* (#106) tells what a whole function is for. *Change It* (#60) lists the lines inside it that can
+become something else, with how risky each is, but not what any of them *does*: which number is the walking speed and
+which decision keeps you out of the wall took trying them one by one.
+
+**Measured first** (`corrupt-smoke --lines`): every change the editor offers in the functions that show, one at a time,
+150 frames ahead from one moment, the same buttons pressed. The machine is the same to the bit, so whatever differs is
+that change.
+
+| game | changes tried | the same | show and go on | stand still | crash |
+| --- | --- | --- | --- | --- | --- |
+| Goof Troop | 400 | 157 | 220 | 23 | 0 |
+| Pocky & Rocky | 222 | 155 | 60 | 4 | 3 |
+| Zelda | 400 | 165 | 220 | 11 | 4 |
+| FF6 | 66 | 43 | 21 | 2 | 0 |
+| Lufia | 224 | 85 | 111 | 27 | 1 |
+| Fire Emblem 4 | 20 | 5 | 5 | 10 | 0 |
+
+(The order of the games is the order they were run in; see *How it went*.) About half show something, at some 50 ms each.
+
+**Design**
+
+- A button in *Change It*, *What Does Each Line Do?*. It tries every line of this function, a bit between every two
+  frames, with the same probe as #106: a patch of some bytes instead of the return at an entry.
+- What is tried for a line: a number at a quarter and at three times its size, a decision the other way, the other half
+  of a pair, a call skipped. Not a call to another function (there are hundreds) nor the whole function twice (*Try 5 s
+  Ahead* does that).
+- A column, *Tried*, with the choice that did the most and let the game go on. A click on it sorts by that. The tooltip
+  has every choice tried.
+- Selecting a line shows the two pictures and sets the editor to the choice that did it, so *Apply* does what the
+  picture shows. A line kept in the recipe keeps its own choice.
+- Lines that are changed now aren't tried: the answer would be about the change, not the game.
+- Closing the window stops it.
+
+## Review of the day's code
+
+Two readers went over everything from #97 to #107: one the engine and the session, one the windows and the files. 16
+findings, all fixed, each with a test where a fake can show it:
+
+- **Skipping (#105) beside another change on the same function.** In a frame where the function was skipped, its first
+  byte is a return, so "runs twice" (#97) looked as if it was gone: the guard put back half its jump, and a hotkey or
+  timer in that frame did nothing. What rules turned off for a moment now comes back before anything else in a frame,
+  and `Engine::change_in` looks under the return.
+- **Turning corruption off in a frame with skips** left those functions off for good. They come back now.
+- **Every fourth note (#99) stays every fourth** after a rollback, an instant revert and from a saved moment: the notes
+  not counted yet go with the checkpoint.
+- **Characters (#104)** looks with the ROM as it was when it began, whatever rules change meanwhile, and cuts the
+  pictures out of a frame of its own (paused, the screen could hold *What do they do?*'s last one).
+- **The ones that show (#107)** waits for the look to end: a rule that keeps its first pick kept the first one found.
+- **The rule editor** changed a follow rule by opening it: a sixteenth became 0.06, and a missing end was filled in.
+- **What did that? (#98)** repeated an old error over every other message, and lost its answer on a rename.
+- **Change It**: a function running three times could lose its line, and keeping a number on its first instruction
+  silently took the place of "runs twice".
+- *What Do They Do?* counted earlier looks too, the Skip slider didn't follow its rule's Strength, and Find a value could
+  say "Trying the buttons" for good.

@@ -63,6 +63,7 @@ class InstantRevert
     bool enabled = true;
     std::vector<uint8_t> state;
     std::optional<uint64_t> state_frame;
+    std::vector<Note> notes; // not counted yet at that point (#99)
     unsigned row = 0;
     unsigned count = 0;
 };

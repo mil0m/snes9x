@@ -21,6 +21,7 @@ struct Stage : CoreAccess
     Pads now{};
     bool can_save = true, unseen = false;
     int seen_frames = 0, floor = 220;
+    std::vector<uint8_t> rom = { 0xA5, 0xA5 }; // its first byte: the player is drawn where they are
 
     Stage()
     {
@@ -49,7 +50,7 @@ struct Stage : CoreAccess
         ram[0x40] = ram[0x10];
         if (ram[0x11] > floor)
             ram[0x11] = uint8_t(floor);
-        int cam = ram[0x50];
+        int cam = ram[0x50] + (rom[0] == 0xA5 ? 0 : 7);
         sprite(0, ram[0x40] - cam, ram[0x11]);
         sprite(1, ram[0x40] - cam, ram[0x11] + 8);
         sprite(2, ram[0x20] - cam, ram[0x22] == 1 ? ram[0x21] : 240);
@@ -121,6 +122,24 @@ TEST_SUITE("cast probe")
         CHECK(slices.played == whole.played);
         for (size_t i = 0; i < whole.cast.size(); i++)
             CHECK(slices.cast[i].sprites == whole.cast[i].sprites);
+    }
+
+    TEST_CASE("rules that change the ROM between two steps don't change the answer")
+    {
+        Stage core;
+        std::vector<uint32_t> read;
+        for (uint32_t o = 0; o < 0x80; o++)
+            read.push_back(o);
+        CastProbe probe;
+        REQUIRE(probe.start(core, read, core.ram.size(), core.rom));
+        for (int i = 0; !probe.step(core, core.ram, [&] { return std::span<const uint8_t>(core.oam); }, {}, 8, core.rom); i++)
+        {
+            CHECK(core.rom[1] == (i ? i & 0xFF : 0xA5)); // the running game's stays
+            core.rom[0] = i % 2 ? 0xA5 : 0x60;
+            core.rom[1] = uint8_t(i + 1);
+        }
+        CHECK(probe.cast.size() == 3);
+        CHECK(with_x(probe, 0x10));
     }
 
     TEST_CASE("standing on the floor, up is enough, and it is marked as less sure")

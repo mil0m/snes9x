@@ -28,6 +28,9 @@ struct FakeCore : CoreAccess
     uint64_t latent_from = 0;
     uint64_t input_clock = 0;
     int loads = 0;
+    std::vector<Note> notes;
+    std::vector<Note> notes_waiting() override { return notes; }
+    void set_notes_waiting(std::vector<Note> n) override { notes = std::move(n); }
 
     explicit FakeCore(FakeMemory &mem) : mem(mem) {}
 
@@ -161,8 +164,11 @@ TEST_CASE("a rule on the picture lens is never a crash's suspect (#88)")
 TEST_CASE("a crash rolls back to before the guilty write and play continues")
 {
     Rig rig(recipe_of({ poke_crash_byte(130, kCrashValue, kCrashValue) }), PolicyKind::Skip);
-    rig.frames(130);
+    rig.frames(129);
+    rig.core.notes = { { 1, 4 } }; // started since the checkpoint: not of the frames played again (#99)
+    rig.frames(1);
     REQUIRE(rig.outcomes.size() == 1);
+    CHECK(rig.core.notes.empty());
     auto &out = rig.outcomes[0];
     CHECK(out.kind == GuardOutcome::RolledBack);
     CHECK(out.verdict.signal == CrashSignal::CpuStopped);

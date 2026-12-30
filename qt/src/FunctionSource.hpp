@@ -47,6 +47,7 @@ struct EffectsState
 {
     bool looking = false;
     size_t tried = 0, of = 0;
+    size_t different = 0; // of the tried ones: something was different without it
     int looks = 0;    // counts the ones that finished
     std::string news; // about the last one, when something is to be said
 };

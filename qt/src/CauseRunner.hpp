@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <utility>
 
 class QProcess;
 class QTemporaryDir;
@@ -36,7 +37,9 @@ class CauseRunner : public QObject
     unsigned playbacks() const { return tries; }
     unsigned left() const { return changes_left; }
     const Answer *answer(const std::filesystem::path &moment) const;
-    const QString &error() const { return err; } // of the last one, if it failed
+    // Why the last one failed, once: then it has been said.
+    QString takeError(std::filesystem::path &of) { return of = failed, std::exchange(err, {}); }
+    void renamed(const std::filesystem::path &from, const std::filesystem::path &to); // its answer goes along
 
     std::function<void()> changed;
 
@@ -46,7 +49,7 @@ class CauseRunner : public QObject
 
     QString tool;
     QProcess *process = nullptr;
-    std::filesystem::path asked;
+    std::filesystem::path asked, failed;
     std::unique_ptr<QTemporaryDir> dir; // where the running one writes
     std::vector<std::unique_ptr<QTemporaryDir>> dirs;
     std::map<std::filesystem::path, Answer> answers;

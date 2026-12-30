@@ -85,7 +85,7 @@ class CorruptionSession
     std::vector<corrupt::MomentInfo> moments(); // this game's, everyone's, newest first
     std::string playMoment(const std::filesystem::path &path); // error or empty; starts between frames
     void stopMoment();
-    std::string renameMoment(const std::filesystem::path &path, const std::string &name);
+    std::string renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now);
     std::string deleteMoment(const std::filesystem::path &path);
     std::vector<corrupt::Library::ExplorationEntry> explorations(); // #45, this game's, newest first
     corrupt::SaveResult keepExplored(const std::filesystem::path &dir, const corrupt::Candidate &c, const std::string &moment);

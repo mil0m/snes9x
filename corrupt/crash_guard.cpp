@@ -83,7 +83,7 @@ GuardOutcome CrashGuard::between_frames(Engine &engine, CoreAccess &core)
     // asked for it to be caught), more of the same would push out the ones from before it.
     if (ring.empty() || (frame % kCheckpointInterval == 0 && ring.back().frame != frame))
     {
-        ring.push_back({ frame, core.save_state(), engine.snapshot() });
+        ring.push_back({ frame, core.save_state(), engine.snapshot(), core.notes_waiting() });
         checkpointed = true;
         while (ring.size() > kDefaultCheckpoints)
             ring.pop_front();
@@ -138,6 +138,7 @@ void CrashGuard::restore(const Checkpoint &cp, Engine &engine, CoreAccess &core)
 {
     uint64_t frame = cp.frame;
     core.load_state(cp.state);
+    core.set_notes_waiting(cp.notes);
     engine.restore(cp.engine);
     while (!ring.empty() && ring.back().frame > frame)
         ring.pop_back();

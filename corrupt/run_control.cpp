@@ -55,6 +55,7 @@ RunControl::Started RunControl::between_frames(Engine &engine, CoreAccess &core,
             core.reset_console();
         current = core.save_state();
     }
+    core.set_notes_waiting({}); // the run counts its own, the same ones each time (#99)
     if (rom)
     {
         auto not_rom = [](Target t) { return t != Target::ROM; };

@@ -19,7 +19,7 @@ inline std::vector<uint32_t> showing_here(corrupt::CoreAccess &access, const std
 {
     std::vector<corrupt::FunctionToTry> asked;
     for (auto &f : corrupt::busiest(functions, corrupt::Engine::kBusiestFunctions))
-        asked.push_back({ f.entry, corrupt::return_byte(f.type) });
+        asked.push_back({ f.entry, { corrupt::return_byte(f.type) } });
     std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
     std::vector<uint32_t> out;
     corrupt::EffectProbe probe;

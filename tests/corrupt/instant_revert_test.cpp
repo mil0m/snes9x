@@ -15,6 +15,9 @@ struct TinyCore : CoreAccess
     uint8_t game_frame = 0;
     int saves = 0, loads = 0;
     bool fail_loads = false;
+    std::vector<Note> notes;
+    std::vector<Note> notes_waiting() override { return notes; }
+    void set_notes_waiting(std::vector<Note> n) override { notes = std::move(n); }
     std::vector<uint8_t> save_state() override
     {
         saves++;
@@ -68,6 +71,17 @@ struct Fixture
 
 TEST_SUITE("instant revert")
 {
+    TEST_CASE("the frame played again starts its notes again: the thrown-away one's don't count (#99)")
+    {
+        Fixture f;
+        f.change(0x100);
+        f.core.notes = { { 1, 4 } }; // waiting as the frame starts
+        f.instant.keep(f.core, f.frame, true);
+        f.core.notes.push_back({ 2, 4 }); // started in the frame that goes wrong
+        CHECK(f.run(Fixture::note({ 0x100 })));
+        CHECK(f.core.notes.size() == 1);
+    }
+
     TEST_CASE("a landing replays the frame without the culprit")
     {
         Fixture f;

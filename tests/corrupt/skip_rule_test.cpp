@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 
 #include "corrupt/engine.h"
+#include "corrupt/function_change.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rule_text.h"
 #include "corrupt/skip_rule.h"
@@ -110,5 +111,58 @@ TEST_SUITE("skip rules")
         roulette = r.rules[0];
         roulette.op.put_back = 300;
         CHECK_FALSE(skips_function(roulette, 0x100));
+    }
+
+    TEST_CASE("beside a change on the same function, both hold")
+    {
+        FakeMemory mem;
+        auto &rom = mem.of(Target::ROM);
+        rom[0x100] = 0xA5, rom[0x101] = 0x01, rom[0x102] = 0x02;
+        Engine e;
+        e.set_functions([] { return kKnown; });
+        Recipe r;
+        r.rules.push_back(skip_rule(0x100, 1.0, "skip it"));
+        Change jump;
+        jump.function = jump.at = 0x100;
+        jump.kind = ChangeKind::Repeat;
+        jump.was = { 0xA5, 0x01, 0x02 };
+        jump.value = { 0x4C, 0x00, 0xF0 };
+        jump.hotkey = 1;
+        jump.start_on = false;
+        r.changes.push_back(jump);
+        e.set_recipe(r);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(rom[0x100] == kRts);
+        CHECK_FALSE(e.change_in(jump, mem));
+        e.press_hotkey(1); // while the function is skipped
+        e.on_frame(mem);
+        CHECK(rom[0x100] == kRts);
+        CHECK(rom[0x102] == 0xF0);
+        CHECK(e.change_in(jump, mem)); // under the return
+        CHECK_FALSE(change_on(jump, mem));
+        e.set_rule_intensity(0, 0.0);
+        e.on_frame(mem);
+        CHECK(change_on(jump, mem));
+    }
+
+    TEST_CASE("turned off in a frame where it was skipped, the function is whole again")
+    {
+        FakeMemory mem;
+        mem.of(Target::ROM)[0x100] = 0xA5;
+        Engine e;
+        e.set_functions([] { return kKnown; });
+        Recipe r;
+        r.rules.push_back(skip_rule(0x100, 1.0, "skip it"));
+        e.set_recipe(r);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(mem.read(Target::ROM, 0x100) == kRts);
+        e.set_active(false);
+        e.on_frame(mem);
+        CHECK(mem.read(Target::ROM, 0x100) == 0xA5);
+        mem.of(Target::ROM)[0x100] = kRts; // someone else's, later
+        e.on_frame(mem);
+        CHECK(mem.read(Target::ROM, 0x100) == kRts);
     }
 }

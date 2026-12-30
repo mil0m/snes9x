@@ -1152,7 +1152,15 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
         auto name = item->text().trimmed().toStdString();
         if (name == m.name)
             return;
-        say(this->control.renameMoment(m.path, name));
+        std::filesystem::path now;
+        auto error = this->control.renameMoment(m.path, name, now);
+        if (error.empty())
+        {
+            if (cause)
+                cause->renamed(m.path, now);
+            m.path = now; // it stays the picked one
+        }
+        say(error);
         reload();
     });
     if (explore_button)
@@ -1284,9 +1292,11 @@ void MomentsPage::showCause()
             text += "<br>" + tr("and %1 more").arg(a->answer.lines.size() - kShown);
         cause_text->setText(text);
     }
-    if (!cause->running() && !cause->error().isEmpty() && !a && m)
+    std::filesystem::path of;
+    if (auto error = cause->takeError(of); !error.isEmpty())
     {
-        message->setMessage(tr("It couldn't find out: %1").arg(cause->error()), ui::Tone::Error);
+        QString name = m && m->path == of ? QString() : tr(" (%1)").arg(QString::fromStdString(of.stem().string()));
+        message->setMessage(tr("It couldn't find out%1: %2").arg(name, error), ui::Tone::Error);
         message->show();
     }
 }

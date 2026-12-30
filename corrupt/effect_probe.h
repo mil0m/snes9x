@@ -14,8 +14,8 @@ namespace corrupt
 
 struct FunctionToTry
 {
-    uint32_t entry = 0; // where it starts in the ROM
-    uint8_t ret = 0x60; // the return that skips it
+    uint32_t entry = 0;                // where it starts in the ROM
+    std::vector<uint8_t> bytes{ 0x60 }; // written there: the return that skips it, or a line of it changed (#108)
 };
 
 struct FunctionEffect
@@ -28,7 +28,7 @@ struct FunctionEffect
         Freezes, // the picture stops where it moved without it
         Crashes,
     };
-    uint32_t entry = 0;
+    uint32_t entry = 0; // where the bytes went
     Kind kind = Nothing;
     double apart = 0;    // the largest share of the picture that differed, 0..1
     uint32_t from = 0;   // the frame it first did (or the crash)

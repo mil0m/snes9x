@@ -23,7 +23,7 @@ bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std:
     if (!core.save_state_into(origin) || origin.empty())
         return false;
     origin_rom.assign(rom.begin(), rom.end());
-    std::erase_if(asked, [&](const FunctionToTry &f) { return f.entry >= rom.size(); });
+    std::erase_if(asked, [&](const FunctionToTry &f) { return f.entry >= rom.size() || f.bytes.size() > rom.size() - f.entry; });
     functions = std::move(asked);
     started = true;
     now = {};
@@ -94,7 +94,7 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             core.load_state(now.state);
         uint32_t reboots = core.sample().reboots; // the running game's count goes on between two steps
         if (f)
-            rom[f->entry] = f->ret;
+            std::copy(f->bytes.begin(), f->bytes.end(), rom.begin() + f->entry);
         core.set_notes_waiting({});
         while (left && now.frame < cfg.frames && !now.crashed)
         {
@@ -136,7 +136,7 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             }
         }
         if (f)
-            rom[f->entry] = origin_rom[f->entry];
+            std::copy_n(origin_rom.begin() + f->entry, f->bytes.size(), rom.begin() + f->entry);
         if (now.frame < cfg.frames && !now.crashed)
         {
             core.save_state_into(now.state);

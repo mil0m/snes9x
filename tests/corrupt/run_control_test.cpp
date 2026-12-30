@@ -19,6 +19,9 @@ struct FakeGame : CoreAccess
     int loads = 0;
     int resets = 0;
     bool refuse_loads = false;
+    std::vector<Note> notes;
+    std::vector<Note> notes_waiting() override { return notes; }
+    void set_notes_waiting(std::vector<Note> n) override { notes = std::move(n); }
 
     void tick()
     {
@@ -136,12 +139,14 @@ TEST_CASE("starting from the saved moment replays the run byte for byte")
     auto original = rig.game.mem.bytes;
 
     rig.frames(77); // play on somewhere else
+    rig.game.notes = { { 1, 4 } }; // a tune from before the run (#99)
     rig.control.request_start_from(anchor);
     rig.engine.reroll(noise().seed); // the panel's Load restarts the run
     rig.frames(1);
     CHECK(rig.started.back() == RunControl::Started::FromAnchor);
     CHECK(rig.control.anchor_is_from_saved());
     CHECK(rig.game.loads == 1);
+    CHECK(rig.game.notes.empty());
     rig.frames(200);
     CHECK(rig.game.mem.bytes == original);
 }

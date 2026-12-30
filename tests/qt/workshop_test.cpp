@@ -786,6 +786,7 @@ TEST_CASE("Moments (#47): the kept moments, newest first; play, rename, delete; 
     CHECK(table->item(0, 0)->text() == "Max walks on the ceiling");
 
     // Each moment has its own bin (UX-5); it needn't be the picked one.
+    QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the bins from before the rename
     CHECK(page.findChild<QPushButton *>("delete_moment") == nullptr);
     table->selectRow(1);
     page.confirm = [](const QString &, const QString &) { return false; };
@@ -795,7 +796,7 @@ TEST_CASE("Moments (#47): the kept moments, newest first; play, rename, delete; 
     page.confirm = [](const QString &, const QString &) { return true; };
     child<QPushButton>(page, "delete_moment_0")->click();
     QApplication::processEvents();
-    CHECK(f.control.calls.back() == "delete the-hud-eats-max.s9xmoment");
+    CHECK(f.control.calls.back() == "delete Max walks on the ceiling.s9xmoment");
     CHECK(table->rowCount() == 1);
     CHECK(ui::audit(&page).isEmpty());
 
@@ -1251,6 +1252,10 @@ TEST_CASE("Moments: What Did That? names the change, plays just that and keeps i
     CHECK(f.control.calls.back() == "keep cause what-did-it.json");
     CHECK(ui::audit(&page).isEmpty());
     f.shot("workshop-moments-cause");
+    table->item(0, 0)->setText("Max on the ceiling"); // renamed: another file, the same answer
+    table->selectRow(0);
+    CHECK(text->text().contains("One change did it, of 37."));
+    CHECK(box->isVisibleTo(&page));
 
     table->selectRow(1);
     runner.setTool(script("fails.sh", "echo 'the moment was kept on another version of this ROM'\nexit 1\n"));
@@ -1258,6 +1263,10 @@ TEST_CASE("Moments: What Did That? names the change, plays just that and keeps i
     CHECK(until([&] { return !runner.running(); }));
     CHECK(static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"))->text().contains("another version"));
     CHECK_FALSE(box->isVisibleTo(&page));
+    table->selectRow(0); // said once, about that moment
+    child<QPushButton>(page, "play_moment")->click();
+    table->selectRow(1);
+    CHECK_FALSE(static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"))->text().contains("another version"));
     f.workshop.close();
 }
 

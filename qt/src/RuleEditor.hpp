@@ -122,7 +122,7 @@ class RuleEditor : public QDialog
     corrupt::Rule original; // keeps what the form doesn't show (salt)
     // What these fields showed when the rule was filled in: left alone, the rule keeps its own
     // value, which can be finer or further than the field's.
-    double kill_back_shown = -1000, levels_shown = -1000, echo_ago_shown = -1000;
+    double kill_back_shown = -1000, follow_times_shown = -1000, levels_shown = -1000, echo_ago_shown = -1000;
     corrupt::Regions regions;
     std::vector<corrupt::RecipeArea> areas;
     QWidget *where_box = nullptr;

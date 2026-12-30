@@ -83,6 +83,9 @@ class Engine
     // Turning on (again) restarts the run from frame 0, which is what makes
     // "recipe + seed from activation" replayable.
     void set_active(bool on);
+    void forget_put_backs(); // the memory is another moment's now: nothing of a rule's is to come back on
+    // Whether the change is in, also in a frame where a rule has its function off for a moment (#105).
+    bool change_in(const Change &c, const MemoryAccess &mem) const;
     bool active() const { return is_active; }
     uint64_t current_frame() const { return frame; }
 
@@ -351,6 +354,7 @@ class Engine
     void leave_put_backs(const RuleRuntime &rt);
     RomExtent rom_extent; // which rule changed each ROM byte (UX-33); not in snapshots, on purpose
     void put_back_due(std::vector<RuleRuntime::PutBack> &backs, MemoryAccess &mem);
+    void put_back_all(MemoryAccess &mem); // whatever their frame: corruption was turned off
     std::optional<uint32_t> index_of(uint64_t rule_id) const;
     void forget_held(uint64_t rule_id);
     void rebuild_held_bytes();
