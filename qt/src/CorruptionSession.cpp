@@ -388,12 +388,19 @@ void CorruptionSession::tryPending()
 
 bool CorruptionSession::stillScreenAnswers()
 {
+    ProbeResult answer;
+    aside([&] { answer = button_probe.press(access, { code_map.mine().data(), code_map.mine().size() }); });
+    return answer.reacted;
+}
+
+void CorruptionSession::aside(const std::function<void()> &play)
+{
     bool tracing = tracer.tracing();
     if (tracing)
         tracer.note_jumps(false);
     probing = true;
     recorder.hold(true);
-    auto answer = button_probe.press(access, { code_map.mine().data(), code_map.mine().size() });
+    play();
     probing = false;
     recorder.hold(false);
     recorder.accept(access.timeline()); // everything is as it was
@@ -401,7 +408,6 @@ bool CorruptionSession::stillScreenAnswers()
     if (tracing)
         tracer.note_jumps(true);
     tracer.take_derail(); // one from the frames played ahead never happened
-    return answer.reacted;
 }
 
 void CorruptionSession::testAhead()
@@ -1963,6 +1969,9 @@ FindState CorruptionSession::findState(size_t max_hits)
     f.last = finder.last_answer();
     if (game_loaded)
         f.hits = finder.hits(work_ram(memory), max_hits);
+    f.steering = steering;
+    f.steer_news = steer_news;
+    f.steer_failed = steer_failed;
     return f;
 }
 
@@ -1973,6 +1982,7 @@ std::string CorruptionSession::findStart(int width)
     if (!game_loaded)
         return "No game loaded";
     finder.start(work_ram(memory), width);
+    steer_news.clear();
     return {};
 }
 
@@ -1991,12 +2001,77 @@ std::string CorruptionSession::findAnswer(ValueTest test, uint32_t number, int w
     if (number > finder.max_value())
         return "One byte holds 0 to 255. Start over with two bytes for a bigger number.";
     finder.answer(test, work_ram(memory), number);
+    steer_news.clear();
     return {};
+}
+
+std::string CorruptionSession::findSteered(SteerAxis axis, int width)
+{
+    {
+        std::lock_guard lock(mutex);
+        if (!game_loaded)
+            return "No game loaded";
+        if (steering)
+            return {};
+        if (finder.started() && finder.bits())
+            return "This search is for a flag. Start over with a number.";
+        steering = true;
+        steer_news.clear();
+    }
+    if (on_emulation)
+        on_emulation([this, axis, width] { steer(axis, width); });
+    else
+        steer(axis, width);
+    return {};
+}
+
+void CorruptionSession::steer(SteerAxis axis, int width)
+{
+    FrameGate::Frame frame(gate); // it plays frames: the window's thread waits as for any other
+    std::lock_guard lock(mutex);
+    steering = false;
+    if (!game_loaded || checking || running_ahead || (finder.started() && finder.bits()))
+        return;
+    SteerResult r;
+    aside([&] {
+        r = SteerProbe().press(access, { Memory.RAM, memory.size(Target::WRAM) },
+                               { code_map.mine().data(), code_map.mine().size() });
+    });
+    ram_watch.skip();
+    std::vector<Steered> found;
+    for (auto &s : r.found)
+        if (s.axis == axis)
+            found.push_back(s);
+    steer_failed = found.empty();
+    if (steer_failed)
+    {
+        steer_news = "Nothing in work RAM went one way and back with those buttons. Can you move right now? Leave the "
+                     "menu or the text, unpause the game, step away from walls, and try again.";
+        return;
+    }
+    int wide = finder.started() ? finder.width() : width == 2 || found.front().width == 2 ? 2 : 1;
+    std::vector<uint32_t> places;
+    for (auto &s : found)
+        if (s.width <= wide)
+            places.push_back(s.offset);
+    bool across = axis == SteerAxis::LeftRight;
+    size_t left = finder.only(places, across ? "moves left and right" : "moves up and down", work_ram(memory), wide);
+    auto &best = found.front();
+    if (left && finder.holds(best.offset) && best.stays && best.followers)
+        steer_news = hex_address(best.offset, Target::WRAM) + " is most likely it: moved a little, unseen, it stayed there and " +
+                     (best.followers == 1 ? std::string("another place") : std::to_string(best.followers) + " others") +
+                     " came along. Everything is as it was.";
+    else if (left && finder.holds(best.offset) && best.stays)
+        steer_news = hex_address(best.offset, Target::WRAM) + " may be it, but nothing else followed when it was moved a "
+                     "little, unseen. Check it with Set Now, or try again somewhere with room to walk both ways.";
+    else if (left)
+        steer_news = "These move with you, but none stayed where it was put: they may all be copies.";
 }
 
 bool CorruptionSession::findUndo()
 {
     std::lock_guard lock(mutex);
+    steer_news.clear();
     return finder.undo();
 }
 

@@ -32,6 +32,7 @@ class FindPage : public QWidget
     void refresh(const PanelStatus &status);
 
     std::function<void(uint32_t first, uint32_t last)> onShowInMemory; // the Memory page, that place selected
+    std::function<void(const corrupt::Rule &)> makeRule; // Follow It…: opens the rule editor on it (#102)
     // The name for a place, or nothing when cancelled (a dialog; tests answer it).
     std::function<std::optional<QString>(const QString &title, const QString &label)> askName;
     // A trigger for a place (#90): its name and when it is true. `width` as the search's (0: a
@@ -61,12 +62,16 @@ class FindPage : public QWidget
     QPushButton *is_button, *is_off_button;
     QLabel *ask_label, *is_label;
     QPushButton *undo_button;
+    QLabel *steer_label;
+    QPushButton *across_button, *down_way_button;
     ui::StatusLine *count_line;
     QTableWidget *table;
     QSpinBox *set_spin;
+    QPushButton *follow_button;
     QPushButton *set_button, *name_button, *trigger_button, *memory_button;
     int worded = -1; // 1: the buttons read as for a flag; 0: as for a number
     ui::StatusLine *message;
+    std::string steer_said; // the news of the d-pad already shown
     std::vector<corrupt::ValueHit> shown;
     bool game_loaded = false;
     bool filling = false;

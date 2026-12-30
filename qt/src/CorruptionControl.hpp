@@ -8,6 +8,7 @@
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
 #include "corrupt/sound_chip.h"
+#include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 
 #include <array>
@@ -121,6 +122,9 @@ struct FindState
     size_t answers = 0; // answers given
     std::string last;   // the last answer in words ("went up"), or empty
     std::vector<corrupt::ValueHit> hits;
+    bool steering = false;  // the d-pad is being tried, unseen (#103)
+    std::string steer_news; // what came of it, until the next answer
+    bool steer_failed = false;
 };
 
 // One of the game's memory triggers and what it reads now (UX-25).
@@ -253,6 +257,9 @@ class CorruptionControl
     virtual FindState findState(size_t /*max_hits*/ = 200) { return {}; }
     virtual std::string findStart(int /*width*/) { return "No game loaded"; }
     virtual std::string findAnswer(corrupt::ValueTest, uint32_t /*number*/, int /*width*/) { return "No game loaded"; }
+    // Keeps the places that move with the d-pad (#103): the buttons are held for a moment ahead,
+    // unseen, and everything is put back. The answer comes with findState, soon after.
+    virtual std::string findSteered(corrupt::SteerAxis, int /*width*/) { return "No game loaded"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}
     // Writes a value to a place once, to check it is the right one. Nothing is kept. `bit`: of

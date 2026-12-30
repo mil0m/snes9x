@@ -411,7 +411,8 @@ whole memory from another moment is more than most games survive.
 *Follow a value of the game* ties a place to a number the game keeps, frame by frame. Your
 position leans the picture, your height bends the music, or another character walks when you do.
 
-1. Find the number (Workshop, **Find a value**) and press **Name It…**, or type its address.
+1. Find the number (Workshop, **Find**) and press **Follow It…**, or type its address in a rule.
+   For your own position one press finds it: **Moves Left and Right**.
 2. Under **Where**, pick what should follow: a **picture** or **sound** setting, or any place in
    the game's own memory but the ROM.
 3. Under **What**, pick *Follow a value of the game*, then the number under **Follow**, and how:
@@ -626,6 +627,18 @@ A wrong answer throws the right place out, and you only notice when nothing is l
 - Several places can be left that all follow the number (the real one and copies made for
   drawing it). **Set Now** tells them apart: writing to a copy changes nothing for long.
 - A number that never changes while you search can't be found: make it change.
+
+### Where you are: let the app look
+
+A position needs no searching. Stand somewhere you can walk and press **Moves Left and Right**
+(or **Moves Up and Down**). The app holds the buttons itself for a moment, ahead of the game and
+unseen, puts everything back, and lists the places that went one way and back, the likeliest
+first. It also nudges each one to see what comes along: the real position pulls its copies with it.
+
+- *Nothing* usually means you couldn't move: a menu, a text box, the pause screen.
+- In a game that scrolls, the camera is one of the places too. Set Now tells them apart.
+- **Follow It…** makes a rule of the selected place: something that moves as you move
+  (*Follow a value*, above).
 
 ### A flag: one bit
 

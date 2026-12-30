@@ -1,6 +1,7 @@
 #include "FindPage.hpp"
 
 #include "UiKit.hpp"
+#include "corrupt/chips.h"
 #include "corrupt/memory.h"
 
 #include <QComboBox>
@@ -239,6 +240,22 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     is_row->addWidget(undo_button);
     layout->addLayout(is_row);
 
+    auto steer_row = new QHBoxLayout;
+    steer_label = new QLabel(tr("Or it is where you are, and"), this);
+    across_button = button(nullptr, tr("Moves Left and Right"),
+                           tr("Keep the places that go one way while Right is held and the other way while Left is, the "
+                              "likeliest first. The app tries the buttons itself, unseen, in a blink, and puts everything "
+                              "back. Be somewhere you can move. Works as the first answer too."),
+                           "find_across", this);
+    down_way_button = button(nullptr, tr("Moves Up and Down"),
+                             tr("The same with Up and Down. For both, start over in between: a place is one or the other."),
+                             "find_updown", this);
+    steer_row->addWidget(steer_label);
+    steer_row->addWidget(across_button);
+    steer_row->addWidget(down_way_button);
+    steer_row->addStretch(1);
+    layout->addLayout(steer_row);
+
     count_line = new ui::StatusLine(this);
     count_line->setObjectName("find_count");
     layout->addWidget(count_line);
@@ -279,6 +296,11 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                          tr("Keep the selected place as a named area of this game, for every recipe and everyone "
                             "in the library: rules can then aim at it by name."),
                          "find_name", this);
+    follow_button = button("device-gamepad", tr("Follow It…"),
+                           tr("Make a rule that ties something to the selected place: the picture leans as you run, the "
+                              "music sinks with your energy, another character steps when you step. Opens the rule "
+                              "with the picture's lean; pick anything else under Where."),
+                           "find_follow", this);
     trigger_button = button("bolt", tr("Make a Trigger…"),
                             tr("Keep a condition on the selected place as a memory trigger of this game (Airborne: "
                                "this bit is on). A rule's When can then wait for it with Only while, so the rule "
@@ -292,7 +314,11 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     place_row->addWidget(set_spin);
     place_row->addWidget(set_button);
     place_row->addStretch(1);
+    layout->addLayout(place_row);
+    place_row = new QHBoxLayout; // two rows: the window has to fit a small screen (#68)
+    place_row->addStretch(1);
     place_row->addWidget(name_button);
+    place_row->addWidget(follow_button);
     place_row->addWidget(trigger_button);
     place_row->addWidget(memory_button);
     layout->addLayout(place_row);
@@ -322,6 +348,27 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     connect(is_off_button, &QPushButton::clicked, this, [this] {
         say(this->control.findAnswer(ValueTest::Is, 0, width()));
         refresh(this->control.status());
+    });
+    for (auto [b, axis] : { std::pair{ across_button, SteerAxis::LeftRight }, std::pair{ down_way_button, SteerAxis::UpDown } })
+        connect(b, &QPushButton::clicked, this, [this, axis = axis] {
+            say(this->control.findSteered(axis, width()));
+            refresh(this->control.status());
+        });
+    connect(follow_button, &QPushButton::clicked, this, [this] {
+        auto hit = selected();
+        if (!hit || !makeRule)
+            return;
+        int wide = this->control.findState(0).width == 2 ? 2 : 1;
+        Rule r;
+        r.name = "follow";
+        r.region = "Lean";
+        r.range = chip_regions(Target::PICTURE).at("Lean");
+        r.op = { .type = OpType::Follow, .min = -40, .max = 40, .width = wide, .amount = 1,
+                 .from = AddressRange{ Target::WRAM, hit->offset, hit->offset + uint32_t(wide) - 1 } };
+        r.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        r.pick = Pick::Sticky;
+        r.count = 1;
+        makeRule(r);
     });
     connect(undo_button, &QPushButton::clicked, this, [this] {
         this->control.findUndo();
@@ -531,6 +578,23 @@ void FindPage::show(const FindState &state, bool loaded)
     bool picked = selected().has_value();
     for (QWidget *w : std::initializer_list<QWidget *>{ set_spin, set_button, name_button, trigger_button, memory_button })
         w->setEnabled(loaded && picked);
+    bool flags = wide == ValueSearch::kBit;
+    follow_button->setEnabled(loaded && picked && !flags);
+    steer_label->setVisible(!flags);
+    for (auto b : { across_button, down_way_button })
+    {
+        b->setVisible(!flags);
+        b->setEnabled(loaded && !state.steering && (!state.started || state.left > 0));
+    }
+    // What the d-pad found comes after the button's click: it stands where the answers' words do.
+    if (state.steering)
+        say({}, tr("Trying the buttons, unseen…"));
+    else if (!state.steer_news.empty() && state.steer_news != steer_said)
+    {
+        message->setMessage(qs(state.steer_news), state.steer_failed ? ui::Tone::Warning : ui::Tone::Normal);
+        message->show();
+    }
+    steer_said = state.steering ? std::string() : state.steer_news;
     table->setEnabled(loaded && state.started);
 
     QString answers = state.answers == 1 ? tr("1 answer") : tr("%1 answers").arg(number(state.answers));

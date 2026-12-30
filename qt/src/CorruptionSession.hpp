@@ -21,6 +21,7 @@
 #include "corrupt/instant_revert.h"
 #include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
+#include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"
 #include "corrupt/rom_heat.h"
@@ -222,6 +223,8 @@ class CorruptionSession
     size_t draftSize();
     bool paintWatching(); // a batch is being watched for a crash
     std::string paintNews(); // what happened to the last Apply (watching, crashed, held up), until the next stroke
+    // Set by the app: runs it on the emulation thread, between two frames, also when paused.
+    std::function<void(std::function<void()>)> on_emulation;
     std::function<bool()> is_paused; // set by the app: the emulation thread is idle
     // A window of a memory as it is now (for the remote page, #53); empty if there's none.
     std::vector<uint8_t> readMemory(corrupt::Target t, uint32_t offset, uint32_t length);
@@ -237,6 +240,7 @@ class CorruptionSession
     FindState findState(size_t max_hits);
     std::string findStart(int width);
     std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width);
+    std::string findSteered(corrupt::SteerAxis axis, int width);
     bool findUndo();
     void findStop();
     std::string findSet(uint32_t offset, int bit, uint32_t value);
@@ -359,6 +363,10 @@ class CorruptionSession
     void resetNow();
     corrupt::MemoryWatch watch;
     corrupt::ValueSearch finder; // #89
+    void steer(corrupt::SteerAxis axis, int width); // on the emulation thread
+    bool steering = false;    // asked, not answered yet
+    std::string steer_news;
+    bool steer_failed = false;
     corrupt::SoundNow sound_seen;     // the Sound page's meters: the loudest since it last looked
     int sound_looks = 0;              // frames left to keep them for: the page asks as long as it shows
     int sound_instruments = 0;
@@ -393,6 +401,7 @@ class CorruptionSession
     uint64_t tries_made = 0;
     corrupt::RunAhead try_runner;
     corrupt::ButtonProbe button_probe;
+    void aside(const std::function<void()> &play); // lets a probe play frames that never happened
     bool probing = false; // the frame hook leaves the engine out: only the game plays
     bool stillScreenAnswers();
     void tryPending();

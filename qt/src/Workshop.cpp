@@ -226,6 +226,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::ROM, first, last, "functions");
     };
+    find->makeRule = [&actions](const corrupt::Rule &rule) { actions.addRule(rule, tr("Add Rule")); };
     find->onShowInMemory = [this](uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::WRAM, first, last);

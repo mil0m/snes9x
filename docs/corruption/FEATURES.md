@@ -648,6 +648,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-30-spree-plan`; GUIDE "On the beat"; QA 98.
 - Gotchas: a note is heard by the rule at the next frame's start, up to 17 ms later. No save state holds the notes waiting for that frame: a run ahead takes them along (`notes_go_unseen`, `CoreAccess::notes_waiting`), a rollback may miss or repeat one frame's. A game that restarts a held note all the time counts each.
 
+**Where am I? (#103)** - one press finds where the game keeps the player's position. *Moves Left and Right* and *Moves Up and Down* on the Find page, and *Follow It…* to make a rule of it.
+- Code: `corrupt/steer_probe.cpp` (`SteerProbe::press`: each way of the d-pad held 24 frames, unseen, from one instant, against nothing pressed; what goes on and on one way with one button and back with the other; then each place nudged, and how many others follow). `ValueSearch::only` takes the answer. Session: `findSteered` posts to the emulation thread (`on_emulation`, also while paused), `steer`, `aside` (shared with the still-screen check).
+- Tests: `steer_probe_test.cpp`, `value_search_test.cpp` ("only"), `find_page_test.cpp`; the tour's `17h2`.
+- Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --steer [moments]` (`CORRUPT_STEER_PNG=<dir>` for the scenes). About 45 ms.
+- Docs: `2026-12-30-spree-plan`; GUIDE "Where you are"; QA 101.
+- Gotchas: against a wall only one way counts, which is weaker. Finer than a pixel is found as two bytes. Cursor games that move in steps with a delay may show nothing.
+
 **Follow a value (#102)** - a rule's place follows a number the game keeps: the picture leans as you run, a character mirrors your steps. *Follow a value of the game* under What.
 - Code: `OpType::Follow` and `FollowHow` in `corrupt/ops.h`, `apply_op` in `ops.cpp` (its state, `OpState::followed`, goes back with the rule); `scaled_op` in `rule.cpp` (Strength brings the far end nearer, or the steps shorter); the rule editor's page (`follow_*`). JSON: `"op": { "type": "follow", "from": { "target": "wram", "range": ["0x111", "0x111"] }, "width": 1, "how": "scaled", "min": -40, "max": 40 }`.
 - Tests: `ops_test.cpp` ("follow"), `rule_text_test.cpp`, `rule_editor_test.cpp` (round trips and the page).

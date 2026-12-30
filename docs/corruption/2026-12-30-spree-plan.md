@@ -219,4 +219,30 @@ What makes it worth having is knowing what the two ends are.
   for down), and the same offsets in the next record are another character (`0x211`, `0x214`).
 - Two rules make him the player's mirror image, for the 8 s filmed. Nothing in the picture or the
   sound chip was needed for that: it is the game's own data.
-- Pocky & Rocky, FE4 and FF6 gave no position to the same quick search, so the clips are all one game.
+- Pocky & Rocky, FE4 and FF6 gave no position to the same quick search: they were paused or in a
+  story scene. #103 came of that.
+
+## #103 Where am I?
+
+#102 needs an address, and finding a position with Went Up and Went Down is slow and full of
+copies. But the app can press the buttons itself, as the still-screen check does.
+
+- **From one instant, five times:** nothing, right, left, down, up, 24 frames each, unseen. A
+  position goes on and on one way with one button and back with the other. A facing flag changes
+  once, a step counter goes the same way with both, and a clock runs with nothing pressed.
+- **Then nudge each place** and see which others come along: the position pulls its copies, a
+  copy is written over.
+- **An answer in the search that exists** (#89), not a page of its own: it narrows, can be undone,
+  and Set Now, Name It and Make a Trigger work on it.
+
+### How it went (2026-12-30)
+
+`corrupt-smoke --steer`, moments of pseudo-play on Goof Troop and Zelda, whose places are known:
+
+- **When it said "most likely it"** (it stayed, and others followed), it was the known place 27
+  times of 28. The miss was against a wall. Some of those moments come from the same stretch of play.
+- **About 45 ms**, less than three frames.
+- Text boxes, menus and pauses gave nothing, or places without followers, which it says are only maybe.
+- It found the positions in Pocky & Rocky (sixteenths of a pixel, two bytes) and Lufia II too; those
+  aren't checked against a known address, but following them does what it should.
+- FF6 and FE4 never got out of their stories in the moments tried, so they aren't measured.

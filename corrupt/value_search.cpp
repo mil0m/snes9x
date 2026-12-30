@@ -85,7 +85,7 @@ size_t ValueSearch::answer(ValueTest test, std::span<const uint8_t> bytes, uint3
     {
         uint32_t o = from.at[i];
         if (!inside(bytes, o))
-            break; // the memory shrank: nothing past its end
+            continue; // the memory shrank: nothing past its end
         uint32_t now = value(bytes, o), was = from.was[i];
         bool keep = false;
         switch (test)
@@ -110,6 +110,25 @@ size_t ValueSearch::answer(ValueTest test, std::span<const uint8_t> bytes, uint3
         if (test == ValueTest::Is)
             next.said += " " + std::to_string(number);
     }
+    steps.push_back(std::move(next));
+    return left();
+}
+
+size_t ValueSearch::only(const std::vector<uint32_t> &places, const std::string &said, std::span<const uint8_t> bytes,
+                         int width)
+{
+    if (steps.empty())
+        start(bytes, width == 2 ? 2 : 1);
+    if (bits())
+        return left();
+    Step next;
+    for (uint32_t o : places)
+        if (inside(bytes, o) && holds(o))
+        {
+            next.at.push_back(o);
+            next.was.push_back(uint16_t(value(bytes, o)));
+        }
+    next.said = said;
     steps.push_back(std::move(next));
     return left();
 }
@@ -148,7 +167,11 @@ bool ValueSearch::holds(uint32_t offset, int bit) const
             return false;
         offset = offset * 8 + uint32_t(bit);
     }
-    return !steps.empty() && std::binary_search(steps.back().at.begin(), steps.back().at.end(), offset);
+    if (steps.empty())
+        return false;
+    auto &at = steps.back().at;
+    return steps.size() == 1 ? std::binary_search(at.begin(), at.end(), offset)
+                             : std::find(at.begin(), at.end(), offset) != at.end();
 }
 
 } // namespace corrupt

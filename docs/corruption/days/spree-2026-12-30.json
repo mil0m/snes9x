@@ -30,6 +30,10 @@
   [
    "09:55",
    "Rules can follow a number in the game: a character that mirrors you, a beach that leans as you run. Tying random bytes together was no better than random values, so that isn't built."
+  ],
+  [
+   "10:08",
+   "One press on the Find page finds where the game keeps your position: the app tries the d-pad itself, unseen. Right 27 times of 28 on the two games whose addresses are known."
   ]
  ],
  "entries": [
@@ -185,6 +189,33 @@
    "body": "## What it does\n\nA rule can now *follow a value of the game*. Pick a number the game keeps, such as your position or your health, and what should move with it: another character, a picture setting, the music.\n\n- **Scaled:** from one value at its lowest to another at its highest. It learns the range while you play.\n- **The same value:** a straight copy.\n- **Only its movement:** it steps when the number steps, as far, twice as far, or backwards.\n\n## Try it\n\nGoof Troop, first beach. Add a rule on **picture**, setting **Lean**, choose *Follow a value of the game*, address `0x111`, from -40 to 40. For the mirror man, `0x211` follows `0x111` from 216 to 40, and `0x214` follows `0x114` as the same value.\n\n## How it was tested\n\n- Unit tests for each of the three ways, the editor, and saving and loading.\n- Filmed for 8 to 10 seconds each on Goof Troop, against the same play without the rule.\n- I first measured tying **random** bytes together, 96 runs on four games: 17 did something visible and kept moving, and plain random values did in 19. So there is no roulette version. It pays off when you know what the two ends are.\n\n## What it can't do\n\n- You have to find the number first, with *Find a value* in the Workshop.\n- A place the game rewrites itself every frame may only twitch.\n- All the clips are from one game. My quick search for the player's position found nothing in the other three.",
    "ask": "Merge it?",
    "at": "09:55"
+  },
+  {
+   "id": "where-am-i",
+   "kind": "ram",
+   "state": "works",
+   "title": "Where am I?",
+   "say": "One press finds where the game keeps your position. The app tries the buttons itself, unseen, in under a twentieth of a second.",
+   "videos": [
+    [
+     "steer-zelda.mp4",
+     "Zelda: the finder gave Link's position, and the lean follows it. Clean on the left."
+    ],
+    [
+     "steer-pocky.mp4",
+     "The same in Pocky & Rocky, where the position is kept finer than a pixel."
+    ]
+   ],
+   "shots": [
+    [
+     "steer-window.png",
+     "Two new answers on the Find page, and Follow It… (test data)."
+    ]
+   ],
+   "still": 6,
+   "body": "## What it does\n\n*Follow a value* needs an address, and hunting for one by hand is slow. On the Workshop's **Find** page, press **Moves Left and Right** or **Moves Up and Down**. The app holds each button for a moment ahead of the game, unseen, puts everything back, and lists the places that moved with it, the likeliest first.\n\n**Follow It…** then opens a rule that ties something to that place.\n\n## How it knows\n\n- A position goes on and on one way with Right and back with Left. A clock, a step counter or a facing flag doesn't.\n- It nudges each place and looks at what comes along. The real position pulls its copies with it.\n\n## How it was tested\n\n- On Goof Troop and Zelda, whose addresses are known, it named a place as *most likely* 28 times and was right 27 times. The miss was against a wall.\n- It takes about 45 milliseconds.\n- In the real app I've only seen it answer on a title screen, where it rightly found nothing. Step 1 of QA 101 is worth doing by hand.\n\n## What it can't do\n\n- You have to be able to walk. Menus and text boxes give nothing.\n- In scrolling games the camera shows up as well.\n- FF6 and Fire Emblem 4 aren't measured: my automatic player never got past their stories.",
+   "ask": "Merge it?",
+   "at": "10:08"
   }
  ]
 }

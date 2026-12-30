@@ -228,6 +228,7 @@ CorruptionDock::CorruptionDock(EmuApplication &app, QWidget *parent) : QDockWidg
     memory_source = std::move(source);
     // Apply Paint takes its restore point at once while the emulation thread is idle (#66).
     CorruptionSession::get().is_paused = [&app] { return app.isPaused(); };
+    CorruptionSession::get().on_emulation = [&app](std::function<void()> work) { app.emu_thread->runOnThread(work); };
 
     // The cockpit scrolls when the window is short, instead of holding the window tall.
     auto scroll = new QScrollArea(this);
@@ -930,6 +931,14 @@ void CorruptionDock::tour(const QString &dir)
         }
         if (auto size = workshop->findPage()->findChild<QComboBox *>("find_size"))
             size->setCurrentIndex(0);
+        CorruptionSession::get().findStop();
+        find_click("find_across"); // #103: asked now, answered between two frames
+    });
+    steps->push_back([=, this] {
+        workshop->refresh();
+        auto state = CorruptionSession::get().findState(5);
+        log(QString("d-pad: %1, %2 places; %3").arg(state.steering ? "still asking" : "answered").arg(state.left).arg(qs(state.steer_news)));
+        shot(workshop, "17h2-workshop-find-steer");
         CorruptionSession::get().findStop();
         // Keep a golden moment (#47): from the cockpit, as a player would.
         if (auto keep = cockpit->findChild<QPushButton *>("keep_moment"); keep && keep->isEnabled())

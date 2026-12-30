@@ -44,6 +44,9 @@ struct FindControl : FakeControl
         f.answers = search.answers();
         f.last = search.last_answer();
         f.hits = search.hits(ram, max_hits);
+        f.steering = steering;
+        f.steer_news = news;
+        f.steer_failed = movers.empty();
         return f;
     }
     PanelStatus status() override
@@ -108,6 +111,24 @@ struct FindControl : FakeControl
         return {};
     }
     MemoryTriggers triggers() override { return made; }
+    // What the d-pad does (#103): asked now, answered when the test says so.
+    std::vector<uint32_t> movers = { 0x222, 0x111 };
+    bool steering = false;
+    std::string news;
+    std::string findSteered(SteerAxis axis, int width) override
+    {
+        call(std::string("find steered ") + (axis == SteerAxis::LeftRight ? "across" : "down") + " " + std::to_string(width));
+        steering = true;
+        news.clear();
+        return {};
+    }
+    void steered()
+    {
+        steering = false;
+        if (!movers.empty())
+            search.only(movers, "moves left and right", ram, 1);
+        news = movers.empty() ? "Nothing moved." : "0x00222 is most likely it.";
+    }
 };
 
 struct Page
@@ -155,6 +176,61 @@ TEST_SUITE("find page (#89)")
             CHECK_MESSAGE(!b->isEnabled(), b->objectName().toStdString());
         CHECK(p.count->text().contains("No search yet"));
         CHECK(p.table->rowCount() == 0);
+        CHECK(ui::audit(&p.page).isEmpty());
+    }
+
+    TEST_CASE("Moves Left and Right: asked, answered a moment later, the likeliest first; Follow It makes a rule (#103)")
+    {
+        Page p;
+        auto across = child<QPushButton>(p.page, "find_across");
+        auto follow = child<QPushButton>(p.page, "find_follow");
+        CHECK(across->isEnabled()); // as the first answer too
+        CHECK_FALSE(follow->isEnabled());
+        across->click();
+        CHECK(p.control.calls.back() == "find steered across 1");
+        CHECK_FALSE(across->isEnabled());
+        CHECK(p.message->text().contains("Trying the buttons"));
+        p.control.steered();
+        p.tick();
+        CHECK(across->isEnabled());
+        REQUIRE(p.table->rowCount() == 2);
+        CHECK(p.table->item(0, 0)->text() == "0x00222");
+        CHECK(p.message->text().contains("most likely"));
+        CHECK(p.count->text().contains("moves left and right"));
+        if (auto dir = getenv("CORRUPT_SHOTS_DIR"))
+        {
+            QDir().mkpath(dir);
+            p.page.resize(900, 640);
+            p.table->selectRow(0);
+            p.page.grab().save(QString("%1/find-steered.png").arg(dir));
+        }
+
+        std::optional<Rule> made;
+        p.page.makeRule = [&](const Rule &r) { made = r; };
+        p.table->selectRow(0);
+        follow->click();
+        REQUIRE(made);
+        CHECK(made->op.type == OpType::Follow);
+        REQUIRE(made->op.from);
+        CHECK(made->op.from->first == 0x222);
+        CHECK(made->range.target == Target::PICTURE);
+        CHECK(made->range.length() == 1);
+        CHECK(made->pick == Pick::Sticky);
+
+        p.set->click(); // its own words aren't written over by the old news
+        p.tick();
+        CHECK(p.message->text().contains("Set 0x00222"));
+
+        p.control.movers.clear();
+        across->click();
+        p.control.steered();
+        p.tick();
+        CHECK(p.message->text().contains("Nothing moved"));
+
+        p.start->click();
+        p.size->setCurrentIndex(2); // a flag
+        p.start->click();
+        CHECK_FALSE(across->isVisibleTo(&p.page));
         CHECK(ui::audit(&p.page).isEmpty());
     }
 

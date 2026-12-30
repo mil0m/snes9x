@@ -232,4 +232,28 @@ TEST_SUITE("find one bit (#90)")
         CHECK(!s.bits());
         CHECK(s.hits(ram, 1)[0].bit == -1);
     }
+
+    TEST_CASE("only: the places given that are still in, in their order, as an answer that can be undone (#103)")
+    {
+        std::vector<uint8_t> ram(100, 0);
+        ram[70] = 9;
+        ValueSearch s;
+        CHECK(s.only({ 70, 5, 400 }, "moves", ram, 1) == 2); // starts by itself
+        CHECK(s.answers() == 1);
+        CHECK(s.last_answer() == "moves");
+        CHECK(s.hits(ram, 9)[0].offset == 70); // the likeliest first
+        CHECK(s.hits(ram, 9)[0].was == 9);
+        CHECK(s.holds(5));
+        CHECK_FALSE(s.holds(6));
+        ram[70] = 10, ram[5] = 1;
+        CHECK(s.answer(ValueTest::Up, ram) == 2); // the order stays
+        CHECK(s.hits(ram, 9)[0].offset == 70);
+        CHECK(s.only({ 6, 5 }, "moves", ram, 1) == 1); // 6 was thrown out before
+        CHECK(s.undo());
+        CHECK(s.left() == 2);
+        s.start(ram, 2);
+        CHECK(s.only({ 99, 98 }, "moves", ram, 1) == 1); // two bytes don't fit at the end
+        s.start(ram, ValueSearch::kBit);
+        CHECK(s.only({ 5 }, "moves", ram, 1) == 800);
+    }
 }

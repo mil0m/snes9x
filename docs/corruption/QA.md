@@ -1587,3 +1587,14 @@ Goof Troop (USA), first beach, one player. `0x00111` in work RAM is how far righ
    - [ ] The fields for lowest and highest go away, Times appears.
 4. Name a value on the Find page, then open the rule again.
    - [ ] The name is under **Follow**, and picking it hides the address.
+
+## 101. Where am I? (#103)
+Any game, standing where you can walk. Workshop, **Find**.
+1. **Moves Left and Right.**
+   - [ ] At once a short list, with a line naming the likeliest. The game doesn't jump and no sound is heard.
+2. Select the first, walk about, then **Set Now** with another number.
+   - [ ] *Now* follows you, and Set Now moves you.
+3. **Follow It…**, OK, **Corrupt**.
+   - [ ] The rule editor opens with the picture's lean, and the picture leans as you walk.
+4. Do 1 with the game paused in the app, and in a text box of the game.
+   - [ ] Paused in the app it still answers. In the text box it says it found nothing, and why.

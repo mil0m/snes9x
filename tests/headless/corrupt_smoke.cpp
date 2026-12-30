@@ -99,6 +99,7 @@
 #include "corrupt/hook.h"
 #include "corrupt/core_sound.h"
 #include "corrupt/picture_chip.h"
+#include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/recipe_json.h"
 #include "corrupt/rom_keeper.h"
@@ -4685,6 +4686,43 @@ int run_freezes(int frames, int seeds, int moments, const char *dir)
 // median places left at the end.
 // --find-bits (#90): the same for single bits (a flag): every bit of work RAM is a place, and
 // the answers are Turned On, Turned Off and Stayed the Same.
+// Which places move with the d-pad (#103), at `tries` moments `frames` frames apart of a
+// pseudo-player's play. CORRUPT_STEER_PNG: a folder for each moment's picture.
+int run_steer(int frames, int tries)
+{
+    PseudoPlayer p(getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100);
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    for (int n = 0, i = 0; n < tries; n++)
+    {
+        for (int until = lead + n * frames; i < until; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+        if (const char *dir = getenv("CORRUPT_STEER_PNG"))
+        {
+            Picture pic;
+            access.picture(pic, false);
+            headless::write_png(std::string(dir) + "/" + std::to_string(n + 1) + ".png", pic);
+        }
+        std::span<uint8_t> ram(Memory.RAM, memory.size(Target::WRAM));
+        std::vector<uint8_t> before(ram.begin(), ram.end());
+        auto t = std::chrono::steady_clock::now();
+        auto r = SteerProbe().press(access, ram);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        printf("steer %d  %zu places in %u frames, %.0f ms%s\n", n + 1, r.found.size(), r.frames, ms,
+               std::equal(ram.begin(), ram.end(), before.begin()) ? "" : "  WORK RAM DIFFERS AFTER");
+        int listed[2] = {};
+        for (auto &s : r.found)
+            if (listed[int(s.axis)]++ < 5)
+                printf("   %s $%05X%s  %+d %+d%s  %d followed\n", s.axis == SteerAxis::LeftRight ? "across" : "down  ",
+                       s.offset, s.width == 2 ? " word" : "", s.right, s.left, s.stays ? "  stays" : "", s.followers);
+    }
+    return 0;
+}
+
 int run_find(int frames, int every, int targets, bool bits = false)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
@@ -6340,6 +6378,8 @@ int main(int argc, char **argv)
         return run_freezes(frames, argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4, argc > 8 ? argv[8] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--find")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
+    if (argc > 5 && std::string(argv[5]) == "--steer")
+        return run_steer(frames, argc > 6 ? atoi(argv[6]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--find-bits")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200, true);
     if (argc > 5 && std::string(argv[5]) == "--gate")

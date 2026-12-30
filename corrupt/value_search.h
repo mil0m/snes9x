@@ -56,18 +56,22 @@ class ValueSearch
     // width of the last one, or 2 if `number` needs it). A memory of another size than at the start leaves the
     // places past its end out.
     size_t answer(ValueTest test, std::span<const uint8_t> bytes, uint32_t number = 0);
+    // Keeps only `places` that are still in, in the order given (the likeliest first), as the
+    // answer `said`: something else knew better (#103). Not started: the search starts with it.
+    // Not for a search for one bit. Returns how many are left.
+    size_t only(const std::vector<uint32_t> &places, const std::string &said, std::span<const uint8_t> bytes, int width);
     // Takes the last answer back: the places and their values as before it. False if there
     // is none to take back.
     bool undo();
 
-    // The first `max` places left, in address order, with what they hold in `bytes` now.
+    // The first `max` places left, in address order or `only`'s, with what they hold in `bytes` now.
     std::vector<ValueHit> hits(std::span<const uint8_t> bytes, size_t max) const;
     bool holds(uint32_t offset, int bit = -1) const; // is that place still in? (`bit`: of a search for one bit)
 
   private:
     struct Step
     {
-        std::vector<uint32_t> at;  // the places, in address order (a bit: its byte * 8 + the bit)
+        std::vector<uint32_t> at;  // the places (a bit: its byte * 8 + the bit)
         std::vector<uint16_t> was; // what each held then
         std::string said;
     };
