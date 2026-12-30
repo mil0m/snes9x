@@ -23,6 +23,17 @@ constexpr int kThumbW = 64, kThumbH = 56;
 // B). Pictures of different sizes differ everywhere.
 double differing_share(const Picture &a, const Picture &b, int threshold = 48);
 
+// The rectangle around the pixels that differ clearly, {left, top, right, bottom} with the last two
+// just outside; all 0 when none do or the sizes differ.
+struct PictureBox
+{
+    int left = 0, top = 0, right = 0, bottom = 0;
+    bool empty() const { return right <= left; }
+};
+PictureBox differing_box(const Picture &a, const Picture &b, int threshold = 48);
+// The part of the picture inside the box, which is moved to fit on it.
+Picture cut(const Picture &p, PictureBox box);
+
 // How much is on the screen: distinct colours (at 4 bits a channel) and the share of pixels
 // that differ clearly from the one to their right or below. A black or solid screen has 1
 // colour and no edges.

@@ -91,6 +91,30 @@ struct FakeFunctions : FunctionSource
         kept.push_back({ entry, hotkey, start_off, note, every, for_frames });
         return {};
     }
+    EffectsState looking; // #106
+    int looks_asked = 0;
+    std::string findEffects() override
+    {
+        looks_asked++;
+        looking = { .looking = true, .tried = 1, .of = 2, .looks = looking.looks };
+        return {};
+    }
+    EffectsState effects() override { return looking; }
+    // Both answered: without the first the game's picture has a black square, the second does nothing.
+    void effects_found()
+    {
+        looking = { .tried = 2, .of = 2, .looks = looking.looks + 1 };
+        FunctionEffect a{ .entry = rows[0].f.entry, .kind = FunctionEffect::Shows, .apart = 0.013, .from = 10, .sound = true };
+        a.without.w = a.with.w = 256, a.without.h = a.with.h = 224;
+        a.without.rgb.assign(256 * 224 * 3, 200);
+        a.with.rgb = a.without.rgb;
+        for (int y = 100; y < 130; y++)
+            for (int x = 100; x < 120; x++)
+                for (int c = 0; c < 3; c++)
+                    a.with.rgb[size_t((y * 256 + x) * 3 + c)] = 0;
+        rows[0].effect = std::make_shared<const FunctionEffect>(a);
+        rows[1].effect = std::make_shared<const FunctionEffect>(FunctionEffect{ .entry = rows[1].f.entry });
+    }
     std::vector<std::pair<uint32_t, int>> skipped; // each skip
     std::string skip(uint32_t entry, int percent) override
     {

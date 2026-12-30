@@ -82,6 +82,7 @@
 #include "corrupt/calls.h"
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
+#include "corrupt/effect_probe.h"
 #include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
 #include "corrupt/try_change.h"
@@ -4816,6 +4817,68 @@ int run_cast(int frames, int tries)
     return 0;
 }
 
+// What each function does (#106), from a pseudo-player's moment: the `count` busiest, each off for the
+// probe's 150 frames. CORRUPT_STEER_PNG=<dir> keeps the pictures of the ones that show.
+int run_effects(int count)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    std::vector<FunctionToTry> asked;
+    auto functions = busiest(calls.functions(), size_t(count));
+    for (auto &f : functions)
+        asked.push_back({ f.entry, return_byte(f.type) });
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    std::vector<uint8_t> rom_before(live.begin(), live.end()), state_before = headless::save_state();
+    auto t = std::chrono::steady_clock::now();
+    EffectProbe probe;
+    int slice = getenv("CORRUPT_EFFECT_SLICE") ? atoi(getenv("CORRUPT_EFFECT_SLICE")) : 1000000;
+    if (!probe.start(access, asked, live))
+        return 1;
+    int steps = 1;
+    while (!probe.step(access, live, {}, uint32_t(slice)))
+        steps++;
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+    if (!std::equal(live.begin(), live.end(), rom_before.begin()) || headless::save_state() != state_before)
+        printf("NOT AS IT WAS AFTER\n");
+    const char *names[] = { "nothing", "shows", "sound", "freezes", "CRASHES" };
+    int kinds[5] = {};
+    auto where = SnesCoreAccess::rom_addresses();
+    for (auto &e : probe.effects)
+    {
+        kinds[e.kind]++;
+        if (e.kind == FunctionEffect::Nothing)
+            continue;
+        std::string at = hex(where.cpu_address(e.entry).value_or(0));
+        printf("  $%s %-7s %5.1f%% from frame %3u%s\n", at.c_str(), names[e.kind], 100 * e.apart, e.from, e.sound ? ", sound" : "");
+        if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && !e.with.empty())
+        {
+            headless::write_png(std::string(dir) + "/" + at + "-with.png", e.with);
+            headless::write_png(std::string(dir) + "/" + at + "-without.png", e.without);
+        }
+    }
+    printf("effects  %zu of %zu functions in %.0f ms (%d steps, %u frames):", probe.effects.size(), asked.size(), ms, steps, probe.played);
+    for (int k = 0; k < 5; k++)
+        printf(" %d %s", kinds[k], names[k]);
+    printf("\n");
+    return 0;
+}
+
 int run_find(int frames, int every, int targets, bool bits = false)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
@@ -6518,6 +6581,8 @@ int main(int argc, char **argv)
         return run_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--kill")
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--effects")
+        return run_effects(argc > 6 ? atoi(argv[6]) : 64);
     if (argc > 5 && std::string(argv[5]) == "--repeat")
         return run_repeat(frames, argc > 6 ? atoi(argv[6]) : 24, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--why")

@@ -360,6 +360,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `functions-plan`; GUIDE "Turning the game's functions off"; QA 33.
 - Gotchas: switches only flip while corruption is on (the engine is the only writer during a run). The Functions page keeps its row order while shown and re-sorts when it's shown again, so nothing moves under the mouse. Off means `function_off()` (calls.h): the first byte is the return and the clean ROM's isn't, so a one-byte stub that only returns isn't counted as switched off.
 
+**What do they do? (#106)** - each function that runs is tried ahead with it off, unseen, and the Functions page shows what became of the game, with a picture of before and after.
+- Code: `corrupt/effect_probe.{h,cpp}` (`EffectProbe`: from one instant and with the same buttons, 150 frames with everything on and 150 for each function with the return at its entry; the picture every tenth frame, the notes, reboots and halts; in slices, each leaving the core and ROM as they were, and all on the ROM as it was at the start). `differing_box` and `cut` in `corrupt/picture.cpp`. Session `findEffects`, `effectsStep` (9 ms of each frame, the frames in a step fitted to that; 80 ms slices while paused), `FunctionRow::effect`; `FunctionsPage` button `effects`, column *Without it*, filter *Does something*.
+- Tests: `tests/corrupt/effect_probe_test.cpp`; `functions_page_test.cpp` ("What Do They Do?"); the tour's `17p` and `17q` (needs `SNES9X_UI_TOUR_STATE`, and the tour is slow, so it's still looking there).
+- Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --effects [count]` (`CORRUPT_STEER_PNG=<dir>` for the pictures, `CORRUPT_EFFECT_SLICE`).
+- Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 104.
+- Gotchas: answers are for that moment and those buttons, kept until another game is loaded, not shared. Notes are compared as a list, so a tune a frame late isn't another tune.
+
 **Skipped beats (#105)** - a function that is skipped in a share of the frames, others each time; the Skip slider on the Functions page, or a few random busy ones each frame.
 - Code: no new op. `corrupt/skip_rule.{h,cpp}` (`skip_rule`: a `kill` rule on one entry, `pick: any`, `put_back` 1, every frame, count 1, so below one function strength is the chance it fires; `skips_function` tells one; `leave_to_skips` lets it in through the guard on its own function). Session `skipFunction` (adds the rule, moves its strength, 0 removes it), `FunctionRow::skips`; `FunctionsPage` slider `skip`. Starter `rom-skipped-beats`.
 - Tests: `tests/corrupt/skip_rule_test.cpp`; `functions_page_test.cpp` ("the skip slider"); the tour's `13`.

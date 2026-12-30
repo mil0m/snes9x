@@ -26,6 +26,32 @@ double differing_share(const Picture &a, const Picture &b, int threshold)
     return n ? double(differ) / double(n) : 0.0;
 }
 
+PictureBox differing_box(const Picture &a, const Picture &b, int threshold)
+{
+    PictureBox box;
+    if (a.w != b.w || a.h != b.h || a.empty() || b.empty())
+        return box;
+    for (int y = 0; y < a.h; y++)
+        for (int x = 0; x < a.w; x++)
+            if (distance(a.at(x, y), b.at(x, y)) > threshold)
+                box = box.empty() ? PictureBox{ x, y, x + 1, y + 1 }
+                                  : PictureBox{ std::min(box.left, x), box.top, std::max(box.right, x + 1), y + 1 };
+    return box;
+}
+
+Picture cut(const Picture &p, PictureBox box)
+{
+    Picture out;
+    int w = std::min(box.right - box.left, int(p.w)), h = std::min(box.bottom - box.top, int(p.h));
+    if (p.empty() || w <= 0 || h <= 0)
+        return out;
+    int left = std::clamp(box.left, 0, p.w - w), top = std::clamp(box.top, 0, p.h - h);
+    out.w = uint16_t(w), out.h = uint16_t(h);
+    for (int y = top; y < top + h; y++)
+        out.rgb.insert(out.rgb.end(), p.at(left, y), p.at(left, y) + size_t(w) * 3);
+    return out;
+}
+
 Detail detail_of(const Picture &p, int threshold)
 {
     Detail d;

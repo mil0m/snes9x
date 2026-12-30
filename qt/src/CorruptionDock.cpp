@@ -172,6 +172,8 @@ struct SessionFunctions : FunctionSource
     {
         return s.keepSwitch(entry, hotkey, start_off, note, every, for_frames);
     }
+    std::string findEffects() override { return s.findEffects(); }
+    EffectsState effects() override { return s.effects(); }
     std::string skip(uint32_t entry, int percent) override { return s.skipFunction(entry, percent); }
     void forget(uint32_t entry) override { s.forgetSwitch(entry); }
     std::string protect(uint32_t entry, bool on, bool deep) override { return s.protectFunction(entry, on, deep); }
@@ -1081,6 +1083,33 @@ void CorruptionDock::tour(const QString &dir)
         log(QString("characters: %1 rules more").arg(CorruptionSession::get().status().rules.size() - rules));
         while (CorruptionSession::get().status().rules.size() > rules)
             CorruptionSession::get().removeRule(CorruptionSession::get().status().rules.size() - 1);
+        openWorkshop(WorkshopPage::Functions);
+    });
+    // What does each function do (#106), in the same scene.
+    steps->push_back([=, this] {
+        workshop->functionsPage()->refresh();
+        if (auto look = workshop->functionsPage()->findChild<QPushButton *>("effects"); look && look->isEnabled())
+            look->click();
+    });
+    steps->push_back([=, this] { shot(workshop, "17p-workshop-effects-looking"); });
+    for (int i = 0; i < 18; i++) // the tour runs at a quarter of the speed
+        steps->push_back([] {});
+    steps->push_back([=, this] {
+        auto page = workshop->functionsPage();
+        page->updateRows();
+        auto e = CorruptionSession::get().effects();
+        auto rows = CorruptionSession::get().functions();
+        log(QString("effects: %1, %2 of %3 tried; %4").arg(e.looking ? "still looking" : "answered").arg(e.tried).arg(e.of).arg(qs(e.news)));
+        if (auto show = page->findChild<QComboBox *>("show_filter"))
+            show->setCurrentText(tr("Does something"));
+        auto table = page->findChild<QTableWidget *>("functions");
+        for (int i = 0, n = 0; table && i < table->rowCount(); i++)
+            if (!table->isRowHidden(i) && ++n <= 2)
+                table->selectRow(i);
+        QApplication::processEvents();
+        shot(workshop, "17q-workshop-effects");
+        if (auto show = page->findChild<QComboBox *>("show_filter"))
+            show->setCurrentIndex(0);
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

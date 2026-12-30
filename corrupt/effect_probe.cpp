@@ -1,0 +1,173 @@
+#include "effect_probe.h"
+
+#include <algorithm>
+#include <cstring>
+
+namespace corrupt
+{
+
+Pads effect_buttons(uint32_t f)
+{
+    static constexpr uint16_t kParts[] = { kPadRight, uint16_t(kPadRight | kPadB), kPadDown, uint16_t(kPadLeft | kPadY),
+                                           kPadLeft,  kPadA,                       kPadUp,   0 };
+    Pads p{};
+    uint32_t part = f / 18;
+    // Let go between two: many games only see a button go down.
+    p[0] = f % 18 < 15 ? kParts[part % std::size(kParts)] : 0;
+    return p;
+}
+
+bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std::span<const uint8_t> rom)
+{
+    stop();
+    if (!core.save_state_into(origin) || origin.empty())
+        return false;
+    origin_rom.assign(rom.begin(), rom.end());
+    std::erase_if(asked, [&](const FunctionToTry &f) { return f.entry >= rom.size(); });
+    functions = std::move(asked);
+    started = true;
+    now = {};
+    return true;
+}
+
+void EffectProbe::stop()
+{
+    origin.clear(), origin_rom.clear(), functions.clear(), clean.clear(), effects.clear();
+    base = now = {};
+    found = {};
+    started = have_base = false;
+    played = 0;
+}
+
+void EffectProbe::finish(FunctionEffect &e)
+{
+    // A tune that starts a frame later isn't another tune: one list may only end sooner.
+    size_t both = std::min(now.notes.size(), base.notes.size());
+    size_t longest = std::max(now.notes.size(), base.notes.size());
+    e.sound = longest > both + 1 || !std::equal(now.notes.begin(), now.notes.begin() + long(both), base.notes.begin(),
+                                               [](const Note &a, const Note &b) { return a.voice == b.voice && a.instrument == b.instrument; });
+    auto still = [&](const std::vector<uint64_t> &looks) {
+        return looks.size() >= cfg.still &&
+               std::all_of(looks.end() - cfg.still, looks.end(), [&](uint64_t h) { return h == looks.back(); });
+    };
+    if (now.crashed)
+    {
+        e.kind = FunctionEffect::Crashes;
+        e.from = now.crashed_at;
+    }
+    else if (still(now.looks) && !still(base.looks))
+        e.kind = FunctionEffect::Freezes;
+    else
+        e.kind = e.apart >= cfg.least ? FunctionEffect::Shows : e.sound ? FunctionEffect::Sound : FunctionEffect::Nothing;
+}
+
+bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> flags, uint32_t frames)
+{
+    if (!started)
+        return true;
+    std::vector<uint8_t> live;
+    if (rom.size() != origin_rom.size() || !core.save_state_into(live))
+    {
+        started = false;
+        return true;
+    }
+    std::vector<uint8_t> flags_before(flags.begin(), flags.end()), live_rom;
+    // Rules may have changed the ROM since: every run gets the one it started with.
+    if (std::memcmp(rom.data(), origin_rom.data(), rom.size()) != 0)
+    {
+        live_rom.assign(rom.begin(), rom.end());
+        std::memcpy(rom.data(), origin_rom.data(), rom.size());
+    }
+    Pads held = core.pads();
+    core.begin_unseen();
+    bool done = false;
+    for (uint32_t left = frames; left && !done;)
+    {
+        const FunctionToTry *f = have_base ? &functions[effects.size()] : nullptr;
+        if (now.frame == 0)
+        {
+            core.load_state(origin);
+            if (f)
+                found = { .entry = f->entry };
+        }
+        else
+            core.load_state(now.state);
+        uint32_t reboots = core.sample().reboots; // the running game's count goes on between two steps
+        if (f)
+            rom[f->entry] = f->ret;
+        core.set_notes_waiting({});
+        while (left && now.frame < cfg.frames && !now.crashed)
+        {
+            core.set_pads(effect_buttons(now.frame));
+            bool look = now.frame % cfg.look == cfg.look - 1;
+            core.run_unseen_frame(look);
+            now.frame++, played++, left--;
+            auto notes = core.notes_waiting(); // each frame: the list holds only so many
+            now.notes.insert(now.notes.end(), notes.begin(), notes.end());
+            core.set_notes_waiting({});
+            auto s = core.sample();
+            if (s.cpu_halted || s.emulation_stopped || s.reboots != reboots)
+            {
+                now.crashed = true;
+                now.crashed_at = now.frame;
+                break;
+            }
+            if (!look)
+                continue;
+            now.looks.push_back(s.picture_hash);
+            size_t i = now.looks.size() - 1;
+            if (f && i < base.looks.size() && s.picture_hash == base.looks[i])
+                continue;
+            Picture p;
+            core.picture(p, false);
+            if (!f)
+                clean.push_back(std::move(p));
+            else if (i < clean.size())
+            {
+                double apart = differing_share(clean[i], p);
+                if (apart >= cfg.least && !found.from)
+                    found.from = now.frame;
+                if (apart > found.apart)
+                {
+                    found.apart = apart;
+                    found.with = std::move(p);
+                    found.without = clean[i];
+                }
+            }
+        }
+        if (f)
+            rom[f->entry] = origin_rom[f->entry];
+        if (now.frame < cfg.frames && !now.crashed)
+        {
+            core.save_state_into(now.state);
+            continue; // no frames left in this step
+        }
+        if (f)
+        {
+            finish(found);
+            effects.push_back(std::move(found));
+        }
+        else
+        {
+            base = std::move(now);
+            have_base = true;
+        }
+        now = {};
+        // When it goes wrong with everything on, no answer means anything.
+        done = base.crashed || effects.size() == functions.size();
+    }
+    core.load_state(live);
+    core.end_unseen();
+    core.set_pads(held);
+    if (!live_rom.empty())
+        std::memcpy(rom.data(), live_rom.data(), rom.size());
+    std::copy(flags_before.begin(), flags_before.end(), flags.begin());
+    if (done)
+    {
+        started = false;
+        origin.clear(), origin_rom.clear(), clean.clear();
+    }
+    return done;
+}
+
+} // namespace corrupt

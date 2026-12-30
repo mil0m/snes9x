@@ -1,0 +1,89 @@
+#pragma once
+#include "crash_guard.h"
+#include "picture.h"
+
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// What does each function do (#106)? From one instant, the next seconds are played unseen: once as
+// they are, then once for each function with that one off, the same buttons pressed each time. The
+// machine is the same to the bit, so whatever differs is that function missing.
+namespace corrupt
+{
+
+struct FunctionToTry
+{
+    uint32_t entry = 0; // where it starts in the ROM
+    uint8_t ret = 0x60; // the return that skips it
+};
+
+struct FunctionEffect
+{
+    enum Kind
+    {
+        Nothing, // nothing seen or heard in the time
+        Shows,   // the picture differs, maybe the sound too
+        Sound,   // only the notes differ
+        Freezes, // the picture stops where it moved without it
+        Crashes,
+    };
+    uint32_t entry = 0;
+    Kind kind = Nothing;
+    double apart = 0;    // the largest share of the picture that differed, 0..1
+    uint32_t from = 0;   // the frame it first did (or the crash)
+    bool sound = false;  // the notes differ
+    Picture with, without; // the two where they were furthest apart; empty when they never were
+};
+
+struct EffectConfig
+{
+    uint32_t frames = 150; // played for each
+    uint32_t look = 10;    // the picture is drawn and compared every so many
+    uint32_t still = 4;    // looks at the end that are all one picture: it froze
+    double least = 0.0005; // the share that counts as a difference: a few sprites' pixels
+};
+
+// Some frames at a time, between two of the game that plays on. After each step the core and the ROM are
+// as they were before it; the engine must not run meanwhile.
+class EffectProbe
+{
+  public:
+    explicit EffectProbe(EffectConfig config = {}) : cfg(config) {}
+
+    bool start(CoreAccess &core, std::vector<FunctionToTry> functions, std::span<const uint8_t> rom); // false: no state
+    // Plays up to `frames` more. True when it is done (or was never started).
+    bool step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> flags, uint32_t frames);
+    void stop();
+    bool looking() const { return started; }
+    size_t tried() const { return effects.size(); }
+    size_t of() const { return functions.size(); }
+
+    std::vector<FunctionEffect> effects; // in the order asked, as they are found
+    uint32_t played = 0;
+
+  private:
+    struct Run
+    {
+        std::vector<uint8_t> state; // where it has got to
+        uint32_t frame = 0;
+        std::vector<uint64_t> looks; // hashes
+        std::vector<Note> notes;
+        bool crashed = false;
+        uint32_t crashed_at = 0;
+    };
+    void finish(FunctionEffect &e);
+
+    EffectConfig cfg;
+    std::vector<uint8_t> origin, origin_rom;
+    std::vector<FunctionToTry> functions;
+    std::vector<Picture> clean; // of the run with everything on
+    Run base, now;
+    FunctionEffect found; // the one being tried
+    bool started = false, have_base = false;
+};
+
+// The buttons pressed for you in frame `f`: walk each way, jump, act.
+Pads effect_buttons(uint32_t f);
+
+} // namespace corrupt

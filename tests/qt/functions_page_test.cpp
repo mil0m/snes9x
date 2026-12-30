@@ -36,7 +36,7 @@ enum Col
     Frames,
     Size,
     Off,
-    Guard,   // protected, or guarded anyway
+    Without, Guard,   // protected, or guarded anyway
     About,   // the names
     InPlay   // what you did with it
 };
@@ -259,6 +259,45 @@ TEST_CASE("a switch kept with a timer: off for a while, every so often")
     child<QDoubleSpinBox>(d, "timer_every")->setValue(10);
     child<QPushButton>(d, "keep")->click();
     CHECK(src.kept.size() == 1); // off as long as the cycle: refused
+}
+
+TEST_CASE("What Do They Do? fills the Without it column and shows the two pictures")
+{
+    FakeFunctions src;
+    FunctionsPage d(src);
+    d.resize(780, 700);
+    d.show();
+    auto *table = child<QTableWidget>(d, "functions");
+    auto *button = child<QPushButton>(d, "effects");
+    auto *box = child<QWidget>(d, "effect_box");
+    table->selectRow(0);
+    CHECK_FALSE(box->isVisible());
+    button->click();
+    CHECK(src.looks_asked == 1);
+    CHECK_FALSE(button->isEnabled());
+    CHECK(button->text().contains("2 of 2"));
+    src.effects_found();
+    d.updateRows();
+    CHECK(button->isEnabled());
+    CHECK(table->item(0, 5)->text() == "1.3% differs");
+    CHECK(table->item(1, 5)->text() == "the same");
+    CHECK(table->item(2, 5)->text().isEmpty());
+    CHECK(box->isVisible());
+    auto off = child<QLabel>(d, "effect_off")->pixmap().toImage(), as_is = child<QLabel>(d, "effect_as_is")->pixmap().toImage();
+    CHECK(off.pixelColor(off.width() / 2, off.height() / 2).lightness() < 10); // cut around the difference
+    CHECK(as_is.pixelColor(off.width() / 2, off.height() / 2).lightness() > 150);
+    child<QComboBox>(d, "show_filter")->setCurrentText("Does something");
+    CHECK_FALSE(table->isRowHidden(0));
+    CHECK(table->isRowHidden(1));
+    CHECK(table->isRowHidden(2));
+    if (auto dir = getenv("CORRUPT_SHOTS_DIR"))
+    {
+        QApplication::processEvents();
+        d.grab().save(QString("%1/functions-effects.png").arg(dir));
+    }
+    child<QComboBox>(d, "show_filter")->setCurrentIndex(0);
+    table->selectRow(2);
+    CHECK_FALSE(box->isVisible());
 }
 
 TEST_CASE("the skip slider makes a rule, moves its strength, and takes it out again")

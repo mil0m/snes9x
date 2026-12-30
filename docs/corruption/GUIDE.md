@@ -1007,6 +1007,14 @@ library (*calls.<you>.json*), like the code map, so it carries over.
 **On a timer.** Tick **Timer** before **Keep in Recipe**: *off for 2 s every 10 s* turns it
 off and on by itself, counted from the start of the run. Short times make it flicker.
 
+**What Do They Do?** A list of addresses says little. Go somewhere with something going on and
+press the button above the table: the app plays the next seconds of the game unseen, once for each
+of the 64 busiest functions, with that one off, and presses some buttons for you. Ten seconds or
+so later **Without it** says what became of the game: how much of the picture differed, *sounds
+different*, *stands still*, *crashes* or *the same*. Select one to see both pictures side by side,
+and choose **Does something** to hide the rest. The game plays on meanwhile, and nothing in it
+changes. *The same* is only about these seconds: a function for doors does nothing where there are none.
+
 **Skip.** Off is all or nothing. The **Skip** slider under the table makes the game miss the
 function only now and then: at 50% it runs in about half the frames, others each time. What it
 does slows down or gets unreliable: a story that loses every other letter, a jump that sometimes

@@ -9,8 +9,10 @@
 #include <QDoubleSpinBox>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
@@ -26,6 +28,7 @@
 
 #include <optional>
 #include <unordered_map>
+#include <utility>
 
 #include <cmath>
 
@@ -41,6 +44,7 @@ enum Col
     Frames,
     Size,
     Off,
+    Without, // what the game did without it, once tried (#106)
     Guard,  // protected (a box), or guarded anyway (#72)
     About,  // the names: yours first, then others' (editable: yours)
     InPlay, // what you did with it
@@ -54,6 +58,7 @@ enum Show
     ShowRunning,
     ShowOff,
     ShowInPlay,
+    ShowEffect,
     ShowGuarded,
     ShowNamed,
     ShowUnnamed,
@@ -69,6 +74,8 @@ bool shows(const FunctionRow &r, int show)
         return r.off;
     case ShowInPlay:
         return r.kept || !r.changes.empty() || r.protect;
+    case ShowEffect:
+        return r.effect && r.effect->kind != FunctionEffect::Nothing;
     case ShowGuarded:
         return r.guarded || r.protect;
     case ShowNamed:
@@ -135,6 +142,70 @@ QString how_called(const FunctionRow &r)
     return QObject::tr("Called both near and long, so which return would skip it isn't known: it can't be turned "
                        "off safely. ROM offset %1.")
         .arg(offset);
+}
+
+// The Without it column (#106), short, and in a sentence.
+QString effect_short(const FunctionRow &r)
+{
+    if (!r.effect)
+        return {};
+    double apart = 100 * r.effect->apart;
+    switch (r.effect->kind)
+    {
+    case FunctionEffect::Shows: return QObject::tr("%1% differs").arg(apart, 0, 'f', apart < 9.95 ? 1 : 0);
+    case FunctionEffect::Sound: return QObject::tr("sounds different");
+    case FunctionEffect::Freezes: return QObject::tr("stands still");
+    case FunctionEffect::Crashes: return QObject::tr("crashes");
+    case FunctionEffect::Nothing: break;
+    }
+    return QObject::tr("the same");
+}
+QString effect_long(const FunctionRow &r)
+{
+    if (!r.effect)
+        return {};
+    auto &e = *r.effect;
+    QString after = QObject::tr("%1 s").arg(e.from / 60.0, 0, 'f', 1);
+    switch (e.kind)
+    {
+    case FunctionEffect::Shows:
+        return (e.sound ? QObject::tr("The picture and the sound differed, from %1 on.") : QObject::tr("The picture differed, from %1 on."))
+            .arg(after);
+    case FunctionEffect::Sound: return QObject::tr("The picture was the same, but other notes played.");
+    case FunctionEffect::Freezes: return QObject::tr("The picture stopped moving.");
+    case FunctionEffect::Crashes: return QObject::tr("The game crashed after %1.").arg(after);
+    case FunctionEffect::Nothing: break;
+    }
+    return QObject::tr("Nothing was different here in 2.5 s. It may matter in another place.");
+}
+
+constexpr int kEffectSide = 120;
+
+// Where the two differ, cut out of both at the game's own size; all of them, smaller, when that's a lot.
+std::pair<QPixmap, QPixmap> effect_pictures(const FunctionEffect &e, double dpr)
+{
+    auto box = differing_box(e.with, e.without);
+    int fits = e.with.w >= 512 ? 2 * kEffectSide : kEffectSide;
+    if (!box.empty() && box.right - box.left <= fits && box.bottom - box.top <= fits)
+    {
+        int x = (box.left + box.right - fits) / 2, y = (box.top + box.bottom - fits) / 2;
+        box = { x, y, x + fits, y + fits };
+    }
+    else
+        box = { 0, 0, e.with.w, e.with.h };
+    auto pixmap = [&](const Picture &whole) {
+        Picture p = cut(whole, box);
+        QPixmap out(QSize(kEffectSide, kEffectSide) * dpr);
+        out.setDevicePixelRatio(dpr);
+        out.fill(Qt::transparent);
+        QImage image(p.rgb.data(), p.w, p.h, p.w * 3, QImage::Format_RGB888);
+        QSize size = QSize(p.w, p.h).scaled(kEffectSide, kEffectSide, Qt::KeepAspectRatio);
+        QPainter painter(&out);
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, p.w != kEffectSide);
+        painter.drawImage(QRect(QPoint((kEffectSide - size.width()) / 2, 0), size), image);
+        return out;
+    };
+    return { pixmap(e.with), pixmap(e.without) };
 }
 
 // The Name column: its names, then what you do with it.
@@ -261,7 +332,8 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     show_filter->setObjectName("show_filter");
     show_filter->setAccessibleName(tr("Show which functions"));
     // In the order of Show.
-    show_filter->addItems({ tr("All functions"), tr("Running now"), tr("Off"), tr("In play"), tr("Guarded"),
+    show_filter->addItems({ tr("All functions"), tr("Running now"), tr("Off"), tr("In play"),
+                            tr("Does something"), tr("Guarded"),
                             tr("Named"), tr("Not named yet") });
     show_filter->setToolTip(tr("Which functions the table shows"));
     show_filter->setItemData(ShowAll, tr("Every function the game was seen calling"), Qt::ToolTipRole);
@@ -271,6 +343,9 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     show_filter->setItemData(ShowRunning, tr("Ran in the last 5 seconds"), Qt::ToolTipRole);
     show_filter->setItemData(ShowInPlay, tr("A switch or button in the recipe, changes, or protected"),
                              Qt::ToolTipRole);
+    show_filter->setItemData(ShowEffect, tr("The game looked, sounded or ran differently without it when What Do They "
+                                           "Do? tried"),
+                             Qt::ToolTipRole);
     show_filter->setItemData(ShowGuarded, tr("Rules and paint leave its code alone"), Qt::ToolTipRole);
     count = new QLabel(filter_row);
     count->setObjectName("count");
@@ -278,6 +353,14 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     filter_layout->addWidget(filter, 1);
     filter_layout->addWidget(show_filter);
     filter_layout->addWidget(count);
+    // Every one tried ahead with it off (#106).
+    effects_button = new QPushButton(ui::icon("eye"), tr("What Do They Do?"), filter_row);
+    effects_button->setObjectName("effects");
+    effects_button->setAutoDefault(false);
+    effects_button->setToolTip(tr("Plays the next seconds of the game unseen, once for each function that runs right "
+                                  "now, with that one off, and shows what became of it. Ten seconds or so; the game plays "
+                                  "on meanwhile and nothing in it changes. Do it where something is going on."));
+    filter_layout->addWidget(effects_button);
     layout->addWidget(filter_row);
 
     table = new QTableWidget(0, Cols, this);
@@ -286,7 +369,7 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     table->setToolTip(tr("The game's functions, as the tracer found them. Select one to switch it, guard it or "
                          "change its code; double-click a name to rename it."));
     table->setHorizontalHeaderLabels(
-        { tr("Function"), tr("Now"), tr("Frames"), tr("Size"), tr("Off"), tr("Guard"), tr("Name"), tr("In play") });
+        { tr("Function"), tr("Now"), tr("Frames"), tr("Size"), tr("Off"), tr("Without it"), tr("Guard"), tr("Name"), tr("In play") });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     // Only the Name cells are editable (their flags): double-click, or Return on the row (#67).
@@ -304,6 +387,8 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     table->horizontalHeaderItem(Now)->setToolTip(tr("Of the last 5 seconds, how many frames it ran in"));
     table->horizontalHeaderItem(Frames)->setToolTip(tr("Frames it ran in, in all (everyone's play)"));
     table->horizontalHeaderItem(Size)->setToolTip(tr("How many bytes of its own code the code map knows"));
+    table->horizontalHeaderItem(Without)->setToolTip(tr("What became of the game without it, when What Do They Do? tried: "
+                                                        "how much of the picture differed at most, or that it stopped"));
     table->horizontalHeaderItem(Guard)->setToolTip(tr("Ticked: protected, no rule and no paint changes its code "
                                                       "(+ calls: what it calls too). auto: guarded anyway, while "
                                                       "it's off or changed."));
@@ -322,7 +407,34 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     selected_label->setObjectName("selected");
     details_layout->addWidget(selected_label);
     auto form = ui::form();
-    details_layout->addLayout(form);
+    auto columns = new QHBoxLayout;
+    columns->addLayout(form, 1);
+    effect_box = new QWidget(details);
+    effect_box->setObjectName("effect_box");
+    auto effect_layout = new QGridLayout(effect_box);
+    effect_layout->setContentsMargins(0, 0, 0, 0);
+    auto effect_picture = [&](const char *name, const QString &caption, const QString &tip, int col) {
+        auto picture = new QLabel(effect_box);
+        picture->setObjectName(name);
+        picture->setAccessibleName(caption);
+        picture->setToolTip(tip);
+        picture->setFixedSize(kEffectSide, kEffectSide);
+        auto under = new QLabel(caption, effect_box);
+        ui::setTone(under, ui::Tone::Secondary);
+        effect_layout->addWidget(picture, 0, col);
+        effect_layout->addWidget(under, 1, col, Qt::AlignHCenter);
+        return picture;
+    };
+    effect_without = effect_picture("effect_as_is", tr("As it is"), tr("The game a moment ahead, played as it is"), 0);
+    effect_with = effect_picture("effect_off", tr("Without it"), tr("The same moment and the same buttons, with this function off"), 1);
+    effect_text = new QLabel(effect_box);
+    effect_text->setObjectName("effect_text");
+    effect_text->setWordWrap(true);
+    effect_layout->addWidget(effect_text, 2, 0, 1, 2);
+    effect_layout->setRowStretch(3, 1);
+    effect_box->hide();
+    columns->addWidget(effect_box);
+    details_layout->addLayout(columns);
 
     name = new QLineEdit(details);
     name->setObjectName("name");
@@ -473,6 +585,7 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     });
     connect(filter, &QLineEdit::textChanged, this, &FunctionsPage::applyFilter);
     connect(show_filter, &QComboBox::currentIndexChanged, this, &FunctionsPage::applyFilter);
+    connect(effects_button, &QPushButton::clicked, this, &FunctionsPage::findEffects);
     connect(skip_slider, &QSlider::valueChanged, this, &FunctionsPage::skipChanged);
     connect(keep_button, &QPushButton::clicked, this, &FunctionsPage::keepSelected);
     connect(forget_button, &QPushButton::clicked, this, &FunctionsPage::forgetSelected);
@@ -665,6 +778,8 @@ void FunctionsPage::fill(int row, const FunctionRow &r)
         if (off->toolTip() != tip)
             off->setToolTip(tip);
     }
+    set(item(Without), effect_short(r), effect_long(r));
+    without_grew = without_grew || table->fontMetrics().horizontalAdvance(effect_short(r)) + 16 > table->columnWidth(Without);
     auto *guard = item(Guard);
     if (!r.body_bytes)
     {
@@ -713,7 +828,7 @@ void FunctionsPage::refresh()
     filling = false;
     for (size_t i = 0; i < shown.size(); i++)
         fill(int(i), shown[i]);
-    for (int col : { int(FunctionCol), int(Now), int(Frames), int(Size), int(Off), int(Guard), int(InPlay) })
+    for (int col : { int(FunctionCol), int(Now), int(Frames), int(Size), int(Off), int(Without), int(Guard), int(InPlay) })
         table->resizeColumnToContents(col);
     // Frames keeps counting while the page is shown: room for 46 hours of play, so the
     // numbers never outgrow the column between re-sorts.
@@ -721,6 +836,10 @@ void FunctionsPage::refresh()
                       2 * table->style()->pixelMetric(QStyle::PM_FocusFrameHMargin) + 12;
     if (table->columnWidth(Frames) < frames_room)
         table->setColumnWidth(Frames, frames_room);
+    int now_room = frames_room + table->fontMetrics().horizontalAdvance("100%") -
+                   table->fontMetrics().horizontalAdvance(QLocale().toString(9999999));
+    if (table->columnWidth(Now) < now_room) // a function that gets busier
+        table->setColumnWidth(Now, now_room);
     table->resizeRowsToContents();
     bool any = !shown.empty();
     table->setVisible(any);
@@ -753,12 +872,74 @@ void FunctionsPage::updateRows()
             shown[i] = *it->second;
             fill(int(i), shown[i]);
         }
+    if (std::exchange(without_grew, false))
+        table->resizeColumnToContents(Without);
     if (in_play_grew) // a switch kept or a function protected since the last re-sort
     {
         in_play_grew = false;
         table->resizeColumnToContents(InPlay);
     }
     not_running->setVisible(!source.running());
+    updateEffects();
+}
+
+void FunctionsPage::findEffects()
+{
+    if (auto err = source.findEffects(); !err.empty())
+        return say(tr("They can't be tried: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+    say(tr("Trying each function that runs now. Keep playing."));
+    updateEffects();
+}
+
+void FunctionsPage::updateEffects()
+{
+    auto e = source.effects();
+    effects_button->setEnabled(!e.looking);
+    QString text = !e.looking ? tr("What Do They Do?")
+                   : e.of     ? tr("Trying %1 of %2…").arg(std::min(e.tried + 1, e.of)).arg(e.of)
+                              : tr("Trying…");
+    if (effects_button->text() != text)
+        effects_button->setText(text);
+    int row = selectedRow();
+    showEffect(row >= 0 ? &shown[size_t(row)] : nullptr);
+    if (e.looking)
+        effects_were = true;
+    if (e.looking || e.looks == effects_seen)
+        return;
+    effects_seen = e.looks;
+    if (!std::exchange(effects_were, false))
+        return; // finished before the page was here
+    table->resizeColumnToContents(Without);
+    applyFilter(); // "Does something" has more to show now
+    size_t doing = 0;
+    for (auto &r : shown)
+        doing += shows(r, ShowEffect);
+    if (!e.news.empty())
+        say(QString::fromStdString(e.news), int(ui::Tone::Warning));
+    else
+        say(tr("Tried %1. Without %2 of them something was different: choose Does something in the list above.").arg(e.of).arg(doing),
+            int(ui::Tone::Ok));
+}
+
+void FunctionsPage::showEffect(const FunctionRow *r)
+{
+    auto e = r ? r->effect : nullptr;
+    if (e == effect_shown)
+        return;
+    effect_shown = e;
+    effect_box->setVisible(e != nullptr);
+    if (!e)
+        return;
+    bool pictures = !e->with.empty();
+    for (auto *l : { effect_with, effect_without })
+        l->setVisible(pictures);
+    if (pictures)
+    {
+        auto [with, without] = effect_pictures(*e, devicePixelRatioF());
+        effect_with->setPixmap(with);
+        effect_without->setPixmap(without);
+    }
+    effect_text->setText(effect_long(*r));
 }
 
 int FunctionsPage::selectedRow() const
@@ -834,6 +1015,7 @@ void FunctionsPage::selectionChanged()
     if (holding)
         auditionSelected(); // the arrows go on to the next one
     details->setVisible(row >= 0);
+    showEffect(row >= 0 ? &shown[size_t(row)] : nullptr);
     if (row < 0)
         return;
     auto &r = shown[size_t(row)];

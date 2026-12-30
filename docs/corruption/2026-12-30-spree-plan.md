@@ -316,3 +316,37 @@ One function at a time, 15 s, unguarded, 119 functions on six games (`--repeat 2
   them: none gave up. Lufia II took 2 and 7 rollbacks, in the first two seconds, Zelda 1.
 - **It shows more often than off**: in 46 of 48 runs at 2 a frame the end looked different.
 - Found in the app: a protected function shut its own skip rule out. It is let in now.
+
+## #106 What do they do?
+
+#105 ended with "you have to find the good ones by trying", and so did #34, #60, #95 and #97. The
+app has a copy of the whole machine, so it can do the trying. The machine is the same to the bit
+each time: play the next seconds as they are, and again with one function off, and **every
+difference is that function**. No noise to measure against.
+
+- **150 frames each, with buttons pressed** (walk each way, jump, act), the same ones every time.
+- **The picture every tenth frame**, the notes, and whether it stopped or crashed.
+- **In slices between frames**, while the game plays on, as in #104.
+- **Pictures, not numbers**, are the answer: both side by side, cut out around what differs.
+
+### How it went (2026-12-30)
+
+`--effects 64`, one moment a game, about 3 s for all 64 (at 50 ms each):
+
+| Game | Picture differs | Only the sound | Stands still | Crashes | The same |
+|---|---|---|---|---|---|
+| Pocky & Rocky | 24 | 0 | 1 | 1 | 38 |
+| Goof Troop | 30 | 1 | 2 | 0 | 31 |
+| Zelda | 10 | 0 | 6 | 0 | 48 |
+| FF6 | 6 | 0 | 12 | 0 | 46 |
+| Lufia II | 7 | 2 | 5 | 0 | 50 |
+| FE4 (scrolling text) | 2 | 0 | 6 | 0 | 56 |
+
+- **About a third do something** where the game is played, and the list says which. Among them: the
+  player gone, in pieces or in one colour, the waves standing still, text smeared, and in FF6 the
+  story breaking off into a battle.
+- Slices of 7 frames and all at once give the same 53 answers for 200 functions, and the game and the ROM are
+  as they were after every slice.
+- Slower in the app, where it only gets 9 ms of each frame: ten seconds or so at full speed
+  (reckoned, not timed: the offscreen tour runs at a quarter of the speed).
+- An answer belongs to its moment. The FF6 battle didn't come back with other buttons.

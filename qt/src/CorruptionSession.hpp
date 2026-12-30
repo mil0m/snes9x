@@ -22,6 +22,7 @@
 #include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
 #include "corrupt/cast_probe.h"
+#include "corrupt/effect_probe.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"
@@ -287,6 +288,8 @@ class CorruptionSession
     std::string keepSwitch(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
                            uint32_t for_frames = 0);
     void forgetSwitch(uint32_t entry);
+    std::string findEffects(); // what each function does (#106)
+    EffectsState effects();
     // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
     std::string skipFunction(uint32_t entry, int percent);
     // Guards and names (#58, #59). Protect guards a function's body (deep: and what it
@@ -374,6 +377,14 @@ class CorruptionSession
     bool steering = false;    // asked, not answered yet
     // Who is on the screen (#104): looked for a little in each frame.
     void castStep(std::chrono::milliseconds time); // on the emulation thread, with the lock
+    // What each function does (#106): looked for between frames, and what was found so far.
+    void effectsStep(std::chrono::milliseconds time);
+    corrupt::EffectProbe effect_probe;
+    bool effects_asked = false, effects_posted = false;
+    EffectsState effects_state;
+    std::unordered_map<uint32_t, std::shared_ptr<const corrupt::FunctionEffect>> effects_known;
+    uint32_t effect_frames = 12; // played in a step: as many as fit in its time
+
     corrupt::CastProbe cast_probe;
     bool cast_asked = false, cast_posted = false;
     std::vector<uint32_t> cast_you; // the places that move with the d-pad

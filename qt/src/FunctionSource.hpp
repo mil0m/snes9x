@@ -1,6 +1,7 @@
 #pragma once
 #include "corrupt/calls.h"
 #include "corrupt/change_risk.h"
+#include "corrupt/effect_probe.h"
 #include "corrupt/function_change.h"
 #include "corrupt/patches.h"
 #include "corrupt/try_change.h"
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <utility>
 
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -28,6 +30,7 @@ struct FunctionRow
     bool guarded = false;               // other rules and paint leave it alone
     std::optional<corrupt::Protect> protect; // the recipe protects it
     std::vector<corrupt::Change> changes;    // the recipe's changes in it (#60)
+    std::shared_ptr<const corrupt::FunctionEffect> effect; // what the game did without it (#106), once tried
     int skips = 0;                      // a rule skips it in this share of the frames, in percent (#105)
 };
 
@@ -37,6 +40,15 @@ struct TriedChange
     uint64_t id = 0;
     corrupt::Change change;
     corrupt::TryResult result;
+};
+
+// How far finding out what they do has come (#106).
+struct EffectsState
+{
+    bool looking = false;
+    size_t tried = 0, of = 0;
+    int looks = 0;    // counts the ones that finished
+    std::string news; // about the last one, when something is to be said
 };
 
 // What the Functions window needs from the running game.
@@ -52,6 +64,10 @@ struct FunctionSource
     // A timer (#61): off for `for_frames` of every `every` frames (0, 0: none).
     virtual std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
                              uint32_t for_frames = 0) = 0;
+    // Plays the next seconds unseen once for each function that runs now, with that one off, a bit
+    // between every two frames (#106). The answers come in the rows. Error or empty.
+    virtual std::string findEffects() { return "it can't be found out here"; }
+    virtual EffectsState effects() { return {}; }
     // The game skips it in `percent` of its frames, others each time (#105): a rule in the recipe,
     // whose strength that is. 0 takes the rule out. Error or empty.
     virtual std::string skip(uint32_t /*entry*/, int /*percent*/) { return "it can't be skipped here"; }

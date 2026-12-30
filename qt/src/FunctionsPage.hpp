@@ -52,6 +52,9 @@ class FunctionsPage : public QWidget
     void applyFilter();
     void keepSelected();
     void skipChanged(int percent);
+    void findEffects(); // what does each do (#106)
+    void updateEffects();
+    void showEffect(const FunctionRow *r); // the two pictures beside the selected one's settings
     void forgetSelected();
     void nameSelected();
     void protectChanged();
@@ -66,6 +69,7 @@ class FunctionsPage : public QWidget
 
     FunctionSource &source;
     std::vector<FunctionRow> shown;
+    bool without_grew = false;
     bool in_play_grew = false; // an In play cell outgrew its column
     std::optional<uint32_t> held; // off while the key or the button is down
     bool holding = false;         // one of them is down (the selected one may not be possible)
@@ -92,6 +96,13 @@ class FunctionsPage : public QWidget
     QPushButton *forget_button;
     QPushButton *show_button;
     QPushButton *hold_button;
+    QPushButton *effects_button; // #106
+    int effects_seen = -1;       // the finished look the page has shown
+    bool effects_were = false;   // one is on
+    QWidget *effect_box;
+    QLabel *effect_text;
+    QLabel *effect_with, *effect_without;
+    std::shared_ptr<const corrupt::FunctionEffect> effect_shown;
     QSlider *skip_slider; // #105
     QLabel *skip_text;
     QPushButton *change_button;

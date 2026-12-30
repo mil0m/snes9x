@@ -1626,3 +1626,17 @@ FF6's opening (or any game with text), then **Functions** in the Workshop, corru
    - [ ] Holding the button turns the function off, letting go doesn't leave it off.
 5. **Starter: Skipped beats**, Corrupt, play.
    - [ ] Things blink, slip and lose letters. At most a few rollbacks in the first seconds.
+
+## 104. What do they do? (#106)
+A game with something going on (Goof Troop's first beach), **Functions** in the Workshop. Corruption can be off.
+1. **What Do They Do?** and keep playing.
+   - [ ] The button counts up, the game goes on without a stutter you'd mind and no odd sounds, done in 10 to 20 s.
+   - [ ] *Without it* fills in from the busiest down.
+2. Choose **Does something**, go down the list.
+   - [ ] Two pictures beside the settings, and you can see what differs.
+3. Corrupt, tick **Off** on one of them.
+   - [ ] The game does what the picture said.
+4. Pause the game in the app, and again.
+   - [ ] It still finishes.
+5. Load another ROM.
+   - [ ] The column is empty.

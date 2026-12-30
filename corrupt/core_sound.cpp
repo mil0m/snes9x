@@ -222,7 +222,11 @@ std::vector<Note> take_notes()
 
 std::vector<Note> &waiting_notes() { return SnesCoreAccess::unseen() ? heard.unseen : heard.now; }
 
-void notes_go_unseen() { heard.unseen = heard.now; }
+void notes_go_unseen()
+{
+    S9xCorruptNoteHook = &note_hook; // what plays ahead may listen before anybody else did (#106)
+    heard.unseen = heard.now;
+}
 
 int instruments_loaded()
 {

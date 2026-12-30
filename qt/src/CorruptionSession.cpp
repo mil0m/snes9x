@@ -246,6 +246,8 @@ void CorruptionSession::betweenFrames()
     }
     if (cast_asked)
         castStep(std::chrono::milliseconds(9)); // of a frame's 16
+    else if (effects_asked)
+        effectsStep(std::chrono::milliseconds(9));
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -547,6 +549,10 @@ void CorruptionSession::gameLoaded()
     game = current_game();
     clear_chips(memory); // the lens of the game before (#88)
     finder.clear();        // and the search in it (#89)
+    effect_probe.stop(); // and what its functions do (#106)
+    effects_asked = false;
+    effects_known.clear();
+    effects_state = { .looks = effects_state.looks + 1 };
     cast_probe.stop();     // and who was on its screen (#104)
     cast_asked = false;
     cast.clear();
@@ -2768,6 +2774,8 @@ std::vector<FunctionRow> CorruptionSession::functions()
         for (auto &c : engine.recipe().changes)
             if (c.function == f.entry)
                 r.changes.push_back(c);
+        if (auto e = effects_known.find(f.entry); e != effects_known.end())
+            r.effect = e->second;
         for (auto &rule : engine.recipe().rules)
             if (rule.enabled && skips_function(rule, f.entry))
             {
@@ -2883,6 +2891,89 @@ void CorruptionSession::forgetSwitch(uint32_t entry)
     std::lock_guard lock(mutex);
     engine.remove_switch(entry);
     guard_dirty = true;
+}
+
+constexpr size_t kMostEffects = 64; // the busiest, tried in one go: some ten seconds
+
+std::string CorruptionSession::findEffects()
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (effects_asked)
+        return {};
+    effect_probe.stop();
+    effects_asked = true;
+    effects_state.looking = true;
+    effects_state.tried = effects_state.of = 0;
+    effects_state.news.clear();
+    return {};
+}
+
+EffectsState CorruptionSession::effects()
+{
+    std::unique_lock lock(mutex);
+    if (effects_asked && !effects_posted && is_paused && is_paused() && on_emulation)
+    {
+        // As in castState: between frames never comes while the game is paused.
+        effects_posted = true;
+        lock.unlock();
+        on_emulation([this] {
+            FrameGate::Frame frame(gate);
+            std::lock_guard inner(mutex);
+            effects_posted = false;
+            if (effects_asked)
+                effectsStep(std::chrono::milliseconds(80));
+        });
+        lock.lock();
+    }
+    return effects_state;
+}
+
+void CorruptionSession::effectsStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    if (!effect_probe.looking())
+    {
+        std::vector<Function> running;
+        for (auto &f : call_log.functions())
+            if (f.now && return_byte(f.type) && f.entry < bytes.size() && f.entry < rom.clean().size() &&
+                !function_off(f.type, bytes[f.entry], rom.clean()[f.entry]) && !rom.locked_mask().is_hot(Target::ROM, f.entry))
+                running.push_back(f);
+        std::vector<FunctionToTry> asked;
+        for (auto &f : busiest(std::move(running), kMostEffects))
+            asked.push_back({ f.entry, return_byte(f.type) });
+        effects_state.of = asked.size();
+        bool any = !asked.empty();
+        if (any && effect_probe.start(access, std::move(asked), bytes))
+            return;
+        effects_asked = effects_state.looking = false;
+        effects_state.looks++;
+        effects_state.news = any ? "The game's state couldn't be saved just now. Try again."
+                                 : "No function is known to run right now. Play a moment and try again.";
+        return;
+    }
+    size_t had = effect_probe.effects.size();
+    bool done = false;
+    auto began = std::chrono::steady_clock::now();
+    aside([&] {
+        done = effect_probe.step(access, bytes, { code_map.mine().data(), code_map.mine().size() }, effect_frames);
+    });
+    double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
+    for (size_t i = had; i < effect_probe.effects.size(); i++)
+        effects_known[effect_probe.effects[i].entry] = std::make_shared<const FunctionEffect>(std::move(effect_probe.effects[i]));
+    effects_state.tried = effect_probe.effects.size();
+    if (!done)
+        return;
+    effects_asked = effects_state.looking = false;
+    effects_state.looks++;
+    if (effects_state.tried < effects_state.of)
+        effects_state.news = "The game goes wrong by itself in the next seconds, with every function on, so nothing can be "
+                             "told. Try again in another place.";
+    effect_probe.stop();
 }
 
 std::string CorruptionSession::skipFunction(uint32_t entry, int percent)
