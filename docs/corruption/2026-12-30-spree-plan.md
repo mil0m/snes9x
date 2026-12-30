@@ -161,3 +161,26 @@ deserve everyone.
   scrolling story, where every pixel moves). At most 2 s to make.
 - The first way to handle more than 255 colours (keep the commonest) turned rare ones into
   something else entirely; the test caught it, and it is median cut now.
+
+## #101 A function handed the wrong thing (measured, not built)
+
+Games pass *which one* in X or Y: which enemy, which slot. A stub like #97's could add a little to
+that register at each call and take it off again after, so a routine does its own work on the
+wrong thing. Wrong but valid, on paper.
+
+Measured before building any window for it: 94 registers that busy functions of the scene use as
+their caller left them (or may), on four games, 10 s each, with 1, 2, 4, 16, 32 and 64 added, against
+the same function turned off.
+
+| | Pairs | Some amount still moved and showed | Turned off did |
+|---|---|---|---|
+| Goof Troop | 24 | 1 | 0 |
+| Pocky & Rocky | 22 | 7 | 8 |
+| FE4 | 24 | 2 | 4 |
+| FF6 | 24 | 0 | 5 |
+
+- **10 of 94 with six tries each, against 17 with one.** Any one amount showed something about one
+  time in 30.
+- It is safe (nearly all kept moving) because it mostly does nothing: what a function gets in X is
+  often the same slot every time, and the slots beside it are empty.
+- Not built. The code is out again; `git log` has none of it.
