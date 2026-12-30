@@ -46,6 +46,10 @@
   [
    "11:17",
    "What do they do? The app turns off each busy function in secret and shows a picture of the game without it. In Goof Troop half of them do something."
+  ],
+  [
+   "11:27",
+   "Only the ones that show: Skipped beats now picks functions it knows do something. 45 of 48 runs kept going without the crash guard. Final Fantasy 6 walked into a battle with Kefka."
   ]
  ],
  "entries": [
@@ -337,6 +341,39 @@
    "body": "## What it does\n\nThe list of functions is a list of addresses, and most of them do nothing you can see. Now there is a button above it: **What Do They Do?**\n\nIt plays the next 2.5 seconds of the game in secret, once for each of the 64 busiest functions, with that one turned off. Then the list says what became of the game, and shows the two pictures side by side. **Does something** hides the rest.\n\nYour game plays on meanwhile and nothing in it changes.\n\n## Why it can be trusted\n\nThe emulator plays exactly the same every time. So if the picture is different, that function did it.\n\n## How it was tested\n\nAll 64 take about three seconds in my test tool.\n\n| Game | Does something | The same |\n|---|---|---|\n| Goof Troop | 33 | 31 |\n| Pocky & Rocky | 26 | 38 |\n| Final Fantasy 6 | 18 | 46 |\n| Zelda | 16 | 48 |\n| Lufia II | 14 | 50 |\n| Fire Emblem 4 | 8 | 56 |\n\nIn the app it only uses the spare time in each frame, so I expect ten seconds or so. I haven't timed that at full speed.\n\n## What it can't do\n\n- It only knows about that moment. A function for doors does nothing where there are no doors.\n- It presses its own buttons, so you may see something else when you play. The Final Fantasy battle didn't come back in my clip.",
    "ask": "Merge it? And should the pictures be shared with Erik through the library?",
    "at": "11:17"
+  },
+  {
+   "id": "only-the-ones-that-show",
+   "kind": "rom",
+   "state": "works",
+   "title": "Only the ones that show",
+   "say": "Skipped beats now picks only functions that do something. Final Fantasy 6's opening turned into a battle with Kefka.",
+   "videos": [
+    [
+     "show-ff6.mp4",
+     "Final Fantasy 6, a few seconds into the opening. Clean on the left. The battle works, menus and all."
+    ],
+    [
+     "show-pocky.mp4",
+     "Pocky & Rocky with the same starter."
+    ],
+    [
+     "show-goof.mp4",
+     "Goof Troop: the man in the hat goes missing and the waves lose the beat."
+    ],
+    [
+     "show-fe4.mp4",
+     "Fire Emblem 4: the history book wraps around and comes back in pieces."
+    ],
+    [
+     "show-lufia.mp4",
+     "Lufia II: a menu with its letters shredded."
+    ]
+   ],
+   "poster": "show-ff6.png",
+   "body": "## What it does\n\nThe random rules used to pick from the 64 busiest functions. Most of those do nothing you can see, and a few crash the game.\n\nNow a rule can pick only from **the ones that show something**: functions the game looked or sounded different without, and could do without. The app finds them by itself in about ten seconds when the rule starts. The starter **Skipped beats** uses it.\n\n## How it was tested\n\nSix games, 48 runs of 30 seconds each way, with the crash guard off:\n\n| Three functions | Looked clearly different | And the game kept going |\n|---|---|---|\n| Turned off, from the busiest | 21 | 17 |\n| A random byte of code | 35 | 10 |\n| Skipped now and then, from the busiest | 48 | 32 |\n| Skipped now and then, only ones that show | 48 | **45** |\n\nWith the guard on, two minutes on each game: 11 crashes the old way, none this way.\n\nThese are the best numbers any code corruption has had here.\n\n## What it can't do\n\n- Nothing happens for the first ten seconds, while it finds out.\n- What it found belongs to that place. Press **What Do They Do?** somewhere else to add more.",
+   "ask": "Merge it? And should Function roulette pick this way too?",
+   "at": "11:27"
   }
  ]
 }

@@ -1122,6 +1122,13 @@ void Engine::on_frame(MemoryAccess &real)
         log.pop_front();
 }
 
+void Engine::keep_showing(std::vector<Function> &functions) const
+{
+    auto entries = showing_functions ? showing_functions() : std::vector<uint32_t>{};
+    std::sort(entries.begin(), entries.end());
+    std::erase_if(functions, [&](const Function &f) { return !std::binary_search(entries.begin(), entries.end(), f.entry); });
+}
+
 const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
 {
     const Rule &rule = current.rules[index];
@@ -1144,6 +1151,17 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
                 if (f.entry >= rule.range.first && f.entry <= rule.range.last)
                     in_range.push_back(f);
             keep_inside(rule, in_range, [](const Function &f) { return f.entry; });
+            if (rule.op.showing)
+            {
+                keep_showing(in_range);
+                if (in_range.empty())
+                {
+                    if (frame % 300 == 0)
+                        run_functions.clear(); // the ones learned since may be among them
+                    aimed_now = {}; // not found out yet
+                    return &aimed_now;
+                }
+            }
             found = kills.emplace(ids[index], busiest(std::move(in_range), rule.op.any ? 0 : kBusiestFunctions)).first;
         }
         else if (!rule.op.any && found->second.size() < kBusiestFunctions && learned_functions && frame % 300 == 0)
@@ -1155,6 +1173,8 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
                 if (f.entry >= rule.range.first && f.entry <= rule.range.last)
                     in_range.push_back(f);
             keep_inside(rule, in_range, [](const Function &f) { return f.entry; });
+            if (rule.op.showing)
+                keep_showing(in_range);
             found->second = busiest(std::move(in_range), kBusiestFunctions);
         }
         aimed_now = { nullptr, {}, nullptr, &found->second };

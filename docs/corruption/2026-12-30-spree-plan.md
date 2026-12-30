@@ -350,3 +350,31 @@ difference is that function**. No noise to measure against.
 - Slower in the app, where it only gets 9 ms of each frame: ten seconds or so at full speed
   (reckoned, not timed: the offscreen tour runs at a quarter of the speed).
 - An answer belongs to its moment. The FF6 battle didn't come back with other buttons.
+
+## #107 Only the ones that show
+
+The roulettes pick among the 64 busiest functions, and #106 says that half to nine in ten of those do
+nothing, and a few can't be missed at all. So: let a rule pick only from the ones that showed or
+sounded different and let the game go on. The app finds them out by itself when such a rule starts.
+
+### How it went (2026-12-30)
+
+`--kill 8 3`, 30 s, unguarded, 8 seeds on six games, 48 runs each. *Clearly different*: over 2% of the
+picture on average.
+
+| 3 functions... | Clearly different | And still moving |
+|---|---|---|
+| off for good, of the busiest (#34) | 21 | 17 |
+| off for good, only the ones that show | 32 | 25 |
+| a random byte of code instead | 35 | 10 |
+| skipped each frame, of the busiest (#105) | 48 | 32 |
+| skipped each frame, all but the ones that stop it | 48 | 40 |
+| **skipped each frame, only the ones that show** | **48** | **45** |
+
+- **The best numbers of any code corruption here**, without the guard. The three that stopped were Zelda's.
+- With the guard, two minutes a game: 11 crashes caught and one run given up when picking from the
+  busiest, **none** when picking from the ones that show.
+- Being different is partly the game falling out of step with the clean run, not only a broken picture.
+- FF6's opening ran into a battle with somebody who has no business there yet, menus and all.
+- Off for good on Pocky & Rocky got worse, 2 of 8 still moving against 6: a function it can miss
+  for 2.5 s isn't always one it can miss for 30.

@@ -83,6 +83,7 @@
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
 #include "corrupt/effect_probe.h"
+#include "showing.h"
 #include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
 #include "corrupt/try_change.h"
@@ -243,6 +244,8 @@ int run_guarded(const Recipe &recipe, int frames, bool blame_by_use)
         functions = calls.functions();
         engine.set_functions([&] { return functions; });
         printf("learned  %zu functions\n", functions.size());
+        if (picks_showing(recipe))
+            engine.set_showing([entries = showing_here(access, functions)] { return entries; });
     }
     CrashMapKeeper keeper; // what rules that avoid dangerous places learn, as in the app
     RomTracer tracer;
@@ -1127,8 +1130,31 @@ int run_kill(int frames, int seeds, int count)
     if (functions.empty() || opcodes.empty())
         return 1;
     int every = frames / (count + 1);
+    // Told apart (#107): of the same busiest, the ones the game shows or sounds different without, and
+    // goes on (#106), found out at the start.
+    std::vector<Function> telling, safe; // safe: all but the ones that stop or crash it
+    {
+        std::vector<FunctionToTry> asked;
+        for (auto &f : functions)
+            asked.push_back({ f.entry, return_byte(f.type) });
+        EffectProbe probe;
+        headless::load_state(start);
+        if (probe.start(access, asked, { Memory.ROM, size_t(Memory.CalculatedSize) }))
+            while (!probe.step(access, { Memory.ROM, size_t(Memory.CalculatedSize) }, {}, 1000000))
+                ;
+        for (auto &e : probe.effects)
+            if (e.kind != FunctionEffect::Freezes && e.kind != FunctionEffect::Crashes)
+                safe.push_back(*std::find_if(functions.begin(), functions.end(), [&](const Function &f) { return f.entry == e.entry; }));
+        for (auto &e : probe.effects)
+            if (e.kind == FunctionEffect::Shows || e.kind == FunctionEffect::Sound)
+                telling.push_back(*std::find_if(functions.begin(), functions.end(), [&](const Function &f) { return f.entry == e.entry; }));
+        printf("telling  %zu of the %zu busiest\n", telling.size(), functions.size());
+    }
+    std::vector<Picture> clean_pictures;
+    double visible[7] = {};
+    int both[7] = {};
 
-    ArmResult kill, random, plain, skips;
+    ArmResult kill, random, plain, skips, told, skips_told, skips_safe;
     for (int seed = 1; seed <= seeds; seed++)
     {
         Rng pick_rng(uint64_t(seed) * 0x9E3779B97F4A7C15ULL);
@@ -1144,7 +1170,7 @@ int run_kill(int frames, int seeds, int count)
             bytes.push_back(opcodes[size_t(pick_rng.range(0, int64_t(opcodes.size()) - 1))]);
         }
         uint64_t clean_picture = 0;
-        for (int arm : { 2, 3, 1, 0 }) // clean first, for the picture to compare with
+        for (int arm : { 2, 3, 4, 5, 6, 1, 0 }) // clean first, for the picture to compare with
         {
             headless::load_state(start);
             rom.restore_clean();
@@ -1157,16 +1183,23 @@ int run_kill(int frames, int seeds, int count)
             uint32_t reboots = access.sample().reboots;
             std::vector<uint32_t> changed;
             std::vector<uint32_t> skipped;
+            if ((arm == 4 && telling.empty()) || (arm == 5 && telling.empty()) || (arm == 6 && safe.empty()))
+                continue;
+            double apart = 0;
+            int looks = 0;
+            if (arm == 2)
+                clean_pictures.clear();
             for (int i = 0; i < frames; i++)
             {
-                if (arm == 3) // skipped beats (#105): each frame `count` others don't run
+                if (arm == 3 || arm >= 5) // skipped beats (#105): each frame `count` others don't run
                 {
                     for (uint32_t e : skipped)
                         rom.write(Target::ROM, e, rom.clean()[e]);
                     skipped.clear();
                     for (int k = 0; k < count; k++)
                     {
-                        auto &f = functions[size_t(rng.range(0, int64_t(functions.size()) - 1))];
+                        auto &from = arm == 3 ? functions : arm == 5 ? telling : safe;
+                        auto &f = from[size_t(rng.range(0, int64_t(from.size()) - 1))];
                         rom.write(Target::ROM, f.entry, return_byte(f.type));
                         skipped.push_back(f.entry);
                     }
@@ -1174,7 +1207,13 @@ int run_kill(int frames, int seeds, int count)
                 else if (i && i % every == 0 && changed.size() < size_t(count))
                 {
                     size_t k = changed.size();
-                    if (arm == 0)
+                    if (arm == 4)
+                    {
+                        auto &f = telling[size_t(rng.range(0, int64_t(telling.size()) - 1))];
+                        rom.write(Target::ROM, f.entry, return_byte(f.type));
+                        changed.push_back(f.entry);
+                    }
+                    else if (arm == 0)
                     {
                         auto it = std::find_if(functions.begin(), functions.end(),
                                                [&](const Function &f) { return f.entry == killed[k]; });
@@ -1192,6 +1231,15 @@ int run_kill(int frames, int seeds, int count)
                         seen.data()[changed.back()] &= uint8_t(~codeflag::Touched);
                 }
                 headless::run_frames(1);
+                if (i % 30 == 29)
+                {
+                    Picture pic;
+                    access.picture(pic, false);
+                    if (arm == 2)
+                        clean_pictures.push_back(std::move(pic));
+                    else
+                        apart += differing_share(clean_pictures[size_t(looks++)], pic);
+                }
                 auto signals = access.sample();
                 if (signals.picture_valid && signals.picture_hash != picture && i >= frames - 300)
                     moving_late++;
@@ -1209,13 +1257,18 @@ int run_kill(int frames, int seeds, int count)
             bool alive = running && moving_late >= 3;
             if (arm == 2)
                 clean_picture = picture;
-            auto &r = arm == 0 ? kill : arm == 1 ? random : arm == 3 ? skips : plain;
+            auto &r = arm == 0 ? kill : arm == 1 ? random : arm == 3 ? skips : arm == 4 ? told : arm == 5 ? skips_told : arm == 6 ? skips_safe : plain;
+            if (looks)
+            {
+                visible[arm] += apart / looks > kVisible;
+                both[arm] += alive && apart / looks > kVisible;
+            }
             r.alive += alive;
             r.running += running;
             r.used += used;
             r.differed += picture != clean_picture;
             if (getenv("CORRUPT_KILL_VERBOSE"))
-                printf("  seed %2d %-6s %s%s\n", seed, arm == 0 ? "kill" : arm == 1 ? "random" : arm == 3 ? "skips" : "clean",
+                printf("  seed %2d %-6s %s%s\n", seed, arm == 0 ? "kill" : arm == 1 ? "random" : arm == 3 ? "skips" : arm == 4 ? "told" : arm >= 5 ? (arm == 5 ? "skiptold" : "skipsafe") : "clean",
                        alive ? "moving " : running ? "running" : "dead   ", used ? ", ran a changed byte" : "");
         }
     }
@@ -1227,6 +1280,10 @@ int run_kill(int frames, int seeds, int count)
     line("kill", kill);
     line("random", random);
     line("skips", skips);
+    line("told", told);
+    const char *names[] = { "kill", "random", "clean", "skips", "told", "skiptold", "skipsafe" };
+    for (int arm : { 0, 4, 1, 3, 5, 6 })
+        printf("seen     %-8s %2.0f of %d clearly different from clean, %d of them moving\n", names[arm], visible[arm], seeds, both[arm]);
     line("clean", plain);
     return 0;
 }
@@ -5992,6 +6049,8 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
     engine.set_functions([&] { return functions; });
     engine.set_busy_code([&] { return busy_mask; });
     auto start = headless::save_state();
+    if (picks_showing(recipe)) // from here, as in the app when it starts here
+        engine.set_showing([entries = showing_here(access, functions)] { return entries; });
     fs::create_directories(dir);
     {
         Picture first;

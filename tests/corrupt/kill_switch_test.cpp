@@ -242,6 +242,48 @@ TEST_SUITE("turn functions off (rule)")
         CHECK(mem.of(Target::ROM)[0xF000] == kClean);
     }
 
+    TEST_CASE("showing picks only from the ones found to show, once there are any, and takes the later ones too (#107)")
+    {
+        auto mem = rom_with_functions();
+        Recipe r;
+        r.seed = 3;
+        r.rules = { kill_rule(4) };
+        r.rules[0].op.showing = true;
+        r.rules[0].op.put_back = 1;
+        auto fs = learned(10);
+        std::vector<uint32_t> showing;
+        Engine engine;
+        engine.set_functions([&] { return fs; });
+        engine.set_showing([&] { return showing; });
+        engine.set_recipe(r);
+        engine.set_active(true);
+        for (int i = 0; i < 20; i++)
+            engine.on_frame(mem);
+        CHECK(engine.event_log().empty()); // nobody knows yet
+        showing = { 0x500, 0x200, 0x9999 };
+        std::set<uint32_t> hit;
+        auto play = [&](int frames) {
+            hit.clear();
+            for (int i = 0; i < frames; i++)
+            {
+                engine.on_frame(mem);
+                for (auto &e : engine.event_log())
+                    if (e.frame == engine.current_frame())
+                        hit.insert(e.write.offset);
+            }
+        };
+        play(20);
+        CHECK(hit == std::set<uint32_t>{ 0x200, 0x500 });
+        showing.push_back(0x700);
+        play(400);
+        CHECK(hit == std::set<uint32_t>{ 0x200, 0x500, 0x700 });
+
+        auto back = parse_recipe(write_recipe(r), {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].op.showing);
+        CHECK_FALSE(back.recipe->rules[0].op.any);
+    }
+
     TEST_CASE("busiest picks from the 64 that ran in the most frames; any from all of them")
     {
         auto fs = learned(70); // 0x4100..0x4600 ran in the fewest frames

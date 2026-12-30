@@ -379,10 +379,13 @@ class CorruptionSession
     void castStep(std::chrono::milliseconds time); // on the emulation thread, with the lock
     // What each function does (#106): looked for between frames, and what was found so far.
     void effectsStep(std::chrono::milliseconds time);
+    std::string findEffectsLocked();
     corrupt::EffectProbe effect_probe;
     bool effects_asked = false, effects_posted = false;
     EffectsState effects_state;
     std::unordered_map<uint32_t, std::shared_ptr<const corrupt::FunctionEffect>> effects_known;
+    void effectsForRules();       // a rule picks from the ones that show: look when nobody has (#107)
+    uint32_t effects_wait = 0;    // frames until it may look again
     uint32_t effect_frames = 12; // played in a step: as many as fit in its time
 
     corrupt::CastProbe cast_probe;

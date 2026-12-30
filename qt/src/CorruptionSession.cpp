@@ -244,6 +244,7 @@ void CorruptionSession::betweenFrames()
             if (set.first >= out.restored_frame)
                 recorded.write(Target::SOUND, at, set.second);
     }
+    effectsForRules();
     if (cast_asked)
         castStep(std::chrono::milliseconds(9)); // of a frame's 16
     else if (effects_asked)
@@ -552,6 +553,7 @@ void CorruptionSession::gameLoaded()
     effect_probe.stop(); // and what its functions do (#106)
     effects_asked = false;
     effects_known.clear();
+    effects_wait = 0;
     effects_state = { .looks = effects_state.looks + 1 };
     cast_probe.stop();     // and who was on its screen (#104)
     cast_asked = false;
@@ -613,6 +615,13 @@ void CorruptionSession::gameLoaded()
     engine.set_state_variables([this] { return state_log.variables(); }, &RomTracer::state_in_play); // state jumps (#33)
     engine.set_ram_kinds([this] { return ram_watch.kinds(); }); // rules aimed by behaviour (#96)
     engine.set_functions([this] { return call_log.functions(); }); // what kill ops pick from (#34)
+    engine.set_showing([this] {                                    // or only those that show something (#107)
+        std::vector<uint32_t> entries;
+        for (auto &[entry, e] : effects_known)
+            if (shows_and_goes_on(*e))
+                entries.push_back(entry);
+        return entries;
+    });
     // What rules aimed inside busy functions pick from (#60): the busiest functions' bodies.
     engine.set_busy_code([this] {
         std::vector<InPlay> busy;
@@ -2898,6 +2907,11 @@ constexpr size_t kMostEffects = 64; // the busiest, tried in one go: some ten se
 std::string CorruptionSession::findEffects()
 {
     std::lock_guard lock(mutex);
+    return findEffectsLocked();
+}
+
+std::string CorruptionSession::findEffectsLocked()
+{
     if (!game_loaded)
         return "No game loaded";
     if (effects_asked)
@@ -2928,6 +2942,22 @@ EffectsState CorruptionSession::effects()
         lock.lock();
     }
     return effects_state;
+}
+
+void CorruptionSession::effectsForRules()
+{
+    if (effects_wait)
+        effects_wait--;
+    if (effects_wait || effects_asked || !engine.active())
+        return;
+    auto wants = [](const Rule &r) { return r.enabled && is_function_op(r.op.type) && r.op.showing; };
+    auto &rules = engine.recipe().rules;
+    if (std::none_of(rules.begin(), rules.end(), wants) ||
+        std::any_of(effects_known.begin(), effects_known.end(), [](auto &e) { return shows_and_goes_on(*e.second); }))
+        return;
+    effects_wait = 1200; // a title screen may have none: again in 20 s
+    if (findEffectsLocked().empty())
+        note("Finding out which functions show something, for the rule that picks from those");
 }
 
 void CorruptionSession::effectsStep(std::chrono::milliseconds time)

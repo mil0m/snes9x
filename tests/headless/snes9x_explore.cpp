@@ -26,6 +26,7 @@
 // Plans: docs/corruption/2026-11-05-explorer-plan.md, 2026-11-06-normal-play-plan.md.
 #include "headless_core.h"
 #include "png_out.h"
+#include "showing.h"
 #include "state_diag.h"
 
 #include "corrupt/calls.h"
@@ -485,6 +486,9 @@ int main(int argc, char **argv)
     if (!moment->recipe.empty())
         if (auto parsed = parse_recipe(moment->recipe, {}); parsed.recipe)
             knows.recipe = *parsed.recipe;
+    // A rule that picks from the functions that show (#107): found out from the moment's start.
+    if (knows.recipe && picks_showing(*knows.recipe) && core_access.load_state(start.state))
+        engine.set_showing([entries = showing_here(core_access, functions)] { return entries; });
     // The game's triggers its recipe waits for (UX-26): this process has no library to ask.
     engine.set_memory_triggers(moment->triggers);
     if (knows.recipe)

@@ -147,6 +147,8 @@ struct Op
     bool mutual = false; // both ways: the donor's entry gets this entry's target
     // Kill: pick from any function learned, not only the 64 that ran in the most frames.
     bool any = false;
+    // Kill: only those the game was seen or heard to be different without, and to go on without (#106).
+    bool showing = false;
     // Kill: put each function back on after this many frames (#61); 0: it stays off.
     uint32_t put_back = 0;
     // Script ops: only the engine dispatched from this ROM offset (#44); empty: any engine.

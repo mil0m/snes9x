@@ -212,7 +212,7 @@ std::string describe_op(const Rule &rule)
         }
         break;
     case OpType::Kill:
-        text = op.any ? "turn functions off (any)" : "turn busy functions off";
+        text = op.any ? "turn functions off (any)" : op.showing ? "turn functions off (that show)" : "turn busy functions off";
         if (op.put_back == 1) // skipped beats (#105)
             text += ", for that frame only";
         else if (op.put_back)

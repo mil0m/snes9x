@@ -1037,10 +1037,16 @@ void RuleEditor::buildForm()
                             "gravity, collision, an enemy's brain. Picked from the functions it has seen the game "
                             "call, the busiest first. Play a while first; the Functions window lists them."),
                          kill_page));
-    kill_any = new QCheckBox(tr("Any function, not only the 64 busiest"), kill_page);
-    kill_any->setObjectName("kill_any");
-    kill_any->setToolTip(tr("Rarely run functions too: a menu, a boss, an ending. Less often visible."));
-    f->addRow(ui::row(kill_any));
+    kill_from = new QComboBox(kill_page);
+    kill_from->setObjectName("kill_from");
+    kill_from->setToolTip(tr("Which of the game's functions this rule picks from"));
+    kill_from->addItems({ tr("The 64 busiest"), tr("Any it has seen"), tr("The ones that show something") });
+    ui::itemTips(kill_from, { tr("The ones that ran in the most frames. Many do nothing you'd notice."),
+                              tr("Rarely run functions too: a menu, a boss, an ending. Less often visible."),
+                              tr("Of the ones running now, those the game looked or sounded different without, and that it "
+                                 "can miss without stopping. The app finds them out first, unseen, in ten seconds or so; "
+                                 "press What Do They Do? on the Functions page to do it again in another place.") });
+    f->addRow(tr("Pick from"), kill_from);
     kill_back = new CompactSpinBox(kill_page);
     kill_back->setObjectName("kill_back");
     kill_back->setRange(0, 600);
@@ -1664,7 +1670,7 @@ void RuleEditor::load(const Rule &r)
         swap_mutual->setChecked(op.mutual);
         break;
     case OpType::Kill:
-        kill_any->setChecked(op.any);
+        kill_from->setCurrentIndex(op.any ? 1 : op.showing ? 2 : 0);
         if (op.put_back) // under a tenth isn't "never"
             kill_back->setValue(std::max(0.1, op.put_back / 60.0));
         else
@@ -2075,7 +2081,8 @@ RuleEditor::Built RuleEditor::build() const
         op.mutual = swap_mutual->isChecked();
         break;
     case OpType::Kill:
-        op.any = kill_any->isChecked();
+        op.any = kill_from->currentIndex() == 1;
+        op.showing = kill_from->currentIndex() == 2;
         op.put_back = kill_back->value() == kill_back_shown ? original.op.put_back // as loaded, whatever the field can show
                                                             : uint32_t(std::lround(kill_back->value() * 60.0));
         break;

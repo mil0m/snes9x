@@ -177,7 +177,7 @@ class RuleEditor : public QDialog
     QCheckBox *shift_wrap;
     QCheckBox *swap_likely;
     QCheckBox *swap_mutual;
-    QCheckBox *kill_any;
+    QComboBox *kill_from; // the busiest, any, those that show (#107)
     QDoubleSpinBox *kill_back;
     QLabel *script_none;     // "no engine found yet", on both script pages
     QLabel *nudge_none;

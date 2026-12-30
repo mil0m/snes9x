@@ -149,6 +149,9 @@ class Engine
     // Where function ops learn the game's functions (the call graph, everyone's). Called when
     // one first fires in a run, and again while it returns none.
     void set_functions(std::function<std::vector<Function>()> functions) { learned_functions = std::move(functions); }
+    // Which functions do something you can see or hear, and can be missed (#106): their entries, for the
+    // rules that only pick those. Asked until there are some, and again every 5 s.
+    void set_showing(std::function<std::vector<uint32_t>()> entries) { showing_functions = std::move(entries); }
     // Where rules aimed inside busy functions (#60) learn which bytes those are: the bodies of
     // the busiest functions, taken once per run when such a rule first aims.
     void set_busy_code(std::function<HotMask()> busy) { busy_code = std::move(busy); }
@@ -418,6 +421,8 @@ class Engine
     std::vector<uint8_t> run_kinds;                // shared by the rules that ask in the same 5 s
     uint64_t run_kinds_taken = 0;
     std::function<std::vector<Function>()> learned_functions;
+    std::function<std::vector<uint32_t>()> showing_functions;
+    void keep_showing(std::vector<Function> &functions) const;
     std::function<HotMask()> busy_code;
     HotMask run_busy;      // the busy functions' bodies this run aims inside
     bool run_busy_taken = false;

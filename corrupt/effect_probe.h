@@ -36,6 +36,9 @@ struct FunctionEffect
     Picture with, without; // the two where they were furthest apart; empty when they never were
 };
 
+// Whether missing it shows, or is heard, and the game goes on.
+inline bool shows_and_goes_on(const FunctionEffect &e) { return e.kind == FunctionEffect::Shows || e.kind == FunctionEffect::Sound; }
+
 struct EffectConfig
 {
     uint32_t frames = 150; // played for each

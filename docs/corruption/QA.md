@@ -1624,8 +1624,6 @@ FF6's opening (or any game with text), then **Functions** in the Workshop, corru
    - [ ] It is still skipped.
 4. Give that rule a strength map (a pad button sets 100%).
    - [ ] Holding the button turns the function off, letting go doesn't leave it off.
-5. **Starter: Skipped beats**, Corrupt, play.
-   - [ ] Things blink, slip and lose letters. At most a few rollbacks in the first seconds.
 
 ## 104. What do they do? (#106)
 A game with something going on (Goof Troop's first beach), **Functions** in the Workshop. Corruption can be off.
@@ -1640,3 +1638,13 @@ A game with something going on (Goof Troop's first beach), **Functions** in the 
    - [ ] It still finishes.
 5. Load another ROM.
    - [ ] The column is empty.
+
+## 105. Only the ones that show (#107)
+Load a game, play to a place with something going on.
+1. **Starter: Skipped beats**, Corrupt, play on.
+   - [ ] Nothing for ten seconds or so (the journal says it's finding out), then things blink, slip and lose letters.
+   - [ ] Hardly a rollback.
+2. Open the rule: **Pick from** says *The ones that show something*. Set it to *The 64 busiest*.
+   - [ ] Rougher: more rollbacks.
+3. Start it on a title screen.
+   - [ ] When it finds none it tries again by itself, about every 20 s, also once you're in the game.

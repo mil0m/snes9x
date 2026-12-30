@@ -1025,9 +1025,14 @@ For chaos instead of picking: the rule type **Turn functions off** (ROM) turns r
 functions off when it fires; **Back on after** puts each one back after a while, so with a
 trigger every 10 s and 5 s here a different function is missing half the time. Starters:
 **Function roulette** (each press of button 1 turns one more off) and **Function flicker**
-(one off every 10 s, back 5 s later). **Skipped beats** skips a few busy ones in every frame,
-others each time. Some games can't miss certain functions even once: leave the crash guard on, it
-learns which ones after a few rollbacks.
+(one off every 10 s, back 5 s later). **Skipped beats** skips a few in every frame, others each time.
+
+**Pick from** says which functions such a rule may take: the 64 busiest, any it has seen, or **the
+ones that show something**. For those the app first finds out, unseen, which functions the game
+looks or sounds different without and can do without (ten seconds or so, as *What Do They Do?*
+does). Skipping only those is the kindest and the most visible way to corrupt a game's code there
+is here: Skipped beats does it. They're the ones of that place; press *What Do They Do?* again
+somewhere else to add more.
 
 ## Changing how a function works
 

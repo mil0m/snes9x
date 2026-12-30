@@ -312,8 +312,10 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         auto pick = o["pick"].is_string() ? o["pick"].get<std::string>() : "";
         if (pick == "any")
             op.any = true;
+        else if (pick == "showing")
+            op.showing = true;
         else if (pick != "busiest")
-            ctx.fail(path + ".pick", "expected \"busiest\" or \"any\"");
+            ctx.fail(path + ".pick", "expected \"busiest\", \"any\" or \"showing\"");
     }
     if (o.contains("put_back"))
     {
@@ -957,6 +959,8 @@ ojson op_json(const Op &op)
     case OpType::Kill:
         if (op.any)
             o["pick"] = "any";
+        else if (op.showing)
+            o["pick"] = "showing";
         if (op.put_back)
             o["put_back"] = op.put_back;
         break;

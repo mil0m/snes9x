@@ -360,6 +360,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `functions-plan`; GUIDE "Turning the game's functions off"; QA 33.
 - Gotchas: switches only flip while corruption is on (the engine is the only writer during a run). The Functions page keeps its row order while shown and re-sorts when it's shown again, so nothing moves under the mouse. Off means `function_off()` (calls.h): the first byte is the return and the clean ROM's isn't, so a one-byte stub that only returns isn't counted as switched off.
 
+**Only the ones that show (#107)** - a rule that turns functions off can pick only from those the game was seen or heard to be different without, and went on without. The starter *Skipped beats* does.
+- Code: `Op::showing` (`"pick": "showing"`), `Engine::set_showing` (asked until there are some, then with the list every 5 s), `shows_and_goes_on` in `effect_probe.h`; session `effectsForRules` starts the finding by itself while such a rule runs and nobody has found any (again after 20 s). Rule editor: *Pick from* (`kill_from`). `tests/headless/showing.h` for the tools and the explorer's process.
+- Tests: `kill_switch_test.cpp` ("showing picks only"); the engine boundary and `ui::audit` cover the rest.
+- Measure: `--kill` arms `told` (such a one off for good), `skiptold` (skipped each frame), `skipsafe` (all but the ones that stop it), and the `seen` lines.
+- Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 105.
+- Gotchas: found out on the ROM as it is, so with other rules' changes in it. The list is the place's where it was made; what is known stays until another game is loaded.
+
 **What do they do? (#106)** - each function that runs is tried ahead with it off, unseen, and the Functions page shows what became of the game, with a picture of before and after.
 - Code: `corrupt/effect_probe.{h,cpp}` (`EffectProbe`: from one instant and with the same buttons, 150 frames with everything on and 150 for each function with the return at its entry; the picture every tenth frame, the notes, reboots and halts; in slices, each leaving the core and ROM as they were, and all on the ROM as it was at the start). `differing_box` and `cut` in `corrupt/picture.cpp`. Session `findEffects`, `effectsStep` (9 ms of each frame, the frames in a step fitted to that; 80 ms slices while paused), `FunctionRow::effect`; `FunctionsPage` button `effects`, column *Without it*, filter *Does something*.
 - Tests: `tests/corrupt/effect_probe_test.cpp`; `functions_page_test.cpp` ("What Do They Do?"); the tour's `17p` and `17q` (needs `SNES9X_UI_TOUR_STATE`, and the tour is slow, so it's still looking there).
