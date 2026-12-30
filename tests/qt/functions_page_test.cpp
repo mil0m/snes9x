@@ -269,7 +269,7 @@ TEST_CASE("What Do They Do? fills the Without it column and shows the two pictur
     d.show();
     auto *table = child<QTableWidget>(d, "functions");
     auto *button = child<QPushButton>(d, "effects");
-    auto *box = child<QWidget>(d, "effect_box");
+    auto *box = child<QWidget>(d, "effect");
     table->selectRow(0);
     CHECK_FALSE(box->isVisible());
     button->click();
@@ -283,7 +283,7 @@ TEST_CASE("What Do They Do? fills the Without it column and shows the two pictur
     CHECK(table->item(1, 5)->text() == "the same");
     CHECK(table->item(2, 5)->text().isEmpty());
     CHECK(box->isVisible());
-    auto off = child<QLabel>(d, "effect_off")->pixmap().toImage(), as_is = child<QLabel>(d, "effect_as_is")->pixmap().toImage();
+    auto off = child<QLabel>(d, "effect_with")->pixmap().toImage(), as_is = child<QLabel>(d, "effect_as_is")->pixmap().toImage();
     CHECK(off.pixelColor(off.width() / 2, off.height() / 2).lightness() < 10); // cut around the difference
     CHECK(as_is.pixelColor(off.width() / 2, off.height() / 2).lightness() > 150);
     child<QComboBox>(d, "show_filter")->setCurrentText("Does something");

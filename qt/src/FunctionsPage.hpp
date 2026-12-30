@@ -9,6 +9,7 @@
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
+class EffectView;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -99,10 +100,7 @@ class FunctionsPage : public QWidget
     QPushButton *effects_button; // #106
     int effects_seen = -1;       // the finished look the page has shown
     bool effects_were = false;   // one is on
-    QWidget *effect_box;
-    QLabel *effect_text;
-    QLabel *effect_with, *effect_without;
-    std::shared_ptr<const corrupt::FunctionEffect> effect_shown;
+    EffectView *effect_view;
     QSlider *skip_slider; // #105
     QLabel *skip_text;
     QPushButton *change_button;

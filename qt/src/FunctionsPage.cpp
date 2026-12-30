@@ -1,4 +1,5 @@
 #include "FunctionsPage.hpp"
+#include "EffectView.hpp"
 #include "FunctionEditor.hpp"
 #include "UiKit.hpp"
 
@@ -142,70 +143,6 @@ QString how_called(const FunctionRow &r)
     return QObject::tr("Called both near and long, so which return would skip it isn't known: it can't be turned "
                        "off safely. ROM offset %1.")
         .arg(offset);
-}
-
-// The Without it column (#106), short, and in a sentence.
-QString effect_short(const FunctionRow &r)
-{
-    if (!r.effect)
-        return {};
-    double apart = 100 * r.effect->apart;
-    switch (r.effect->kind)
-    {
-    case FunctionEffect::Shows: return QObject::tr("%1% differs").arg(apart, 0, 'f', apart < 9.95 ? 1 : 0);
-    case FunctionEffect::Sound: return QObject::tr("sounds different");
-    case FunctionEffect::Freezes: return QObject::tr("stands still");
-    case FunctionEffect::Crashes: return QObject::tr("crashes");
-    case FunctionEffect::Nothing: break;
-    }
-    return QObject::tr("the same");
-}
-QString effect_long(const FunctionRow &r)
-{
-    if (!r.effect)
-        return {};
-    auto &e = *r.effect;
-    QString after = QObject::tr("%1 s").arg(e.from / 60.0, 0, 'f', 1);
-    switch (e.kind)
-    {
-    case FunctionEffect::Shows:
-        return (e.sound ? QObject::tr("The picture and the sound differed, from %1 on.") : QObject::tr("The picture differed, from %1 on."))
-            .arg(after);
-    case FunctionEffect::Sound: return QObject::tr("The picture was the same, but other notes played.");
-    case FunctionEffect::Freezes: return QObject::tr("The picture stopped moving.");
-    case FunctionEffect::Crashes: return QObject::tr("The game crashed after %1.").arg(after);
-    case FunctionEffect::Nothing: break;
-    }
-    return QObject::tr("Nothing was different here in 2.5 s. It may matter in another place.");
-}
-
-constexpr int kEffectSide = 120;
-
-// Where the two differ, cut out of both at the game's own size; all of them, smaller, when that's a lot.
-std::pair<QPixmap, QPixmap> effect_pictures(const FunctionEffect &e, double dpr)
-{
-    auto box = differing_box(e.with, e.without);
-    int fits = e.with.w >= 512 ? 2 * kEffectSide : kEffectSide;
-    if (!box.empty() && box.right - box.left <= fits && box.bottom - box.top <= fits)
-    {
-        int x = (box.left + box.right - fits) / 2, y = (box.top + box.bottom - fits) / 2;
-        box = { x, y, x + fits, y + fits };
-    }
-    else
-        box = { 0, 0, e.with.w, e.with.h };
-    auto pixmap = [&](const Picture &whole) {
-        Picture p = cut(whole, box);
-        QPixmap out(QSize(kEffectSide, kEffectSide) * dpr);
-        out.setDevicePixelRatio(dpr);
-        out.fill(Qt::transparent);
-        QImage image(p.rgb.data(), p.w, p.h, p.w * 3, QImage::Format_RGB888);
-        QSize size = QSize(p.w, p.h).scaled(kEffectSide, kEffectSide, Qt::KeepAspectRatio);
-        QPainter painter(&out);
-        painter.setRenderHint(QPainter::SmoothPixmapTransform, p.w != kEffectSide);
-        painter.drawImage(QRect(QPoint((kEffectSide - size.width()) / 2, 0), size), image);
-        return out;
-    };
-    return { pixmap(e.with), pixmap(e.without) };
 }
 
 // The Name column: its names, then what you do with it.
@@ -409,31 +346,8 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     auto form = ui::form();
     auto columns = new QHBoxLayout;
     columns->addLayout(form, 1);
-    effect_box = new QWidget(details);
-    effect_box->setObjectName("effect_box");
-    auto effect_layout = new QGridLayout(effect_box);
-    effect_layout->setContentsMargins(0, 0, 0, 0);
-    auto effect_picture = [&](const char *name, const QString &caption, const QString &tip, int col) {
-        auto picture = new QLabel(effect_box);
-        picture->setObjectName(name);
-        picture->setAccessibleName(caption);
-        picture->setToolTip(tip);
-        picture->setFixedSize(kEffectSide, kEffectSide);
-        auto under = new QLabel(caption, effect_box);
-        ui::setTone(under, ui::Tone::Secondary);
-        effect_layout->addWidget(picture, 0, col);
-        effect_layout->addWidget(under, 1, col, Qt::AlignHCenter);
-        return picture;
-    };
-    effect_without = effect_picture("effect_as_is", tr("As it is"), tr("The game a moment ahead, played as it is"), 0);
-    effect_with = effect_picture("effect_off", tr("Without it"), tr("The same moment and the same buttons, with this function off"), 1);
-    effect_text = new QLabel(effect_box);
-    effect_text->setObjectName("effect_text");
-    effect_text->setWordWrap(true);
-    effect_layout->addWidget(effect_text, 2, 0, 1, 2);
-    effect_layout->setRowStretch(3, 1);
-    effect_box->hide();
-    columns->addWidget(effect_box);
+    effect_view = new EffectView("effect", tr("Without it"), tr("The same moment and the same buttons, with this function off"), details);
+    columns->addWidget(effect_view);
     details_layout->addLayout(columns);
 
     name = new QLineEdit(details);
@@ -778,8 +692,9 @@ void FunctionsPage::fill(int row, const FunctionRow &r)
         if (off->toolTip() != tip)
             off->setToolTip(tip);
     }
-    set(item(Without), effect_short(r), effect_long(r));
-    without_grew = without_grew || table->fontMetrics().horizontalAdvance(effect_short(r)) + 16 > table->columnWidth(Without);
+    QString did = r.effect ? effect_short(*r.effect) : QString();
+    set(item(Without), did, r.effect ? effect_long(*r.effect) : QString());
+    without_grew = without_grew || table->fontMetrics().horizontalAdvance(did) + 16 > table->columnWidth(Without);
     auto *guard = item(Guard);
     if (!r.body_bytes)
     {
@@ -928,23 +843,7 @@ void FunctionsPage::updateEffects()
 
 void FunctionsPage::showEffect(const FunctionRow *r)
 {
-    auto e = r ? r->effect : nullptr;
-    if (e == effect_shown)
-        return;
-    effect_shown = e;
-    effect_box->setVisible(e != nullptr);
-    if (!e)
-        return;
-    bool pictures = !e->with.empty();
-    for (auto *l : { effect_with, effect_without })
-        l->setVisible(pictures);
-    if (pictures)
-    {
-        auto [with, without] = effect_pictures(*e, devicePixelRatioF());
-        effect_with->setPixmap(with);
-        effect_without->setPixmap(without);
-    }
-    effect_text->setText(effect_long(*r));
+    effect_view->setEffect(r ? r->effect : nullptr);
 }
 
 int FunctionsPage::selectedRow() const

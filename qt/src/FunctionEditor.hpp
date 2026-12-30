@@ -2,7 +2,11 @@
 #include <QDialog>
 
 #include "FunctionSource.hpp"
+#include "corrupt/line_tries.h"
 
+#include <map>
+
+class EffectView;
 class QCheckBox;
 class QComboBox;
 class QDoubleSpinBox;
@@ -42,6 +46,15 @@ class FunctionEditor : public QDialog
     void tryAhead();
     void forgetTry(); // the shown try is for another choice now
     void showTry(const TriedChange &t);
+    void tryLines();    // what does each line do (#108)
+    void updateLines(); // how far that is
+    // The choice tried for this line that did the most, or nothing.
+    struct LineResult
+    {
+        corrupt::LineTry what;
+        std::shared_ptr<const corrupt::FunctionEffect> effect;
+    };
+    const LineResult *best(const corrupt::ChangeOption &o) const;
     void apply();
     void putBack();
     void keep();
@@ -60,6 +73,14 @@ class FunctionEditor : public QDialog
     QLabel *empty_label;
     QLabel *repeat_note; // why the whole function can't run twice (#97)
     QTableWidget *table;
+    QPushButton *lines_button; // (#108)
+    EffectView *line_view;
+    std::vector<corrupt::LineTry> lines_asked;     // in the order the answers come, with...
+    std::vector<uint32_t> lines_at;                // ...where each is
+    std::map<uint32_t, std::vector<LineResult>> line_results; // by the line's place
+    size_t lines_taken = 0; // answers in line_results
+    int lines_seen = 0;     // finished looks when it was asked
+    bool lines_on = false;
     QWidget *editor;
     QStackedWidget *pages;
     QSpinBox *number;

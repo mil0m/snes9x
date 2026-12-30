@@ -5030,6 +5030,156 @@ int run_lines(int most)
     return 0;
 }
 
+// A few lines changed at once, unguarded, `frames` frames with somebody playing (#109): from the lines that
+// show and go on, one at a time (good); the same checked together 10 s ahead with other buttons first (vet);
+// from all the lines tried (any); and from the lines of the 64 busiest functions (busy).
+int run_mix(int frames, int seeds, int many)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto start = headless::save_state();
+    auto functions = calls.functions();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    auto lines_of = [&](const std::vector<uint32_t> &entries) {
+        std::vector<FunctionToTry> out;
+        std::set<uint32_t> seen;
+        for (uint32_t entry : entries)
+        {
+            auto options = change_options(function_body(clean, map.flags(), entry, where), clean, map.flags(), where);
+            std::erase_if(options, [&](const ChangeOption &o) { return !seen.insert(o.at).second; });
+            for (auto &t : line_tries(options))
+                out.push_back({ options[t.option].at, t.bytes });
+        }
+        return out;
+    };
+    std::vector<uint32_t> busy_entries;
+    for (auto &f : busiest(functions, 64))
+        busy_entries.push_back(f.entry);
+    auto any = lines_of(showing_here(access, functions)), busy = lines_of(busy_entries);
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    EffectProbe probe;
+    if (!probe.start(access, any, live))
+        return 1;
+    while (!probe.step(access, live, {}, 1000000))
+        ;
+    std::vector<FunctionToTry> good;
+    for (size_t i = 0; i < probe.effects.size(); i++)
+        if (shows_and_goes_on(probe.effects[i]))
+            good.push_back(any[i]);
+    struct Run
+    {
+        bool moving = false;
+        std::vector<Picture> pictures;
+    };
+    auto play = [&](const std::vector<FunctionToTry> &set, int n, const std::function<Pads(int)> &pads) {
+        Run r;
+        headless::load_state(start);
+        rom.restore_clean();
+        for (auto &t : set)
+            for (size_t i = 0; i < t.bytes.size(); i++)
+                rom.write(Target::ROM, t.entry + uint32_t(i), t.bytes[i]);
+        uint32_t reboots = access.sample().reboots;
+        uint64_t picture = 0;
+        int late = 0;
+        for (int i = 0; i < n; i++)
+        {
+            access.set_pads(pads(i));
+            headless::run_frames(1);
+            auto signals = access.sample();
+            if (signals.picture_valid)
+            {
+                late += i >= n - 300 && signals.picture_hash != picture;
+                picture = signals.picture_hash;
+            }
+            if (i % 10 == 9)
+            {
+                Picture pic;
+                access.picture(pic, false);
+                r.pictures.push_back(std::move(pic));
+            }
+        }
+        auto end = access.sample();
+        r.moving = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+        return r;
+    };
+    auto apart = [](const Run &a, const Run &b) {
+        double sum = 0;
+        for (size_t i = 0; i < a.pictures.size(); i++)
+            sum += differing_share(a.pictures[i], b.pictures[i]) / double(a.pictures.size());
+        return sum;
+    };
+    auto check_pads = [](int i) { return effect_buttons(uint32_t(i)); };
+    Run check_clean = play({}, 600, check_pads);
+    printf("mix      %zu lines show and go on, of %zu; %zu in the busiest functions\n", good.size(), any.size(), busy.size());
+    if (good.size() < size_t(many))
+        return 0;
+    const char *names[] = { "good", "vet", "any", "busy" };
+    int moving[4] = {}, both[4] = {}, swamped[4] = {}, clean_moving = 0, checks = 0;
+    for (int seed = 1; seed <= seeds; seed++)
+    {
+        std::vector<Pads> pads;
+        PseudoPlayer p(uint64_t(4000 + seed));
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+            pads.push_back(p.next());
+        auto played = [&](int i) { return pads[size_t(i)]; };
+        Run plain = play({}, frames, played);
+        clean_moving += plain.moving;
+        for (int arm = 0; arm < 4; arm++)
+        {
+            Rng rng(uint64_t(seed) * 0x9E3779B97F4A7C15ULL + uint64_t(arm));
+            auto &from = arm < 2 ? good : arm == 2 ? any : busy;
+            auto pick = [&] {
+                std::vector<FunctionToTry> set;
+                for (int tries = 0; tries < 100 && set.size() < size_t(many); tries++)
+                {
+                    auto &t = from[size_t(rng.range(0, int64_t(from.size()) - 1))];
+                    if (std::none_of(set.begin(), set.end(), [&](auto &o) { return o.entry == t.entry; }))
+                        set.push_back(t);
+                }
+                return set;
+            };
+            auto set = pick();
+            for (int again = 0; arm == 1 && again < 8; again++)
+            {
+                Run r = play(set, 600, check_pads);
+                checks++;
+                double d = apart(r, check_clean);
+                if (r.moving && d > kVisible && d < 0.5)
+                    break;
+                set = pick();
+            }
+            Run r = play(set, frames, played);
+            double d = apart(r, plain);
+            moving[arm] += r.moving;
+            both[arm] += r.moving && d > kVisible;
+            swamped[arm] += r.moving && d > 0.5;
+        }
+    }
+    rom.restore_clean();
+    printf("mix      clean %d of %d moving; %.1f checks a set\n", clean_moving, seeds, double(checks) / seeds);
+    for (int arm = 0; arm < 4; arm++)
+        printf("   %-5s %2d moving, %2d MOVING AND VISIBLE, %2d of those over half the picture\n", names[arm], moving[arm], both[arm], swamped[arm]);
+    return 0;
+}
+
 int run_find(int frames, int every, int targets, bool bits = false)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
@@ -6734,6 +6884,8 @@ int main(int argc, char **argv)
         return run_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--kill")
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--mix")
+        return run_mix(frames, argc > 6 ? atoi(argv[6]) : 16, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--lines")
         return run_lines(argc > 6 ? atoi(argv[6]) : 400);
     if (argc > 5 && std::string(argv[5]) == "--effects")

@@ -52,6 +52,16 @@ struct EffectsState
     std::string news; // about the last one, when something is to be said
 };
 
+// How far trying some changes, one at a time, has come (#108).
+struct TriesState
+{
+    bool looking = false;
+    size_t of = 0;
+    int looks = 0;    // counts the ones that finished
+    std::string news; // about the last one, when something is to be said
+    std::vector<std::shared_ptr<const corrupt::FunctionEffect>> found; // in the order asked
+};
+
 // What the Functions window needs from the running game.
 struct FunctionSource
 {
@@ -99,5 +109,10 @@ struct FunctionSource
     // game runs; the answer comes as lastTry(). Error or empty.
     virtual std::string tryChange(const corrupt::Change & /*c*/) { return "it can't be tried here"; }
     virtual std::optional<TriedChange> lastTry() { return std::nullopt; }
+    // Plays the next seconds unseen once for each of these patches, as findEffects does for functions
+    // (#108), or stops it. Error or empty.
+    virtual std::string tryEach(std::vector<corrupt::FunctionToTry> /*patches*/) { return "they can't be tried here"; }
+    virtual TriesState triedEach() { return {}; }
+    virtual void stopTrying() {}
     virtual ~FunctionSource() = default;
 };

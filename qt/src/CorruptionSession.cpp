@@ -249,6 +249,8 @@ void CorruptionSession::betweenFrames()
         castStep(std::chrono::milliseconds(9)); // of a frame's 16
     else if (effects_asked)
         effectsStep(std::chrono::milliseconds(9));
+    else if (lines_state.looking)
+        linesStep(std::chrono::milliseconds(9));
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -552,6 +554,9 @@ void CorruptionSession::gameLoaded()
     clear_chips(memory); // the lens of the game before (#88)
     finder.clear();        // and the search in it (#89)
     effect_probe.stop(); // and what its functions do (#106)
+    line_probe.stop();
+    lines_asked.clear();
+    lines_state = { .looks = lines_state.looks + 1 };
     effects_asked = false;
     effects_known.clear();
     effects_wait = 0;
@@ -2953,24 +2958,95 @@ std::string CorruptionSession::findEffectsLocked()
     return {};
 }
 
+// As in castState: between frames never comes while the game is paused.
+void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
+{
+    if (effects_posted || !(effects_asked || lines_state.looking) || !is_paused || !is_paused() || !on_emulation)
+        return;
+    effects_posted = true;
+    lock.unlock();
+    on_emulation([this] {
+        FrameGate::Frame frame(gate);
+        std::lock_guard inner(mutex);
+        effects_posted = false;
+        if (effects_asked)
+            effectsStep(std::chrono::milliseconds(80));
+        else if (lines_state.looking)
+            linesStep(std::chrono::milliseconds(80));
+    });
+    lock.lock();
+}
+
 EffectsState CorruptionSession::effects()
 {
     std::unique_lock lock(mutex);
-    if (effects_asked && !effects_posted && is_paused && is_paused() && on_emulation)
-    {
-        // As in castState: between frames never comes while the game is paused.
-        effects_posted = true;
-        lock.unlock();
-        on_emulation([this] {
-            FrameGate::Frame frame(gate);
-            std::lock_guard inner(mutex);
-            effects_posted = false;
-            if (effects_asked)
-                effectsStep(std::chrono::milliseconds(80));
-        });
-        lock.lock();
-    }
+    probeWhilePaused(lock);
     return effects_state;
+}
+
+std::string CorruptionSession::tryEach(std::vector<FunctionToTry> patches)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    if (patches.empty())
+        return "there's nothing to try";
+    line_probe.stop();
+    lines_state = { .looking = true, .of = patches.size(), .looks = lines_state.looks };
+    lines_asked = std::move(patches);
+    return {};
+}
+
+TriesState CorruptionSession::triedEach()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    return lines_state;
+}
+
+void CorruptionSession::stopTrying()
+{
+    std::lock_guard lock(mutex);
+    line_probe.stop();
+    lines_asked.clear();
+    lines_state = { .looks = lines_state.looks };
+}
+
+bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time)
+{
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    bool done = false;
+    auto began = std::chrono::steady_clock::now();
+    aside([&] { done = probe.step(access, bytes, { code_map.mine().data(), code_map.mine().size() }, effect_frames); });
+    double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
+    effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
+    return done;
+}
+
+void CorruptionSession::linesStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    auto end = [&](const char *news) {
+        line_probe.stop();
+        lines_state.looking = false;
+        lines_state.looks++;
+        lines_state.news = news;
+    };
+    if (!line_probe.looking())
+    {
+        if (!line_probe.start(access, std::exchange(lines_asked, {}), { Memory.ROM, memory.size(Target::ROM) }) ||
+            line_probe.of() != lines_state.of)
+            end("The game's state couldn't be saved just now. Try again.");
+        return;
+    }
+    bool done = probeStep(line_probe, time);
+    for (size_t i = lines_state.found.size(); i < line_probe.effects.size(); i++)
+        lines_state.found.push_back(std::make_shared<const FunctionEffect>(std::move(line_probe.effects[i])));
+    if (done)
+        end(lines_state.found.size() < lines_state.of ? "The game goes wrong by itself in the next seconds, so nothing can be told. "
+                                                        "Try again in another place."
+                                                      : "");
 }
 
 void CorruptionSession::effectsForRules()
@@ -3015,13 +3091,7 @@ void CorruptionSession::effectsStep(std::chrono::milliseconds time)
         return;
     }
     size_t had = effect_probe.effects.size();
-    bool done = false;
-    auto began = std::chrono::steady_clock::now();
-    aside([&] {
-        done = effect_probe.step(access, bytes, { code_map.mine().data(), code_map.mine().size() }, effect_frames);
-    });
-    double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
-    effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
+    bool done = probeStep(effect_probe, time);
     size_t different = 0;
     for (size_t i = had; i < effect_probe.effects.size(); i++)
         different += effect_probe.effects[i].kind != FunctionEffect::Nothing;

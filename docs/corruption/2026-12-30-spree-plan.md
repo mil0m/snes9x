@@ -389,16 +389,16 @@ which decision keeps you out of the wall took trying them one by one.
 150 frames ahead from one moment, the same buttons pressed. The machine is the same to the bit, so whatever differs is
 that change.
 
-| game | changes tried | the same | show and go on | stand still | crash |
-| --- | --- | --- | --- | --- | --- |
-| Goof Troop | 400 | 157 | 220 | 23 | 0 |
-| Pocky & Rocky | 222 | 155 | 60 | 4 | 3 |
-| Zelda | 400 | 165 | 220 | 11 | 4 |
-| FF6 | 66 | 43 | 21 | 2 | 0 |
-| Lufia | 224 | 85 | 111 | 27 | 1 |
-| Fire Emblem 4 | 20 | 5 | 5 | 10 | 0 |
+| game | changes tried | the same | show | only sound | stand still | crash |
+| --- | --- | --- | --- | --- | --- | --- |
+| Goof Troop | 400 | 153 | 220 | 4 | 23 | 0 |
+| Zelda | 222 | 155 | 60 | 0 | 4 | 3 |
+| Pocky & Rocky | 400 | 163 | 221 | 0 | 14 | 2 |
+| FF6 | 65 | 42 | 21 | 0 | 2 | 0 |
+| Lufia | 223 | 76 | 111 | 8 | 27 | 1 |
+| Fire Emblem 4 | 20 | 5 | 5 | 0 | 10 | 0 |
 
-(The order of the games is the order they were run in; see *How it went*.) About half show something, at some 50 ms each.
+650 of 1,330 show or sound different and go on, 80 stop the picture and 6 crash within 2.5 s, at some 50 ms each.
 
 **Design**
 
@@ -413,6 +413,19 @@ that change.
   picture shows. A line kept in the recipe keeps its own choice.
 - Lines that are changed now aren't tried: the answer would be about the change, not the game.
 - Closing the window stops it.
+
+### How it went (2026-12-30)
+
+- Built as designed. The probe of #106 takes any bytes now, so both use the same one; `corrupt/line_tries` says what to
+  try for a line and which answer tells the most.
+- By kind of change, in the six games: the other half of a pair shows or sounds different most often (266 of 438), then
+  a decision the other way (128 of 254; it also stops the picture most often, 22 times), a skipped call (36 of 77), a
+  smaller number (106 of 260) and a larger one (114 of 301).
+- Filmed from what it found: in Pocky & Rocky one `LSR` made `ASL` draws everybody somewhere else, with their
+  shadows left where they really are. In FF6 one number is where the message window's blue comes from.
+- What it finds is for 2.5 seconds of one place. Of 15 lines filmed for 8 to 10 seconds, 2 (one in Goof Troop, one in Zelda)
+  had the picture stand still at the end, and 7 showed nothing at all in the film's scene, which starts elsewhere and
+  has other buttons pressed.
 
 ## Review of the day's code
 

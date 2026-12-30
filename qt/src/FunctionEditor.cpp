@@ -1,4 +1,5 @@
 #include "FunctionEditor.hpp"
+#include "EffectView.hpp"
 #include "UiKit.hpp"
 #include "corrupt/instruction_help.h"
 
@@ -33,6 +34,7 @@ enum Col
     InstructionCol,
     Becomes,
     RiskCol,
+    Tried,
     Now,
     Cols
 };
@@ -184,7 +186,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
 {
     setObjectName("function_editor");
     setWindowTitle(tr("Change %1").arg(cpu(row.address, row.f.entry)));
-    resize(680, 640);
+    resize(740, 760);
     auto layout = new QVBoxLayout(this);
     layout->addWidget(ui::heading(tr("Change %1").arg(function_label(row)), this));
     auto intro = new QLabel(tr("Its code, line by line, and what each line can become without breaking the shape of "
@@ -225,11 +227,22 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     empty_label->setWordWrap(true);
     layout->addWidget(empty_label);
 
+    auto lines_row = new QHBoxLayout;
+    lines_button = new QPushButton(ui::icon("eye"), tr("What Does Each Line Do?"), this);
+    lines_button->setObjectName("try_lines");
+    lines_button->setAutoDefault(false);
+    lines_button->setToolTip(tr("Plays the next seconds of the game unseen, once for each line with that line changed (a number smaller "
+                                "and larger, a decision the other way, a sum the other way, a call skipped), and shows what was "
+                                "different. Your game goes on as it is meanwhile."));
+    lines_row->addWidget(lines_button);
+    lines_row->addStretch(1);
+    layout->addLayout(lines_row);
+
     table = new QTableWidget(0, Cols, this);
     table->setObjectName("lines");
     table->setAccessibleName(tr("Lines of its code"));
     table->setToolTip(tr("The lines of its code that can change safely. Select one to change it below."));
-    table->setHorizontalHeaderLabels({ tr("Address"), tr("Instruction"), tr("Can Become"), tr("Risk"), tr("Now") });
+    table->setHorizontalHeaderLabels({ tr("Address"), tr("Instruction"), tr("Can Become"), tr("Risk"), tr("Tried"), tr("Now") });
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);
     table->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -242,6 +255,9 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     table->horizontalHeaderItem(Becomes)->setToolTip(tr("Hover to see what that kind of change does to the game"));
     table->horizontalHeaderItem(RiskCol)->setToolTip(tr("How likely a change here is to stop the game, from what the "
                                                          "changed value goes into next. Click a header to sort."));
+    table->horizontalHeaderItem(Tried)->setToolTip(tr("What was different 2.5 s ahead with the line changed: the choice that did the most "
+                                                      "and let the game go on. Click to sort by it; hover a line for every choice tried."));
+    table->setColumnHidden(Tried, true); // until something was
     layout->addWidget(table, 1);
 
     // What the selected line becomes.
@@ -320,19 +336,26 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     repeat_label->setBuddy(repeat);
     repeat_form->addRow(repeat_label, ui::row(repeat));
     pages->addWidget(repeat_page);
-    editor_layout->addWidget(pages);
+    auto choice_row = new QHBoxLayout;
+    auto choice = new QVBoxLayout;
+    choice->addWidget(pages);
     // Why the selected line is as risky as it is (#77), always in view, not in a tooltip.
     risk_note = new QLabel(editor);
     risk_note->setObjectName("risk_note");
     risk_note->setWordWrap(true);
     risk_note->setTextFormat(Qt::RichText);
-    editor_layout->addWidget(risk_note);
+    choice->addWidget(risk_note);
     // What trying it ahead did (#78), right under the risk: the risk is the average, this is
     // this change at this moment.
     try_line = new ui::StatusLine(editor);
     try_line->setObjectName("try_line");
     try_line->hide();
-    editor_layout->addWidget(try_line);
+    choice->addWidget(try_line);
+    choice->addStretch(1);
+    choice_row->addLayout(choice, 1);
+    line_view = new EffectView("line", tr("Changed"), tr("The same moment and the same buttons, with this line changed"), editor);
+    choice_row->addWidget(line_view);
+    editor_layout->addLayout(choice_row);
 
     // A timer (#61): on for a while, again and again.
     auto timer_row = new QHBoxLayout;
@@ -434,6 +457,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     connect(table, &QTableWidget::itemSelectionChanged, this, &FunctionEditor::selectionChanged);
     connect(try_button, &QPushButton::clicked, this, &FunctionEditor::tryAhead);
     connect(apply_button, &QPushButton::clicked, this, &FunctionEditor::apply);
+    connect(lines_button, &QPushButton::clicked, this, &FunctionEditor::tryLines);
     // Another choice: the try shown was for the old one.
     connect(number, &QSpinBox::valueChanged, this, &FunctionEditor::forgetTry);
     connect(swap_math, &QCheckBox::toggled, this, &FunctionEditor::forgetTry);
@@ -456,6 +480,8 @@ void FunctionEditor::showEvent(QShowEvent *event)
 void FunctionEditor::hideEvent(QHideEvent *event)
 {
     timer->stop();
+    if (std::exchange(lines_on, false))
+        source.stopTrying();
     QDialog::hideEvent(event);
 }
 
@@ -540,6 +566,7 @@ void FunctionEditor::refresh()
                                                                                      : QString::fromStdString(explain_instruction(o.opcode, o.text)));
         table->item(int(i), Becomes)->setToolTip(QString::fromStdString(explain_change(o.kind)));
         set(Now, QString(), false);
+        set(Tried, QString(), false);
         table->item(int(i), Address)->setData(Qt::UserRole, int(i)); // the option, however the rows are sorted
         auto risk = risk_of(feeds[i].feed);
         auto *r = new KeyedItem(risk_word(risk) + " · " + feed_words(feeds[i].feed), (qint64(risk) << 32) | o.at);
@@ -602,6 +629,7 @@ void FunctionEditor::update()
         if (auto *it = table->item(row, Now); it && it->text() != parts.join(" · "))
             it->setText(parts.join(" · "));
     }
+    updateLines();
     not_running->setVisible(!source.running());
     try_button->setEnabled(!try_after && source.running());
     if (try_after)
@@ -611,6 +639,104 @@ void FunctionEditor::update()
             try_button->setEnabled(source.running());
             showTry(*t);
         }
+}
+
+const FunctionEditor::LineResult *FunctionEditor::best(const ChangeOption &o) const
+{
+    auto it = o.kind == ChangeKind::Repeat ? line_results.end() : line_results.find(o.at);
+    if (it == line_results.end() || it->second.empty())
+        return nullptr;
+    return &*std::max_element(it->second.begin(), it->second.end(),
+                              [](const LineResult &a, const LineResult &b) { return tells_more(*b.effect, *a.effect); });
+}
+
+void FunctionEditor::tryLines()
+{
+    lines_asked.clear();
+    lines_at.clear();
+    std::vector<FunctionToTry> patches;
+    for (auto &t : line_tries(options))
+    {
+        auto &o = options[t.option];
+        if (source.romNow(o.at, o.length) != source.romClean(o.at, o.length))
+            continue; // changed now: the answer would be about that
+        patches.push_back({ o.at, t.bytes });
+        lines_at.push_back(o.at);
+        lines_asked.push_back(std::move(t));
+    }
+    if (patches.empty())
+        return say(tr("There's nothing to try: every line is changed now, or none can be."), int(ui::Tone::Warning));
+    lines_seen = source.triedEach().looks;
+    if (auto err = source.tryEach(std::move(patches)); !err.empty())
+        return say(tr("They can't be tried: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+    lines_on = true;
+    lines_taken = 0;
+    line_results.clear();
+    for (int row = 0; row < table->rowCount(); row++)
+        if (auto *it = table->item(row, Tried))
+            it->setText({}), it->setToolTip({});
+    table->setColumnHidden(Tried, false);
+    say(tr("Trying each line. Keep playing."));
+    timer->start();
+    updateLines();
+}
+
+void FunctionEditor::updateLines()
+{
+    if (!lines_on)
+        return;
+    auto t = source.triedEach();
+    lines_button->setEnabled(!t.looking);
+    lines_button->setText(t.looking ? tr("Trying %1 of %2\u2026").arg(std::min(t.found.size() + 1, t.of)).arg(t.of) : tr("What Does Each Line Do?"));
+    bool more = lines_taken < t.found.size();
+    for (; lines_taken < std::min(t.found.size(), lines_asked.size()); lines_taken++)
+        line_results[lines_at[lines_taken]].push_back({ lines_asked[lines_taken], t.found[lines_taken] });
+    if (more)
+    {
+        table->setSortingEnabled(false); // the rows stay where they are while they fill
+        for (int row = 0; row < table->rowCount(); row++)
+        {
+            int i = optionAt(row);
+            auto *b = i >= 0 ? best(options[size_t(i)]) : nullptr;
+            if (!b)
+                continue;
+            auto &o = options[size_t(i)];
+            QStringList all;
+            for (auto &r : line_results[o.at])
+                all << tr("%1: %2").arg(text_of(o, r.what.bytes), effect_short(*r.effect));
+            // The most first at the first click; what tells nothing last.
+            qint64 rank = b->effect->kind == FunctionEffect::Shows   ? -qint64(b->effect->apart * 1e6) - 4
+                          : b->effect->kind == FunctionEffect::Sound ? -3
+                          : b->effect->kind == FunctionEffect::Freezes ? -2
+                          : b->effect->kind == FunctionEffect::Crashes ? -1
+                                                                       : 0;
+            auto *item = new KeyedItem(effect_short(*b->effect), rank);
+            item->setToolTip(all.join("\n"));
+            if (!shows_and_goes_on(*b->effect))
+                item->setForeground(ui::toneColor(ui::Tone::Secondary, table->palette()));
+            table->setItem(row, Tried, item);
+        }
+        auto header = table->horizontalHeader();
+        if (header->sortIndicatorSection() == Tried)
+            header->setSortIndicator(Address, Qt::AscendingOrder);
+        table->setSortingEnabled(true);
+    }
+    if (t.looking)
+        return;
+    lines_on = false;
+    if (t.looks == lines_seen)
+        return message->hide(); // stopped
+    if (!t.news.empty())
+        return say(QString::fromStdString(t.news), int(ui::Tone::Warning));
+    size_t showing = 0;
+    for (auto &[at, results] : line_results)
+        showing += std::any_of(results.begin(), results.end(), [](const LineResult &r) { return shows_and_goes_on(*r.effect); });
+    say(tr("Tried %1 lines, %2 ways in all. %3 of them do something you can see or hear, and the game goes on: click Tried to sort by it.")
+            .arg(line_results.size())
+            .arg(lines_taken)
+            .arg(showing),
+        int(ui::Tone::Ok));
+    selectionChanged(); // the pictures and the choice of the line picked now
 }
 
 void FunctionEditor::tryAhead()
@@ -769,6 +895,15 @@ void FunctionEditor::selectionChanged()
         break;
     }
     }
+    // What it was tried with, ready to apply (#108); a kept change keeps its own.
+    auto *b = best(o);
+    if (b && !k && b->effect->kind != FunctionEffect::Nothing && o.kind == ChangeKind::Number && b->what.bytes.size() >= size_t(1 + o.width))
+    {
+        number->setValue(b->what.bytes[1] | (o.width == 2 ? b->what.bytes[2] << 8 : 0));
+        swap_math->setChecked(b->what.kind == ChangeKind::Math);
+    }
+    line_view->setEffect(b ? b->effect : nullptr,
+                         b ? tr("Tried with <b>%1</b>. ").arg(text_of(o, b->what.bytes).toHtmlEscaped()) : QString());
     hotkey->setCurrentIndex(k ? k->hotkey : 0);
     start_on->setChecked(!k || k->start_on);
     timer_check->setChecked(k && k->every);

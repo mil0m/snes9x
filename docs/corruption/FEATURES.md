@@ -367,6 +367,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 105.
 - Gotchas: found out on the ROM as it is, so with other rules' changes in it. The list is the place's where it was made; what is known stays until another game is loaded.
 
+**What does each line do? (#108)** - in *Change It*, every line of the function is tried ahead changed, unseen, and a column says what became of the game; the line picked shows two pictures and has the choice that did it ready to apply.
+- Code: `corrupt/line_tries.{h,cpp}` (`line_tries`: a number at a quarter and three times its size, a decision the other way, the other half of a pair, a call skipped; `tells_more` picks the answer to show), `EffectProbe` (`FunctionToTry::bytes`). Session `tryEach`, `triedEach`, `stopTrying`, `linesStep` (after *What Do They Do?* when both are asked). `FunctionEditor` button `try_lines`, column *Tried*; `qt/src/EffectView.*` is the picture pair, shared with the Functions page.
+- Tests: `tests/corrupt/line_tries_test.cpp`, `effect_probe_test.cpp`; `function_editor_test.cpp` ("What Does Each Line Do?"); the tour's `17t`.
+- Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --lines [most]` (the functions that show; `CORRUPT_STEER_PNG=<dir>` for the pictures).
+- Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 106.
+- Gotchas: a line that is changed now isn't tried. The answers go when the window closes.
+
 **What do they do? (#106)** - each function that runs is tried ahead with it off, unseen, and the Functions page shows what became of the game, with a picture of before and after.
 - Code: `corrupt/effect_probe.{h,cpp}` (`EffectProbe`: from one instant and with the same buttons, 150 frames with everything on and 150 for each function with the return at its entry; the picture every tenth frame, the notes, reboots and halts; in slices, each leaving the core and ROM as they were, and all on the ROM as it was at the start). `differing_box` and `cut` in `corrupt/picture.cpp`. Session `findEffects`, `effectsStep` (9 ms of each frame, the frames in a step fitted to that; 80 ms slices while paused), `FunctionRow::effect`; `FunctionsPage` button `effects`, column *Without it*, filter *Does something*.
 - Tests: `tests/corrupt/effect_probe_test.cpp`; `functions_page_test.cpp` ("What Do They Do?"); the tour's `17p` and `17q` (needs `SNES9X_UI_TOUR_STATE`, and the tour is slow, so it's still looking there).

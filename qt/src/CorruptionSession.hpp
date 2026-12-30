@@ -290,6 +290,9 @@ class CorruptionSession
     void forgetSwitch(uint32_t entry);
     std::string findEffects(); // what each function does (#106)
     EffectsState effects();
+    std::string tryEach(std::vector<corrupt::FunctionToTry> patches); // what each line does (#108)
+    TriesState triedEach();
+    void stopTrying();
     // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
     std::string skipFunction(uint32_t entry, int percent);
     // Guards and names (#58, #59). Protect guards a function's body (deep: and what it
@@ -380,6 +383,12 @@ class CorruptionSession
     // What each function does (#106): looked for between frames, and what was found so far.
     void effectsStep(std::chrono::milliseconds time);
     std::string findEffectsLocked();
+    void linesStep(std::chrono::milliseconds time); // the same for a function's lines (#108)
+    bool probeStep(corrupt::EffectProbe &probe, std::chrono::milliseconds time); // true: done
+    void probeWhilePaused(std::unique_lock<std::mutex> &lock);
+    corrupt::EffectProbe line_probe;
+    std::vector<corrupt::FunctionToTry> lines_asked; // until it begins
+    TriesState lines_state;
     corrupt::EffectProbe effect_probe;
     bool effects_asked = false, effects_posted = false;
     EffectsState effects_state;

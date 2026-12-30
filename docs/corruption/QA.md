@@ -1648,3 +1648,14 @@ Load a game, play to a place with something going on.
    - [ ] Rougher: more rollbacks.
 3. Start it on a title screen.
    - [ ] When it finds none it tries again by itself, about every 20 s, also once you're in the game.
+
+## 106. What does each line do? (#108)
+A game with something going on. **Functions**, **What Do They Do?**, pick one that does something, **Change It**.
+1. **What Does Each Line Do?** and keep playing.
+   - [ ] The button counts up, *Tried* fills in, the game goes on.
+2. Click **Tried**, pick the first line.
+   - [ ] Two pictures; the value (or *and make it ...*) is the one under the pictures.
+3. Corrupt, **Apply**.
+   - [ ] The game does what the picture said, if you're still in that place. **Put Back** ends it.
+4. Press it again and close the window halfway.
+   - [ ] Nothing goes on; the next window starts empty.

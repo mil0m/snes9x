@@ -116,7 +116,7 @@ TEST_CASE("Change It lists the lines that can change and what each can become")
     CHECK(t->item(2, 2)->text().contains("BNE"));
     CHECK(t->item(3, 2)->text() == "DEC");
     CHECK(t->item(4, 2)->text().contains("another function"));
-    CHECK(t->item(0, 4)->text().isEmpty()); // as the game has it
+    CHECK(t->item(0, 5)->text().isEmpty()); // as the game has it
     // Hovering says what it means (#71): the instruction, its operand, and the change.
     CHECK(t->item(0, 1)->toolTip().contains("Loads a value into A"));
     CHECK(t->item(0, 1)->toolTip().contains("#$04 is the number itself: 4"));
@@ -155,7 +155,7 @@ TEST_CASE("a number: apply it, the line says what it is now, put it back")
     CHECK(c.was == std::vector<uint8_t>{ 0xA9, 0x04 });
     QApplication::processEvents();
     e.editor->refresh();
-    CHECK(e.lines()->item(0, 4)->text() == "now LDA #$01");
+    CHECK(e.lines()->item(0, 5)->text() == "now LDA #$01");
 
     e.lines()->selectRow(0);
     child<QPushButton>(*e.editor, "put_back")->click();
@@ -229,7 +229,7 @@ TEST_CASE("a change is kept with its hotkey and start, shows as kept, and is rem
     CHECK_FALSE(e.src.kept_changes[0].start_on);
     CHECK(e.src.kept_changes[0].note == "scroll (erik)");
     QApplication::processEvents();
-    CHECK(e.lines()->item(3, 4)->text().contains("kept, button 4"));
+    CHECK(e.lines()->item(3, 5)->text().contains("kept, button 4"));
     CHECK(forget->isEnabled());
     forget->click();
     CHECK(e.src.forgotten_changes == std::vector<uint32_t>{ 0x19F4 });
@@ -273,7 +273,7 @@ TEST_CASE("a change kept with a timer; a timer longer than its cycle is refused"
     CHECK(e.src.kept_changes[0].for_frames == 60);
     CHECK(e.src.kept_changes[0].every == 240);
     QApplication::processEvents();
-    CHECK(e.lines()->item(3, 4)->text().contains("on 1 s every 4 s"));
+    CHECK(e.lines()->item(3, 5)->text().contains("on 1 s every 4 s"));
     child<QDoubleSpinBox>(*e.editor, "timer_for")->setValue(5);
     child<QPushButton>(*e.editor, "keep")->click();
     CHECK(e.src.kept_changes.size() == 1);
@@ -378,9 +378,9 @@ TEST_CASE("Change It runs the whole function again (#97)")
     REQUIRE(e.src.kept_changes.size() == 1);
     CHECK(e.src.kept_changes[0].hotkey == 4);
     CHECK(e.src.kept_changes[0].stub_at == 0x7F00);
-    CHECK(t->item(0, 4)->text().contains("runs 3 times"));
-    CHECK(t->item(0, 4)->text().contains("kept, button 4"));
-    CHECK(t->item(1, 4)->text() == "moved, still runs");
+    CHECK(t->item(0, 5)->text().contains("runs 3 times"));
+    CHECK(t->item(0, 5)->text().contains("kept, button 4"));
+    CHECK(t->item(1, 5)->text() == "moved, still runs");
     // The first instruction's own line doesn't take the repeat for its change.
     t->selectRow(1);
     CHECK_FALSE(child<QPushButton>(editor, "forget")->isEnabled());
@@ -403,4 +403,71 @@ TEST_CASE("Change It says why the whole function can't run twice (#97)")
     auto note = child<QLabel>(editor, "repeat_note");
     CHECK(note->isVisible());
     CHECK(note->text() == "The whole function can't run twice: it begins with a branch.");
+}
+
+TEST_CASE("What Does Each Line Do? tries them all, says what each did, and has the choice that did it ready (#108)")
+{
+    Editing e;
+    auto t = e.lines();
+    auto button = child<QPushButton>(*e.editor, "try_lines");
+    auto view = child<QWidget>(*e.editor, "line");
+    constexpr int kTried = 4;
+    CHECK(t->isColumnHidden(kTried));
+    e.src.now[0x19F4] = 0xC6; // changed now: not tried
+    button->click();
+    // LDA: less, more; ADC: less, more, SBC; BEQ: the other way; JSR: skipped.
+    REQUIRE(e.src.patches.size() == 7);
+    CHECK(e.src.patches[0].bytes == std::vector<uint8_t>{ 0xA9, 0x01 });
+    CHECK(e.src.patches[4].bytes == std::vector<uint8_t>{ 0xE9, 0x01 });
+    CHECK(e.src.patches[6].bytes == std::vector<uint8_t>{ 0xEA, 0xEA, 0xEA });
+    CHECK_FALSE(button->isEnabled());
+    CHECK(button->text().contains("1 of 7"));
+    CHECK_FALSE(t->isColumnHidden(kTried));
+    e.src.tried(FunctionEffect::Nothing);
+    e.src.tried(FunctionEffect::Shows, 0.25);
+    wait(700);
+    CHECK(t->item(0, kTried)->text() == "25% differs");
+    CHECK(t->item(0, kTried)->toolTip().contains("LDA #$01: the same"));
+    CHECK(t->item(1, kTried)->text().isEmpty());
+    e.src.tried(FunctionEffect::Shows, 0.01);
+    e.src.tried(FunctionEffect::Crashes);
+    e.src.tried(FunctionEffect::Shows, 0.4);
+    e.src.tried(FunctionEffect::Freezes);
+    e.src.tried(FunctionEffect::Nothing);
+    wait(700);
+    CHECK(button->isEnabled());
+    CHECK(message(*e.editor).contains("Tried 4 lines, 7 ways"));
+    CHECK(message(*e.editor).contains("2 of them do something"));
+    CHECK(t->item(2, kTried)->text() == "stands still");
+    CHECK(t->item(3, kTried)->text().isEmpty());
+
+    // The choice that did it is set, and its pictures stand beside it.
+    t->selectRow(0);
+    CHECK(child<QSpinBox>(*e.editor, "number")->value() == 0x0E);
+    CHECK(view->isVisible());
+    CHECK(child<QLabel>(*e.editor, "line_text")->text().contains("LDA #$0E"));
+    CHECK_FALSE(child<QLabel>(*e.editor, "line_with")->pixmap().isNull());
+    if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+        e.editor->grab().save(QString::fromLocal8Bit(dir) + "/change-it-lines.png");
+    CHECK(ui::audit(e.editor.get()).isEmpty());
+    t->selectRow(1);
+    CHECK(child<QSpinBox>(*e.editor, "number")->value() == 1);
+    CHECK(child<QCheckBox>(*e.editor, "swap_math")->isChecked());
+    t->selectRow(2); // no pictures: no captions of them either
+    CHECK_FALSE(child<QLabel>(*e.editor, "line_with")->isVisible());
+    CHECK(child<QLabel>(*e.editor, "line_text")->isVisible());
+    t->selectRow(3);
+    CHECK_FALSE(view->isVisible());
+
+    // The most different first, then the rest; the row still stands for its own line.
+    t->sortByColumn(kTried, Qt::AscendingOrder);
+    CHECK(t->item(0, 1)->text() == "ADC #$01");
+    CHECK(t->item(1, 1)->text() == "LDA #$04");
+    CHECK(t->item(2, 1)->text() == "BEQ $99F6");
+
+    // Closing the window stops a look that's still going.
+    button->click();
+    CHECK(e.src.tries_stopped == 0);
+    e.editor->close();
+    CHECK(e.src.tries_stopped == 1);
 }

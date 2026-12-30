@@ -27,7 +27,8 @@ backlog can polish it afterwards.
 
 - `qt/src/Cockpit.*`, `Workshop.*`, `SoundPage.*`, `WorkshopPage.hpp`, `WorkshopPages.*`, `RuleEditor.*`,
   `FunctionsPage.*`, `FunctionEditor.*`, `SurvivorsPanel.*`, `MemoryViewer.*`, `MemoryView.*`,
-  `GuideWindow.*`, `ButtonsBar.*`, `IntensitySlider.*`, `ExploreCharts.*`
+  `GuideWindow.*`, `ButtonsBar.*`, `IntensitySlider.*`, `ExploreCharts.*`,
+  `CastPage.*`, `EffectView.*`
 - `qt/src/UiKit.*` and `qt/src/resources/corruption-icons/`
 - Their tests in `tests/qt/`, and `tests/qt/ui_tour*.sh`
 - `docs/corruption/GUIDE.md`

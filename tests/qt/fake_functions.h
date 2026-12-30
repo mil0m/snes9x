@@ -115,6 +115,31 @@ struct FakeFunctions : FunctionSource
         rows[0].effect = std::make_shared<const FunctionEffect>(a);
         rows[1].effect = std::make_shared<const FunctionEffect>(FunctionEffect{ .entry = rows[1].f.entry });
     }
+    std::vector<FunctionToTry> patches; // #108
+    TriesState lines_now;
+    int tries_stopped = 0;
+    std::string tryEach(std::vector<FunctionToTry> p) override
+    {
+        patches = std::move(p);
+        lines_now = { .looking = true, .of = patches.size(), .looks = lines_now.looks };
+        return {};
+    }
+    TriesState triedEach() override { return lines_now; }
+    void stopTrying() override { tries_stopped++, lines_now = { .looks = lines_now.looks }; }
+    // The next one's answer.
+    void tried(FunctionEffect::Kind kind, double apart = 0)
+    {
+        FunctionEffect e{ .entry = patches[lines_now.found.size()].entry, .kind = kind, .apart = apart, .from = 20 };
+        if (apart > 0)
+        {
+            e.without.w = e.with.w = 256, e.without.h = e.with.h = 224;
+            e.without.rgb.assign(256 * 224 * 3, 200);
+            e.with.rgb.assign(256 * 224 * 3, 60);
+        }
+        lines_now.found.push_back(std::make_shared<const FunctionEffect>(e));
+        if (lines_now.found.size() == lines_now.of)
+            lines_now.looking = false, lines_now.looks++;
+    }
     std::vector<std::pair<uint32_t, int>> skipped; // each skip
     std::string skip(uint32_t entry, int percent) override
     {

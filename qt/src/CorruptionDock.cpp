@@ -196,6 +196,9 @@ struct SessionFunctions : FunctionSource
     void forgetChange(uint32_t at) override { s.forgetChange(at); }
     std::string tryChange(const Change &c) override { return s.tryChange(c); }
     std::optional<TriedChange> lastTry() override { return s.lastTry(); }
+    std::string tryEach(std::vector<FunctionToTry> patches) override { return s.tryEach(std::move(patches)); }
+    TriesState triedEach() override { return s.triedEach(); }
+    void stopTrying() override { s.stopTrying(); }
 };
 
 // The tour's trigger: wram 0x00100 below `value`.
@@ -1138,8 +1141,40 @@ void CorruptionDock::tour(const QString &dir)
                 table->selectRow(i);
         QApplication::processEvents();
         shot(workshop, "17q-workshop-effects");
+        // What does each line of it do (#108).
+        if (auto change = page->findChild<QPushButton *>("change"); change && change->isEnabled())
+            change->click();
+        if (auto editor = page->findChild<QDialog *>("function_editor"))
+            if (auto lines = editor->findChild<QPushButton *>("try_lines"))
+                lines->click();
         if (auto show = page->findChild<QComboBox *>("show_filter"))
             show->setCurrentIndex(0);
+    });
+    auto tried = std::make_shared<int>(0);
+    auto until_tried = std::make_shared<std::function<void()>>();
+    *until_tried = [=, this] {
+        if (CorruptionSession::get().triedEach().looking && ++*tried < 60)
+            steps->insert(steps->begin(), *until_tried);
+    };
+    steps->push_back(*until_tried);
+    steps->push_back([] {}); // the window looks twice a second
+    steps->push_back([=, this] {
+        auto t = CorruptionSession::get().triedEach();
+        log(QString("lines: %1, %2 of %3 tried; %4").arg(t.looking ? "still looking" : "answered").arg(t.found.size()).arg(t.of).arg(qs(t.news)));
+        if (auto editor = workshop->functionsPage()->findChild<QDialog *>("function_editor"))
+        {
+            if (auto lines = editor->findChild<QTableWidget *>("lines"); lines && lines->rowCount())
+            {
+                lines->sortByColumn(4, Qt::AscendingOrder);
+                lines->selectRow(0);
+            }
+            QApplication::processEvents();
+            shot(editor, "17t-function-editor-lines");
+            if (QFile audit(dir + "/audit-editor.txt"); audit.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Append))
+                for (auto &issue : ui::audit(editor))
+                    audit.write(QString("change it, tried: %1\n").arg(issue).toUtf8());
+            editor->close();
+        }
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))
