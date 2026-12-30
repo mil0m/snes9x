@@ -177,6 +177,21 @@ library. Newest are first.
 - The pencil renames the picked moment; the bin at the end of each line deletes that one (it asks).
 - The folder button shows the files: send one to share it. Its file is about 100 KB.
 
+### What did that?
+
+Something wonderful happened, and a hundred bytes had changed by then. Which one was it? Keep
+the moment, select it in the Workshop's **Moments** page and press **What Did That?** The moment is
+played again in the background with half of its changes, then half of those, for as long as its
+end still looks the same. After some seconds it says, for example:
+
+> **One change did it, of 30.** $80:835C: DEC $51,X became INC $51,X (8.0 s in)
+
+**Play Just That** plays the moment with only that. **Keep as Recipe** saves a recipe of it, when
+it's in the ROM: the changes are there from its start, not at the second they first came. When
+many small changes add up, as in graphics that rot, there is no one to blame, and it says that.
+It judges by the picture at the end, so it can't tell you what changed a sound, and what was
+already corrupted in the game's memory when the moment begins isn't questioned.
+
 ## Exploring a moment
 
 Found a moment you like? On the Moments page, pick it and press **Explore**, then choose how

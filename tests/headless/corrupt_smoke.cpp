@@ -106,6 +106,7 @@
 #include "corrupt/memory_watch.h"
 #include "corrupt/memory_map.h"
 #include "corrupt/moment.h"
+#include "corrupt/cause.h"
 #include "corrupt/explore.h"
 #include "corrupt/script_engines.h"
 #include "corrupt/script_swap.h"
@@ -5971,6 +5972,140 @@ int run_repeat(int frames, int count, const char *dir)
     return 0;
 }
 
+// --why [seeds=6]: what did that (#98), measured. From --clip's moment, each seed plays the recipe for
+// `frames` frames, unguarded, recording; then find_cause names the changes that made the end look as
+// it does. Says how many changes there were, how many it blames, how far the end with only those is
+// from the real one (of the effect), the playbacks and the time.
+int run_why(const Recipe &recipe, int frames, int seeds)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800)), menus = int(lead * env("CORRUPT_CLIP_MENUS", 0.5));
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    JumpLog jumps;
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, &jumps, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < menus;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    std::vector<uint8_t> aim_flags = map.flags();
+    for (auto &f : aim_flags)
+        f &= codeflag::All;
+    auto tables = find_jump_tables(jumps, clean, map.flags(), SnesCoreAccess::rom_offsets()).tables;
+    auto functions = calls.functions();
+    auto bodies = function_bodies(clean, map.flags(), functions, SnesCoreAccess::rom_addresses());
+    std::vector<InPlay> busy;
+    for (auto &f : busiest(functions, Engine::kBusiestFunctions))
+        busy.push_back({ f.entry, false });
+    auto busy_mask = guard_mask(busy, bodies, nullptr);
+    engine.set_code_flags([&] { return std::span<const uint8_t>(aim_flags); });
+    engine.set_jump_tables([&] { return tables; });
+    engine.set_functions([&] { return functions; });
+    engine.set_busy_code([&] { return busy_mask; });
+    auto start = headless::save_state();
+    recorder.set_config({ .keyframe_every = 1u << 30, .keyframes = 1, .lead = 0 });
+    int nothing = 0, found = 0, few = 0;
+    for (int seed = 1; seed <= seeds; seed++)
+    {
+        headless::load_state(start);
+        rom.restore_clean();
+        Recipe r = recipe;
+        r.seed = recipe.seed + uint64_t(seed) - 1;
+        recorder.reset();
+        engine.set_recipe(r);
+        start_run();
+        S9xCorruptFrameHook = &frame_hook;
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(p.next());
+            recorder.before_frame(access, memory, clean, access.timeline());
+            headless::run_frames(1);
+        }
+        engine.set_active(false);
+        auto m = recorder.take();
+        auto end = access.sample();
+        if (!m)
+            continue;
+        if (const char *dir = getenv("CORRUPT_WHY_DIR")) // the moments, for snes9x-explore --why
+        {
+            std::filesystem::create_directories(dir);
+            m->name = recipe.name + " " + std::to_string(seed);
+            std::ofstream(std::string(dir) + "/" + std::to_string(seed) + ".s9xmoment", std::ios::binary) << encode_moment(*m);
+            if (atoi(getenv("CORRUPT_WHY_ONLY_KEEP") ? getenv("CORRUPT_WHY_ONLY_KEEP") : "0"))
+                continue;
+        }
+        CodeMap seen = map;
+        RomTracer tracer;
+        tracer.start(seen);
+        CauseOptions o;
+        o.flags = std::span<uint8_t>(seen.data(), seen.size());
+        auto t0 = std::chrono::steady_clock::now();
+        auto c = find_cause(*m, player, access, memory, clean, o);
+        double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+        tracer.stop();
+        nothing += c.effect < o.nothing;
+        found += c.effect >= o.nothing;
+        few += c.effect >= o.nothing && c.cause.size() <= 3;
+        printf("seed %-2d %s effect %5.1f%%; %zu changes, %zu used -> %zu%s, the end %4.1f%% away; %d playbacks, %.1f s", seed,
+               end.cpu_halted || end.emulation_stopped ? "stopped," : "runs,   ", 100 * c.effect, c.units, c.used, c.cause.size(),
+               c.finished ? "" : " (out of budget)", 100 * c.off, c.runs, took);
+        for (size_t i = 0; i < c.cause.size() && i < 4; i++)
+            printf(" %s+%s", target_name(c.cause[i].target), hex(c.cause[i].offset).c_str());
+        printf("\n");
+    }
+    S9xCorruptFrameHook = nullptr;
+    rom.restore_clean();
+    printf("why      %d with something to explain, %d down to three changes or fewer; %d with nothing to see\n", found, few, nothing);
+    engine.set_code_flags({});
+    engine.set_jump_tables({});
+    engine.set_functions({});
+    engine.set_busy_code({});
+    return 0;
+}
+
+// --film <moment.s9xmoment> <dir>: a kept moment's frames as PNGs, for the day pages' clips.
+int run_film(const std::string &file, const std::string &dir)
+{
+    std::ifstream in(file, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), why;
+    auto m = decode_moment(bytes, why);
+    if (!m)
+    {
+        fprintf(stderr, "couldn't read %s: %s\n", file.c_str(), why.c_str());
+        return 1;
+    }
+    std::filesystem::create_directories(dir);
+    S9xCorruptFrameHook = &frame_hook;
+    if (!player.start(*m, access, memory, std::span<const uint8_t>(rom.clean().data(), rom.clean().size())))
+        return 1;
+    int n = 0;
+    while (player.before_frame(access, memory))
+    {
+        headless::run_frames(1);
+        Picture pic;
+        access.picture(pic, false);
+        char name[32];
+        snprintf(name, sizeof name, "/%04d.png", n++);
+        headless::write_png(dir + name, pic);
+    }
+    S9xCorruptFrameHook = nullptr;
+    rom.restore_clean();
+    printf("film     %d frames of %s\n", n, m->name.c_str());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -6126,6 +6261,10 @@ int main(int argc, char **argv)
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--repeat")
         return run_repeat(frames, argc > 6 ? atoi(argv[6]) : 24, argc > 7 ? argv[7] : nullptr);
+    if (argc > 5 && std::string(argv[5]) == "--why")
+        return run_why(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 6);
+    if (argc > 7 && std::string(argv[5]) == "--film")
+        return run_film(argv[6], argv[7]);
     if (argc > 5 && std::string(argv[5]) == "--calls")
         return run_calls(frames);
     if (argc > 5 && (std::string(argv[5]) == "--risk" || std::string(argv[5]) == "--foresee" || std::string(argv[5]) == "--try"))

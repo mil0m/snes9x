@@ -163,6 +163,10 @@ corrupt::SaveResult SessionControl::keepExplored(const std::filesystem::path &di
 {
     return session().keepExplored(dir, c, moment);
 }
+corrupt::SaveResult SessionControl::keepCause(const std::filesystem::path &dir, const corrupt::CauseAnswer &a)
+{
+    return session().keepCause(dir, a);
+}
 std::string SessionControl::deleteExploration(const std::filesystem::path &dir) { return session().deleteExploration(dir); }
 std::string SessionControl::rateExplored(const std::filesystem::path &dir, const corrupt::Candidate &c,
                                          std::optional<bool> good)

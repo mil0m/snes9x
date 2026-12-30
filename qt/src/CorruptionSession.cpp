@@ -3091,13 +3091,36 @@ std::vector<Library::ExplorationEntry> CorruptionSession::explorations()
 SaveResult CorruptionSession::keepExplored(const fs::path &dir, const Candidate &c, const std::string &moment)
 {
     std::lock_guard lock(mutex);
+    Recipe recipe = c.recipe;
+    recipe.name = moment + ": " + family_name(c.family) + " " + std::to_string(c.id + 1);
+    recipe.notes = "Found by the explorer from \u201c" + moment + "\u201d: " + c.what +
+                   ". Starts from the moment's start; ROM changes the moment already had aren't in it.";
+    return keepFromMoment(dir / c.moment_file, std::move(recipe));
+}
+
+SaveResult CorruptionSession::keepCause(const fs::path &dir, const CauseAnswer &a)
+{
+    std::lock_guard lock(mutex);
+    std::ifstream in(dir / a.recipe_file, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    auto parsed = parse_recipe(text, {});
+    if (a.recipe_file.empty() || !parsed.recipe)
+        return { {}, "Its recipe can't be read" };
+    parsed.recipe->notes = "What did it: ";
+    for (size_t i = 0; i < a.lines.size(); i++)
+        parsed.recipe->notes += (i ? "; " : "") + a.lines[i].where + ", " + a.lines[i].change;
+    return keepFromMoment(dir / a.moment_file, std::move(*parsed.recipe));
+}
+
+SaveResult CorruptionSession::keepFromMoment(const fs::path &file, Recipe recipe)
+{
     SaveResult result;
     if (!game_loaded || library_root.empty())
     {
         result.error = library_root.empty() ? "choose a library folder first" : "No game loaded";
         return result;
     }
-    std::ifstream in(dir / c.moment_file, std::ios::binary);
+    std::ifstream in(file, std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     std::string why;
     auto m = decode_moment(bytes, why);
@@ -3106,9 +3129,8 @@ SaveResult CorruptionSession::keepExplored(const fs::path &dir, const Candidate 
         result.error = "Its moment can't be read: " + (bytes.empty() ? std::string("the file is gone") : why);
         return result;
     }
-    // A free name, so another candidate kept from the same moment never overwrites this one.
+    // A free name, so another one kept from the same moment never overwrites this one.
     Library library(library_root);
-    Recipe recipe = c.recipe;
     recipe.game = game;
     // The triggers it was found with, if the game has lost or changed them since (UX-26).
     if (auto brought = library.import_triggers(game, triggers_of(recipe, m->triggers), recipe); !brought.error.empty())
@@ -3117,12 +3139,9 @@ SaveResult CorruptionSession::keepExplored(const fs::path &dir, const Candidate 
         return result;
     }
     loadTriggers();
-    std::string base = moment + ": " + family_name(c.family) + " " + std::to_string(c.id + 1);
-    recipe.name = base;
+    std::string base = recipe.name;
     for (int n = 2; fs::exists(library.game_dir(game) / "recipes" / (recipe_file_stem(recipe.name) + ".json")); n++)
         recipe.name = base + " " + std::to_string(n);
-    recipe.notes = "Found by the explorer from \u201c" + moment + "\u201d: " + c.what +
-                   ". Starts from the moment's start; ROM changes the moment already had aren't in it.";
     auto planned = library.game_dir(game) / "recipes" / (recipe_file_stem(recipe.name) + ".json");
     auto anchor = anchor_path(planned);
     if (auto err = save_anchor(anchor, m->state); err.empty())

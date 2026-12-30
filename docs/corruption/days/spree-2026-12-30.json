@@ -10,6 +10,10 @@
   [
    "08:53",
    "Run a function twice works on real games. Measured on 77 functions."
+  ],
+  [
+   "09:04",
+   "What did that? works: 23 of 24 code and data moments came down to three changes or fewer."
   ]
  ],
  "entries": [
@@ -43,6 +47,37 @@
    "body": "## What it does\n\nOpen a function in **Workshop, Functions, Change It**. The first line is now *the whole function*, and it can run 2, 3 or 4 times at each call. It works live, on a button, on a timer and kept in a recipe, like the other changes. When a function can't do it, the window says why.\n\n## How it was tested\n\n77 busy functions on Goof Troop, Pocky & Rocky, FE4 and FF6, one at a time, 20 seconds each with no crash guard:\n\n| | Still moving | Looked different |\n|---|---|---|\n| Run twice | 72 of 77 | 14 |\n| Turned off | 64 of 77 | 28 |\n\nSo it is gentler than turning a function off, and shows something half as often. They find different things: in 8 cases only running it twice gave something you could see in a game that still moved.\n\n## What it can't do\n\nIt needs a little unused space in the same bank of the ROM. Goof Troop has none in one busy bank, so half of its busiest functions can't be repeated.\n\n## A bug fixed on the way\n\nThe crash guard could undo only half of a change to a function, leaving a broken instruction. It now undoes the whole change.",
    "ask": "Merge it?",
    "at": "08:53"
+  },
+  {
+   "id": "what-did-that",
+   "kind": "keep",
+   "state": "works",
+   "title": "What did that?",
+   "say": "Keep a moment, press a button, and it names the one byte that did it. In Pocky & Rocky it was one of 666.",
+   "videos": [
+    [
+     "why-pocky-head.mp4",
+     "Pocky & Rocky. Left: the kept moment, with all 666 changes. Right: only the one it blames, a data byte that went from $39 to $42."
+    ],
+    [
+     "why-goof.mp4",
+     "Goof Troop, live code changes. Left: all 37. Right: the two that did it: LDA became CMP, and LDA became AND."
+    ],
+    [
+     "why-pocky-colours.mp4",
+     "Sometimes it takes several. Left: 35 changes. Right: the four it needed."
+    ]
+   ],
+   "shots": [
+    [
+     "why-window.png",
+     "The Moments page with an answer (test data)."
+    ]
+   ],
+   "still": 8,
+   "body": "## What it does\n\nSomething wonderful happens, and by then a hundred bytes have changed. Press **F8** to keep the moment, then **What Did That?** on the Workshop's Moments page. It plays the moment again in the background with fewer and fewer of its changes, for as long as the end still looks the same. Then it tells you, for example:\n\n> One change did it, of 30. $80:835C: DEC $51,X became INC $51,X (8.0 s in)\n\n**Play Just That** shows it alone. **Keep as Recipe** saves it.\n\n## How it was tested\n\nOn 10-second moments from Goof Troop, Pocky & Rocky, FE4 and FF6, 16 for each kind of corruption:\n\n| Corruption | Had something to explain | Down to 3 changes or fewer |\n|---|---|---|\n| Live code changes | 15 | 14 |\n| Live data changes | 9 | 9 |\n| Random work RAM | 2 | 2 |\n| Rotting graphics | 16 | 0 |\n\nCode and data answers mostly took 1 to 8 seconds. In 12 of the 24, one change alone gave exactly the same pictures.\n\n## What it can't do\n\n- Rotting graphics have no culprit: thousands of small changes add up, and it says so.\n- It judges the picture at the end, so it can't explain a sound.\n- Kept as a recipe, the change is there from the start, not from the second it first happened.",
+   "ask": "Merge it?",
+   "at": "09:04"
   }
  ]
 }

@@ -2,6 +2,7 @@
 #include <QPixmap>
 #include <QMenu>
 #include "ExploreCharts.hpp"
+#include "CauseRunner.hpp"
 #include "ExploreRunner.hpp"
 #include "IntensitySlider.hpp"
 #include "RecipeActions.hpp"
@@ -1049,6 +1050,13 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     folder_button = icon_button("folder-open", tr("Show in Folder"),
                                 tr("Show the moments' folder: send the file to share a moment"), "moments_folder");
     row->addWidget(play_button);
+    cause_button = new QPushButton(ui::icon("search"), tr("What Did That?"), actions_row);
+    cause_button->setObjectName("cause_moment");
+    cause_button->setAutoDefault(false);
+    cause_button->setToolTip(tr("Finds which of the moment's changes made it end looking the way it does. It plays the "
+                                "moment again and again in the background with fewer and fewer of them, for as long as "
+                                "the end still looks the same. Usually some seconds; your game plays on."));
+    row->addWidget(cause_button);
     if (runner)
     {
         // Explore (#45): a menu of how long, from a plain button (the house way).
@@ -1066,6 +1074,37 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     row->addWidget(rename_button);
     row->addWidget(folder_button);
     layout->addWidget(actions_row);
+    // The answer to What Did That? (#98), for the selected moment.
+    cause = new CauseRunner(this);
+    cause_box = new QWidget(this);
+    cause_box->setObjectName("cause_box");
+    auto cause_layout = new QVBoxLayout(cause_box);
+    cause_layout->setContentsMargins(0, 0, 0, 0);
+    cause_text = new QLabel(cause_box);
+    cause_text->setObjectName("cause_text");
+    cause_text->setWordWrap(true);
+    cause_text->setTextFormat(Qt::RichText);
+    cause_text->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    cause_layout->addWidget(cause_text);
+    auto cause_row = new QHBoxLayout;
+    cause_play = new QPushButton(ui::icon("player-play"), tr("Play Just That"), cause_box);
+    cause_play->setObjectName("play_cause");
+    cause_play->setToolTip(tr("Play the moment again with only what did it, and see for yourself. Any button takes over."));
+    cause_keep = new QPushButton(ui::icon("bookmark"), tr("Keep as Recipe"), cause_box);
+    cause_keep->setObjectName("keep_cause");
+    cause_keep->setToolTip(tr("Save a recipe of only what did it, with the moment's start as its saved moment, so "
+                              "Corrupt starts it from there."));
+    cause_stop = new QPushButton(tr("Stop"), cause_box);
+    cause_stop->setObjectName("stop_cause");
+    cause_stop->setToolTip(tr("Stop looking, and show what's left so far"));
+    for (auto b : { cause_play, cause_keep, cause_stop })
+    {
+        b->setAutoDefault(false);
+        cause_row->addWidget(b);
+    }
+    cause_row->addStretch(1);
+    cause_layout->addLayout(cause_row);
+    layout->addWidget(cause_box);
     message = new ui::StatusLine(this);
     message->setObjectName("moments_message");
     message->hide();
@@ -1132,6 +1171,26 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
             }
             menu.exec(explore_button->mapToGlobal(QPoint(0, explore_button->height())));
         });
+    cause->changed = [this] { showCause(); };
+    connect(cause_button, &QPushButton::clicked, this, [this, say] {
+        if (auto m = selected())
+            say(cause->start(last.rom_file, m->path, this->control.libraryRoot(), qs(this->control.me())).toStdString());
+    });
+    connect(cause_stop, &QPushButton::clicked, this, [this] { cause->stop(); });
+    connect(cause_play, &QPushButton::clicked, this, [this, say] {
+        auto m = selected();
+        if (auto *a = m ? cause->answer(m->path) : nullptr)
+            say(this->control.playMoment(a->dir / a->answer.moment_file),
+                tr("Playing \u201c%1\u201d with only what did it: press any button to take over").arg(qs(m->name)));
+    });
+    connect(cause_keep, &QPushButton::clicked, this, [this, say] {
+        auto m = selected();
+        if (auto *a = m ? cause->answer(m->path) : nullptr)
+        {
+            auto r = this->control.keepCause(a->dir, a->answer);
+            say(r.error, tr("Kept as the recipe \u201c%1\u201d").arg(qs(r.path.stem().string())));
+        }
+    });
     connect(folder_button, &QPushButton::clicked, this, [this] {
         auto dir = this->control.gameFolder() / "moments";
         QDir().mkpath(qs(dir.string()));
@@ -1148,9 +1207,45 @@ std::optional<MomentInfo> MomentsPage::selected() const
     return list[size_t(rows.front().row())];
 }
 
+void MomentsPage::showCause()
+{
+    auto m = selected();
+    bool mine = m && cause->running() && cause->moment() == m->path;
+    auto *a = m && !mine ? cause->answer(m->path) : nullptr;
+    cause_button->setEnabled(m.has_value() && !cause->running());
+    cause_box->setVisible(mine || a);
+    cause_stop->setVisible(mine);
+    cause_play->setVisible(a && !a->answer.moment_file.empty());
+    cause_keep->setVisible(a && !a->answer.recipe_file.empty());
+    if (mine)
+        cause_text->setText(cause->playbacks() ? tr("Looking for what did it: played %1 times, down to %2 changes\u2026")
+                                                     .arg(cause->playbacks())
+                                                     .arg(cause->left())
+                                               : tr("Looking for what did it\u2026"));
+    else if (a)
+    {
+        QString text = "<b>" + qs(a->answer.text()).toHtmlEscaped() + "</b>";
+        const size_t kShown = 8;
+        for (size_t i = 0; i < a->answer.lines.size() && i < kShown; i++)
+        {
+            auto &l = a->answer.lines[i];
+            text += "<br>" + tr("%1: %2 (%3)").arg(qs(l.where).toHtmlEscaped(), qs(l.change).toHtmlEscaped(), qs(l.when).toHtmlEscaped());
+        }
+        if (a->answer.lines.size() > kShown)
+            text += "<br>" + tr("and %1 more").arg(a->answer.lines.size() - kShown);
+        cause_text->setText(text);
+    }
+    if (!cause->running() && !cause->error().isEmpty() && !a && m)
+    {
+        message->setMessage(tr("It couldn't find out: %1").arg(cause->error()), ui::Tone::Error);
+        message->show();
+    }
+}
+
 void MomentsPage::showSelected()
 {
     auto m = selected();
+    showCause();
     play_button->setEnabled(m.has_value());
     if (explore_button)
         explore_button->setEnabled(m.has_value() && !runner->state().running);

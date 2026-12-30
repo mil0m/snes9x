@@ -233,6 +233,11 @@ struct FakeControl : CorruptionControl
         call("keep explored " + dir.filename().string() + " " + c.moment_file + " from " + moment);
         return { root / "POCKY" / "recipes" / "kept.json", {} };
     }
+    corrupt::SaveResult keepCause(const std::filesystem::path &, const corrupt::CauseAnswer &a) override
+    {
+        call("keep cause " + a.recipe_file);
+        return { root / "POCKY" / "recipes" / "cause.json", {} };
+    }
     std::string deleteExploration(const std::filesystem::path &dir) override
     {
         call("delete exploration " + dir.filename().string());

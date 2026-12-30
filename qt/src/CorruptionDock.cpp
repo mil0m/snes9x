@@ -1044,6 +1044,8 @@ void CorruptionDock::tour(const QString &dir)
     });
     steps->push_back([=, this] {
         shot(workshop, "17a-workshop-moments");
+        if (auto why = workshop->momentsPage()->findChild<QPushButton *>("cause_moment"); why && why->isEnabled())
+            why->click(); // #98: its answer is in 17c2
         if (auto play = workshop->momentsPage()->findChild<QPushButton *>("play_moment"); play && play->isEnabled())
             play->click();
     });
@@ -1069,6 +1071,12 @@ void CorruptionDock::tour(const QString &dir)
     steps->push_back([=, this] {
         workshop->refresh();
         shot(workshop, "17c-workshop-explored-running");
+        openWorkshop(WorkshopPage::Moments);
+        workshop->refresh();
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "17c2-workshop-moments-cause");
+        openWorkshop(WorkshopPage::Explored);
     });
     // Until it's done (at most a minute).
     auto waited = std::make_shared<int>(0);

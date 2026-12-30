@@ -64,3 +64,43 @@ good share of the runs. How many functions can't be repeated, and why, is report
 - **Fixed on the way:** the crash guard could put back half of a change's bytes. A blamed change
   now goes back whole.
 - The scenes are the pseudo-player's, not picked ones.
+
+## #98 What did that?
+
+Idea 5 of the walk through the app (2026-12-11). A kept moment replays exactly, so it can be
+played with half of its changes, and half of those, until few are left.
+
+- **The question it asks:** does the moment still *end looking the same*? The last two seconds,
+  a picture every 12 frames, against the real ones. *The same* is within a quarter of the effect
+  (how far the end is from the moment played with none of its changes). Exact pictures would be
+  too strict: one stray enemy step would fail them.
+- **A change** is one byte, or neighbours first written at the same frame.
+- **First, the bytes the game never used go.** A ROM byte nobody ran or read in the playback can't
+  have done it. The tracer has gaps, so that is played once to check.
+- **Then halves** (delta debugging): one half alone, the other alone, then all but a quarter, and
+  so on. At most 150 playbacks.
+- **In a process of its own**, the explorer's program: the game you play goes on.
+- **Not crash blame.** #56 (blame proven by replaying) gained nothing and was removed. This
+  answers a player's question about something they liked, and the guard doesn't use it.
+
+**The bar:** on live code and data recipes, most moments come down to a handful of changes that
+replay to the same end, within half a minute.
+
+### How it went (2026-12-30)
+
+`corrupt-smoke --why 4`, 10 s moments, four games:
+
+| Recipe | Something to explain | Down to 3 or fewer |
+|---|---|---|
+| Code rain (30 or so changes) | 15 of 16 | 14 |
+| Data drip (650 or so) | 9 of 16 | 9 |
+| WRAM chaos (360 or so) | 2 of 16 | 2 |
+| Tile storm (4,600 or so) | all | none: hundreds left |
+
+- **Better than expected.** Chaos was the worry: that taking anything away would make the game go
+  another way. Mostly it doesn't. 12 of 24 code and data answers were a single change that replays
+  to the very same pictures.
+- **1 to 8 seconds** for code and data, because so few of the changed bytes are ever used (3 of 650).
+- **Graphics noise has no culprit**, and the answer says so.
+- What it can't see: sound, anything that happened and passed before the last two seconds, and
+  corruption already in memory when the moment begins.

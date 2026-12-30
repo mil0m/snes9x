@@ -5,6 +5,7 @@
 #include "RecipeActions.hpp"
 #include "UiKit.hpp"
 #include "ExploreCharts.hpp"
+#include "CauseRunner.hpp"
 #include "ExploreRunner.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
@@ -1120,6 +1121,71 @@ TEST_CASE("Moments: Explore starts the explorer on the picked moment (#45)")
     CHECK(explore->isVisibleTo(&page));
     CHECK(explore->isEnabled());
     CHECK(explore->toolTip().contains("4,000 tries an hour"));
+    f.workshop.close();
+}
+
+TEST_CASE("Moments: What Did That? names the change, plays just that and keeps it as a recipe (#98)")
+{
+    QTemporaryDir tmp;
+    Fixture f;
+    f.control.running(2);
+    f.control.moment_list = { { "/tmp/library/POCKY/moments/a.s9xmoment", "The HUD eats Max", "", "mikael", "2026-11-04 21:13:05", "", 14.2, {} },
+                              { "/tmp/library/POCKY/moments/b.s9xmoment", "Another", "", "mikael", "2026-11-03 21:13:05", "", 12, {} } };
+    f.control.s.rom_file = "/tmp/pocky.sfc";
+    f.workshop.showPage(WorkshopPage::Moments);
+    f.workshop.refresh();
+    auto &page = *f.workshop.momentsPage();
+    auto ask = child<QPushButton>(page, "cause_moment");
+    auto box = child<QWidget>(page, "cause_box");
+    auto text = child<QLabel>(page, "cause_text");
+    CHECK(ask->isEnabled());
+    CHECK_FALSE(box->isVisibleTo(&page));
+    auto script = [&](const char *name, const QByteArray &what) {
+        auto path = tmp.path() + "/" + name;
+        QFile out(path);
+        REQUIRE(out.open(QIODevice::WriteOnly));
+        out.write("#!/bin/sh\n" + what); // <rom> <moment> --why <dir> ...
+        out.close();
+        QFile::setPermissions(path, QFile::permissions(path) | QFileDevice::ExeOwner);
+        return path;
+    };
+    auto until = [&](auto done) {
+        QElapsedTimer t;
+        t.start();
+        while (!done() && t.elapsed() < 5000)
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        return done();
+    };
+    auto &runner = *page.causeRunner();
+    runner.setTool(script("why.sh", "echo 'progress 5 8'\nsleep 1\ncat > \"$4/why.json\" <<'X'\n"
+                                    "{\"version\":1,\"played\":true,\"effect\":0.5,\"off\":0,\"changes\":37,\"runs\":7,\"finished\":true,"
+                                    "\"moment\":\"what-did-it.s9xmoment\",\"recipe\":\"what-did-it.json\",\"cause\":[{\"where\":\"$81:8276, in the "
+                                    "function at $81:8200\",\"change\":\"LDA #$04 became LDA #$C4\",\"when\":\"3.2 s in\"}]}\nX\n"));
+    ask->click();
+    CHECK(until([&] { return text->text().contains("down to 8 changes"); }));
+    CHECK_FALSE(ask->isEnabled());
+    CHECK(child<QPushButton>(page, "stop_cause")->isVisibleTo(&page));
+    auto table = child<QTableWidget>(page, "moments");
+    table->selectRow(1); // the other moment has no answer
+    CHECK_FALSE(box->isVisibleTo(&page));
+    table->selectRow(0);
+    CHECK(until([&] { return !runner.running(); }));
+    CHECK(text->text().contains("One change did it, of 37."));
+    CHECK(text->text().contains("LDA #$04 became LDA #$C4"));
+    CHECK_FALSE(child<QPushButton>(page, "stop_cause")->isVisibleTo(&page));
+    child<QPushButton>(page, "play_cause")->click();
+    CHECK(f.control.calls.back() == "play what-did-it.s9xmoment");
+    child<QPushButton>(page, "keep_cause")->click();
+    CHECK(f.control.calls.back() == "keep cause what-did-it.json");
+    CHECK(ui::audit(&page).isEmpty());
+    f.shot("workshop-moments-cause");
+
+    table->selectRow(1);
+    runner.setTool(script("fails.sh", "echo 'the moment was kept on another version of this ROM'\nexit 1\n"));
+    ask->click();
+    CHECK(until([&] { return !runner.running(); }));
+    CHECK(static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"))->text().contains("another version"));
+    CHECK_FALSE(box->isVisibleTo(&page));
     f.workshop.close();
 }
 

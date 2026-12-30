@@ -5,6 +5,11 @@
 //
 //   snes9x-explore <rom> <moment.s9xmoment> [--library DIR] [--user NAME] [--out DIR]
 //                  [--variants N] [--minutes M] [--keep K] [--seconds S] [--seed N]
+//   snes9x-explore <rom> <moment.s9xmoment> --why DIR [--library DIR] [--user NAME]
+//
+// --why: what did that? (#98): which of the moment's changes made its end look as it does. Prints
+// "progress <playbacks> <changes left>" lines and writes why.json into DIR, with the moment playing
+// only those changes (and a recipe of them, when they're in the ROM).
 //
 // --library: the shared library (the game's code maps, jump logs and call logs are read from
 // it, and the exploration goes in <game folder>/explored/ unless --out says where). --variants
@@ -22,6 +27,7 @@
 #include "state_diag.h"
 
 #include "corrupt/calls.h"
+#include "corrupt/cause.h"
 #include "corrupt/code_map.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
@@ -146,6 +152,83 @@ struct EndState
     std::vector<std::pair<uint32_t, uint8_t>> rom;
 };
 
+int why(const Moment &m, const fs::path &dir, const std::string &library_root, const GameId &game, const std::string &user)
+{
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    CodeMapKeeper code_maps;
+    CallKeeper call_logs;
+    if (!library_root.empty())
+    {
+        Library lib(library_root);
+        code_maps.reset(clean.size(), lib.load_code_maps(game, user, clean.size()));
+        call_logs.reset(lib.load_call_logs(game, user, clean.size()));
+    }
+    else
+        code_maps.reset(clean.size());
+    // The moment without any of its changes first: what its code is, by the clean game running it.
+    CodeMap map = code_maps.combined();
+    S9xCorruptFrameHook = &frame_hook;
+    {
+        RomTracer tracer;
+        tracer.start(map, nullptr, &call_logs.mine());
+        core_access.begin_unseen();
+        if (player.start(only_units(m, {}), core_access, memory, clean))
+            while (player.before_frame(core_access, memory))
+            {
+                core_access.run_unseen_frame(false);
+                call_logs.end_frame();
+            }
+        player.stop();
+        core_access.end_unseen();
+        tracer.stop();
+    }
+    auto where = SnesCoreAccess::rom_addresses();
+    auto known = map.flags();
+    auto bodies = function_bodies(clean, known, call_logs.functions(), where);
+    CauseAnswer answer;
+    {
+        RomTracer tracer;
+        tracer.start(map);
+        CauseOptions o;
+        o.flags = std::span<uint8_t>(map.data(), map.size());
+        o.stop = [] { return stop_asked.load(); };
+        o.progress = [](int asked, size_t left) { printf("progress %d %zu\n", asked, left); };
+        answer.report = find_cause(m, player, core_access, memory, clean, o);
+        tracer.stop();
+    }
+    S9xCorruptFrameHook = nullptr;
+    auto &cause = answer.report.cause;
+    answer.lines = cause_lines(cause, m, clean, known, where, bodies);
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (!cause.empty())
+    {
+        Moment only = only_units(m, cause);
+        only.name = m.name + ": what did it";
+        auto recipe = cause_recipe(cause, m);
+        only.recipe = recipe ? write_recipe(*recipe) : std::string();
+        only.recipe_name = recipe ? recipe->name : std::string();
+        only.triggers = {};
+        answer.moment_file = "what-did-it.s9xmoment";
+        if (!write_file(dir / answer.moment_file, encode_moment(only)))
+        {
+            fprintf(stderr, "couldn't write in %s\n", dir.string().c_str());
+            return 1;
+        }
+        if (recipe && write_file(dir / "what-did-it.json", write_recipe(*recipe)))
+            answer.recipe_file = "what-did-it.json";
+    }
+    if (!write_file(dir / "why.json", encode_cause(answer)))
+    {
+        fprintf(stderr, "couldn't write in %s\n", dir.string().c_str());
+        return 1;
+    }
+    for (auto &l : answer.lines)
+        printf("cause    %s: %s (%s)\n", l.where.c_str(), l.change.c_str(), l.when.c_str());
+    printf("done     %s\n", answer.text().c_str());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -157,11 +240,11 @@ int main(int argc, char **argv)
     {
         fprintf(stderr,
                 "usage: %s <rom> <moment.s9xmoment> [--library DIR] [--user NAME] [--out DIR] [--variants N] "
-                "[--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> --game-folder\n",
-                argv[0], argv[0]);
+                "[--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> <moment.s9xmoment> --why DIR [--library DIR]\n       %s <rom> --game-folder\n",
+                argv[0], argv[0], argv[0]);
         return 2;
     }
-    std::string library_root, out_dir, user = user_name();
+    std::string library_root, out_dir, why_dir, user = user_name();
     long variants = -1;
     double minutes = 0;
     size_t keep = 24;
@@ -172,6 +255,8 @@ int main(int argc, char **argv)
         std::string flag = argv[i], value = argv[i + 1];
         if (flag == "--library")
             library_root = value;
+        else if (flag == "--why")
+            why_dir = value;
         else if (flag == "--user")
             user = value;
         else if (flag == "--out")
@@ -195,7 +280,7 @@ int main(int argc, char **argv)
     if (variants < 0 && minutes <= 0)
         variants = 300;
     bool game_folder = std::string(argv[2]) == "--game-folder";
-    if (library_root.empty() && out_dir.empty() && !game_folder)
+    if (library_root.empty() && out_dir.empty() && why_dir.empty() && !game_folder)
     {
         fprintf(stderr, "say where it goes: --library DIR or --out DIR\n");
         return 2;
@@ -230,6 +315,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "the moment was kept on another version of this ROM\n");
         return 1;
     }
+    if (!why_dir.empty())
+        return why(*moment, why_dir, library_root, game, user);
     uint32_t window = uint32_t(std::min<double>(moment->frames.size(), std::max(2.0, seconds) * 60));
     if (window < 120)
     {

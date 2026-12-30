@@ -85,6 +85,7 @@ class CorruptionSession
     std::string deleteMoment(const std::filesystem::path &path);
     std::vector<corrupt::Library::ExplorationEntry> explorations(); // #45, this game's, newest first
     corrupt::SaveResult keepExplored(const std::filesystem::path &dir, const corrupt::Candidate &c, const std::string &moment);
+    corrupt::SaveResult keepCause(const std::filesystem::path &dir, const corrupt::CauseAnswer &a); // #98
     std::string deleteExploration(const std::filesystem::path &dir);
     std::string rateExplored(const std::filesystem::path &dir, const corrupt::Candidate &c, std::optional<bool> good); // #83
     std::string rater();
@@ -422,6 +423,8 @@ class CorruptionSession
     void watchTouched();
     void saveStateLog();
     corrupt::CallKeeper call_log;           // ...and calls (#26): the functions kill switches turn off
+    // Saves a recipe that starts from the moment in `file`, under a free name. The mutex is held.
+    corrupt::SaveResult keepFromMoment(const std::filesystem::path &file, corrupt::Recipe recipe);
     // The changes there are, the recipe's and the window's; and why `c` can't go where another change
     // that's on (or, `kept`, in the recipe) has some of the same bytes. The mutex is held.
     std::vector<corrupt::Change> allChanges() const;

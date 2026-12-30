@@ -89,6 +89,7 @@ class SessionControl : public CorruptionControl
     std::vector<corrupt::Library::ExplorationEntry> explorations() override;
     corrupt::SaveResult keepExplored(const std::filesystem::path &dir, const corrupt::Candidate &c,
                                      const std::string &moment) override;
+    corrupt::SaveResult keepCause(const std::filesystem::path &dir, const corrupt::CauseAnswer &a) override;
     std::string deleteExploration(const std::filesystem::path &dir) override;
     std::string rateExplored(const std::filesystem::path &dir, const corrupt::Candidate &c,
                              std::optional<bool> good) override;

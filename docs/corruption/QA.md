@@ -1545,3 +1545,15 @@ Goof Troop, in a level, corruption on. Workshop, **Functions**, a function that 
    - [ ] It goes on and off, and the game plays on.
 4. Open a function whose code begins with a branch.
    - [ ] There is no such line; the text above the table says why it can't run twice.
+
+## 97. What did that? (#98)
+Run *Code drip* or another live ROM recipe until something looks odd, and press **F8** (Keep This Moment).
+1. Workshop, **Moments**, select it, **What Did That?** Play on meanwhile.
+   - [ ] The line counts playbacks and the changes left. The game doesn't stutter.
+   - [ ] It ends with one or a few changes, each with its address, what it was and became, and when.
+2. **Play Just That.**
+   - [ ] The same thing goes wrong at the end.
+3. **Keep as Recipe**, pick it in the panel, **Corrupt**.
+   - [ ] It starts from the moment's start, with only that changed.
+4. Ask about a moment where nothing was corrupted.
+   - [ ] It says there's nothing to explain.

@@ -19,6 +19,7 @@ class QPushButton;
 class QTableWidget;
 class QTableWidgetItem;
 class ExploreCharts;
+class CauseRunner;
 class ExploreRunner;
 class RecipeActions;
 class SurvivorsPanel;
@@ -149,9 +150,11 @@ class MomentsPage : public QWidget
     MomentsPage(CorruptionControl &control, ExploreRunner *runner = nullptr, QWidget *parent = nullptr);
     void refresh(const PanelStatus &status);
     void reload(); // the list, read from the library again
+    CauseRunner *causeRunner() const { return cause; }
     std::function<bool(const QString &title, const QString &question)> confirm;
 
   private:
+    void showCause(); // what did that (#98), for the selected moment
     std::optional<corrupt::MomentInfo> selected() const;
     void showSelected();
     void deleteMoment(const std::filesystem::path &path); // asks first (UX-5)
@@ -162,7 +165,11 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button;
+    CauseRunner *cause;
+    QWidget *cause_box;
+    QLabel *cause_text;
+    QPushButton *cause_play, *cause_keep, *cause_stop;
     ui::StatusLine *message;
     ExploreRunner *runner;
     PanelStatus last;
