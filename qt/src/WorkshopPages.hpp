@@ -20,6 +20,7 @@ class QTableWidget;
 class QTableWidgetItem;
 class ExploreCharts;
 class CauseRunner;
+class GifRunner;
 class ExploreRunner;
 class RecipeActions;
 class SurvivorsPanel;
@@ -151,6 +152,8 @@ class MomentsPage : public QWidget
     void refresh(const PanelStatus &status);
     void reload(); // the list, read from the library again
     CauseRunner *causeRunner() const { return cause; }
+    GifRunner *gifRunner() const { return gif; }
+    std::function<QString(const QString &start)> askGifFile; // where a GIF goes; empty: nowhere (#100)
     std::function<bool(const QString &title, const QString &question)> confirm;
 
   private:
@@ -165,7 +168,8 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button;
+    GifRunner *gif;
     CauseRunner *cause;
     QWidget *cause_box;
     QLabel *cause_text;

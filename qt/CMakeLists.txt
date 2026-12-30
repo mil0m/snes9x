@@ -192,11 +192,11 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/TriggersPage.cpp
     src/WorkshopPages.cpp
     src/ExploreRunner.cpp
-    src/CauseRunner.cpp
+    src/CauseRunner.cpp src/GifRunner.cpp
     src/ExploreCharts.cpp
     src/ExploreCharts.hpp
     src/ExploreRunner.hpp
-    src/CauseRunner.hpp
+    src/CauseRunner.hpp src/GifRunner.hpp
     src/GuideWindow.cpp
     src/UiKit.cpp
     src/PixelView.cpp

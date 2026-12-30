@@ -7,6 +7,8 @@
 //                  [--variants N] [--minutes M] [--keep K] [--seconds S] [--seed N]
 //   snes9x-explore <rom> <moment.s9xmoment> --why DIR [--library DIR] [--user NAME]
 //
+//   snes9x-explore <rom> <moment.s9xmoment> --gif FILE | --gif-beside FILE
+// --gif: the moment as an animated GIF (#100); beside: with the same moment without its changes to its left.
 // --why: what did that? (#98): which of the moment's changes made its end look as it does. Prints
 // "progress <playbacks> <changes left>" lines and writes why.json into DIR, with the moment playing
 // only those changes (and a recipe of them, when they're in the ROM).
@@ -38,6 +40,7 @@
 #include "corrupt/explore.h"
 #include "corrupt/function_body.h"
 #include "corrupt/function_guard.h"
+#include "corrupt/gif.h"
 #include "corrupt/hook.h"
 #include "corrupt/jump_tables.h"
 #include "corrupt/library.h"
@@ -231,6 +234,70 @@ int why(const Moment &m, const fs::path &dir, const std::string &library_root, c
     return 0;
 }
 
+// --gif: the moment as an animated GIF (#100), every other frame, twice its size. Beside it on the left
+// with `beside`: the same frames and buttons without its changes. Too big to send (`limit`): its
+// own size instead, and then half the pictures too.
+int gif(const Moment &m, const fs::path &file, bool beside, size_t limit)
+{
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    const double ms = Memory.ROMFramesPerSecond == 50 ? 40.0 : 2000.0 / 60.0988;
+    S9xCorruptFrameHook = &frame_hook;
+    auto play = [&](const Moment &which, const std::function<void(size_t, Picture &)> &shown) {
+        core_access.begin_unseen();
+        bool ok = player.start(which, core_access, memory, clean);
+        Picture pic;
+        for (size_t f = 0; ok && !stop_asked && player.before_frame(core_access, memory); f++)
+        {
+            core_access.run_unseen_frame(true); // all of them drawn, as the player saw it
+            if (f % 2 == 0 && core_access.picture(pic, false))
+            {
+                shown(f / 2, pic);
+                if (f % 60 == 0)
+                    printf("progress %zu %zu\n", f, which.frames.size());
+            }
+        }
+        player.stop();
+        core_access.end_unseen();
+        return ok;
+    };
+    std::vector<Picture> without;
+    std::vector<Picture> all;
+    bool ok = !beside || play(only_units(m, {}), [&](size_t, Picture &p) { without.push_back(std::move(p)); });
+    ok = ok && play(m, [&](size_t i, Picture &p) {
+        all.push_back(i < without.size() ? side_by_side(without[i], p) : std::move(p));
+        if (i < without.size())
+            without[i] = {};
+    });
+    S9xCorruptFrameHook = nullptr;
+    if (!ok || all.empty() || stop_asked)
+    {
+        fprintf(stderr, stop_asked ? "Stopped\n" : "This moment can't be played\n");
+        return 1;
+    }
+    std::string bytes;
+    struct Try
+    {
+        int scale;
+        size_t step;
+    };
+    for (Try t : { Try{ 2, 1 }, Try{ 1, 1 }, Try{ 1, 2 } })
+    {
+        GifWriter g(all[0].w, all[0].h, t.scale);
+        for (size_t i = 0; i < all.size() && (g.bytes() <= limit || t.step > 1); i += t.step)
+            g.add(all[i], ms * double(std::min(t.step, all.size() - i)));
+        bytes = g.finish();
+        if (bytes.size() <= limit)
+            break;
+    }
+    if (!write_file(file, bytes))
+    {
+        fprintf(stderr, "Couldn't write %s\n", file.string().c_str());
+        return 1;
+    }
+    printf("done     %zu\n", bytes.size());
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -242,10 +309,12 @@ int main(int argc, char **argv)
     {
         fprintf(stderr,
                 "usage: %s <rom> <moment.s9xmoment> [--library DIR] [--user NAME] [--out DIR] [--variants N] "
-                "[--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> <moment.s9xmoment> --why DIR [--library DIR]\n       %s <rom> --game-folder\n",
-                argv[0], argv[0], argv[0]);
+                "[--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> <moment.s9xmoment> --why DIR [--library DIR]\n       %s <rom> <moment.s9xmoment> --gif|--gif-beside FILE\n       %s <rom> --game-folder\n",
+                argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
+    bool gif_beside = false;
+    std::string gif_file;
     std::string library_root, out_dir, why_dir, user = user_name();
     long variants = -1;
     double minutes = 0;
@@ -257,6 +326,8 @@ int main(int argc, char **argv)
         std::string flag = argv[i], value = argv[i + 1];
         if (flag == "--library")
             library_root = value;
+        else if (flag == "--gif" || flag == "--gif-beside")
+            gif_file = value, gif_beside = flag == "--gif-beside";
         else if (flag == "--why")
             why_dir = value;
         else if (flag == "--user")
@@ -282,7 +353,7 @@ int main(int argc, char **argv)
     if (variants < 0 && minutes <= 0)
         variants = 300;
     bool game_folder = std::string(argv[2]) == "--game-folder";
-    if (library_root.empty() && out_dir.empty() && why_dir.empty() && !game_folder)
+    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && !game_folder)
     {
         fprintf(stderr, "say where it goes: --library DIR or --out DIR\n");
         return 2;
@@ -317,6 +388,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "the moment was kept on another version of this ROM\n");
         return 1;
     }
+    if (!gif_file.empty())
+        return gif(*moment, gif_file, gif_beside, 9'500'000); // what chat apps take without paying
     if (!why_dir.empty())
         return why(*moment, why_dir, library_root, game, user);
     uint32_t window = uint32_t(std::min<double>(moment->frames.size(), std::max(2.0, seconds) * 60));

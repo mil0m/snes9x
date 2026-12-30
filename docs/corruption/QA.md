@@ -1567,3 +1567,12 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
    - [ ] The line says *every 8 notes*, and the rule fires.
 4. Rewind or let the guard go back.
    - [ ] The rule goes on in time.
+
+## 99. Save as GIF (#100)
+1. Keep a moment (**F8**), Workshop, **Moments**, select it, **Save as GIF**, *The Moment*. Play on meanwhile.
+   - [ ] It asks where, offering Downloads and the moment's name. The game doesn't stutter.
+   - [ ] The line under the buttons says it was saved, and its size.
+2. Open the file in a browser and send it to a phone.
+   - [ ] It plays at the game's speed, sharp, again and again.
+3. *Beside It Without the Changes*.
+   - [ ] Two pictures: the left one is the same play without the corruption.

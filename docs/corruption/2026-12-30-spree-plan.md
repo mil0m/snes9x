@@ -140,3 +140,24 @@ many that the trigger is useless on real games.
 - **Found on the way:** the sound test ROM (#93) restarts its notes 26 times a frame, not every
   128 ms, because of a jump one byte off. Its tests are set to how that sounds, so it stays, and
   the note tests use a copy with the jump put right.
+
+## #100 Save as GIF
+
+A kept moment can only be shared with someone who has the app and the same ROM. The good ones
+deserve everyone.
+
+- **GIF, not video:** it plays everywhere, needs no codec library, and SNES pictures suit it (flat
+  colours, few of them, much standing still). No sound is the price.
+- **Our own writer**, tested by reading its files back pixel by pixel.
+- **Beside the same play without the changes**, since a corruption often only makes sense next to
+  what should have happened. A moment already holds what that needs.
+- **Every other frame**: GIF time comes in hundredths of a second, and viewers slow down anything
+  under two.
+- Twice its size, so it is sharp; smaller only when it would pass 9.5 MB.
+
+### How it went (2026-12-30)
+
+- 44 moments of 10 s from three games: median 0.3 MB alone and 0.5 beside, largest 9.4 MB (FE4's
+  scrolling story, where every pixel moves). At most 2 s to make.
+- The first way to handle more than 255 colours (keep the commonest) turned rare ones into
+  something else entirely; the test caught it, and it is median cut now.

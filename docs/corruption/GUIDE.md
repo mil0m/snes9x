@@ -191,6 +191,14 @@ Sound effects are notes too: a jump or a hit fires the rule unless you pick a vo
 they don't use. The recipe *Picture: dance* in **New** is a start. On a rule with random code or
 data, every eighth note is plenty.
 
+### Send it to someone
+
+**Save as GIF** on the Moments page makes a moving picture of the kept moment, for people with
+neither the game nor this app. *The Moment* is just that; *Beside It Without the Changes* puts the
+same seconds and buttons without the corruption to its left. No sound. A long moment where the
+whole screen moves comes out smaller, so that it stays under 10 MB. To someone who has the app and
+the game, send the moment's file instead: they can take over the pad.
+
 ### What did that?
 
 Something wonderful happened, and a hundred bytes had changed by then. Which one was it? Keep

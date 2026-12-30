@@ -1,8 +1,11 @@
 #include "WorkshopPages.hpp"
+#include <QFileInfo>
+#include <QStandardPaths>
 #include <QPixmap>
 #include <QMenu>
 #include "ExploreCharts.hpp"
 #include "CauseRunner.hpp"
+#include "GifRunner.hpp"
 #include "ExploreRunner.hpp"
 #include "IntensitySlider.hpp"
 #include "RecipeActions.hpp"
@@ -1070,6 +1073,13 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
                                       "hour; the Explored page shows what it finds."));
         row->addWidget(explore_button);
     }
+    gif_button = new QPushButton(ui::icon("chevron-down"), tr("Save as GIF"), actions_row);
+    gif_button->setObjectName("gif_moment");
+    gif_button->setAutoDefault(false);
+    gif_button->setLayoutDirection(Qt::RightToLeft);
+    gif_button->setToolTip(tr("Make a moving picture of the moment to send to anyone: they need neither the game nor "
+                              "this app. It has no sound, and is made small enough for chat apps: under 10 MB, nearly always."));
+    row->addWidget(gif_button);
     row->addStretch(1);
     row->addWidget(rename_button);
     row->addWidget(folder_button);
@@ -1171,6 +1181,45 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
             }
             menu.exec(explore_button->mapToGlobal(QPoint(0, explore_button->height())));
         });
+    gif = new GifRunner(this);
+    askGifFile = [this](const QString &start) {
+        return QFileDialog::getSaveFileName(this, tr("Save as GIF"), start, tr("Animated GIF (*.gif)"));
+    };
+    gif->done = [this, say](const QString &file, const QString &error) {
+        gif_button->setEnabled(selected().has_value());
+        if (!error.isEmpty())
+            return say(tr("The GIF wasn't made: %1").arg(error).toStdString());
+        say({}, tr("Saved %1 (%2 MB)").arg(QFileInfo(file).fileName()).arg(double(QFileInfo(file).size()) / 1e6, 0, 'f', 1));
+    };
+    connect(gif_button, &QPushButton::clicked, this, [this, say] {
+        auto m = selected();
+        if (!m)
+            return;
+        QMenu menu(this);
+        menu.setToolTipsVisible(true);
+        for (bool beside : { false, true })
+        {
+            auto action = menu.addAction(beside ? tr("Beside It Without the Changes\u2026") : tr("The Moment\u2026"));
+            action->setObjectName(beside ? "gif_beside" : "gif_alone");
+            action->setToolTip(beside ? tr("Two pictures: on the left the same moment and buttons without its changes, on "
+                                           "the right as it happened")
+                                      : tr("Just the moment, as it happened"));
+            connect(action, &QAction::triggered, this, [this, say, m, beside] {
+                QString name = qs(m->name);
+                name.replace(QRegularExpression("[/\\\\:*?\"<>|]"), "-");
+                auto folder = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+                auto file = askGifFile(QDir(folder).filePath((name.isEmpty() ? tr("Moment") : name) + ".gif"));
+                if (file.isEmpty())
+                    return;
+                if (!file.endsWith(".gif", Qt::CaseInsensitive))
+                    file += ".gif";
+                auto error = gif->start(last.rom_file, m->path, file, beside);
+                say(error.toStdString(), tr("Making a GIF of \u201c%1\u201d\u2026").arg(qs(m->name)));
+                gif_button->setEnabled(!gif->running());
+            });
+        }
+        menu.exec(gif_button->mapToGlobal(QPoint(0, gif_button->height())));
+    });
     cause->changed = [this] { showCause(); };
     connect(cause_button, &QPushButton::clicked, this, [this, say] {
         if (auto m = selected())
@@ -1247,6 +1296,7 @@ void MomentsPage::showSelected()
     auto m = selected();
     showCause();
     play_button->setEnabled(m.has_value());
+    gif_button->setEnabled(m.has_value() && !gif->running());
     if (explore_button)
         explore_button->setEnabled(m.has_value() && !runner->state().running);
     rename_button->setEnabled(m.has_value());

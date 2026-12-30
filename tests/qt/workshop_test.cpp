@@ -6,12 +6,15 @@
 #include "UiKit.hpp"
 #include "ExploreCharts.hpp"
 #include "CauseRunner.hpp"
+#include "GifRunner.hpp"
 #include "ExploreRunner.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "fake_control.h"
 #include "fake_functions.h"
 
+#include <QTimer>
+#include <QMenu>
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -1122,6 +1125,75 @@ TEST_CASE("Moments: Explore starts the explorer on the picked moment (#45)")
     CHECK(explore->isEnabled());
     CHECK(explore->toolTip().contains("4,000 tries an hour"));
     f.workshop.close();
+}
+
+TEST_CASE("Moments: Save as GIF asks where, makes it in the background and says how big it is (#100)")
+{
+    QTemporaryDir tmp;
+    Fixture f;
+    f.control.running(2);
+    f.control.moment_list = { { "/tmp/library/POCKY/moments/a.s9xmoment", "What: a \"HUD\"?", "", "mikael", "2026-11-04 21:13:05", "", 14.2, {} } };
+    f.control.s.rom_file = "/tmp/pocky.sfc";
+    f.workshop.showPage(WorkshopPage::Moments);
+    f.workshop.refresh();
+    auto &page = *f.workshop.momentsPage();
+    auto button = child<QPushButton>(page, "gif_moment");
+    auto message = static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"));
+    auto tool = tmp.path() + "/gif.sh";
+    auto script = [&](const QByteArray &what) {
+        QFile out(tool);
+        REQUIRE(out.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        out.write("#!/bin/sh\n" + what); // <rom> <moment> --gif <file>
+        out.close();
+        QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner);
+    };
+    page.gifRunner()->setTool(tool);
+    QString offered, to = tmp.path() + "/out";
+    page.askGifFile = [&](const QString &start) { offered = start; return to; };
+    auto pick = [&](const char *action) {
+        QTimer::singleShot(0, &page, [action] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            REQUIRE(menu);
+            for (auto a : menu->actions())
+                if (a->objectName() == action)
+                {
+                    CHECK_FALSE(a->toolTip().isEmpty());
+                    a->trigger();
+                }
+            menu->close();
+        });
+        button->click();
+    };
+    auto finish = [&] {
+        QElapsedTimer t;
+        t.start();
+        while (page.gifRunner()->running() && t.elapsed() < 5000)
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        CHECK_FALSE(page.gifRunner()->running());
+    };
+    script("printf '%s' \"$3\" > \"$4\"; head -c 1500000 /dev/zero >> \"$4\"; echo done\n");
+    pick("gif_beside");
+    CHECK(offered.endsWith("/What- a -HUD--.gif"));
+    CHECK_FALSE(button->isEnabled());
+    CHECK(message->text().contains("Making a GIF"));
+    finish();
+    CHECK(button->isEnabled());
+    CHECK(message->text() == "Saved out.gif (1.5 MB)");
+    QFile made(to + ".gif");
+    REQUIRE(made.open(QIODevice::ReadOnly));
+    CHECK(made.read(12) == "--gif-beside");
+    CHECK(ui::audit(&page).isEmpty());
+    f.shot("workshop-moments-gif");
+
+    script("echo \"This moment can't be played\"; exit 1\n");
+    pick("gif_alone");
+    finish();
+    CHECK(message->text().contains("can't be played"));
+    offered.clear();
+    to.clear(); // cancelled
+    pick("gif_alone");
+    CHECK_FALSE(offered.isEmpty());
+    CHECK_FALSE(page.gifRunner()->running());
 }
 
 TEST_CASE("Moments: What Did That? names the change, plays just that and keeps it as a recipe (#98)")

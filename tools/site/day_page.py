@@ -40,7 +40,7 @@ import sys
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SPECS, SITE = os.path.join(REPO, "docs", "corruption", "days"), os.path.join(REPO, "build", "site")
 SERVER, FOLDER = os.environ.get("DAY_SERVER", "milom-server"), "snes9x-docs"
-KINDS = {"ram": "Memory while you play", "rom": "Code and data", "safe": "Staying playable", "keep": "Keeping and finding"}
+KINDS = {"rule": "Rules", "ram": "Memory while you play", "rom": "Code and data", "safe": "Staying playable", "keep": "Keeping and finding"}
 STATES = {"works": "Works", "measured": "Measured", "failed": "Didn't help", "found": "Bug found", "tool": "Tool"}
 OPTIONS = [["yes", "Yes, merge it"], ["change", "Yes, with a change"], ["no", "No"]]
 FONTS = ("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800"
@@ -133,10 +133,14 @@ def media(day, entry):
     parts = []
     for file, caption in entry.get("videos", []):
         if rel := copied(day, file):
-            parts.append(f'<figure><video controls loop playsinline preload="metadata" src="../../{esc(rel)}#t=0.1"></video><figcaption>{esc(caption)}</figcaption></figure>')
+            still = rel.rsplit(".", 1)[0] + "-still.jpg" # some clips begin black
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(entry.get("still", 2)), "-i", os.path.join(SITE, rel),
+                            "-frames:v", "1", "-q:v", "3", os.path.join(SITE, still)], check=False)
+            parts.append(f'<figure><video controls loop playsinline preload="none" poster="../../{esc(still)}" src="../../{esc(rel)}"></video><figcaption>{esc(caption)}</figcaption></figure>')
+    window = ' class="window-shot"'
     for file, caption in entry.get("shots", []):
         if rel := copied(day, file):
-            parts.append(f'<figure class="window-shot"><img alt="{esc(caption)}" loading="lazy" src="../../{esc(rel)}"><figcaption>{esc(caption)}</figcaption></figure>')
+            parts.append(f'<figure{"" if file.endswith(".gif") else window}><img alt="{esc(caption)}" loading="lazy" src="../../{esc(rel)}"><figcaption>{esc(caption)}</figcaption></figure>')
     return "".join(parts)
 
 

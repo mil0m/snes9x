@@ -648,6 +648,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-30-spree-plan`; GUIDE "On the beat"; QA 98.
 - Gotchas: a note is heard by the rule at the next frame's start, up to 17 ms later. No save state holds the notes waiting for that frame: a run ahead takes them along (`notes_go_unseen`, `CoreAccess::notes_waiting`), a rollback may miss or repeat one frame's. A game that restarts a held note all the time counts each.
 
+**Save as GIF (#100)** - a kept moment as an animated GIF, alone or beside itself without its changes. *Save as GIF* on the Moments page.
+- Code: `corrupt/gif.cpp` (`GifWriter`: a palette per frame, only what changed, exact up to 255 new colours a frame, else median cut; time rounding carried on; `side_by_side`), no library needed. `snes9x-explore <rom> <moment> --gif FILE` / `--gif-beside FILE`: every other frame, twice the size; over 9.5 MB at its own size, then half the pictures. App: `qt/src/GifRunner.cpp` (its process), `MomentsPage`.
+- Tests: `tests/corrupt/gif_test.cpp` (reads the file back and compares every pixel), `workshop_test.cpp` ("Save as GIF").
+- Measure: 44 moments of 10 s: median 0.3 MB (0.5 beside), largest 9.4; at most 2 s each.
+- Docs: `2026-12-30-spree-plan`; GUIDE "Send it to someone"; QA 99.
+- Gotchas: what flickers every frame shows as steady or not at all (every other frame). *Without the changes* starts from the same saved state, so what was corrupted in RAM before the moment stays.
+
 **What did that? (#98)** - names which of a kept moment's changes made its end look as it does, by playing it with fewer and fewer of them. *What Did That?* on the Moments page, with *Play Just That* and *Keep as Recipe*.
 - Code: `corrupt/cause.cpp` (`cause_units`: neighbouring bytes first written together; `only_units`; `reduce`: delta debugging over a yes/no question; `find_cause`: the last 2 s' pictures against the moment's, *the same* within a quarter of the effect, ROM bytes the game never used dropped first and that checked; `cause_lines`, `cause_recipe`, `encode_cause`). `snes9x-explore <rom> <moment> --why DIR` writes `why.json`, `what-did-it.s9xmoment` and `what-did-it.json`. App: `qt/src/CauseRunner.cpp` (its process; answers live until the app closes), `MomentsPage::showCause`, session `keepCause`/`keepFromMoment`.
 - Tests: `tests/corrupt/cause_test.cpp`; `workshop_test.cpp` ("What Did That?"); the UI tour asks about its own moment (`17c2-workshop-moments-cause.png`).
