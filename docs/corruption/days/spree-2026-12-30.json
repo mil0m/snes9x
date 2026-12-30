@@ -58,6 +58,10 @@
   [
    "12:07",
    "What does each line do? Change It now tries every line ahead and shows what it does. Half of them do something."
+  ],
+  [
+   "12:55",
+   "Surprise Me: one button that finds three lines of the running code the game survives, and changes them. A third review found eight mistakes in the day's last pieces, one of them that Surprise Me failed in a fresh recipe; all are fixed."
   ]
  ],
  "entries": [
@@ -413,6 +417,45 @@
    "body": "## What it does\n\nOpen a function in **Workshop, Functions, Change It** and press **What Does Each Line Do?** The app plays the next 2.5 seconds unseen, once for each line with that line changed: numbers smaller and larger, decisions and sums the other way, calls skipped. Your game goes on meanwhile. The new column **Tried** says what became of the game, and a click on it puts the lines that do the most first. Pick one and you see both pictures, with the value that did it filled in, ready for **Apply**.\n\nThis is *What do they do?* one level further in: first find the function, then the line in it.\n\n## How it was tested\n\nEvery line of the functions that show something, in six games, up to 400 changes a game:\n\n| | Changes | Show or sound different, and go on | Stand still | Crash |\n|---|---|---|---|---|\n| Goof Troop | 400 | 224 | 23 | 0 |\n| Zelda | 222 | 60 | 4 | 3 |\n| Pocky & Rocky | 400 | 221 | 14 | 2 |\n| Final Fantasy 6 | 65 | 21 | 2 | 0 |\n| Lufia | 223 | 119 | 27 | 1 |\n| Fire Emblem 4 | 20 | 5 | 10 | 0 |\n\nThat is 650 of 1,330: about half of the changes do something you can see or hear.\n\n## What it can't do\n\nAn answer is about 2.5 seconds in one place. I filmed 15 of the lines it found in other scenes, and 7 of them showed nothing there.",
    "ask": "Would you use this? And is it easy enough to find, two steps in from the Functions page?",
    "at": "12:07"
+  },
+  {
+   "id": "surprise-me",
+   "kind": "rom",
+   "state": "works",
+   "title": "Surprise Me",
+   "say": "One button. The app finds three lines of the game's own code that do something when changed, checks that the game survives all three, and changes them. Press again for three others.",
+   "videos": [
+    [
+     "surprise-goof.mp4",
+     "Goof Troop, clean on the left. Three lines changed: Max comes apart as he walks."
+    ],
+    [
+     "surprise-goof2.mp4",
+     "Goof Troop, another press."
+    ],
+    [
+     "surprise-ff6.mp4",
+     "Final Fantasy 6: the letters smear."
+    ],
+    [
+     "surprise-pocky.mp4",
+     "Pocky & Rocky: Rocky is stuck in an attack and the ghosts can't be seen."
+    ],
+    [
+     "surprise-pocky2.mp4",
+     "Pocky & Rocky, another press."
+    ]
+   ],
+   "shots": [
+    [
+     "surprise-window.png",
+     "The Functions page says which lines it changed. They're ordinary changes in the recipe."
+    ]
+   ],
+   "still": 5,
+   "body": "## What it does\n\n**Workshop, Functions, Surprise Me.** It puts together the two pieces before it: *What do they do?* finds the functions that show something, *What does each line do?* the lines in them. The app tries lines unseen until a dozen do something, tries them three at a time for ten seconds, and takes the first three the game survives. Your game goes on meanwhile. The three go into the recipe, so you can save them, or take one out in **Change It**.\n\n## How it was tested\n\nThree lines changed at once, 20 seconds of play without the crash guard, 16 tries on each of six games:\n\n| Three lines | Still moving | Clearly different |\n|---|---|---|\n| Chosen by Surprise Me | 93 of 96 | 66 |\n| Random, in the busiest functions | 90 of 96 | 31 |\n\nThe other 27 of its choices were different too, but by less than 2% of the picture. In Zelda and Goof Troop that is mostly the player's own sprite.\n\n## What it can't do\n\nIt plays ahead from where you are, so in a menu you get a surprise about menus. It isn't quick: 21 and 27 seconds in the two runs I timed in the app, both in Goof Troop with the functions already looked at. Your game goes on meanwhile. The first press in a new place takes longer, because it has to find out what the functions do there.",
+   "ask": "Merge it? And should the button be in the panel too, so you don't have to open the Workshop?",
+   "at": "12:55"
   }
  ]
 }

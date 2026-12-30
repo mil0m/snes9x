@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "name": "Skipped beats",
+  "notes": "Live: in every frame the game skips a few of its functions, others each time, and gets them back in the next. Texts lose letters, characters blink out, scrolls slip. Only functions that show something and that the game can do without: the app finds those out first, unseen, so give it ten seconds or so where something is going on. More Strength skips more at once. For one function only, use the Skip slider under Functions in the Workshop.",
+  "seed": 3403,
+  "rules": [
+    {
+      "name": "a few skipped each frame",
+      "target": "rom",
+      "range": [
+        "0x0",
+        "0x7FFFFF"
+      ],
+      "op": {
+        "type": "kill",
+        "pick": "showing",
+        "put_back": 1
+      },
+      "when": {
+        "every_frames": 1
+      },
+      "count": 6,
+      "intensity": 0.5,
+      "avoid_hot": true,
+      "test_first": false
+    }
+  ]
+}

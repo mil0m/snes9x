@@ -17,6 +17,7 @@ clip code    Final_Fantasy_6_T-Edition.sfc 5000 code-rain    4 Code rain, Final 
 clip pointers Pocky_&_Rocky_(USA).sfc     5000 pointer-mixup 3 Pointer mix-up, Pocky & Rocky: two jump-table entries swapped every second
 clip scripts Final_Fantasy_6_T-Edition.sfc 5000 script-swap  1 Script swap, Final Fantasy VI: 20 event commands swapped before it boots, and the march skips ahead
 clip states  Goof_Troop_(USA).sfc         3000 state-jumps  1 State jumps, Goof Troop: in the middle of the beach the game goes to its character select, then its map
+clip beats   Final_Fantasy_6_T-Edition.sfc 5000 skipped-beats 4 Skipped beats, Final Fantasy VI: a few functions skipped for a frame each, and the opening walks into a battle with Kefka
 clip g1      Pocky_&_Rocky_(USA).sfc      5000 tile-storm    1 Tile storm, Pocky & Rocky
 clip g2      Goof_Troop_(USA).sfc         1800 data-drip     3 Data drip, Goof Troop: the game's tables in ROM nudged live
 clip g3      Goof_Troop_(USA).sfc         1800 code-rain     2 Code rain, Goof Troop
