@@ -86,6 +86,8 @@ class Engine
     void forget_put_backs(); // the memory is another moment's now: nothing of a rule's is to come back on
     // Whether the change is in, also in a frame where a rule has its function off for a moment (#105).
     bool change_in(const Change &c, const MemoryAccess &mem) const;
+    // In a copy of the ROM: what rules turned off for a while is on again, as it will be when its time is up.
+    void undo_put_backs(std::span<uint8_t> rom) const;
     bool active() const { return is_active; }
     uint64_t current_frame() const { return frame; }
 

@@ -481,3 +481,22 @@ findings, all fixed, each with a test where a fake can show it:
   silently took the place of "runs twice".
 - *What Do They Do?* counted earlier looks too, the Skip slider didn't follow its rule's Strength, and Find a value could
   say "Trying the buttons" for good.
+
+A third reader went over #108, #109 and those fixes: 8 findings and an older one, all fixed. Unit tests cover
+the put-backs (also the older one) and Change It, the UI tour the blank recipe and Back to Normal. The rest of the
+session's part is checked by reading only: it has no fake.
+
+- **Surprise Me in a new recipe with corruption off** (as it is right after a game loads) searched, found its lines and
+  threw them away, saying the game hadn't started. The tour does this now, from a blank recipe.
+- **Back to Normal, turning corruption off, a kept moment or another recipe** ends its search. It went on, and then
+  turned corruption back on by itself.
+- **It leaves your changes alone**: also one that's off just now (a hotkey, a timer), one kept while it looked, and a
+  surprise you gave a hotkey, a timer or a note.
+- **Its last lines go for good** also when their function is being skipped at that moment.
+- **Only functions that run now** give it lines, and it finds out again when none of them does something: what showed on
+  the title screen does nothing in the game.
+- **Skipping beside a try (#106, #108, #109)**: the tries began from the ROM with the skipped function's return in it, so
+  every line in that function did "the same". `Engine::undo_put_backs` takes it off the copy they begin from.
+- **Change It** kept what you were typing only until *What Does Each Line Do?* ended. It stays now.
+- Older: a test 5 seconds ahead filters every write after its frame, also the one that turns a function back on, so a
+  short *Back on after* was judged as off for good.

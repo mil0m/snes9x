@@ -141,9 +141,30 @@ TEST_SUITE("skip rules")
         CHECK(rom[0x102] == 0xF0);
         CHECK(e.change_in(jump, mem)); // under the return
         CHECK_FALSE(change_on(jump, mem));
+        auto beneath = rom;
+        e.undo_put_backs(beneath); // a copy with the function on, the change in it
+        CHECK(std::equal(jump.value.begin(), jump.value.end(), beneath.begin() + 0x100));
+        CHECK(rom[0x100] == kRts);
         e.set_rule_intensity(0, 0.0);
         e.on_frame(mem);
         CHECK(change_on(jump, mem));
+    }
+
+    TEST_CASE("a test that filters every write after a frame still puts a skipped function back")
+    {
+        FakeMemory mem;
+        mem.of(Target::ROM)[0x100] = 0xA5;
+        Engine e;
+        e.set_functions([] { return kKnown; });
+        Recipe r;
+        r.rules.push_back(skip_rule(0x100, 1.0, "skip it"));
+        e.set_recipe(r);
+        e.set_active(true);
+        e.on_frame(mem);
+        CHECK(mem.read(Target::ROM, 0x100) == kRts);
+        e.quiet_after(e.current_frame());
+        e.on_frame(mem);
+        CHECK(mem.read(Target::ROM, 0x100) == 0xA5);
     }
 
     TEST_CASE("turned off in a frame where it was skipped, the function is whole again")

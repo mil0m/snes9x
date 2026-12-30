@@ -154,6 +154,18 @@ bool Engine::change_in(const Change &c, const MemoryAccess &mem) const
     return now == c.value;
 }
 
+void Engine::undo_put_backs(std::span<uint8_t> rom) const
+{
+    auto undo = [&](const std::vector<RuleRuntime::PutBack> &backs) {
+        for (auto &b : backs)
+            if (b.write.target == Target::ROM && b.write.offset < rom.size() && rom[b.write.offset] == b.write.new_value)
+                rom[b.write.offset] = b.write.old_value;
+    };
+    undo(left_put_backs);
+    for (auto &rt : runtimes)
+        undo(rt.put_backs);
+}
+
 std::optional<size_t> Engine::rule_index(uint64_t id) const
 {
     auto i = index_of(id);
@@ -1030,9 +1042,10 @@ void Engine::on_frame(MemoryAccess &real)
 
     // What rules turned off for a while comes back on first (#61, not a rule's write): a flip below
     // would find neither the change nor the game's own bytes under a skipped function (#105).
-    put_back_due(left_put_backs, mem); // of rules edited or removed since
+    // Past the vetoes too: a test that filters every write later would leave the function off for good.
+    put_back_due(left_put_backs, real); // of rules edited or removed since
     for (auto &rt : runtimes)
-        put_back_due(rt.put_backs, mem);
+        put_back_due(rt.put_backs, real);
 
     // Kill switches and changes first: the frame runs with them as asked.
     for (auto &f : flipping)

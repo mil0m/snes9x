@@ -81,6 +81,9 @@ class FunctionEditor : public QDialog
     size_t lines_taken = 0; // answers in line_results
     int lines_seen = 0;     // finished looks when it was asked
     bool lines_on = false;
+    std::vector<double> choices() const; // every field of the line picked, as numbers
+    std::vector<double> choices_filled;  // ...as selectionChanged() left them
+    void showLine(const corrupt::ChangeOption &o);
     QWidget *editor;
     QStackedWidget *pages;
     QSpinBox *number;

@@ -1673,3 +1673,9 @@ Load a game, play to a place with something going on. **Functions**, corruption 
    - [ ] The same three.
 5. Pause the game in the app and press it.
    - [ ] It finishes; resume and see.
+6. Press it, then turn corruption off (or **Back to Normal**, or load another recipe) while it looks.
+   - [ ] It says it stopped, and nothing turns corruption on by itself.
+7. Give one of its lines a button in **Change It**, **Keep in Recipe**, Surprise Me.
+   - [ ] That line and its button are still there.
+8. **What Does Each Line Do?**, and type a number for a line while it runs.
+   - [ ] Your number is still there when it ends.

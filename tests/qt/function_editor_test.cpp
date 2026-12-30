@@ -465,6 +465,22 @@ TEST_CASE("What Does Each Line Do? tries them all, says what each did, and has t
     CHECK(t->item(1, 1)->text() == "LDA #$04");
     CHECK(t->item(2, 1)->text() == "BEQ $99F6");
 
+    // What you're typing when the look ends stays; a line you left alone gets its choice.
+    t->selectRow(1);
+    auto finish = [&] {
+        while (e.src.lines_now.looking)
+            e.src.tried(FunctionEffect::Shows, 0.3);
+        wait(700);
+    };
+    button->click();
+    child<QSpinBox>(*e.editor, "number")->setValue(0x2A);
+    finish();
+    CHECK(child<QSpinBox>(*e.editor, "number")->value() == 0x2A);
+    CHECK(view->isVisible());
+    t->selectRow(0);
+    t->selectRow(1);
+    CHECK(child<QSpinBox>(*e.editor, "number")->value() != 0x2A);
+
     // Closing the window stops a look that's still going.
     button->click();
     CHECK(e.src.tries_stopped == 0);

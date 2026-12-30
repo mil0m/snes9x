@@ -85,6 +85,8 @@ struct Change
     std::vector<uint8_t> stub;
     uint32_t every = 0;      // a timer (#61): on for `for_frames` out of every `every` frames
     uint32_t for_frames = 0;
+
+    bool operator==(const Change &) const = default;
 };
 
 // A function kept clean on purpose (#58): its body is guarded, so no rule and no paint

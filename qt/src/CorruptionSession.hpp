@@ -389,17 +389,21 @@ class CorruptionSession
     std::string findEffectsLocked();
     void linesStep(std::chrono::milliseconds time); // the same for a function's lines (#108)
     bool timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step);
+    std::vector<uint8_t> romBeneath() const;
     bool probeStep(corrupt::EffectProbe &probe, std::chrono::milliseconds time); // true: done
     void probeWhilePaused(std::unique_lock<std::mutex> &lock);
     corrupt::EffectProbe line_probe;
     std::vector<corrupt::FunctionToTry> lines_asked; // until it begins
     TriesState lines_state;
     void surpriseStep(std::chrono::milliseconds time);
+    bool lineIsFree(const corrupt::Change &c, std::span<const uint8_t> now) const;
     std::vector<corrupt::Change> linesThatMayShow(); // of the functions that show, in any order
     void endSurprise(const std::string &news);
     corrupt::LineMix line_mix;
     SurpriseState surprise_state;
     std::vector<corrupt::Change> surprise_changes; // the last ones, for the next to take their place
+    bool surprise_was_on = false;                  // corruption, at its last step
+    uint64_t surprise_recipe = 0;                  // the recipe_generation it was asked in
     bool surprise_searched = false;                // the functions were tried for this one already
     corrupt::EffectProbe effect_probe;
     bool effects_asked = false, effects_posted = false;

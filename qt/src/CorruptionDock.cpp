@@ -28,6 +28,7 @@
 #include "ExploreRunner.hpp"
 #include "corrupt/rule_text.h"
 
+#include <QElapsedTimer>
 #include <QApplication>
 #include <QLineEdit>
 #include <QCheckBox>
@@ -1179,18 +1180,22 @@ void CorruptionDock::tour(const QString &dir)
         }
     });
     // Surprise Me (#109).
+    auto surprised = std::make_shared<int>(0);
+    auto looking_since = std::make_shared<QElapsedTimer>();
+    auto looked_for = std::make_shared<double>(0);
     steps->push_back([=, this] {
         openWorkshop(WorkshopPage::Functions);
         if (auto surprise = workshop->functionsPage()->findChild<QPushButton *>("surprise"); surprise && surprise->isEnabled())
             surprise->click();
+        looking_since->start();
     });
     steps->push_back([=, this] {
         workshop->functionsPage()->updateRows();
         shot(workshop, "17u-workshop-surprise-looking");
     });
-    auto surprised = std::make_shared<int>(0);
     auto until_surprised = std::make_shared<std::function<void()>>();
     *until_surprised = [=, this] {
+        *looked_for = looking_since->elapsed() / 1000.0; // to a step
         if (CorruptionSession::get().surprised().looking && ++*surprised < 60)
             steps->insert(steps->begin(), *until_surprised);
     };
@@ -1201,8 +1206,8 @@ void CorruptionDock::tour(const QString &dir)
         for (auto &w : s.what)
             what << qs(w);
         auto status = CorruptionSession::get().status();
-        log(QString("surprise: %1 after %2 looks; %3; %4 bytes of the ROM changed, %5 crashes")
-                .arg(s.looking ? "still looking" : s.what.empty() ? qs(s.news) : "found").arg(*surprised).arg(what.join(", "))
+        log(QString("surprise: %1 after %2 s; %3; %4 bytes of the ROM changed, %5 crashes")
+                .arg(s.looking ? "still looking" : s.what.empty() ? qs(s.news) : "found").arg(*looked_for).arg(what.join(", "))
                 .arg(status.rom_changed).arg(status.crashes));
         workshop->functionsPage()->updateRows();
         shot(workshop, "17v-workshop-surprise");
@@ -1288,6 +1293,28 @@ void CorruptionDock::tour(const QString &dir)
                 if (w)
                     for (auto &issue : ui::audit(w))
                         audit.write(QString("%1: %2\n").arg(name, issue).toUtf8());
+        // Surprise Me as it is right after a game loads: nothing in the recipe, corruption off (#109).
+        auto &session = CorruptionSession::get();
+        session.backToNormal();
+        session.newRecipe({});
+    });
+    steps->push_back([=, this] {
+        CorruptionSession::get().surprise();
+        *surprised = 0;
+        looking_since->start();
+    });
+    steps->push_back(*until_surprised);
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto s = session.surprised();
+        log(QString("surprise from nothing: %1 lines after %2 s, corrupting=%3 %4").arg(s.what.size()).arg(*looked_for).arg(int(session.status().engine.active)).arg(qs(s.news)));
+        session.surprise(); // and one that Back to Normal ends
+    });
+    steps->push_back([=, this] { CorruptionSession::get().backToNormal(); });
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto s = session.surprised();
+        log(QString("surprise, then back to normal: looking=%1 corrupting=%2 %3").arg(int(s.looking)).arg(int(session.status().engine.active)).arg(qs(s.news)));
         QFile done(dir + "/done");
         done.open(QIODevice::WriteOnly);
     });

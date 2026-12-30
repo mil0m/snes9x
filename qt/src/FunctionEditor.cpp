@@ -736,7 +736,10 @@ void FunctionEditor::updateLines()
             .arg(lines_taken)
             .arg(showing),
         int(ui::Tone::Ok));
-    selectionChanged(); // the pictures and the choice of the line picked now
+    if (choices() == choices_filled)
+        selectionChanged(); // the pictures and the choice of the line picked now
+    else if (int row = selectedRow(); row >= 0)
+        showLine(options[size_t(row)]); // you're changing something there: only the pictures
 }
 
 void FunctionEditor::tryAhead()
@@ -902,8 +905,7 @@ void FunctionEditor::selectionChanged()
         number->setValue(b->what.bytes[1] | (o.width == 2 ? b->what.bytes[2] << 8 : 0));
         swap_math->setChecked(b->what.kind == ChangeKind::Math);
     }
-    line_view->setEffect(b ? b->effect : nullptr,
-                         b ? tr("Tried with <b>%1</b>. ").arg(text_of(o, b->what.bytes).toHtmlEscaped()) : QString());
+    showLine(o);
     hotkey->setCurrentIndex(k ? k->hotkey : 0);
     start_on->setChecked(!k || k->start_on);
     timer_check->setChecked(k && k->every);
@@ -913,6 +915,21 @@ void FunctionEditor::selectionChanged()
         timer_every->setValue(k->every / 60.0);
     }
     forget_button->setEnabled(k != nullptr);
+    choices_filled = choices();
+}
+
+void FunctionEditor::showLine(const ChangeOption &o)
+{
+    auto *b = best(o);
+    line_view->setEffect(b ? b->effect : nullptr,
+                         b ? tr("Tried with <b>%1</b>. ").arg(text_of(o, b->what.bytes).toHtmlEscaped()) : QString());
+}
+
+std::vector<double> FunctionEditor::choices() const
+{
+    return { double(selectedRow() < 0 ? -1 : options[size_t(selectedRow())].at), double(number->value()), double(swap_math->isChecked()),
+             double(branch->currentIndex()), double(call->currentIndex()), double(repeat->currentIndex()), double(hotkey->currentIndex()),
+             double(start_on->isChecked()), double(timer_check->isChecked()), timer_for->value(), timer_every->value() };
 }
 
 std::optional<Change> FunctionEditor::wanted(QString &why) const

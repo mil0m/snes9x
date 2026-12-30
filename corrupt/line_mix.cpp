@@ -14,6 +14,15 @@ FunctionToTry patch_of(const Change &c)
 }
 } // namespace
 
+// The ROM the tries start from: the game's as it is now, less what `beneath` takes off it.
+std::vector<uint8_t> LineMix::base(std::span<const uint8_t> rom) const
+{
+    std::vector<uint8_t> out(rom.begin(), rom.end());
+    if (beneath)
+        beneath(out);
+    return out;
+}
+
 bool LineMix::start(CoreAccess &core, std::vector<Change> asked, std::span<const uint8_t> rom)
 {
     stop();
@@ -24,7 +33,7 @@ bool LineMix::start(CoreAccess &core, std::vector<Change> asked, std::span<const
     for (auto &c : lines)
         patches.push_back(patch_of(c));
     probe = EffectProbe();
-    if (!probe.start(core, std::move(patches), rom))
+    if (!probe.start(core, std::move(patches), base(rom)))
         return false;
     phase = Phase::Alone;
     return true;
@@ -78,7 +87,7 @@ bool LineMix::begin_sets(CoreAccess &core, std::span<const uint8_t> rom)
     probe = EffectProbe(longer);
     looked = 0;
     phase = Phase::Together;
-    return !patches.empty() && probe.start(core, std::move(patches), rom);
+    return !patches.empty() && probe.start(core, std::move(patches), base(rom));
 }
 
 bool LineMix::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> flags, uint32_t frames)

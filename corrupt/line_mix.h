@@ -3,6 +3,8 @@
 #include "patches.h"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -37,6 +39,8 @@ class LineMix
     size_t doing() const { return good.size(); }    // of those, that do something and go on
 
     std::vector<Change> chosen; // when done; empty: nothing was found
+    // Changes a copy of the ROM the tries start from (what a rule turned off for a moment is on in it).
+    std::function<void(std::span<uint8_t>)> beneath;
 
   private:
     enum class Phase
@@ -45,6 +49,7 @@ class LineMix
         Alone,
         Together,
     };
+    std::vector<uint8_t> base(std::span<const uint8_t> rom) const;
     bool begin_sets(CoreAccess &core, std::span<const uint8_t> rom);
 
     LineMixConfig cfg;

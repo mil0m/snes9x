@@ -142,6 +142,8 @@ void CorruptionSession::betweenFrames()
     if (back_to_normal)
     {
         back_to_normal = false;
+        if (surprise_state.looking)
+            endSurprise("Stopped: you went back to normal."); // it would start corrupting by itself
         engine.set_active(false);
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
@@ -1682,6 +1684,8 @@ SaveResult CorruptionSession::saveRecipeAs(const std::string &name, const std::s
         recipe_path = result.path;
         untitled = false;
         saved_json = recipeJson(recipe);
+        if (surprise_recipe == recipe_generation)
+            surprise_recipe++; // the same recipe still (#109)
         recipe_generation++; // the dock re-reads the name and path
         note("Saved " + result.path.filename().string());
     }
@@ -3030,6 +3034,15 @@ bool CorruptionSession::timedStep(std::chrono::milliseconds time, const std::fun
     return done;
 }
 
+// The ROM without what a rule turned off for a moment (#61, #105): between frames a skipped function's
+// return is often still there, and what's tried would play with that function off all along.
+std::vector<uint8_t> CorruptionSession::romBeneath() const
+{
+    std::vector<uint8_t> out(Memory.ROM, Memory.ROM + memory.size(Target::ROM));
+    engine.undo_put_backs(out);
+    return out;
+}
+
 bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time)
 {
     std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
@@ -3048,7 +3061,7 @@ void CorruptionSession::linesStep(std::chrono::milliseconds time)
     };
     if (!line_probe.looking())
     {
-        if (!line_probe.start(access, std::exchange(lines_asked, {}), { Memory.ROM, memory.size(Target::ROM) }) ||
+        if (!line_probe.start(access, std::exchange(lines_asked, {}), romBeneath()) ||
             line_probe.of() != lines_state.of)
             end("The game's state couldn't be saved just now. Try again.");
         return;
@@ -3095,7 +3108,7 @@ void CorruptionSession::effectsStep(std::chrono::milliseconds time)
             asked.push_back({ f.entry, { return_byte(f.type) } });
         effects_state.of = asked.size();
         bool any = !asked.empty();
-        if (any && effect_probe.start(access, std::move(asked), bytes))
+        if (any && effect_probe.start(access, std::move(asked), romBeneath()))
             return;
         effects_asked = effects_state.looking = false;
         effects_state.looks++;
@@ -3132,6 +3145,8 @@ std::string CorruptionSession::surprise()
     line_mix.stop();
     surprise_searched = false;
     surprise_state = { .looking = true, .looks = surprise_state.looks };
+    surprise_was_on = engine.active();
+    surprise_recipe = recipe_generation;
     return {};
 }
 
@@ -3151,23 +3166,38 @@ void CorruptionSession::endSurprise(const std::string &news)
     surprise_state.news = news;
 }
 
+// The game's own bytes, not kept clean, and none of the recipe's changes there: also one that's off now.
+bool CorruptionSession::lineIsFree(const Change &c, std::span<const uint8_t> now) const
+{
+    auto &kept = engine.recipe().changes;
+    if (c.value.empty() || c.value == c.was || c.at >= now.size() || c.was.size() > now.size() - c.at ||
+        std::any_of(kept.begin(), kept.end(), [&](const Change &k) { return changes_overlap(c, k); }))
+        return false;
+    for (size_t i = 0; i < c.was.size(); i++)
+        if (now[c.at + i] != c.was[i] || rom.locked_mask().is_hot(Target::ROM, uint32_t(c.at + i)))
+            return false;
+    return true;
+}
+
 std::vector<Change> CorruptionSession::linesThatMayShow()
 {
     std::vector<Change> out;
+    auto now = romBeneath();
+    std::set<uint32_t> running; // what showed something on the title screen does nothing in the game
+    for (auto &f : call_log.functions())
+        if (f.now)
+            running.insert(f.entry);
     auto flags = code_map.combined().flags();
     for (auto &[entry, e] : effects_known)
     {
         auto body = bodies.find(entry);
-        if (!shows_and_goes_on(*e) || body == bodies.end())
+        if (!shows_and_goes_on(*e) || body == bodies.end() || !running.count(entry))
             continue;
         auto options = change_options(body->second, rom.clean(), flags, rom_where);
         for (auto &t : line_tries(options))
         {
             auto c = make_change(entry, options[t.option], t.kind, std::move(t.bytes), rom.clean());
-            bool free = !c.value.empty() && c.value != c.was && changeInTheWay(c, true).empty();
-            for (size_t i = 0; i < c.was.size() && free; i++)
-                free = memory.read(Target::ROM, uint32_t(c.at + i)) == c.was[i] && !rom.locked_mask().is_hot(Target::ROM, uint32_t(c.at + i));
-            if (free)
+            if (lineIsFree(c, now))
                 out.push_back(std::move(c));
         }
     }
@@ -3182,24 +3212,40 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
 {
     if (!game_loaded || checking || running_ahead)
         return;
+    // Turned off (you, or the guard giving up) or another recipe since: it doesn't start that by itself.
+    if (surprise_was_on && !engine.active())
+        return endSurprise("Stopped: corruption was turned off.");
+    surprise_was_on = engine.active();
+    if (surprise_recipe != recipe_generation)
+        return endSurprise("Stopped: another recipe is open now.");
     std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
     if (!line_mix.looking())
     {
+        bool wait = false;
         // The last ones give way: out of the recipe, unless they were edited since, and the game's own code back.
         for (auto &c : std::exchange(surprise_changes, {}))
         {
             auto &kept = engine.recipe().changes;
-            if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k.at == c.at && k.value == c.value; }))
-                continue;
+            if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k == c; }))
+                continue; // yours now: another value, a button, a timer
+            bool in = engine.change_in(c, memory);
             engine.remove_change(c.at);
             guard_dirty = true;
-            if (!change_on(c, memory))
+            if (!in)
                 continue;
+            if (!change_on(c, memory)) // under a skipped function's return: once that's back on
+            {
+                engine.flip_bytes(Engine::flip_of(c, Engine::Flip::How::Off));
+                wait = true;
+                continue;
+            }
             std::vector<std::pair<uint32_t, uint8_t>> back;
             for (size_t i = 0; i < c.was.size(); i++)
                 back.push_back({ uint32_t(c.at + i), c.was[i] });
             rom.settle(back);
         }
+        if (wait && engine.active())
+            return; // the next frame puts it back
         auto lines = linesThatMayShow();
         if (lines.empty())
         {
@@ -3209,6 +3255,7 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
             findEffectsLocked(); // first; then here again
             return;
         }
+        line_mix.beneath = [this](std::span<uint8_t> copy) { engine.undo_put_backs(copy); };
         if (!line_mix.start(access, std::move(lines), bytes))
             return endSurprise("The game's state couldn't be saved just now. Try again.");
         surprise_state.doing = "trying lines";
@@ -3220,12 +3267,18 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
                                                      std::to_string(line_mix.tried()) + " do something";
     if (!done)
         return;
+    // What you kept or changed meanwhile stays yours.
+    std::erase_if(line_mix.chosen, [&, now = romBeneath()](const Change &c) { return !lineIsFree(c, now); });
+    if (line_mix.chosen.empty() && !std::exchange(surprise_searched, true))
+    {
+        surprise_state.doing = "finding out what the functions do";
+        findEffectsLocked(); // what was found out may be from another place in the game
+        return;
+    }
     if (line_mix.chosen.empty())
         return endSurprise("None of the lines tried did something and let the game go on. Try again, or play on first.");
     if (!has_recipe)
         newRecipeLocked({});
-    if (!engine.active() && blankLocked())
-        return endSurprise("The game hasn't started yet. Try again in a moment.");
     if (!engine.active())
     {
         engine.set_active(true);
@@ -3639,6 +3692,8 @@ void CorruptionSession::startPending()
         return;
     Moment m = std::move(*play_pending);
     play_pending.reset();
+    if (surprise_state.looking)
+        endSurprise("Stopped: a kept moment started playing.");
     engine.set_active(false); // a playback is what happened then, not the recipe now
     engine.forget_put_backs();
     guard.reset();
