@@ -1576,3 +1576,14 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
    - [ ] It plays at the game's speed, sharp, again and again.
 3. *Beside It Without the Changes*.
    - [ ] Two pictures: the left one is the same play without the corruption.
+
+## 100. Follow a value (#102)
+Goof Troop (USA), first beach, one player. `0x00111` in work RAM is how far right you are, `0x00114` how far down.
+1. **+ Rule**, Memory **picture**, Setting **Lean**, What *Follow a value of the game*, address `0x111`, -40 to 40. OK, **Corrupt**, walk left and right.
+   - [ ] When reads *every frame*. The picture leans one way at the left edge and the other at the right.
+2. **+ Rule** on wram `0x211` following `0x111` *Scaled*, 216 to 40; another on `0x214` following `0x114`, *The same value*.
+   - [ ] The man in the straw hat walks as your mirror image.
+3. Change the first to *Only its movement*, Times -1.
+   - [ ] The fields for lowest and highest go away, Times appears.
+4. Name a value on the Find page, then open the rule again.
+   - [ ] The name is under **Follow**, and picking it hides the address.

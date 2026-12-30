@@ -70,7 +70,7 @@ namespace
 {
 
 constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpType::Swap,   OpType::Copy,
-                            OpType::Freeze, OpType::Shuffle, OpType::Shift,  OpType::Flip,   OpType::Levels,
+                            OpType::Follow, OpType::Freeze, OpType::Shuffle, OpType::Shift,  OpType::Flip,   OpType::Levels,
                             OpType::Filter, OpType::Stamp,   OpType::Fill,    OpType::Echo,    OpType::OpcodeSwap,
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                             OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
@@ -104,6 +104,7 @@ QString op_label(OpType t)
     case OpType::Swap: return QObject::tr("Swap bytes");
     case OpType::Copy: return QObject::tr("Copy a block");
     case OpType::Freeze: return QObject::tr("Freeze");
+    case OpType::Follow: return QObject::tr("Follow a value of the game");
     case OpType::Shuffle: return QObject::tr("Shuffle a window");
     case OpType::Shift: return QObject::tr("Shift the whole area");
     case OpType::Flip: return QObject::tr("Flip the whole area");
@@ -153,6 +154,10 @@ QString op_tip(OpType t)
         return tip(QObject::tr("Holds each picked byte at one value so the game can't change it:\n"
                                "stuck timers, infinite health."),
                    any);
+    case OpType::Follow:
+        return tip(QObject::tr("Ties what you picked to a number in the game's memory: the picture leans as you run,\n"
+                               "the music sinks with your health, an enemy steps when you step."),
+                   QObject::tr("Works on any memory but the ROM. Find the number first on the Workshop's Find page."));
     case OpType::Shuffle:
         return tip(QObject::tr("Shuffles the bytes just after each picked address into a new order."), any);
     case OpType::Shift:
@@ -225,13 +230,15 @@ constexpr std::optional<Target> only_memory(OpType t)
 
 constexpr bool works_anywhere(OpType t)
 {
-    return !only_memory(t) && t != OpType::Echo;
+    return !only_memory(t) && t != OpType::Echo && t != OpType::Follow;
 }
 
 bool works_on(OpType t, Target target)
 {
     if (t == OpType::Echo)
         return echo_suits(target);
+    if (t == OpType::Follow)
+        return !is_code_memory(target);
     auto only = only_memory(t);
     return !only || *only == target;
 }
@@ -553,6 +560,7 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
     });
     hide_missing_targets(target_combo, sizes);
     hide_missing_targets(copy_target, sizes);
+    hide_missing_targets(follow_target, sizes);
     refresh();
     ui::alignForms(sections); // one label column through every section
     fitToContents();          // now, so it never first opens too short
@@ -825,6 +833,73 @@ void RuleEditor::buildForm()
     f->addRow(tr("Copy from"), copy_target);
     f->addRow(tr("Source range"), copy_row);
     f->addRow(tr("Bytes per hit"), copy_length);
+
+    auto follow_page = page(f);
+    follow_form = f;
+    follow_area = combo(follow_page, "follow_area");
+    follow_area->addItem(tr("At an address"), QString());
+    follow_area->setItemData(0, tr("Say below where the value is"), Qt::ToolTipRole);
+    for (auto &[name, range] : regions)
+        if (range.length() <= 2 && !is_code_memory(range.target) && !is_chip(range.target))
+        {
+            follow_area->addItem(qs(name), qs(name));
+            follow_area->setItemData(follow_area->count() - 1,
+                                     tr("%1 in %2").arg(placeText(range), targetLabel(range.target)), Qt::ToolTipRole);
+        }
+    follow_target = combo(follow_page, "follow_target");
+    fill_targets(follow_target);
+    follow_at = line(follow_page, "follow_at", "0x0010");
+    follow_width = combo(follow_page, "follow_width");
+    follow_width->addItem(tr("One byte: 0 to 255"), QString("1"));
+    follow_width->addItem(tr("Two bytes: 0 to 65535"), QString("2"));
+    follow_how = combo(follow_page, "follow_how");
+    follow_how->addItem(tr("Scaled, between two values"), QString("scaled"));
+    follow_how->addItem(tr("The same value"), QString("same"));
+    follow_how->addItem(tr("Only its movement"), QString("moves"));
+    follow_min = spin(follow_page, "follow_min", -128, 255);
+    follow_max = spin(follow_page, "follow_max", -128, 255);
+    follow_learn = new QCheckBox(tr("Learn how low and high it goes while you play"), follow_page);
+    follow_learn->setObjectName("follow_learn");
+    follow_low = spin(follow_page, "follow_low", 0, 65535);
+    follow_high = spin(follow_page, "follow_high", 0, 65535);
+    follow_times = new QDoubleSpinBox(follow_page);
+    follow_times->setObjectName("follow_times");
+    follow_times->setRange(-16, 16);
+    follow_times->setSingleStep(0.5);
+    follow_area->setToolTip(tr("The number in the game to follow: a value you named for this game, or any address. "
+                               "To find one, such as your health, use Find a value in the Workshop and name it"));
+    follow_target->setToolTip(tr("Which memory the value is in: nearly everything the game counts is in wram"));
+    follow_at->setToolTip(tr("Where the value is: its first byte"));
+    follow_width->setToolTip(tr("How big the value is. Health and counters are often one byte, positions and scores two"));
+    ui::itemTips(follow_width, { tr("A single byte"), tr("Two bytes side by side, the low one first") });
+    follow_how->setToolTip(tr("What to make of the value each time the rule fires"));
+    ui::itemTips(follow_how, { tr("The value's own range is stretched over the two values below: at its lowest you get the "
+                                  "first, at its highest the second"),
+                               tr("Every picked place gets the value itself"),
+                               tr("Every picked place goes up and down by as much as the value does, from where it is: "
+                                  "an enemy steps when you step") });
+    follow_min->setToolTip(tr("What is written while the followed value is at its lowest. It may be larger than the other: "
+                              "then one goes down as the other goes up"));
+    follow_max->setToolTip(tr("What is written while the followed value is at its highest"));
+    follow_learn->setToolTip(tr("On: the lowest and highest seen since the run started are used, and nothing is written until "
+                                "the value has moved. Off: say them yourself"));
+    follow_low->setToolTip(tr("The followed value's lowest: anything below counts as this"));
+    follow_high->setToolTip(tr("The followed value's highest: anything above counts as this"));
+    follow_times->setToolTip(tr("How far each picked place moves for each step of the value: 2 is twice as far, "
+                                "-1 the other way"));
+    f->addRow(tr("Follow"), follow_area);
+    f->addRow(tr("Its memory"), follow_target);
+    f->addRow(tr("Its address"), follow_at);
+    f->addRow(tr("Its size"), follow_width);
+    f->addRow(tr("Write"), follow_how);
+    f->addRow(tr("At its lowest"), follow_min);
+    f->addRow(tr("At its highest"), follow_max);
+    follow_words = words(follow_page, "follow_words");
+    follow_learn_row = ui::row(follow_learn);
+    f->addRow(follow_learn_row);
+    f->addRow(tr("Its lowest"), follow_low);
+    f->addRow(tr("Its highest"), follow_high);
+    f->addRow(tr("Times"), follow_times);
 
     auto freeze_page = page(f);
     freeze_mode = combo(freeze_page, "freeze_mode");
@@ -1367,12 +1442,12 @@ void RuleEditor::buildForm()
 
     // Addresses and byte values in the same fixed-width font as the memory viewer.
     QFont fixed = QFontDatabase::systemFont(QFontDatabase::FixedFont);
-    for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, stamp_from, fill_value,
+    for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, follow_at, stamp_from, fill_value,
                     freeze_value, shift_fill, bitflip_mask })
         e->setFont(fixed);
     // UX-6: these take only numbers; a byte's value past 255 becomes 255 on leaving (the
     // addresses clamp to their memory below, UX-3).
-    for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, stamp_from })
+    for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, follow_at, stamp_from })
         ui::numbersOnly(e);
     for (auto e : { fill_value, freeze_value, shift_fill, bitflip_mask })
         ui::numberField(e, 0, 255);
@@ -1391,6 +1466,14 @@ void RuleEditor::buildForm()
         if (c != region_combo)
             connect(c, &QComboBox::currentIndexChanged, this, changed);
     connect(region_combo, &QComboBox::currentIndexChanged, this, [this] { regionChosen(); refresh(); });
+    // Following only looks like following when the same places do it on every frame (#102).
+    connect(op_combo, &QComboBox::activated, this, [this] {
+        if (op_combo->currentData() != QString(op_name(OpType::Follow)))
+            return;
+        if (when_combo->currentData() == QString(trigger_name(TriggerType::EveryFrames)))
+            every_frames->setValue(1);
+        select(pick_combo, "sticky");
+    });
     // A chip's setting picked by hand (#88, #93): Random value starts on the values worth trying.
     connect(region_combo, &QComboBox::activated, this, [this] {
         auto where = chosenPlace();
@@ -1409,6 +1492,8 @@ void RuleEditor::buildForm()
         connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(target_combo), sizes); });
     for (auto e : { copy_first, copy_last })
         connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(copy_target), sizes); });
+    connect(follow_at, &QLineEdit::editingFinished, this,
+            [this] { clamp_address(follow_at, target_of(follow_target), sizes); });
     connect(target_combo, &QComboBox::activated, this, [this] {
         auto t = target_of(target_combo);
         if (auto where = chosenPlace(); where && where->target != t) // away from the area or setting picked
@@ -1457,6 +1542,14 @@ void RuleEditor::load(const Rule &r)
     copy_first->setText(hexa(r.range.first, r.range.target));
     copy_last->setText(hexa(r.range.last, r.range.target));
     copy_length->setValue(1);
+    select(follow_target, target_name(Target::WRAM));
+    follow_at->setText(hexa(0, Target::WRAM));
+    follow_min->setValue(0);
+    follow_max->setValue(255);
+    follow_learn->setChecked(true);
+    follow_low->setValue(0);
+    follow_high->setValue(255);
+    follow_times->setValue(1);
     freeze_value->setText("0x00");
     shuffle_window->setValue(8);
     shift_dx->setValue(1);
@@ -1507,6 +1600,25 @@ void RuleEditor::load(const Rule &r)
             copy_last->setText(hexa(op.from->last, op.from->target));
         }
         copy_length->setValue(int(op.length));
+        break;
+    case OpType::Follow:
+        select(follow_how, follow_name(op.follow));
+        select(follow_width, QString::number(op.width));
+        if (op.from)
+        {
+            select(follow_target, target_name(op.from->target));
+            follow_at->setText(hexa(op.from->first, op.from->target));
+            for (auto &[name, range] : regions) // its name, when it has one
+                if (int i = follow_area->findData(qs(name)); i > 0 && range.target == op.from->target &&
+                                                             range.first == op.from->first && int(range.length()) == op.width)
+                    follow_area->setCurrentIndex(i);
+        }
+        follow_min->setValue(op.min);
+        follow_max->setValue(op.max);
+        follow_learn->setChecked(!op.low && !op.high);
+        follow_low->setValue(op.low.value_or(0));
+        follow_high->setValue(op.high.value_or(op.width == 2 ? 0xFFFF : 0xFF));
+        follow_times->setValue(op.amount);
         break;
     case OpType::Freeze:
         select(freeze_mode, op.value ? "value" : "hit");
@@ -1882,6 +1994,39 @@ RuleEditor::Built RuleEditor::build() const
         op.length = uint32_t(copy_length->value());
         break;
     }
+    case OpType::Follow:
+    {
+        auto named = regions.find(follow_area->currentData().toString().toStdString());
+        AddressRange from{ target_of(follow_target), 0, 0 };
+        if (named != regions.end())
+        {
+            from = named->second;
+            op.width = int(from.length());
+        }
+        else
+        {
+            op.width = follow_width->currentData().toInt();
+            from.first = uint32_t(number(follow_at, "address", 0, 0xFFFFFF, err).value_or(0));
+            from.last = from.first + uint32_t(op.width) - 1;
+        }
+        op.from = from;
+        op.follow = parse_follow(follow_how->currentData().toString().toStdString()).value_or(FollowHow::Scaled);
+        op.amount = 1;
+        op.max = 255;
+        if (op.follow == FollowHow::Moves)
+            op.amount = follow_times->value();
+        if (op.follow == FollowHow::Scaled)
+        {
+            op.min = follow_min->value();
+            op.max = follow_max->value();
+            if (!follow_learn->isChecked())
+            {
+                op.low = follow_low->value();
+                op.high = follow_high->value();
+            }
+        }
+        break;
+    }
     case OpType::Freeze:
         if (freeze_mode->currentData() == "value")
             if (auto v = number(freeze_value, "value", 0, 255, err))
@@ -2185,6 +2330,8 @@ void RuleEditor::refresh()
             op_combo->setCurrentIndex(op_combo->findData(QString(op_name(OpType::Random))));
             op_note->setText((picked == OpType::Echo
                                   ? tr("%1 works on memory the game itself changes: switched to Random value.")
+                              : picked == OpType::Follow
+                                  ? tr("%1 works on memory that changes while the game runs, not on the rom: switched to Random value.")
                               : rom_only(picked)
                                   ? tr("%1 works on the game's code, which only the rom has: switched to Random value.")
                                   : tr("%1 works on what the game keeps in wram only: switched to Random value."))
@@ -2201,6 +2348,18 @@ void RuleEditor::refresh()
     swap_a->setEnabled(swap_mode->currentData() == "fixed");
     swap_b->setEnabled(swap_mode->currentData() == "fixed");
     freeze_value->setEnabled(freeze_mode->currentData() == "value");
+    {
+        bool address = follow_area->currentData().toString().isEmpty();
+        for (auto w : std::initializer_list<QWidget *>{ follow_target, follow_at, follow_width })
+            follow_form->setRowVisible(w, address);
+        bool scaled = follow_how->currentData() == "scaled";
+        follow_form->setRowVisible(follow_min, scaled);
+        follow_form->setRowVisible(follow_max, scaled);
+        follow_form->setRowVisible(follow_learn_row, scaled);
+        follow_form->setRowVisible(follow_low, scaled && !follow_learn->isChecked());
+        follow_form->setRowVisible(follow_high, scaled && !follow_learn->isChecked());
+        follow_form->setRowVisible(follow_times, follow_how->currentData() == "moves");
+    }
     shift_fill->setEnabled(!shift_wrap->isChecked());
     levels_amount->setEnabled(levels_curve->currentData() != QString(curve_name(Curve::Invert)));
     // Only the areas in the chosen memory are offered (UX-29), and a chip's settings (the row is
@@ -2273,6 +2432,9 @@ void RuleEditor::refresh()
         };
         say(random_words, setting ? tr("From: %1. To: %2.").arg(words(random_min->value()), words(random_max->value())) : QString());
         say(fill_words, field(fill_value));
+        say(follow_words, setting && follow_how->currentData() == "scaled"
+                              ? tr("From: %1. To: %2.").arg(words(follow_min->value() & 0xFF), words(follow_max->value() & 0xFF))
+                              : QString());
         say(freeze_words, freeze_mode->currentData() == "value" ? field(freeze_value) : QString());
     }
     where_form->setRowVisible(rect_fields, shape_combo->currentData() == "rect");
@@ -2373,7 +2535,7 @@ void RuleEditor::refresh()
     buttons->button(QDialogButtonBox::Ok)->setEnabled(b.error.isEmpty());
     bool can = can_try(b.rule);
     try_button->setEnabled(b.error.isEmpty() && can);
-    try_button->setToolTip(!can ? tr("A time echo can't be tried: it needs some frames to look back on. Add it and press Corrupt.")
+    try_button->setToolTip(!can ? tr("%1 can't be tried: it takes the game running for a while. Add it and press Corrupt.").arg(op_label(b.rule.op.type))
                                 : tr("Does this once in the running game, now, whatever its When. The next try, or closing "
                                      "this window, puts back what it changed. If it crashes the game within ten seconds, the game "
                                      "goes back to just before."));

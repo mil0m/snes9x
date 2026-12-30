@@ -114,6 +114,19 @@ std::vector<Rule> sample_rules()
     r.op = { .type = OpType::Freeze };
     rules.push_back(r);
 
+    r = base(); // #102
+    r.op = { .type = OpType::Follow, .min = 200, .max = -3, .width = 1, .amount = 1, .from = AddressRange{ Target::WRAM, 0x123, 0x123 } };
+    rules.push_back(r);
+    r.op.low = 4;
+    r.op.high = 90;
+    rules.push_back(r);
+    r.op = { .type = OpType::Follow, .max = 255, .width = 2, .amount = -1.5, .from = AddressRange{ Target::WRAM, 0x123, 0x124 },
+             .follow = FollowHow::Moves };
+    rules.push_back(r);
+    r.op.follow = FollowHow::Same;
+    r.op.amount = 1;
+    rules.push_back(r);
+
     r = base();
     r.range = { Target::OAM, 0, 0x21F };
     r.op = { .type = OpType::Shuffle, .window = 12 };
@@ -894,6 +907,47 @@ TEST_CASE("On a note: every one of any voice at first; one voice, one instrument
     CHECK(describe_rule(e.rule()).find("4") != std::string::npos);
     CHECK(ui::audit(&e).isEmpty());
     maybe_shot(e, "rule-editor-note");
+}
+
+TEST_CASE("Follow a value: a named one or an address, and only the fields its way needs (#102)")
+{
+    Rule r = default_rule();
+    r.range = { Target::WRAM, 0, 0xFF };
+    SizedMemory sizes;
+    Regions regions{ { "health", { Target::WRAM, 0x0456, 0x0457 } }, { "level", { Target::WRAM, 0, 0xFFF } } };
+    RuleEditor e(r, regions, sizes);
+    e.show();
+    auto op = e.findChild<QComboBox *>("op");
+    int row = op->findData(QString("follow"));
+    REQUIRE(row > 0);
+    op->setCurrentIndex(row);
+    emit op->activated(row);
+    CHECK(e.rule().when.every == 1); // by hand: every frame, the same places
+    CHECK(e.rule().pick == Pick::Sticky);
+
+    auto area = e.findChild<QComboBox *>("follow_area");
+    CHECK(area->findData(QString("level")) < 0); // an area, not a value
+    CHECK(e.findChild<QLineEdit *>("follow_at")->isVisible());
+    maybe_shot(e, "rule-editor-follow");
+    area->setCurrentIndex(area->findData(QString("health")));
+    CHECK_FALSE(e.findChild<QLineEdit *>("follow_at")->isVisible());
+    REQUIRE(e.rule().op.from);
+    CHECK(e.rule().op.from->first == 0x0456);
+    CHECK(e.rule().op.width == 2);
+
+    CHECK(e.findChild<QSpinBox *>("follow_min")->isVisible());
+    CHECK_FALSE(e.findChild<QSpinBox *>("follow_low")->isVisible());
+    e.findChild<QCheckBox *>("follow_learn")->setChecked(false);
+    CHECK(e.findChild<QSpinBox *>("follow_low")->isVisible());
+    choose(e, "follow_how", "moves");
+    CHECK_FALSE(e.findChild<QSpinBox *>("follow_min")->isVisible());
+    CHECK_FALSE(e.findChild<QCheckBox *>("follow_learn")->isVisible());
+    CHECK(e.findChild<QDoubleSpinBox *>("follow_times")->isVisible());
+    CHECK(ok_enabled(e));
+    CHECK(ui::audit(&e).isEmpty());
+
+    choose(e, "target", "rom"); // code doesn't move
+    CHECK(e.rule().op.type == OpType::Random);
 }
 
 TEST_CASE("nothing in it is unnamed for a screen reader")

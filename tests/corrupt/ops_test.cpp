@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 #include "fake_memory.h"
 #include "corrupt/ops.h"
+#include "corrupt/rule.h"
 
 #include <algorithm>
 #include <bit>
@@ -235,6 +236,144 @@ TEST_SUITE("freeze")
         mem.of(Target::WRAM)[0x30] = 0x99;
         apply_op(op, state, mem, kWram, { 0x30 }, rng);
         CHECK(mem.of(Target::WRAM)[0x30] == 0x07);
+    }
+}
+
+TEST_SUITE("follow")
+{
+    // A game's value at 0x100, followed by whatever is written at 0x20.
+    struct Followed
+    {
+        FakeMemory mem;
+        OpState state;
+        Rng rng{ 1 };
+        Op op{ .type = OpType::Follow, .max = 255, .width = 1, .amount = 1, .from = AddressRange{ Target::WRAM, 0x100, 0x100 } };
+
+        Followed() { mem.of(Target::WRAM).assign(mem.of(Target::WRAM).size(), 0); }
+        int at(uint32_t o) { return mem.of(Target::WRAM)[o]; }
+        size_t when(int value)
+        {
+            mem.of(Target::WRAM)[0x100] = uint8_t(value);
+            mem.of(Target::WRAM)[0x101] = uint8_t(value >> 8);
+            return apply_op(op, state, mem, kWram, { 0x20 }, rng).size();
+        }
+    };
+
+    TEST_CASE("scaled: nothing until the value moves, then its own range over the two values")
+    {
+        Followed f;
+        f.op.min = 10;
+        f.op.max = 110;
+        f.mem.of(Target::WRAM)[0x20] = 77;
+        f.when(40);
+        CHECK(f.at(0x20) == 77);
+        f.when(60);
+        CHECK(f.at(0x20) == 110);
+        f.when(40);
+        CHECK(f.at(0x20) == 10);
+        f.when(50);
+        CHECK(f.at(0x20) == doctest::Approx(60).epsilon(0.03));
+    }
+
+    TEST_CASE("scaled: fixed ends hold from the first firing, and the first value may be the larger")
+    {
+        Followed f;
+        f.op.min = 200;
+        f.op.max = 0;
+        f.op.low = 0;
+        f.op.high = 100;
+        f.when(25);
+        CHECK(f.at(0x20) == 150);
+        f.when(250); // past the end counts as the end
+        CHECK(f.at(0x20) == 0);
+    }
+
+    TEST_CASE("scaled: one odd value is forgotten while the value keeps moving")
+    {
+        Followed f;
+        f.when(255);
+        for (int i = 0; i < 20000; i++)
+            f.when(10 + i % 11);
+        f.when(20);
+        CHECK(f.at(0x20) > 240);
+    }
+
+    TEST_CASE("same: the value itself, both bytes, inside the range")
+    {
+        Followed f;
+        f.op.follow = FollowHow::Same;
+        f.op.width = 2;
+        f.op.from = AddressRange{ Target::WRAM, 0x100, 0x101 };
+        f.when(0x1234);
+        CHECK(f.at(0x20) == 0x34);
+        CHECK(f.at(0x21) == 0x12);
+        auto &m = f.mem;
+        apply_op(f.op, f.state, m, { Target::WRAM, 0x40, 0x40 }, { 0x40 }, f.rng);
+        CHECK(f.at(0x40) == 0x34);
+        CHECK(f.at(0x41) == 0);
+    }
+
+    TEST_CASE("moves: as far as the value does from where it is, the short way round")
+    {
+        Followed f;
+        f.op.follow = FollowHow::Moves;
+        f.mem.of(Target::WRAM)[0x20] = 100;
+        f.when(3);
+        CHECK(f.at(0x20) == 100);
+        f.when(7);
+        CHECK(f.at(0x20) == 104);
+        f.when(254); // nine down
+        CHECK(f.at(0x20) == 95);
+        f.mem.of(Target::WRAM)[0x20] = 50; // the game moves it itself: kept
+        f.when(255);
+        CHECK(f.at(0x20) == 51);
+    }
+
+    TEST_CASE("moves: half as far adds up, and two bytes carry")
+    {
+        Followed f;
+        f.op.follow = FollowHow::Moves;
+        f.op.amount = 0.5;
+        f.when(0);
+        for (int i = 1; i <= 10; i++)
+            f.when(i);
+        CHECK(f.at(0x20) == 5);
+
+        Followed g;
+        g.op.follow = FollowHow::Moves;
+        g.op.width = 2;
+        g.op.from = AddressRange{ Target::WRAM, 0x100, 0x101 };
+        g.mem.of(Target::WRAM)[0x20] = 0xFF;
+        g.when(0x00FF);
+        g.when(0x0101);
+        CHECK(g.at(0x20) == 0x01);
+        CHECK(g.at(0x21) == 0x01);
+    }
+
+    TEST_CASE("what can't work is said")
+    {
+        FakeMemory mem;
+        Op op{ .type = OpType::Follow, .max = 255, .width = 1, .from = AddressRange{ Target::WRAM, 0x100, 0x100 } };
+        CHECK_FALSE(validate_op(op, kWram, mem));
+        CHECK(validate_op(op, { Target::ROM, 0, 0xFF }, mem));
+        auto bad = op;
+        bad.from.reset();
+        CHECK(validate_op(bad, kWram, mem));
+        bad = op;
+        bad.from->first = uint32_t(mem.size(Target::WRAM));
+        CHECK(validate_op(bad, kWram, mem));
+        bad = op;
+        bad.low = 9;
+        bad.high = 9;
+        CHECK(validate_op(bad, kWram, mem));
+        bad = op;
+        bad.max = 256;
+        CHECK(validate_op(bad, kWram, mem));
+        Rule r;
+        r.range = kWram;
+        r.op = op;
+        r.when = { .type = TriggerType::AtLoad };
+        CHECK(validate_rule(r, mem));
     }
 }
 

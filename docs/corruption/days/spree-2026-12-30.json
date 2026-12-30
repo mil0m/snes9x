@@ -26,6 +26,10 @@
   [
    "09:37",
    "Tried handing functions the wrong enemy or slot. It mostly did nothing (10 of 94, turning them off 17), so it isn't built."
+  ],
+  [
+   "09:55",
+   "Rules can follow a number in the game: a character that mirrors you, a beach that leans as you run. Tying random bytes together was no better than random values, so that isn't built."
   ]
  ],
  "entries": [
@@ -146,6 +150,41 @@
    "body": "## What it does\n\nKeep a moment with **F8**, open the Workshop's **Moments** page and press **Save as GIF**. Pick the moment alone, or beside the same seconds and buttons *without* the corruption. The person you send it to needs neither the game nor the app.\n\n## How it was tested\n\n- The tests read each GIF back and compare every pixel with the game's picture.\n- 44 real moments of 10 seconds from three games: half of them under 0.33 MB (0.54 MB side by side), the largest 9.4 MB. At most 2 seconds to make.\n\n## What it can't do\n\n- No sound.\n- Things that flicker every single frame can look steady or vanish, because a GIF shows every other frame.\n- When the whole screen scrolls for long, it comes out at half the size to stay under 10 MB.",
    "ask": "Merge it?",
    "at": "09:32"
+  },
+  {
+   "id": "follow-a-value",
+   "kind": "ram",
+   "state": "works",
+   "title": "Puppets: follow a value",
+   "say": "Tie anything to a number in the game. The man in the straw hat becomes your mirror image, the whole beach leans as you run.",
+   "videos": [
+    [
+     "follow-mirror.mp4",
+     "Two rules on the game's own data: the man in the hat copies the player, mirrored. Clean on the left."
+    ],
+    [
+     "follow-lean.mp4",
+     "The picture leans with how far right the player stands."
+    ],
+    [
+     "follow-wave.mp4",
+     "The lower the player walks, the stronger the wave. Walking sideways makes it travel."
+    ],
+    [
+     "follow-pitch.mp4",
+     "The music's pitch follows the player up and down the beach. Sound on; I can't hear it myself."
+    ]
+   ],
+   "shots": [
+    [
+     "follow-window.png",
+     "The new choice under What in the rule editor."
+    ]
+   ],
+   "still": 5,
+   "body": "## What it does\n\nA rule can now *follow a value of the game*. Pick a number the game keeps, such as your position or your health, and what should move with it: another character, a picture setting, the music.\n\n- **Scaled:** from one value at its lowest to another at its highest. It learns the range while you play.\n- **The same value:** a straight copy.\n- **Only its movement:** it steps when the number steps, as far, twice as far, or backwards.\n\n## Try it\n\nGoof Troop, first beach. Add a rule on **picture**, setting **Lean**, choose *Follow a value of the game*, address `0x111`, from -40 to 40. For the mirror man, `0x211` follows `0x111` from 216 to 40, and `0x214` follows `0x114` as the same value.\n\n## How it was tested\n\n- Unit tests for each of the three ways, the editor, and saving and loading.\n- Filmed for 8 to 10 seconds each on Goof Troop, against the same play without the rule.\n- I first measured tying **random** bytes together, 96 runs on four games: 17 did something visible and kept moving, and plain random values did in 19. So there is no roulette version. It pays off when you know what the two ends are.\n\n## What it can't do\n\n- You have to find the number first, with *Find a value* in the Workshop.\n- A place the game rewrites itself every frame may only twitch.\n- All the clips are from one game. My quick search for the player's position found nothing in the other three.",
+   "ask": "Merge it?",
+   "at": "09:55"
   }
  ]
 }

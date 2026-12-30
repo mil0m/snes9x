@@ -20,6 +20,7 @@ namespace ui
 class StatusLine;
 }
 class QDoubleSpinBox;
+class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QSpinBox;
@@ -160,6 +161,15 @@ class RuleEditor : public QDialog
     QComboBox *copy_target;
     QLineEdit *copy_first, *copy_last;
     QSpinBox *copy_length;
+    // Follow (#102).
+    QFormLayout *follow_form;
+    QComboBox *follow_area, *follow_target, *follow_width, *follow_how;
+    QLineEdit *follow_at;
+    QSpinBox *follow_min, *follow_max, *follow_low, *follow_high;
+    QCheckBox *follow_learn;
+    QLayout *follow_learn_row;
+    QDoubleSpinBox *follow_times;
+    QLabel *follow_words;
     QComboBox *freeze_mode;
     QLineEdit *freeze_value;
     QSpinBox *shuffle_window;

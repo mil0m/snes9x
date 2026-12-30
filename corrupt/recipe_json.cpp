@@ -253,11 +253,11 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         return;
     check_keys(ctx, o, path, { "type", "min", "max", "mode", "bits", "mask", "width", "a", "b", "from", "length", "value",
                                "window", "dx", "dy", "wrap", "axis", "curve", "amount", "kernel", "reach", "mutual", "pick",
-                               "put_back", "engine", "frames_ago" });
+                               "put_back", "engine", "frames_ago", "how", "low", "high", "times" });
 
     if (!o.contains("type") || !o["type"].is_string() || !parse_op(o["type"].get<std::string>()))
     {
-        ctx.fail(path + ".type", "expected one of add, random, bitflip, swap, copy, freeze, shuffle, shift, flip, "
+        ctx.fail(path + ".type", "expected one of add, random, bitflip, swap, copy, freeze, follow, shuffle, shift, flip, "
                                  "levels, filter, stamp, fill, echo, opcode_swap, branch_flip, nop_out, pointer_swap, kill, script_swap, "
                                  "script_nudge, state_jump");
         return;
@@ -265,8 +265,10 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
     op.type = *parse_op(o["type"].get<std::string>());
 
     // Useful defaults where a missing value would make the op do nothing.
-    if (op.type == OpType::Random)
+    if (op.type == OpType::Random || op.type == OpType::Follow)
         op.max = 255;
+    if (op.type == OpType::Follow)
+        op.amount = 1;
     if (op.type == OpType::Add || op.type == OpType::ScriptNudge)
     {
         op.min = -1;
@@ -378,6 +380,24 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         else if (mode != "wrap")
             ctx.fail(path + ".mode", "expected \"wrap\" or \"clamp\"");
     }
+
+    if (o.contains("how"))
+    {
+        auto how = o["how"].is_string() ? parse_follow(o["how"].get<std::string>()) : std::nullopt;
+        if (how)
+            op.follow = *how;
+        else
+            ctx.fail(path + ".how", "expected scaled, same or moves");
+    }
+    if (o.contains("times"))
+    {
+        if (o["times"].is_number())
+            op.amount = o["times"].get<double>();
+        else
+            ctx.fail(path + ".times", "expected a number");
+    }
+    int_field("low", op.low, 0, 0xFFFF);
+    int_field("high", op.high, 0, 0xFFFF);
 
     if (o.contains("from") && op.type == OpType::Stamp)
         int_field("from", op.source, 0, 0xFFFFFF); // the top-left of the region it copies
@@ -869,6 +889,23 @@ ojson op_json(const Op &op)
         if (op.from)
             o["from"] = { { "target", target_name(op.from->target) }, { "range", range_json(*op.from) } };
         o["length"] = op.length;
+        break;
+    case OpType::Follow:
+        if (op.from)
+            o["from"] = { { "target", target_name(op.from->target) }, { "range", range_json(*op.from) } };
+        o["width"] = op.width;
+        o["how"] = follow_name(op.follow);
+        if (op.follow == FollowHow::Moves)
+            o["times"] = op.amount;
+        if (op.follow == FollowHow::Scaled)
+        {
+            o["min"] = op.min;
+            o["max"] = op.max;
+            if (op.low)
+                o["low"] = *op.low;
+            if (op.high)
+                o["high"] = *op.high;
+        }
         break;
     case OpType::Freeze:
         if (op.value)

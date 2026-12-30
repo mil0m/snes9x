@@ -141,6 +141,7 @@ tied to an area in the file: the painted bytes inside an area's place are its pa
 | `swap` | `a`, `b`, `width` (1–2) | swaps a↔b, or each picked byte with a random one |
 | `copy` | `from` {`target`, `range`} or region, `length` | copies a block from a random spot in `from` |
 | `freeze` | `value` (optional) | holds a value, or whatever was there when first hit |
+| `follow` | `from` {`target`, `range`}, `width` (1–2), `how` (`scaled`, `same`, `moves`), `min`, `max` (−128–255), `low`, `high` (optional), `times` (−16–16) | #102: follows the value at `from`. `scaled`: `min` at its lowest to `max` at its highest, learned while it runs unless `low` and `high` say them. `same`: the value itself. `moves`: each picked place changes as the value does, `times` as far. Not on `rom`, nor with `at_load`; for following, `every_frames` 1 and `pick` `sticky` |
 | `shuffle` | `window` (2–256) | permutes the bytes after each picked address |
 | `shift` | `dx`, `dy`, `wrap` (default true), `value` (fill when not wrapping) | moves the whole area |
 | `flip` | `axis` (`horizontal`, `vertical`, `both`) | mirrors the whole area |

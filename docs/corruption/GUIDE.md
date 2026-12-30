@@ -406,6 +406,24 @@ picture and sound settings, which only corruption changes: use *Revert* or *Back
 Nothing happens until the run is as old as the echo is long. In work RAM, keep the area small: a
 whole memory from another moment is more than most games survive.
 
+### Follow a value
+
+*Follow a value of the game* ties a place to a number the game keeps, frame by frame. Your
+position leans the picture, your height bends the music, or another character walks when you do.
+
+1. Find the number (Workshop, **Find a value**) and press **Name It…**, or type its address.
+2. Under **Where**, pick what should follow: a **picture** or **sound** setting, or any place in
+   the game's own memory but the ROM.
+3. Under **What**, pick *Follow a value of the game*, then the number under **Follow**, and how:
+   - **Scaled:** at the number's lowest you get one value, at its highest the other. Put the
+     larger one first and it goes the other way. It learns the lowest and highest as you play.
+   - **The same value:** a copy of the number. Two characters at one height.
+   - **Only its movement:** the place moves as the number moves, from where it is. **Times** 2
+     is twice as far, -1 is backwards.
+
+Picking it sets the rule to every frame and the same bytes every time, which is what following
+needs. A character's place is often two bytes, or a byte for the pixel with a finer one before it.
+
 ### Picking bytes by what the game does with them
 
 For work RAM, **Aim** in the rule editor has five boxes. Tick some and the rule picks only bytes
@@ -635,7 +653,7 @@ game itself has changed since stays the game's.) It works with corruption on or 
 
 If a try crashes the game within ten seconds, the game goes back to just before it and the window says
 so. A game that pauses when you leave its window plays on while you try; one you paused yourself waits
-for **Play**. A time echo can't be tried: it needs some frames to look back on.
+for **Play**. A time echo and most ways to follow a value can't be tried: they need some frames.
 
 ## Rules that wait for the game: triggers
 

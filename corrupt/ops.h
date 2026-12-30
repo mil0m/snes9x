@@ -30,6 +30,7 @@ enum class OpType
     Swap,    // swap a<->b (fixed) or each picked address with a random one
     Copy,    // copy `length` bytes from a random spot in `from` to each picked address
     Freeze,  // hold `value`, or the value seen when first hit
+    Follow,  // follow the value at `from`, one byte or two, in the way `follow` says (#102)
     Shuffle, // permute the `window` bytes starting at each picked address
 
     // Area ops: act on the rule's whole range or rectangle at once (area_ops.h).
@@ -93,6 +94,16 @@ enum class Kernel
     Min,
 };
 
+// How an op follows a value (#102).
+enum class FollowHow
+{
+    Scaled, // from `min` at its lowest to `max` at its highest (`min` may be the larger)
+    Same,   // the value itself, all `width` bytes
+    Moves,  // each picked place moves as it moves, `amount` times as far
+};
+const char *follow_name(FollowHow how);
+std::optional<FollowHow> parse_follow(std::string_view name);
+
 const char *axis_name(Axis a);
 std::optional<Axis> parse_axis(std::string_view name);
 const char *curve_name(Curve c);
@@ -128,6 +139,9 @@ struct Op
     Kernel kernel = Kernel::Blur;
     uint32_t source = 0; // stamp: the top-left of the region copied from
     uint32_t frames_ago = 60; // echo: 1..kMaxEchoFrames
+    // Follow. Its lowest and highest value; empty: learned while it runs.
+    FollowHow follow = FollowHow::Scaled;
+    std::optional<int> low, high;
     // Pointer swap.
     bool likely = false; // also take targets from entries nobody jumped through yet
     bool mutual = false; // both ways: the donor's entry gets this entry's target
@@ -144,6 +158,14 @@ struct Op
 struct OpState
 {
     std::unordered_map<uint64_t, uint8_t> held; // freeze: (target, offset) -> value
+    // Follow (#102): the value at the last firing, what it has been between, and the part of a
+    // step still owed.
+    struct Followed
+    {
+        bool started = false;
+        int last = 0;
+        double low = 0, high = 0, owed = 0;
+    } followed;
 };
 
 // With skip, bytes it marks hot are left alone. The values are still drawn for them, so the

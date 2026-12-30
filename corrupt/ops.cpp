@@ -3,6 +3,7 @@
 #include "echo.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace corrupt
 {
@@ -61,6 +62,7 @@ const char *op_name(OpType t)
     case OpType::Swap: return "swap";
     case OpType::Copy: return "copy";
     case OpType::Freeze: return "freeze";
+    case OpType::Follow: return "follow";
     case OpType::Shuffle: return "shuffle";
     case OpType::Shift: return "shift";
     case OpType::Flip: return "flip";
@@ -97,6 +99,25 @@ std::optional<Axis> parse_axis(std::string_view name)
     for (auto a : { Axis::Horizontal, Axis::Vertical, Axis::Both })
         if (name == axis_name(a))
             return a;
+    return std::nullopt;
+}
+
+const char *follow_name(FollowHow how)
+{
+    switch (how)
+    {
+    case FollowHow::Scaled: return "scaled";
+    case FollowHow::Same: return "same";
+    case FollowHow::Moves: return "moves";
+    }
+    return "?";
+}
+
+std::optional<FollowHow> parse_follow(std::string_view name)
+{
+    for (auto h : { FollowHow::Scaled, FollowHow::Same, FollowHow::Moves })
+        if (name == follow_name(h))
+            return h;
     return std::nullopt;
 }
 
@@ -146,7 +167,7 @@ std::optional<Kernel> parse_kernel(std::string_view name)
 
 std::optional<OpType> parse_op(std::string_view name)
 {
-    for (auto t : { OpType::Add, OpType::Random, OpType::Bitflip, OpType::Swap, OpType::Copy, OpType::Freeze,
+    for (auto t : { OpType::Add, OpType::Random, OpType::Bitflip, OpType::Swap, OpType::Copy, OpType::Freeze, OpType::Follow,
                     OpType::Shuffle, OpType::Shift, OpType::Flip, OpType::Levels, OpType::Filter, OpType::Stamp,
                     OpType::Fill, OpType::Echo, OpType::OpcodeSwap, OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                     OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump })
@@ -244,6 +265,64 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
         }
         break;
 
+    case OpType::Follow:
+    {
+        if (!op.from)
+            break;
+        auto &f = state.followed;
+        auto word = [&](Target of, uint32_t at) {
+            int v = mem.read(of, at);
+            return op.width == 2 ? v | mem.read(of, at + 1) << 8 : v;
+        };
+        const int now = word(op.from->target, op.from->first);
+        if (op.follow == FollowHow::Same)
+        {
+            for (auto p : addresses)
+                for (int i = 0; i < op.width && p + uint32_t(i) <= range.last; i++)
+                    w.put(t, p + uint32_t(i), uint8_t(now >> (8 * i)));
+            break;
+        }
+        const int whole = op.width == 2 ? 0x10000 : 0x100;
+        if (!f.started)
+            f = { true, now, double(now), double(now), 0 };
+        if (op.follow == FollowHow::Moves)
+        {
+            // The short way round: 3 to 254 is five down.
+            int step = ((now - f.last) % whole + whole + whole / 2) % whole - whole / 2;
+            f.owed += step * op.amount;
+            int by = int(f.owed);
+            f.owed -= by;
+            if (by)
+                for (auto p : addresses)
+                {
+                    bool two = op.width == 2 && p < range.last;
+                    int v = (two ? word(t, p) : mem.read(t, p)) + by;
+                    w.put(t, p, uint8_t(v));
+                    if (two)
+                        w.put(t, p + 1, uint8_t(v >> 8));
+                }
+            f.last = word(op.from->target, op.from->first); // it may be one of the places written
+            break;
+        }
+        // What it has been between, forgotten slowly while it moves, so one odd value (a loading
+        // screen) doesn't flatten the rest of the run.
+        f.low = std::min(f.low, double(now));
+        f.high = std::max(f.high, double(now));
+        if (now != f.last)
+        {
+            f.low += (now - f.low) / 2000;
+            f.high += (now - f.high) / 2000;
+        }
+        f.last = now;
+        double low = op.low ? *op.low : f.low, high = op.high ? *op.high : f.high;
+        if (high - low < 1)
+            break; // it hasn't moved yet
+        double at = std::clamp((now - low) / (high - low), 0.0, 1.0);
+        for (auto p : addresses)
+            w.put(t, p, uint8_t(int(std::lround(op.min + at * (op.max - op.min)))));
+        break;
+    }
+
     case OpType::Shuffle:
         for (auto p : addresses)
         {
@@ -334,6 +413,25 @@ std::optional<std::string> validate_op(const Op &op, const AddressRange &range, 
         break;
 
     case OpType::Freeze:
+        break;
+
+    case OpType::Follow:
+        if (is_code_memory(range.target))
+            return "follow works on memory that changes while the game runs, not on rom";
+        if (op.width != 1 && op.width != 2)
+            return "width must be 1 or 2";
+        if (!op.from)
+            return "follow needs a 'from': the value it follows";
+        if (uint64_t(op.from->first) + uint64_t(op.width) > mem.size(op.from->target))
+            return "from: past the end of " + std::string(target_name(op.from->target));
+        if (op.min < -128 || op.min > 255 || op.max < -128 || op.max > 255)
+            return "min and max must be within -128..255";
+        if (op.amount < -16 || op.amount > 16)
+            return "times must be within -16..16";
+        if ((op.low && (*op.low < 0 || *op.low > 0xFFFF)) || (op.high && (*op.high < 0 || *op.high > 0xFFFF)))
+            return "low and high must be within 0..65535";
+        if (op.low && op.high && *op.low >= *op.high)
+            return "low must be below high";
         break;
 
     case OpType::Shuffle:

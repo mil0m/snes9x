@@ -76,6 +76,11 @@ Op scaled_op(const Op &op, double intensity)
     }
     else if (op.type == OpType::Bitflip && !op.mask)
         out.bits = std::max(1, scale(op.bits, intensity));
+    else if (op.type == OpType::Follow) // nearer its first value, or a shorter way
+    {
+        out.max = op.min + scale(op.max - op.min, intensity);
+        out.amount = op.amount * intensity;
+    }
     return out;
 }
 
@@ -383,6 +388,8 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         return "when: " + *err;
     if (rule.op.type == OpType::Echo && rule.when.type == TriggerType::AtLoad)
         return "when: an echo can't fire as the run starts, there is nothing to go back to yet";
+    if (rule.op.type == OpType::Follow && rule.when.type == TriggerType::AtLoad)
+        return "when: following a value takes a running game, it can't fire as the run starts";
     if (rule.count < 1)
         return "count must be at least 1";
     if (rule.count > kMaxCount)

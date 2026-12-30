@@ -137,6 +137,23 @@ std::string describe_op(const Rule &rule)
     case OpType::Freeze:
         text = op.value ? "freeze at " + hex2(*op.value) : "freeze as hit";
         break;
+    case OpType::Follow:
+    {
+        std::string what = op.from ? std::string(target_name(op.from->target)) + " " + hex_address(op.from->first, op.from->target) : "?";
+        if (op.width == 2)
+            what += " (16-bit)";
+        if (op.follow == FollowHow::Same)
+            return "same as " + what;
+        if (op.follow == FollowHow::Moves)
+        {
+            char buf[32];
+            snprintf(buf, sizeof(buf), "%.3g", op.amount);
+            return "moves as " + what + (op.amount == 1 ? "" : std::string(" does, times ") + buf);
+        }
+        bool one = is_chip(rule.range.target) && rule.range.length() == 1;
+        auto words = [&](int v) { return one ? chip_value_text(rule.range.target, rule.range.first, v) : std::to_string(v); };
+        return "follows " + what + ", " + words(op.min) + " to " + words(op.max);
+    }
     case OpType::Shuffle:
         text = "shuffle " + plural(op.window, "byte");
         break;

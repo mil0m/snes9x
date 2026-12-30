@@ -648,6 +648,12 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-30-spree-plan`; GUIDE "On the beat"; QA 98.
 - Gotchas: a note is heard by the rule at the next frame's start, up to 17 ms later. No save state holds the notes waiting for that frame: a run ahead takes them along (`notes_go_unseen`, `CoreAccess::notes_waiting`), a rollback may miss or repeat one frame's. A game that restarts a held note all the time counts each.
 
+**Follow a value (#102)** - a rule's place follows a number the game keeps: the picture leans as you run, a character mirrors your steps. *Follow a value of the game* under What.
+- Code: `OpType::Follow` and `FollowHow` in `corrupt/ops.h`, `apply_op` in `ops.cpp` (its state, `OpState::followed`, goes back with the rule); `scaled_op` in `rule.cpp` (Strength brings the far end nearer, or the steps shorter); the rule editor's page (`follow_*`). JSON: `"op": { "type": "follow", "from": { "target": "wram", "range": ["0x111", "0x111"] }, "width": 1, "how": "scaled", "min": -40, "max": 40 }`.
+- Tests: `ops_test.cpp` ("follow"), `rule_text_test.cpp`, `rule_editor_test.cpp` (round trips and the page).
+- Docs: `2026-12-30-spree-plan`; README `follow`; GUIDE "Follow a value"; QA 100.
+- Gotchas: *Scaled* writes nothing until the value has moved, unless its ends are given. The learned range is forgotten slowly, only while the value moves. *Moves* adds to what is there, so where the game writes the place itself each frame it only nudges it. Tying random bytes together was measured and is no better than random values, so there is no roulette of it.
+
 **Save as GIF (#100)** - a kept moment as an animated GIF, alone or beside itself without its changes. *Save as GIF* on the Moments page.
 - Code: `corrupt/gif.cpp` (`GifWriter`: a palette per frame, only what changed, exact up to 255 new colours a frame, else median cut; time rounding carried on; `side_by_side`), no library needed. `snes9x-explore <rom> <moment> --gif FILE` / `--gif-beside FILE`: every other frame, twice the size; over 9.5 MB at its own size, then half the pictures. App: `qt/src/GifRunner.cpp` (its process), `MomentsPage`.
 - Tests: `tests/corrupt/gif_test.cpp` (reads the file back and compares every pixel), `workshop_test.cpp` ("Save as GIF").

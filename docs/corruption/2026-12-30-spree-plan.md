@@ -184,3 +184,39 @@ the same function turned off.
 - It is safe (nearly all kept moving) because it mostly does nothing: what a function gets in X is
   often the same slot every time, and the slots beside it are empty.
 - Not built. The code is out again; `git log` has none of it.
+
+## #102 Follow a value
+
+A strength can follow a trigger (#91), but a rule can't write a number the game keeps. The most
+direct wrong thing to do with data is to put it where it doesn't belong: your position in the
+picture's lean, your steps in somebody else's legs.
+
+- **One op, `follow`**, with three ways: *scaled* between two values, *the same*, *only its
+  movement*. It learns the range itself, since nobody knows a value's highest beforehand.
+- **Its place is any memory that changes**, the picture and sound settings too. Not the ROM.
+- **Picking the op sets every frame and the same bytes**: with a new byte each time nothing follows.
+
+### Measured first: random wires (not built)
+
+Four random bytes of work RAM, each following another byte of the same kind, against writing other
+things to the same bytes. 96 runs over Goof Troop, Pocky & Rocky, FE4 and FF6, 600 frames each,
+counted when the game still moved and it showed:
+
+| Written | Runs |
+|---|---|
+| The other byte's value | 17 |
+| The other byte's changes | 7 |
+| The byte held still | 13 |
+| Random values | 19 |
+| Random small steps | 16 |
+
+A wire between two random bytes is no better than random values, so there is no roulette of wires.
+What makes it worth having is knowing what the two ends are.
+
+### How it went (2026-12-30)
+
+- On Goof Troop, holding right and left showed the player's position at once (`0x111`, and `0x114`
+  for down), and the same offsets in the next record are another character (`0x211`, `0x214`).
+- Two rules make him the player's mirror image, for the 8 s filmed. Nothing in the picture or the
+  sound chip was needed for that: it is the game's own data.
+- Pocky & Rocky, FE4 and FF6 gave no position to the same quick search, so the clips are all one game.

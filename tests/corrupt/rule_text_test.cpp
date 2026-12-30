@@ -31,6 +31,11 @@ TEST_CASE("each op has a short description")
           "copy 16 bytes from vram x1");
     CHECK(describe_op(with_op({ .type = OpType::Copy, .length = 1 })) == "copy 1 byte from wram x1");
     CHECK(describe_op(with_op({ .type = OpType::Freeze, .value = uint8_t(0) }, 2)) == "freeze at 0x00 x2");
+    Op follow{ .type = OpType::Follow, .max = 100, .width = 2, .amount = 1, .from = AddressRange{ Target::WRAM, 0x456, 0x457 } };
+    CHECK(describe_op(with_op(follow)).find("16-bit), 0 to 100") != std::string::npos);
+    follow.follow = FollowHow::Moves;
+    follow.amount = 2;
+    CHECK(describe_op(with_op(follow)).find("does, times 2") != std::string::npos);
     CHECK(describe_op(with_op({ .type = OpType::Freeze })) == "freeze as hit x1");
     CHECK(describe_op(with_op({ .type = OpType::Shuffle, .window = 8 })) == "shuffle 8 bytes x1");
     // Area ops work on the whole area: no count.

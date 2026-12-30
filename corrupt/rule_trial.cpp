@@ -33,7 +33,8 @@ class Noting : public MemoryAccess
 
 bool can_try(const Rule &rule)
 {
-    return rule.op.type != OpType::Echo;
+    // What takes some frames: a moment to go back to, a value that moves.
+    return rule.op.type != OpType::Echo && (rule.op.type != OpType::Follow || rule.op.follow == FollowHow::Same);
 }
 
 size_t RuleTrial::fire(const Engine &engine, RomKeeper &mem, Rule rule)
