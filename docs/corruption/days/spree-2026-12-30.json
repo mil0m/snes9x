@@ -302,6 +302,41 @@
    "body": "## What it does\n\nTurning a function off is all or nothing. Now there is a **Skip** slider under the list of functions. At 50% the game misses that function in about half its frames, never the same ones.\n\nThe slider is the strength of a normal rule, so a pad button, a trigger or the drums can move it.\n\nThere is also a starter, **Skipped beats**, that skips a few random functions in every frame.\n\n## How it was tested\n\nI tried 119 functions one at a time on six games:\n\n| | Game kept moving | Moved and looked different |\n|---|---|---|\n| Turned off | 106 | 15 |\n| Skipped three frames of four | 118 | 20 |\n\nSo it breaks the game less and shows more.\n\nRandom functions in every frame is rougher. Without the crash guard, Lufia II always died and Zelda mostly did. With it, all six test runs lasted their two minutes, with at most 7 quick rollbacks at the start.\n\nThe clips are made with the guard off.\n\n## What it can't do\n\n- Many functions show nothing you'd notice, about four in five.\n- You have to find the good ones by trying.",
    "ask": "Merge it?",
    "at": "10:48"
+  },
+  {
+   "id": "what-do-they-do",
+   "kind": "rom",
+   "state": "works",
+   "title": "What do they do?",
+   "say": "The app tries every busy function by itself and shows a picture of the game without it.",
+   "videos": [
+    [
+     "do-smear.mp4",
+     "One of its finds in Final Fantasy 6: a function that keeps the letters apart. Clean on the left."
+    ]
+   ],
+   "shots": [
+    [
+     "do-window.png",
+     "The app, on Goof Troop's first beach. Without $80:8427 the player comes apart."
+    ],
+    [
+     "do-ff6.png",
+     "Final Fantasy 6. In each pair: as it is, then without one function. In the first pair the story breaks off into a battle."
+    ],
+    [
+     "do-goof.png",
+     "Goof Troop: the player in pieces, the player gone, the waves at low tide, the player shredded."
+    ],
+    [
+     "do-pocky.png",
+     "Pocky & Rocky: thrown somewhere else, gone, out of place, one colour."
+    ]
+   ],
+   "poster": "do-smear.png",
+   "body": "## What it does\n\nThe list of functions is a list of addresses, and most of them do nothing you can see. Now there is a button above it: **What Do They Do?**\n\nIt plays the next 2.5 seconds of the game in secret, once for each of the 64 busiest functions, with that one turned off. Then the list says what became of the game, and shows the two pictures side by side. **Does something** hides the rest.\n\nYour game plays on meanwhile and nothing in it changes.\n\n## Why it can be trusted\n\nThe emulator plays exactly the same every time. So if the picture is different, that function did it.\n\n## How it was tested\n\nAll 64 take about three seconds in my test tool.\n\n| Game | Does something | The same |\n|---|---|---|\n| Goof Troop | 33 | 31 |\n| Pocky & Rocky | 26 | 38 |\n| Final Fantasy 6 | 18 | 46 |\n| Zelda | 16 | 48 |\n| Lufia II | 14 | 50 |\n| Fire Emblem 4 | 8 | 56 |\n\nIn the app it only uses the spare time in each frame, so I expect ten seconds or so. I haven't timed that at full speed.\n\n## What it can't do\n\n- It only knows about that moment. A function for doors does nothing where there are no doors.\n- It presses its own buttons, so you may see something else when you play. The Final Fantasy battle didn't come back in my clip.",
+   "ask": "Merge it? And should the pictures be shared with Erik through the library?",
+   "at": "11:17"
   }
  ]
 }
