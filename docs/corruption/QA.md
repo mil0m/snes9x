@@ -1612,3 +1612,17 @@ Goof Troop, first beach (or any scene with people in it). Workshop, **Characters
    - [ ] It still finishes.
 5. Go to another room.
    - [ ] The rules act on whoever is kept there now, or nobody. Looking again gives the new people.
+
+## 103. Skipped beats (#105)
+FF6's opening (or any game with text), then **Functions** in the Workshop, corruption on.
+1. Pick a busy function and pull **Skip** to 50%.
+   - [ ] What it does gets slower or unreliable; *In play* says *skips 50%*; the box in **Off** doesn't flicker.
+   - [ ] The recipe has a rule named *skip …*, and its Strength in the panel is the slider's.
+2. Pull it back to the left.
+   - [ ] It works as before and the rule is gone.
+3. **Protect** the function, then Skip.
+   - [ ] It is still skipped.
+4. Give that rule a strength map (a pad button sets 100%).
+   - [ ] Holding the button turns the function off, letting go doesn't leave it off.
+5. **Starter: Skipped beats**, Corrupt, play.
+   - [ ] Things blink, slip and lose letters. At most a few rollbacks in the first seconds.

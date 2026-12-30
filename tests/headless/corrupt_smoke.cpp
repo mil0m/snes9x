@@ -224,6 +224,26 @@ int run_guarded(const Recipe &recipe, int frames, bool blame_by_use)
             f &= codeflag::All;
         return std::span<const uint8_t>(aim_flags);
     });
+    // Rules on functions need the call graph: what 30 s of the clean game call, then back.
+    std::vector<Function> functions;
+    if (std::any_of(recipe.rules.begin(), recipe.rules.end(), [](const Rule &r) { return is_function_op(r.op.type); }))
+    {
+        auto here = headless::save_state();
+        CallKeeper calls;
+        RomTracer learn;
+        if (learn.start(map, nullptr, &calls.mine()))
+            for (int i = 0; i < 1800; i++)
+            {
+                headless::run_frames(1);
+                calls.end_frame();
+            }
+        learn.stop();
+        headless::load_state(here);
+        functions = calls.functions();
+        engine.set_functions([&] { return functions; });
+        printf("learned  %zu functions\n", functions.size());
+    }
+    CrashMapKeeper keeper; // what rules that avoid dangerous places learn, as in the app
     RomTracer tracer;
     RomBlame blame(rom); // before the run starts, so it sees the at_load changes
     if (blame_by_use && tracer.start(map))
@@ -268,12 +288,15 @@ int run_guarded(const Recipe &recipe, int frames, bool blame_by_use)
             last_picture = signals.picture_hash;
         nmi_on += signals.nmi_enabled;
         blame.collect(engine.current_frame());
+        keeper.observe(engine.event_log(), engine.current_frame());
         auto out = guard.between_frames(engine, access);
         rom.after_guard(out);
         survivors += blame.take_survivals().size();
         if (out.kind == GuardOutcome::Nothing)
             continue;
         caught++;
+        if (keeper.crashed(out))
+            engine.set_hot_mask(keeper.hot_mask());
         acted += out.rom_blamed.size();
         gave_up += out.kind == GuardOutcome::GaveUp;
         printf("  call %5d  %s\n", i + 1, out.summary.c_str());
@@ -303,6 +326,7 @@ int run_guarded(const Recipe &recipe, int frames, bool blame_by_use)
     }
     tracer.stop();
     engine.set_code_flags({});
+    engine.set_functions({});
     printf("reboots  %u seen by the reset watch (rolled-back ones included)\n", access.sample().reboots);
     printf("writes   %zu verified in emulator memory, %zu mismatched\n", verified, mismatched);
     return mismatched == 0 ? 0 : 1;
@@ -1074,7 +1098,8 @@ int run_swaps(int frames, int seeds, int count)
 // --kill [seeds=10] [count=6]: learns the call graph (and the code map) from `frames` of the
 // clean game, then per seed plays `frames` from the warm-up's end three ways, unguarded:
 // turning one of the 64 busiest functions off every frames/(count+1) frames (#34), writing a
-// random byte over one opcode the map knows at the same moments (the control), and clean. Is
+// random byte over one opcode the map knows at the same moments (the control), and clean; and
+// "skips" (#105): `count` of them, others each frame, don't run in that frame. Is
 // the game still running and moving at the end, did it run the changed byte, and does its
 // last picture differ from the clean run's.
 int run_kill(int frames, int seeds, int count)
@@ -1102,7 +1127,7 @@ int run_kill(int frames, int seeds, int count)
         return 1;
     int every = frames / (count + 1);
 
-    ArmResult kill, random, plain;
+    ArmResult kill, random, plain, skips;
     for (int seed = 1; seed <= seeds; seed++)
     {
         Rng pick_rng(uint64_t(seed) * 0x9E3779B97F4A7C15ULL);
@@ -1118,7 +1143,7 @@ int run_kill(int frames, int seeds, int count)
             bytes.push_back(opcodes[size_t(pick_rng.range(0, int64_t(opcodes.size()) - 1))]);
         }
         uint64_t clean_picture = 0;
-        for (int arm = 2; arm >= 0; arm--) // clean first, for the picture to compare with
+        for (int arm : { 2, 3, 1, 0 }) // clean first, for the picture to compare with
         {
             headless::load_state(start);
             rom.restore_clean();
@@ -1130,9 +1155,22 @@ int run_kill(int frames, int seeds, int count)
             int moving_late = 0, nmi_late = 0;
             uint32_t reboots = access.sample().reboots;
             std::vector<uint32_t> changed;
+            std::vector<uint32_t> skipped;
             for (int i = 0; i < frames; i++)
             {
-                if (i && i % every == 0 && changed.size() < size_t(count))
+                if (arm == 3) // skipped beats (#105): each frame `count` others don't run
+                {
+                    for (uint32_t e : skipped)
+                        rom.write(Target::ROM, e, rom.clean()[e]);
+                    skipped.clear();
+                    for (int k = 0; k < count; k++)
+                    {
+                        auto &f = functions[size_t(rng.range(0, int64_t(functions.size()) - 1))];
+                        rom.write(Target::ROM, f.entry, return_byte(f.type));
+                        skipped.push_back(f.entry);
+                    }
+                }
+                else if (i && i % every == 0 && changed.size() < size_t(count))
                 {
                     size_t k = changed.size();
                     if (arm == 0)
@@ -1170,13 +1208,13 @@ int run_kill(int frames, int seeds, int count)
             bool alive = running && moving_late >= 3;
             if (arm == 2)
                 clean_picture = picture;
-            auto &r = arm == 0 ? kill : arm == 1 ? random : plain;
+            auto &r = arm == 0 ? kill : arm == 1 ? random : arm == 3 ? skips : plain;
             r.alive += alive;
             r.running += running;
             r.used += used;
             r.differed += picture != clean_picture;
             if (getenv("CORRUPT_KILL_VERBOSE"))
-                printf("  seed %2d %-6s %s%s\n", seed, arm == 0 ? "kill" : arm == 1 ? "random" : "clean",
+                printf("  seed %2d %-6s %s%s\n", seed, arm == 0 ? "kill" : arm == 1 ? "random" : arm == 3 ? "skips" : "clean",
                        alive ? "moving " : running ? "running" : "dead   ", used ? ", ran a changed byte" : "");
         }
     }
@@ -1187,6 +1225,7 @@ int run_kill(int frames, int seeds, int count)
     };
     line("kill", kill);
     line("random", random);
+    line("skips", skips);
     line("clean", plain);
     return 0;
 }
@@ -6054,7 +6093,7 @@ int run_repeat(int frames, int count, const char *dir)
         std::vector<Picture> pictures; // every tenth
         std::vector<uint8_t> code;
     };
-    auto play = [&](CallKeeper *learn) {
+    auto play = [&](CallKeeper *learn, const std::function<void(int)> &each_frame = {}) {
         Run r;
         CodeMap seen(Memory.CalculatedSize);
         RomTracer tracer;
@@ -6065,6 +6104,8 @@ int run_repeat(int frames, int count, const char *dir)
         for (int i = 0; i < frames; i++)
         {
             access.set_pads(pads[size_t(i)]);
+            if (each_frame)
+                each_frame(i);
             headless::run_frames(1);
             if (learn)
                 learn->end_frame();
@@ -6119,14 +6160,17 @@ int run_repeat(int frames, int count, const char *dir)
         const char *name;
         int moving = 0, visible = 0, acting = 0, good = 0;
     };
-    Arm arms[2] = { { "twice" }, { "off" } };
+    // Dimmed (#105): off in some frames only, the ROM byte written as a timed switch does.
+    constexpr int kArms = 5;
+    Arm arms[kArms] = { { "twice" }, { "off" }, { "1in2" }, { "1in4" }, { "coin" } };
+    int only_dimmed = 0;
     int only[2] = {};
     if (dir)
         std::filesystem::create_directories(dir);
     for (auto &[f, change] : can)
     {
-        bool good[2];
-        for (int a = 0; a < 2; a++)
+        bool good[kArms];
+        for (int a = 0; a < kArms; a++)
         {
             headless::load_state(start);
             rom.restore_clean();
@@ -6137,9 +6181,14 @@ int run_repeat(int frames, int count, const char *dir)
                 for (size_t i = 0; i < change.value.size(); i++)
                     rom.write(Target::ROM, change.at + uint32_t(i), change.value[i]);
             }
-            else
+            else if (a == 1)
                 rom.write(Target::ROM, f.entry, return_byte(f.type));
-            Run r = play(nullptr);
+            Rng coin(uint64_t(f.entry) * 0x9E3779B97F4A7C15ULL + 1);
+            auto dim = [&](int i) {
+                bool on = a == 2 ? i % 2 == 0 : a == 3 ? i % 4 == 0 : coin.range(0, 1) == 0;
+                rom.write(Target::ROM, f.entry, on ? clean[f.entry] : return_byte(f.type));
+            };
+            Run r = a < 2 ? play(nullptr) : play(nullptr, dim);
             double apart = 0;
             for (size_t i = 0; i < r.pictures.size(); i++)
                 apart += differing_share(clean_run.pictures[i], r.pictures[i]) / double(r.pictures.size());
@@ -6166,12 +6215,13 @@ int run_repeat(int frames, int count, const char *dir)
         }
         only[0] += good[0] && !good[1];
         only[1] += good[1] && !good[0];
+        only_dimmed += (good[2] || good[3] || good[4]) && !good[1];
     }
     rom.restore_clean();
     for (auto &a : arms)
         printf("%-6s of %zu: %2d moving, %2d visible, %2d ran new code, %2d MOVING AND VISIBLE\n", a.name, can.size(), a.moving,
                a.visible, a.acting, a.good);
-    printf("paired only twice moves and shows %d, only off %d\n", only[0], only[1]);
+    printf("paired only twice moves and shows %d, only off %d; dimmed and not off %d\n", only[0], only[1], only_dimmed);
     return 0;
 }
 

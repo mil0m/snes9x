@@ -213,7 +213,9 @@ std::string describe_op(const Rule &rule)
         break;
     case OpType::Kill:
         text = op.any ? "turn functions off (any)" : "turn busy functions off";
-        if (op.put_back)
+        if (op.put_back == 1) // skipped beats (#105)
+            text += ", for that frame only";
+        else if (op.put_back)
         {
             char back[48];
             std::snprintf(back, sizeof back, ", back on after %g s", op.put_back / 60.0);

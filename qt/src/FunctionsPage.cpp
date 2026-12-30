@@ -16,6 +16,7 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QStyledItemDelegate>
 #include <QKeyEvent>
 #include <QPainter>
@@ -148,6 +149,8 @@ QString in_play(const FunctionRow &r)
         if (r.kept->every)
             parts << QObject::tr("off %1 s every %2 s").arg(r.kept->for_frames / 60.0).arg(r.kept->every / 60.0);
     }
+    if (r.skips)
+        parts << QObject::tr("skips %1%").arg(r.skips);
     if (!r.changes.empty())
         parts << (r.changes.size() == 1 ? QObject::tr("1 change") : QObject::tr("%1 changes").arg(r.changes.size()));
     return parts.join(" · "); // protected and guarded have their own column (#72)
@@ -410,6 +413,27 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     timer_layout->addStretch(1);
     form->addRow(tr("Timer"), timer_row);
 
+    // Skipped beats (#105): off in some frames only.
+    auto skip_row = new QWidget(details);
+    auto skip_layout = new QHBoxLayout(skip_row);
+    skip_layout->setContentsMargins(0, 0, 0, 0);
+    skip_slider = new QSlider(Qt::Horizontal, skip_row);
+    skip_slider->setObjectName("skip");
+    skip_slider->setAccessibleName(tr("How often the game skips it"));
+    skip_slider->setRange(0, 100);
+    skip_slider->setSingleStep(5);
+    skip_slider->setPageStep(25);
+    skip_slider->setToolTip(tr("The game skips the function in this share of its frames, others each time: at half, what "
+                               "it does goes at half the speed, or gets unreliable. It's a rule in the recipe, and this "
+                               "is its strength, so a pad, a trigger or the music can move it too. All the way left "
+                               "takes the rule out."));
+    skip_text = new QLabel(skip_row);
+    skip_text->setObjectName("skip_text");
+    skip_text->setMinimumWidth(skip_text->fontMetrics().horizontalAdvance(tr("100% of frames")) + 4);
+    skip_layout->addWidget(skip_slider, 1);
+    skip_layout->addWidget(skip_text);
+    form->addRow(tr("Skip"), skip_row);
+
     auto actions = new QHBoxLayout;
     show_button = new QPushButton(ui::icon("eye"), tr("Show in ROM"), details);
     show_button->setObjectName("show");
@@ -449,6 +473,7 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     });
     connect(filter, &QLineEdit::textChanged, this, &FunctionsPage::applyFilter);
     connect(show_filter, &QComboBox::currentIndexChanged, this, &FunctionsPage::applyFilter);
+    connect(skip_slider, &QSlider::valueChanged, this, &FunctionsPage::skipChanged);
     connect(keep_button, &QPushButton::clicked, this, &FunctionsPage::keepSelected);
     connect(forget_button, &QPushButton::clicked, this, &FunctionsPage::forgetSelected);
     connect(name, &QLineEdit::editingFinished, this, &FunctionsPage::nameSelected);
@@ -832,6 +857,9 @@ void FunctionsPage::selectionChanged()
         timer_for->setValue(r.kept->for_frames / 60.0);
         timer_every->setValue(r.kept->every / 60.0);
     }
+    skip_slider->setEnabled(can_switch);
+    skip_slider->setValue(r.skips);
+    skip_text->setText(r.skips ? tr("%1% of frames").arg(r.skips) : tr("Never"));
     show_button->setEnabled(!r.runs.empty());
     change_button->setEnabled(r.body_bytes > 0);
     selecting = false;
@@ -944,6 +972,31 @@ void FunctionsPage::keepSelected()
             int(ui::Tone::Ok));
     updateRows();
     selectionChanged();
+}
+
+void FunctionsPage::skipChanged(int percent)
+{
+    int row = selectedRow();
+    if (row < 0 || selecting)
+        return;
+    auto &r = shown[size_t(row)];
+    bool had = r.skips > 0;
+    auto err = source.skip(r.f.entry, percent);
+    if (!err.empty())
+    {
+        say(tr("It can't be skipped: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+        QSignalBlocker block(skip_slider);
+        skip_slider->setValue(r.skips);
+        return;
+    }
+    skip_text->setText(percent ? tr("%1% of frames").arg(percent) : tr("Never"));
+    if (!percent)
+        say(tr("It works in every frame again. Its rule is out of the recipe."), int(ui::Tone::Ok));
+    else if (!source.running())
+        not_running->show();
+    if (percent && !had)
+        say(tr("A rule in the recipe skips it now and then. Its Strength in the panel is this slider."), int(ui::Tone::Ok));
+    updateRows();
 }
 
 void FunctionsPage::forgetSelected()

@@ -22,6 +22,7 @@
     <file alias="state-jump.json">../../../docs/corruption/examples/state-jump.json</file>
     <file alias="rom-function-roulette.json">../../../docs/corruption/examples/rom-function-roulette.json</file>
     <file alias="rom-function-flicker.json">../../../docs/corruption/examples/rom-function-flicker.json</file>
+    <file alias="rom-skipped-beats.json">../../../docs/corruption/examples/rom-skipped-beats.json</file>
     <file alias="rom-pointer-swap.json">../../../docs/corruption/examples/rom-pointer-swap.json</file>
     <file alias="rom-region-shift.json">../../../docs/corruption/examples/rom-region-shift.json</file>
     <file alias="sound-broken-tape.json">../../../docs/corruption/examples/sound-broken-tape.json</file>

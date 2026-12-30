@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "name": "Skipped beats",
+  "notes": "Live: in every frame the game skips a few of its busiest functions, others each time, and gets them back in the next. Texts lose letters, characters blink out, scrolls slip. More Strength skips more at once. The crash guard learns which ones a game can't miss, so let it roll back a few times at first. Needs the functions the game calls: play a moment first. For one function only, use the Skip slider under Functions in the Workshop.",
+  "seed": 3403,
+  "rules": [
+    {
+      "name": "a few skipped each frame",
+      "target": "rom",
+      "range": [
+        "0x0",
+        "0x7FFFFF"
+      ],
+      "op": {
+        "type": "kill",
+        "put_back": 1
+      },
+      "when": {
+        "every_frames": 1
+      },
+      "count": 6,
+      "intensity": 0.5,
+      "avoid_hot": true,
+      "test_first": false
+    }
+  ]
+}

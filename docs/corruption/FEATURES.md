@@ -360,6 +360,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `functions-plan`; GUIDE "Turning the game's functions off"; QA 33.
 - Gotchas: switches only flip while corruption is on (the engine is the only writer during a run). The Functions page keeps its row order while shown and re-sorts when it's shown again, so nothing moves under the mouse. Off means `function_off()` (calls.h): the first byte is the return and the clean ROM's isn't, so a one-byte stub that only returns isn't counted as switched off.
 
+**Skipped beats (#105)** - a function that is skipped in a share of the frames, others each time; the Skip slider on the Functions page, or a few random busy ones each frame.
+- Code: no new op. `corrupt/skip_rule.{h,cpp}` (`skip_rule`: a `kill` rule on one entry, `pick: any`, `put_back` 1, every frame, count 1, so below one function strength is the chance it fires; `skips_function` tells one; `leave_to_skips` lets it in through the guard on its own function). Session `skipFunction` (adds the rule, moves its strength, 0 removes it), `FunctionRow::skips`; `FunctionsPage` slider `skip`. Starter `rom-skipped-beats`.
+- Tests: `tests/corrupt/skip_rule_test.cpp`; `functions_page_test.cpp` ("the skip slider"); the tour's `13`.
+- Measure: `--repeat` has the arms `1in2`, `1in4` and `coin`; `--kill` has `skips`; `--guard` learns the functions first and keeps a crash map, for rules on functions.
+- Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 103.
+- Gotchas: `test_first` must be false, or a test ahead of every frame holds it for ever. A regular every-other-frame pattern can miss a game that works in every second frame anyway, so it's a coin toss.
+
 **Function audition (#95)** - on the Functions page, hold H (or *Hold to Turn Off*) and the selected function is off; let go and it's back; the arrow down goes on to the next.
 - Code: `corrupt/function_audition.{h,cpp}` (`FunctionAudition`: a kill switch's flip on, and `RomKeeper::settle` to put it back, which takes the byte out of the ROM's journal so no rollback turns it off again), session `holdFunctionOff`, `FunctionSource::holdOff`, `FunctionsPage::eventFilter`.
 - Tests: `tests/corrupt/function_audition_test.cpp`; `guard_integration_test.cpp` suite "kill switches"; `tests/qt/functions_page_test.cpp`.

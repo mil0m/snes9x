@@ -14,6 +14,7 @@ class QLineEdit;
 class QPushButton;
 class QTableWidget;
 class QTableWidgetItem;
+class QSlider;
 class QTimer;
 namespace ui
 {
@@ -50,6 +51,7 @@ class FunctionsPage : public QWidget
     void selectionChanged();
     void applyFilter();
     void keepSelected();
+    void skipChanged(int percent);
     void forgetSelected();
     void nameSelected();
     void protectChanged();
@@ -90,6 +92,8 @@ class FunctionsPage : public QWidget
     QPushButton *forget_button;
     QPushButton *show_button;
     QPushButton *hold_button;
+    QSlider *skip_slider; // #105
+    QLabel *skip_text;
     QPushButton *change_button;
     ui::StatusLine *message;
 };

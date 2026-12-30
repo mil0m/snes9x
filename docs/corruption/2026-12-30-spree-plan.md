@@ -281,3 +281,38 @@ sprites move by just as much.
   instruction there. It rests while frames are played unseen now, which also helps the
   still-screen check.
 - In the app on Goof Troop's beach: three found, the player known, and Mirrors You added its two rules.
+
+## #105 Skipped beats
+
+Off (#34) and twice (#97) both change a function for good. In between there is a lot of room: a
+function that works **most of the time**. The game gets it back a frame later, so it should
+survive more often, and what goes wrong is a slip and not a hole.
+
+- **A share of the frames, by coin toss**, not every other one: many games do their work in every
+  second frame, and a regular pattern would hit always or never.
+- **No new machinery.** A rule that turns one function off with *Back on after* one frame does
+  this already, and below one function a rule's strength is the chance it fires. Nobody would
+  think of it, so it gets a slider.
+- **Being a rule is the point:** strength maps, triggers and notes can move it.
+
+### How it went (2026-12-30)
+
+One function at a time, 15 s, unguarded, 119 functions on six games (`--repeat 20`):
+
+| | Still moving | Picture visibly different | Both |
+|---|---|---|---|
+| Switched off | 106 | 28 | 15 |
+| Runs twice | 116 | 17 | 14 |
+| Every other frame | 118 | 17 | 16 |
+| One frame in four | 118 | 21 | 20 |
+| Coin toss | 118 | 19 | 18 |
+
+- 11 functions moved and showed when dimmed and not when off.
+- **Random busy ones each frame** (`--kill 8`, 30 s, unguarded, 48 runs): 2 a frame kept 35
+  moving, 6 a frame 31. Two or six switched off one by one kept 42 and 36, random bytes 31 and 14.
+  Four games hardly mind (61 of 64); Lufia II died in all 16 runs and Zelda in 11, because some
+  function there can't be missed even once.
+- **The crash guard sorts that out.** Six guarded runs of two minutes, Lufia II and Zelda among
+  them: none gave up. Lufia II took 2 and 7 rollbacks, in the first two seconds, Zelda 1.
+- **It shows more often than off**: in 46 of 48 runs at 2 a frame the end looked different.
+- Found in the app: a protected function shut its own skip rule out. It is let in now.

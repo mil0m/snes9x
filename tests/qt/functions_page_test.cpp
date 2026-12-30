@@ -261,6 +261,33 @@ TEST_CASE("a switch kept with a timer: off for a while, every so often")
     CHECK(src.kept.size() == 1); // off as long as the cycle: refused
 }
 
+TEST_CASE("the skip slider makes a rule, moves its strength, and takes it out again")
+{
+    FakeFunctions src;
+    FunctionsPage d(src);
+    d.show();
+    auto *table = child<QTableWidget>(d, "functions");
+    auto *slider = child<QSlider>(d, "skip");
+    table->selectRow(0);
+    CHECK(slider->value() == 0);
+    CHECK(child<QLabel>(d, "skip_text")->text() == "Never");
+    slider->setValue(40);
+    slider->setValue(50);
+    REQUIRE(src.skipped.size() == 2);
+    CHECK(src.skipped[1] == std::pair<uint32_t, int>(src.rows[0].f.entry, 50));
+    CHECK(child<QLabel>(d, "skip_text")->text() == "50% of frames");
+    CHECK(child<QWidget>(d, "message")->isVisible());
+    table->selectRow(1); // another function: its own share, and nothing is asked
+    CHECK(slider->value() == 0);
+    table->selectRow(0);
+    CHECK(slider->value() == 50);
+    CHECK(src.skipped.size() == 2);
+    slider->setValue(0);
+    CHECK(src.skipped.back().second == 0);
+    table->selectRow(2); // called both ways: it can't be
+    CHECK_FALSE(slider->isEnabled());
+}
+
 TEST_CASE("a game with hundreds of functions fills and updates quickly")
 {
     FakeFunctions src;

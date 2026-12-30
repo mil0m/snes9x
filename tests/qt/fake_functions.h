@@ -91,6 +91,15 @@ struct FakeFunctions : FunctionSource
         kept.push_back({ entry, hotkey, start_off, note, every, for_frames });
         return {};
     }
+    std::vector<std::pair<uint32_t, int>> skipped; // each skip
+    std::string skip(uint32_t entry, int percent) override
+    {
+        skipped.push_back({ entry, percent });
+        for (auto &r : rows)
+            if (r.f.entry == entry)
+                r.skips = percent;
+        return {};
+    }
     void forget(uint32_t entry) override { forgotten.push_back(entry); }
 
     // Change a function (#60): the busy one has a line of each kind; ROM bytes live in `now`.

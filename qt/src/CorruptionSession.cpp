@@ -2,6 +2,7 @@
 #include <span>
 #include "corrupt/change_risk.h"
 #include "corrupt/function_repeat.h"
+#include "corrupt/skip_rule.h"
 #include "EmuConfig.hpp"
 #include "corrupt/hook.h"
 #include "corrupt/chips.h"
@@ -2767,6 +2768,12 @@ std::vector<FunctionRow> CorruptionSession::functions()
         for (auto &c : engine.recipe().changes)
             if (c.function == f.entry)
                 r.changes.push_back(c);
+        for (auto &rule : engine.recipe().rules)
+            if (rule.enabled && skips_function(rule, f.entry))
+            {
+                r.skips = std::max(1, int(std::lround(rule.intensity * 100)));
+                r.off = r.pending = false; // it comes and goes: the box would only flicker
+            }
         r.label = names.label(f.entry);
         if (auto n = names.mine.find(f.entry); n != names.mine.end())
             r.my_name = n->second;
@@ -2876,6 +2883,61 @@ void CorruptionSession::forgetSwitch(uint32_t entry)
     std::lock_guard lock(mutex);
     engine.remove_switch(entry);
     guard_dirty = true;
+}
+
+std::string CorruptionSession::skipFunction(uint32_t entry, int percent)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    auto &rules = engine.recipe().rules;
+    size_t i = 0;
+    while (i < rules.size() && !skips_function(rules[i], entry))
+        i++;
+    if (percent <= 0)
+    {
+        if (i == rules.size())
+            return {};
+        note("Removed rule " + rules[i].name);
+        engine.remove_rule(i);
+        rules_generation++;
+        return {};
+    }
+    double share = std::min(percent, 100) / 100.0;
+    if (i < rules.size())
+    {
+        engine.set_rule_enabled(i, true);
+        guard_dirty = true;
+        engine.set_rule_intensity(i, share);
+        return {};
+    }
+    for (auto &f : call_log.functions())
+        if (f.entry == entry)
+        {
+            if (!return_byte(f.type))
+                return "it's called both near and long";
+            if (entry >= rom.clean().size() || rom.locked_mask().is_hot(Target::ROM, entry))
+                return "that byte can't be changed";
+            std::string name = names.label(entry);
+            if (name.empty())
+            {
+                uint32_t at = rom_where.cpu_address(entry).value_or(entry);
+                char text[16];
+                std::snprintf(text, sizeof text, "$%02X:%04X", at >> 16 & 0xFF, at & 0xFFFF);
+                name = text;
+            }
+            Rule rule = skip_rule(entry, share, "skip " + name);
+            if (auto err = validate_rule(rule, memory))
+                return *err;
+            if (!has_recipe)
+                newRecipeLocked({});
+            engine.add_rule(rule);
+            rules_generation++;
+            guard_dirty = true; // a protected function lets its own skip rule in
+            note("Added rule " + rule.name);
+            return {};
+        }
+    return "no such function";
 }
 
 std::vector<ChangeOption> CorruptionSession::changeOptions(uint32_t entry)
@@ -3632,6 +3694,7 @@ void CorruptionSession::rebuildGuard()
     for (auto &[first, last] : stub_bytes(changed_by_you)) // a repeat's stub is the function's too (#97)
         for (uint32_t o = first; o <= last; o++)
             mask.add(Target::ROM, o);
+    leave_to_skips(mask, engine.recipe().rules); // (#105)
     if (const uint8_t *now = memory.data(Target::ROM))
     {
         auto fix = guard_cleanup(mask, own, rom.clean(), { now, size });

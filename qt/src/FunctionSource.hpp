@@ -28,6 +28,7 @@ struct FunctionRow
     bool guarded = false;               // other rules and paint leave it alone
     std::optional<corrupt::Protect> protect; // the recipe protects it
     std::vector<corrupt::Change> changes;    // the recipe's changes in it (#60)
+    int skips = 0;                      // a rule skips it in this share of the frames, in percent (#105)
 };
 
 // A finished try of a change (#78); ids grow, so a window can tell a new one from the last.
@@ -51,6 +52,9 @@ struct FunctionSource
     // A timer (#61): off for `for_frames` of every `every` frames (0, 0: none).
     virtual std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
                              uint32_t for_frames = 0) = 0;
+    // The game skips it in `percent` of its frames, others each time (#105): a rule in the recipe,
+    // whose strength that is. 0 takes the rule out. Error or empty.
+    virtual std::string skip(uint32_t /*entry*/, int /*percent*/) { return "it can't be skipped here"; }
     virtual void forget(uint32_t entry) = 0; // out of the recipe; the ROM stays as it is
     // Guard it from other rules and paint (deep: what it calls too), or stop; error or empty.
     virtual std::string protect(uint32_t entry, bool on, bool deep) = 0;

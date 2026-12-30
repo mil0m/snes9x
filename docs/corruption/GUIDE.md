@@ -1007,11 +1007,19 @@ library (*calls.<you>.json*), like the code map, so it carries over.
 **On a timer.** Tick **Timer** before **Keep in Recipe**: *off for 2 s every 10 s* turns it
 off and on by itself, counted from the start of the run. Short times make it flicker.
 
+**Skip.** Off is all or nothing. The **Skip** slider under the table makes the game miss the
+function only now and then: at 50% it runs in about half the frames, others each time. What it
+does slows down or gets unreliable: a story that loses every other letter, a jump that sometimes
+forgets to come down. The slider is the **Strength** of a rule in the recipe, so a pad, a trigger
+or the music can move it too (*Strength Map…*). All the way left takes the rule out.
+
 For chaos instead of picking: the rule type **Turn functions off** (ROM) turns random busy
 functions off when it fires; **Back on after** puts each one back after a while, so with a
 trigger every 10 s and 5 s here a different function is missing half the time. Starters:
 **Function roulette** (each press of button 1 turns one more off) and **Function flicker**
-(one off every 10 s, back 5 s later).
+(one off every 10 s, back 5 s later). **Skipped beats** skips a few busy ones in every frame,
+others each time. Some games can't miss certain functions even once: leave the crash guard on, it
+learns which ones after a few rollbacks.
 
 ## Changing how a function works
 

@@ -287,6 +287,8 @@ class CorruptionSession
     std::string keepSwitch(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
                            uint32_t for_frames = 0);
     void forgetSwitch(uint32_t entry);
+    // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
+    std::string skipFunction(uint32_t entry, int percent);
     // Guards and names (#58, #59). Protect guards a function's body (deep: and what it
     // calls) without changing it; setName writes your name for it to the library.
     std::string protectFunction(uint32_t entry, bool on, bool deep);

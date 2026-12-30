@@ -39,6 +39,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSpinBox>
+#include <QSlider>
 #include <QTableWidget>
 #include <QToolButton>
 #include <QTimer>
@@ -171,6 +172,7 @@ struct SessionFunctions : FunctionSource
     {
         return s.keepSwitch(entry, hotkey, start_off, note, every, for_frames);
     }
+    std::string skip(uint32_t entry, int percent) override { return s.skipFunction(entry, percent); }
     void forget(uint32_t entry) override { s.forgetSwitch(entry); }
     std::string protect(uint32_t entry, bool on, bool deep) override { return s.protectFunction(entry, on, deep); }
     std::string setName(uint32_t entry, const std::string &name) override { return s.setFunctionName(entry, name); }
@@ -790,10 +792,15 @@ void CorruptionDock::tour(const QString &dir)
             table->selectRow(0);
         if (auto protect = page->findChild<QCheckBox *>("protect"); protect && protect->isEnabled())
             protect->setChecked(true);
+        // Skipped in half its frames (#105): a rule, until the picture is taken.
+        if (auto skip = page->findChild<QSlider *>("skip"); skip && skip->isEnabled())
+            skip->setValue(50);
     });
     steps->push_back([=, this] {
         auto page = workshop->functionsPage();
         shot(workshop, "13-workshop-functions-selected");
+        if (auto skip = page->findChild<QSlider *>("skip"))
+            skip->setValue(0);
         if (auto change = page->findChild<QPushButton *>("change"); change && change->isEnabled())
             change->click();
     });

@@ -38,6 +38,10 @@
   [
    "10:31",
    "Characters: a page that finds everybody on the screen, with pictures, and makes them mirror you, stick to you or shiver. It found people in five games of six."
+  ],
+  [
+   "10:48",
+   "Skipped beats: a slider that makes the game miss a function now and then. One function in Final Fantasy 6 eats every other letter of the story."
   ]
  ],
  "entries": [
@@ -251,6 +255,49 @@
    "body": "## What it does\n\nA new page in the Workshop: **Characters**. Press **Who Is Here?** and a few seconds later there is a list of everyone on the screen, cut out of the picture, with *You* marked. Pick one, then:\n\n- **Steps With You**, **Mirrors You** or **Sticks to You**\n- **Holds Still** or **Trembles**, which also work on yourself\n\nEach press adds ordinary rules to the recipe. This is the game's own data, not a picture effect: the game really thinks they are standing there.\n\n## How it knows\n\nIt takes every number the game reads, over a thousand of them, moves each a little ahead of the game and unseen, and looks at which sprites end up exactly that much further along.\n\n## How it was tested\n\n| Game | Found |\n|---|---|\n| Goof Troop | the player, the man in the hat, the fish and its splash |\n| Zelda | Link and one other thing in his house |\n| Final Fantasy 6 | all three riders of the opening |\n| Lufia II | the villagers |\n| Pocky & Rocky | the player |\n| Fire Emblem 4 | nobody, since that scene is only talking portraits |\n\nThe clips were made from addresses it found, with my own test tool. In the app itself I ran it on Goof Troop's beach, which is the picture above.\n\n## What it can't do\n\n- The game reuses places. In the next room the rules act on whoever is kept there.\n- In games that scroll, you may be missing from the list yourself.\n- It doesn't find things drawn as background.",
    "ask": "Merge it?",
    "at": "10:31"
+  },
+  {
+   "id": "skipped-beats",
+   "kind": "rom",
+   "state": "works",
+   "title": "Skipped beats",
+   "say": "A function that misses some of its frames. In Final Fantasy 6 the story loses every other letter.",
+   "videos": [
+    [
+     "skip-letters.mp4",
+     "Final Fantasy 6 with one function skipped half the time. Clean on the left."
+    ],
+    [
+     "skip-ff6.mp4",
+     "Final Fantasy 6: three random functions skipped in every frame. The text stutters."
+    ],
+    [
+     "skip-pocky.mp4",
+     "Pocky & Rocky: the player and the ghosts turn invisible. Their shadows still come."
+    ],
+    [
+     "skip-lufia.mp4",
+     "Lufia II: the menu opens and then loses half of itself."
+    ],
+    [
+     "skip-zelda.mp4",
+     "Zelda: one function skipped half the time. The whole house shakes."
+    ],
+    [
+     "skip-goof.mp4",
+     "Goof Troop with eight a frame: too much of it."
+    ]
+   ],
+   "shots": [
+    [
+     "skip-window.png",
+     "The Skip slider in the app, under the table of functions."
+    ]
+   ],
+   "poster": "skip-letters.png",
+   "body": "## What it does\n\nTurning a function off is all or nothing. Now there is a **Skip** slider under the list of functions. At 50% the game misses that function in about half its frames, never the same ones.\n\nThe slider is the strength of a normal rule, so a pad button, a trigger or the drums can move it.\n\nThere is also a starter, **Skipped beats**, that skips a few random functions in every frame.\n\n## How it was tested\n\nI tried 119 functions one at a time on six games:\n\n| | Game kept moving | Moved and looked different |\n|---|---|---|\n| Turned off | 106 | 15 |\n| Skipped three frames of four | 118 | 20 |\n\nSo it breaks the game less and shows more.\n\nRandom functions in every frame is rougher. Without the crash guard, Lufia II always died and Zelda mostly did. With it, all six test runs lasted their two minutes, with at most 7 quick rollbacks at the start.\n\nThe clips are made with the guard off.\n\n## What it can't do\n\n- Many functions show nothing you'd notice, about four in five.\n- You have to find the good ones by trying.",
+   "ask": "Merge it?",
+   "at": "10:48"
   }
  ]
 }
