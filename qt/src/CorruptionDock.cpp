@@ -8,6 +8,7 @@
 #include "EmuConfig.hpp"
 #include "FindPage.hpp"
 #include "TriggersPage.hpp"
+#include "CastPage.hpp"
 #include "FunctionsPage.hpp"
 #include "GuideWindow.hpp"
 #include "MemoryViewer.hpp"
@@ -365,7 +366,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
 void CorruptionDock::openWorkshopAgain()
 {
     int page = app.config->corruption_workshop_page;
-    openWorkshop(page >= 0 && page <= int(WorkshopPage::Viewers) ? WorkshopPage(page) : WorkshopPage::Recipe);
+    openWorkshop(page >= 0 && page <= int(WorkshopPage::Cast) ? WorkshopPage(page) : WorkshopPage::Recipe);
 }
 
 void CorruptionDock::openGuide(const QString &section)
@@ -1044,6 +1045,35 @@ void CorruptionDock::tour(const QString &dir)
         CorruptionSession::get().setIntensity(1.0);
         CorruptionSession::get().setRuleEnabled(0, true);
         crowd->setViewers({});
+    });
+    // Who is on the screen (#104). With SNES9X_UI_TOUR_STATE, a saved state to look at: a title
+    // screen has nobody.
+    auto cast_click = [=, this](const char *name) {
+        auto b = workshop->castPage()->findChild<QPushButton *>(name);
+        if (b && b->isEnabled())
+            b->click();
+        return b && b->isEnabled();
+    };
+    steps->push_back([=, this] {
+        if (auto file = getenv("SNES9X_UI_TOUR_STATE"))
+            app.loadState(std::string(file));
+        openWorkshop(WorkshopPage::Cast);
+    });
+    steps->push_back([=, this] { cast_click("cast_look"); });
+    steps->push_back([=, this] { shot(workshop, "17n-workshop-characters-looking"); });
+    steps->push_back([] {});
+    steps->push_back([] {});
+    steps->push_back([] {});
+    steps->push_back([=, this] {
+        workshop->refresh();
+        auto state = CorruptionSession::get().castState();
+        log(QString("characters: %1, %2 found; %3").arg(state.looking ? "still looking" : "answered").arg(state.cast.size()).arg(qs(state.news)));
+        size_t rules = CorruptionSession::get().status().rules.size();
+        cast_click("cast_mirrors");
+        shot(workshop, "17o-workshop-characters");
+        log(QString("characters: %1 rules more").arg(CorruptionSession::get().status().rules.size() - rules));
+        while (CorruptionSession::get().status().rules.size() > rules)
+            CorruptionSession::get().removeRule(CorruptionSession::get().status().rules.size() - 1);
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

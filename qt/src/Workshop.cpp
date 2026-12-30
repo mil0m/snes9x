@@ -9,6 +9,7 @@
 #include "MemoryViewer.hpp"
 #include "SurvivorsPanel.hpp"
 #include "TriggersPage.hpp"
+#include "CastPage.hpp"
 #include "crowd/ViewersPage.hpp"
 #include "UiKit.hpp"
 #include "WorkshopPages.hpp"
@@ -146,6 +147,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "volume", tr("Sound"), tr("A mixing desk for the game's sound: pitch, echo, voices, and rules from any of them") },
         { "bolt", tr("Triggers"), tr("Names for what the game's memory says (Airborne, Nearly dead), for rules and strengths to follow") },
         { "users", tr("Viewers"), tr("The people watching your stream run the corruption: Twitch chat, votes, who may do what") },
+        { "device-gamepad", tr("Characters"), tr("Who is on the screen: make them copy you, hold still, tremble") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -219,7 +221,9 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     stack->addWidget(scrolling(triggers, stack));
     viewers = new ViewersPage(control.viewers());
     stack->addWidget(scrolling(viewers, stack));
-    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers, viewers };
+    cast = new CastPage(control);
+    stack->addWidget(scrolling(cast, stack));
+    text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers, viewers, cast };
     layout->addWidget(stack, 1);
 
     functions->onShowInRom = [this](uint32_t first, uint32_t last) {
@@ -227,6 +231,11 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         memory->showRange(corrupt::Target::ROM, first, last, "functions");
     };
     find->makeRule = [&actions](const corrupt::Rule &rule) { actions.addRule(rule, tr("Add Rule")); };
+    cast->makeRule = find->makeRule;
+    cast->onShowInMemory = [this](uint32_t first, uint32_t last) {
+        showPage(WorkshopPage::Memory);
+        memory->showRange(corrupt::Target::WRAM, first, last);
+    };
     find->onShowInMemory = [this](uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::WRAM, first, last);
@@ -279,6 +288,7 @@ void Workshop::refresh()
     case WorkshopPage::Sound: sound->refresh(status); break;
     case WorkshopPage::Triggers: triggers->refresh(status); break;
     case WorkshopPage::Viewers: viewers->refresh(); break;
+    case WorkshopPage::Cast: cast->refresh(status); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }

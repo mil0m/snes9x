@@ -246,3 +246,38 @@ copies. But the app can press the buttons itself, as the still-screen check does
 - It found the positions in Pocky & Rocky (sixteenths of a pixel, two bytes) and Lufia II too; those
   aren't checked against a known address, but following them does what it should.
 - FF6 and FE4 never got out of their stories in the moments tried, so they aren't measured.
+
+## #104 Characters
+
+In #102's clips, the best was not the picture leaning. It was somebody else in the game copying
+the player. That needs their address too, and the game knows it: move the right byte and its
+sprites move by just as much.
+
+- **Try every byte the game reads in a frame** (1,200 to 4,300), from one instant, unseen: nudge
+  it by 5 pixels, play 4 frames, compare the sprite table. Four frames, because a copy made for
+  drawing is written over by then.
+- **Sixteen at a time, halved** when something happened, since most bytes move no sprite.
+- **Then the other way**, by another amount. Both right means sure. One way only is a wall.
+- **Plain rules come out of it**, so nothing new can go wrong later, and they can be edited.
+
+### How it went (2026-12-30)
+
+`corrupt-smoke --cast`, three moments a game:
+
+| Game | Found | Time |
+|---|---|---|
+| Goof Troop | the player, the man in the hat, the jumping fish and its splash | 0.5 to 1.6 s |
+| Zelda | Link and one other thing in his house | 1.4 to 1.8 s |
+| FF6 | all three riders of the opening | 0.8 to 1 s |
+| Lufia II | the villagers | 1.9 to 2.2 s |
+| Pocky & Rocky | the player, in sixteenths of a pixel | 0.4 to 0.8 s |
+| FE4 | nobody: talking portraits only | 0.7 to 0.8 s |
+
+- **Batches of neighbours missed people.** One of a character's own bytes switched it off, and
+  the batch showed nothing. Dealing the bytes out like cards fixed it.
+- **A wall hid places**, which a unit test caught before a game did. Whoever lacks one of the two
+  gets a second look, the other way first.
+- **The app was several times slower than the measurement**, because the tracer watches every
+  instruction there. It rests while frames are played unseen now, which also helps the
+  still-screen check.
+- In the app on Goof Troop's beach: three found, the player known, and Mirrors You added its two rules.

@@ -99,6 +99,7 @@
 #include "corrupt/hook.h"
 #include "corrupt/core_sound.h"
 #include "corrupt/picture_chip.h"
+#include "corrupt/cast_probe.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/recipe_json.h"
@@ -4723,6 +4724,59 @@ int run_steer(int frames, int tries)
     return 0;
 }
 
+// Who is on the screen (#104), at `tries` moments `frames` frames apart of a pseudo-player's play.
+int run_cast(int frames, int tries)
+{
+    PseudoPlayer p(getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100);
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    for (int n = 0, i = 0; n < tries; n++)
+    {
+        for (int until = lead + n * frames; i < until; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+        if (const char *dir = getenv("CORRUPT_STEER_PNG"))
+        {
+            Picture pic;
+            access.picture(pic, false);
+            headless::write_png(std::string(dir) + "/" + std::to_string(n + 1) + ".png", pic);
+        }
+        if (const char *dir = getenv("CORRUPT_STATE_OUT")) // for the app: SNES9X_UI_TOUR_STATE
+        {
+            auto state = access.save_state();
+            std::ofstream(std::string(dir) + "/" + std::to_string(n + 1) + ".state", std::ios::binary)
+                .write(reinterpret_cast<const char *>(state.data()), std::streamsize(state.size()));
+        }
+        auto candidates = access.reads_ahead(3);
+        auto t = std::chrono::steady_clock::now();
+        CastProbe r;
+        std::span<uint8_t> ram(Memory.RAM, memory.size(Target::WRAM));
+        std::vector<uint8_t> before(ram.begin(), ram.end());
+        r.start(access, candidates, ram.size());
+        while (!r.step(access, ram, SnesCoreAccess::sprite_table, {}, 40))
+            ;
+        if (!std::equal(ram.begin(), ram.end(), before.begin()))
+            printf("WORK RAM DIFFERS AFTER\n");
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+        printf("cast %d  %zu read, %zu movers, %zu in the cast, %.0f ms\n", n + 1, candidates.size(), r.movers.size(),
+               r.cast.size(), ms);
+        for (auto &c : r.cast)
+        {
+            printf("   %2zu sprites at %d,%d  x", c.sprites.size(), c.left, c.top);
+            for (auto &m : c.x)
+                printf(" $%05X%s", m.offset, (std::string(m.width == 2 ? "w" : "") + (m.sure ? "" : "?")).c_str());
+            printf("  y");
+            for (auto &m : c.y)
+                printf(" $%05X%s", m.offset, (std::string(m.width == 2 ? "w" : "") + (m.sure ? "" : "?")).c_str());
+            printf("\n");
+        }
+    }
+    return 0;
+}
+
 int run_find(int frames, int every, int targets, bool bits = false)
 {
     auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
@@ -6380,6 +6434,8 @@ int main(int argc, char **argv)
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--steer")
         return run_steer(frames, argc > 6 ? atoi(argv[6]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--cast")
+        return run_cast(frames, argc > 6 ? atoi(argv[6]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--find-bits")
         return run_find(frames, argc > 6 ? atoi(argv[6]) : 120, argc > 7 ? atoi(argv[7]) : 200, true);
     if (argc > 5 && std::string(argv[5]) == "--gate")

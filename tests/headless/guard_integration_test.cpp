@@ -788,6 +788,27 @@ TEST_SUITE("ROM corruption in the real core")
         tracer.stop();
     }
 
+    TEST_CASE("a resting tracer learns nothing, and learns again after (#104)")
+    {
+        Harness h(testrom::Crash::None, one(Rule{}), PolicyKind::Skip);
+        h.engine.set_active(false);
+        CodeMap map(Memory.CalculatedSize);
+        RomTracer tracer;
+        REQUIRE(tracer.start(map));
+        auto known = [&] { return std::count_if(map.data(), map.data() + map.size(), [](uint8_t f) { return f != 0; }); };
+        tracer.rest(true);
+        h.run(10);
+        CHECK(known() == 0);
+        CHECK(tracer.tracing());
+        tracer.rest(false);
+        tracer.rest(false); // twice does nothing
+        h.run(10);
+        CHECK(known() > 0);
+        tracer.stop();
+        h.run(10);
+        CHECK(alive(h));
+    }
+
     // Learns a code map from the clean game, then runs `rule` as a classic run aimed with it.
     struct Aimed
     {

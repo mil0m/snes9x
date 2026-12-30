@@ -606,6 +606,35 @@ void SnesCoreAccess::run_unseen_frame(bool draw)
     S9xMainLoop();
 }
 
+std::vector<uint32_t> SnesCoreAccess::reads_ahead(int frames)
+{
+    std::vector<uint32_t> out;
+    std::vector<uint8_t> state;
+    if (!save_state_into(state))
+        return out;
+    std::vector<uint32_t> reads(sizeof(Memory.RAM), 0);
+    begin_unseen();
+    S9xWramReads = reads.data();
+    for (int f = 0; f < frames; f++)
+        run_unseen_frame(false);
+    S9xWramReads = nullptr;
+    load_state(state);
+    end_unseen();
+    for (uint32_t o = 0; o < reads.size(); o++)
+        if (reads[o])
+            out.push_back(o);
+    return out;
+}
+
+std::array<int, 4> SnesCoreAccess::sprite_sizes()
+{
+    static constexpr std::array<int, 4> kSizes[8] = { { 8, 8, 16, 16 },   { 8, 8, 32, 32 },   { 8, 8, 64, 64 },   { 16, 16, 32, 32 },
+                                                      { 16, 16, 64, 64 }, { 32, 32, 64, 64 }, { 16, 32, 32, 64 }, { 16, 32, 32, 32 } };
+    return kSizes[PPU.OBJSizeSelect & 7];
+}
+
+std::span<const uint8_t> SnesCoreAccess::sprite_table() { return { PPU.OAMData, sizeof(PPU.OAMData) }; }
+
 std::vector<Note> SnesCoreAccess::notes_waiting() { return waiting_notes(); }
 void SnesCoreAccess::set_notes_waiting(std::vector<Note> notes) { waiting_notes() = std::move(notes); }
 
@@ -1045,6 +1074,22 @@ bool RomTracer::state_in_play(uint32_t address)
 void RomTracer::forget_state_reads()
 {
     std::fill(rom_trace::state_read_at.begin(), rom_trace::state_read_at.end(), 0u);
+}
+
+void RomTracer::rest(bool on)
+{
+    if (!mine)
+        return;
+    if (on)
+    {
+        rom_trace::unwrap();
+        S9xRomFlags = nullptr;
+    }
+    else if (!rom_trace::installed)
+    {
+        rom_trace::wrap();
+        S9xRomFlags = rom_trace::flags;
+    }
 }
 
 void RomTracer::note_jumps(bool on)

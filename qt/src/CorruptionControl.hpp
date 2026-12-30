@@ -8,6 +8,8 @@
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
 #include "corrupt/sound_chip.h"
+#include "corrupt/cast_rules.h"
+#include "corrupt/picture.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 
@@ -125,6 +127,23 @@ struct FindState
     bool steering = false;  // the d-pad is being tried, unseen (#103)
     std::string steer_news; // what came of it, until the next answer
     bool steer_failed = false;
+};
+
+// Who is on the screen (#104), as the Characters page shows it.
+struct CastLook
+{
+    bool you = false;
+    int sprites = 0;
+    corrupt::Picture picture; // cut out of the screen as it was; may be empty
+    std::vector<corrupt::Mover> x, y;
+};
+struct CastState
+{
+    bool looking = false;
+    double done = 0; // 0 to 1
+    unsigned looks = 0; // how many times it has looked: the list is another one
+    std::string news;
+    std::vector<CastLook> cast;
 };
 
 // One of the game's memory triggers and what it reads now (UX-25).
@@ -260,6 +279,12 @@ class CorruptionControl
     // Keeps the places that move with the d-pad (#103): the buttons are held for a moment ahead,
     // unseen, and everything is put back. The answer comes with findState, soon after.
     virtual std::string findSteered(corrupt::SteerAxis, int /*width*/) { return "No game loaded"; }
+    // Who is on the screen and where the game keeps them (#104). Looking goes on for a second or
+    // two while the game plays; castState says how far it is. castDo adds the rules that make
+    // one of them do something, and says which: errors or empty.
+    virtual CastState castState() { return {}; }
+    virtual std::string castLook() { return "No game loaded"; }
+    virtual std::string castDo(size_t /*who*/, corrupt::CastDo) { return "No game loaded"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}
     // Writes a value to a place once, to check it is the right one. Nothing is kept. `bit`: of

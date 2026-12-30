@@ -33,6 +33,11 @@ class SnesCoreAccess : public CoreAccess
     bool load_state(const std::vector<uint8_t> &state) override;
     FrameSignals sample() override;
     bool picture(Picture &out, bool thumbnail) override;
+    // The bytes of work RAM the game reads in its next `frames`, played unseen and put back.
+    std::vector<uint32_t> reads_ahead(int frames);
+    // The sizes sprites have now, in pixels: across and down, small then large (#104).
+    static std::array<int, 4> sprite_sizes();
+    static std::span<const uint8_t> sprite_table(); // its 544 bytes
     void reset_console() override; // S9xReset, then re-arms the reset watch (the ROM may have changed)
     // Test before applying (#52): frames run with nothing drawn (which also makes them
     // faster), the WRAM counters off, and the reset watch's count, the frameskip choice and
@@ -142,6 +147,9 @@ class RomTracer
     // Stops and resumes noting indirect jumps and calls, for frames that aren't real (a run
     // ahead, #52): a rejected change's jumps would teach it garbage tables.
     void note_jumps(bool on);
+    // Out of the way altogether (true) and back (false), for many frames that aren't real:
+    // watching every instruction makes a frame several times slower (#104).
+    void rest(bool on);
     // Indirect jumps and the ROM data reads just before each, for finding script engines
     // (#43); null stops. Values are taken from `clean` (the clean ROM, sized like the ROM; any
     // other size notes nothing), never the live ROM a rule may have changed. note_jumps(false)

@@ -21,6 +21,7 @@
 #include "corrupt/instant_revert.h"
 #include "corrupt/spread_test.h"
 #include "corrupt/test_ahead.h"
+#include "corrupt/cast_probe.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"
@@ -34,6 +35,7 @@
 #include <filesystem>
 #include <functional>
 #include <array>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -241,6 +243,9 @@ class CorruptionSession
     std::string findStart(int width);
     std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width);
     std::string findSteered(corrupt::SteerAxis axis, int width);
+    CastState castState();
+    std::string castLook();
+    std::string castDo(size_t who, corrupt::CastDo what);
     bool findUndo();
     void findStop();
     std::string findSet(uint32_t offset, int bit, uint32_t value);
@@ -365,6 +370,15 @@ class CorruptionSession
     corrupt::ValueSearch finder; // #89
     void steer(corrupt::SteerAxis axis, int width); // on the emulation thread
     bool steering = false;    // asked, not answered yet
+    // Who is on the screen (#104): looked for a little in each frame.
+    void castStep(std::chrono::milliseconds time); // on the emulation thread, with the lock
+    corrupt::CastProbe cast_probe;
+    bool cast_asked = false, cast_posted = false;
+    std::vector<uint32_t> cast_you; // the places that move with the d-pad
+    corrupt::Picture cast_picture;
+    std::array<int, 4> cast_sizes{};
+    CastState cast_state;
+    std::vector<corrupt::CastMember> cast;
     std::string steer_news;
     bool steer_failed = false;
     corrupt::SoundNow sound_seen;     // the Sound page's meters: the loudest since it last looked

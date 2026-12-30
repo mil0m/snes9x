@@ -68,6 +68,9 @@ class SessionControl : public CorruptionControl
     std::string findStart(int width) override;
     std::string findAnswer(corrupt::ValueTest test, uint32_t number, int width) override;
     std::string findSteered(corrupt::SteerAxis axis, int width) override;
+    CastState castState() override;
+    std::string castLook() override;
+    std::string castDo(size_t who, corrupt::CastDo what) override;
     bool findUndo() override;
     void findStop() override;
     std::string findSet(uint32_t offset, int bit, uint32_t value) override;

@@ -243,6 +243,8 @@ void CorruptionSession::betweenFrames()
             if (set.first >= out.restored_frame)
                 recorded.write(Target::SOUND, at, set.second);
     }
+    if (cast_asked)
+        castStep(std::chrono::milliseconds(9)); // of a frame's 16
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -398,9 +400,11 @@ void CorruptionSession::aside(const std::function<void()> &play)
     bool tracing = tracer.tracing();
     if (tracing)
         tracer.note_jumps(false);
+    tracer.rest(true);
     probing = true;
     recorder.hold(true);
     play();
+    tracer.rest(false);
     probing = false;
     recorder.hold(false);
     recorder.accept(access.timeline()); // everything is as it was
@@ -542,6 +546,10 @@ void CorruptionSession::gameLoaded()
     game = current_game();
     clear_chips(memory); // the lens of the game before (#88)
     finder.clear();        // and the search in it (#89)
+    cast_probe.stop();     // and who was on its screen (#104)
+    cast_asked = false;
+    cast.clear();
+    cast_state = { .looks = cast_state.looks + 1 };
     sound_sets.clear();
     recorder.reset();
     player.stop();
@@ -2066,6 +2074,124 @@ void CorruptionSession::steer(SteerAxis axis, int width)
                      "little, unseen. Check it with Set Now, or try again somewhere with room to walk both ways.";
     else if (left)
         steer_news = "These move with you, but none stayed where it was put: they may all be copies.";
+}
+
+CastState CorruptionSession::castState()
+{
+    std::unique_lock lock(mutex);
+    if (cast_asked && !cast_posted && is_paused && is_paused() && on_emulation)
+    {
+        // Between frames never comes while the game is paused: looked at from here, a bit each time.
+        cast_posted = true;
+        lock.unlock();
+        on_emulation([this] {
+            FrameGate::Frame frame(gate);
+            std::lock_guard inner(mutex);
+            cast_posted = false;
+            if (cast_asked)
+                castStep(std::chrono::milliseconds(80));
+        });
+        lock.lock();
+    }
+    return cast_state;
+}
+
+std::string CorruptionSession::castLook()
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (cast_asked)
+        return {};
+    cast_probe.stop();
+    cast_asked = true;
+    cast_state.looking = true;
+    cast_state.done = 0;
+    cast_state.news.clear();
+    return {};
+}
+
+void CorruptionSession::castStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> flags{ code_map.mine().data(), code_map.mine().size() };
+    std::span<uint8_t> ram{ Memory.RAM, memory.size(Target::WRAM) };
+    bool ok = true, done = false;
+    if (!cast_probe.looking())
+    {
+        if (!access.picture(cast_picture, false))
+            cast_picture = {};
+        cast_sizes = SnesCoreAccess::sprite_sizes();
+        aside([&] {
+            std::vector<uint8_t> before(flags.begin(), flags.end());
+            auto reads = access.reads_ahead(3);
+            std::copy(before.begin(), before.end(), flags.begin());
+            cast_you.clear();
+            for (auto &s : SteerProbe().press(access, ram, flags).found)
+                cast_you.push_back(s.offset);
+            ok = cast_probe.start(access, reads, ram.size());
+        });
+    }
+    else
+        aside([&] {
+            auto until = std::chrono::steady_clock::now() + time;
+            while (!done && std::chrono::steady_clock::now() < until)
+                done = cast_probe.step(access, ram, SnesCoreAccess::sprite_table, flags, 16);
+        });
+    cast_state.done = cast_probe.done();
+    if (ok && !done)
+        return;
+    cast_asked = cast_state.looking = false;
+    cast_state.looks++;
+    cast = cast_probe.cast;
+    cast_state.cast.clear();
+    size_t yours = 0;
+    for (auto &c : cast)
+    {
+        CastLook look;
+        look.sprites = int(c.sprites.size());
+        look.x = c.x, look.y = c.y;
+        for (auto *places : { &c.x, &c.y })
+            for (auto &m : *places)
+                look.you |= std::find(cast_you.begin(), cast_you.end(), m.offset) != cast_you.end();
+        yours += look.you;
+        look.picture = cut_out(cast_picture, cast_probe.still_sprites(), c.sprites, cast_sizes);
+        cast_state.cast.push_back(std::move(look));
+    }
+    cast_state.news = !ok            ? "The game's state couldn't be saved just now. Try again."
+                      : cast.empty() ? "Nobody found. Characters are found by moving their sprites a little: this scene may "
+                                       "have none, or draw them another way."
+                      : yours == 0   ? "None of them moved with the d-pad, so it isn't known which one is you. Look again "
+                                       "where you can walk."
+                                     : "";
+    cast_probe.stop();
+}
+
+std::string CorruptionSession::castDo(size_t who, CastDo what)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return "load or start a recipe first";
+    if (who >= cast.size())
+        return "Look again: they are gone from the list";
+    const CastMember *you = nullptr;
+    for (size_t i = 0; i < cast.size() && i < cast_state.cast.size() && !you; i++)
+        if (cast_state.cast[i].you)
+            you = &cast[i];
+    std::string name = cast_state.cast[who].you ? "you" : "character " + std::to_string(who + 1);
+    auto rules = cast_rules(what, cast[who], you, name);
+    if (rules.empty())
+        return you || !cast_needs_you(what) ? "The two are kept in ways that don't fit together"
+                                            : "It isn't known which one is you. Look again where you can walk.";
+    for (auto &r : rules)
+        if (auto err = validate_rule(r, memory))
+            return *err;
+    for (auto &r : rules)
+        engine.add_rule(r);
+    rules_generation++;
+    note("Added " + std::to_string(rules.size()) + (rules.size() == 1 ? " rule: " : " rules: ") + rules.front().name);
+    return {};
 }
 
 bool CorruptionSession::findUndo()

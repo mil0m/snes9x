@@ -648,6 +648,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-30-spree-plan`; GUIDE "On the beat"; QA 98.
 - Gotchas: a note is heard by the rule at the next frame's start, up to 17 ms later. No save state holds the notes waiting for that frame: a run ahead takes them along (`notes_go_unseen`, `CoreAccess::notes_waiting`), a rollback may miss or repeat one frame's. A game that restarts a held note all the time counts each.
 
+**Characters (#104)** - who is on the screen, with a picture of each and the places in work RAM that hold their position; one press makes one of them copy you, hold still or tremble. Workshop page *Characters*.
+- Code: `corrupt/cast_probe.cpp` (`CastProbe`: every byte the game reads (`SnesCoreAccess::reads_ahead`) nudged by 5 pixels from one instant, unseen, sixteen at a time and halved; a place counts when some sprites are exactly that much further 4 frames later and the rest stayed; then the other way by 3 (`sure`); words too, in sixteenths; `cut_out` for the pictures). `corrupt/cast_rules.cpp` (`cast_rules`: ordinary rules, `follow` (#102), freeze, add). Session: `castLook`, `castStep` (9 ms of each frame; while paused from the page's own asking), `castDo`. `RomTracer::rest` while playing unseen. Page: `qt/src/CastPage.*`.
+- Tests: `cast_probe_test.cpp` ("cast probe", "cast rules"), `cast_page_test.cpp`, `guard_integration_test.cpp` ("a resting tracer"); the tour's `17n` and `17o` (`SNES9X_UI_TOUR_STATE=<saved state>` for a scene with somebody in it).
+- Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --cast [moments]` (`CORRUPT_STEER_PNG`, `CORRUPT_STATE_OUT` folders).
+- Docs: `2026-12-30-spree-plan`; GUIDE "Characters"; QA 102.
+- Gotchas: a scrolling camera follows the player, so nudging the player moves everything and it may not be listed. Nobody is found where characters aren't sprites. Slots are reused by the game.
+
 **Where am I? (#103)** - one press finds where the game keeps the player's position. *Moves Left and Right* and *Moves Up and Down* on the Find page, and *Follow It…* to make a rule of it.
 - Code: `corrupt/steer_probe.cpp` (`SteerProbe::press`: each way of the d-pad held 24 frames, unseen, from one instant, against nothing pressed; what goes on and on one way with one button and back with the other; then each place nudged, and how many others follow). `ValueSearch::only` takes the answer. Session: `findSteered` posts to the emulation thread (`on_emulation`, also while paused), `steer`, `aside` (shared with the still-screen check).
 - Tests: `steer_probe_test.cpp`, `value_search_test.cpp` ("only"), `find_page_test.cpp`; the tour's `17h2`.

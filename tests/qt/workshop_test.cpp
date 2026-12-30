@@ -83,16 +83,16 @@ struct Fixture
 
 TEST_SUITE("workshop")
 {
-    TEST_CASE("twelve pages in the sidebar; showPage switches to one")
+    TEST_CASE("thirteen pages in the sidebar; showPage switches to one")
     {
         Fixture f;
         auto sidebar = child<QListWidget>(f.workshop, "workshop_pages");
-        REQUIRE(sidebar->count() == 12);
+        REQUIRE(sidebar->count() == 13);
         QStringList names;
         for (int i = 0; i < sidebar->count(); i++)
             names << sidebar->item(i)->text();
         CHECK(names == QStringList{ "Recipe", "Functions", "Memory", "ROM", "Safety", "Sharing", "Moments", "Explored",
-                                    "Find", "Sound", "Triggers", "Viewers" });
+                                    "Find", "Sound", "Triggers", "Viewers", "Characters" });
         CHECK(f.workshop.page() == WorkshopPage::Recipe);
         f.workshop.showPage(WorkshopPage::Safety);
         CHECK(f.workshop.page() == WorkshopPage::Safety);
@@ -462,7 +462,7 @@ TEST_SUITE("workshop")
                                     "mikael", "2026-11-04 21:13:05", "", 14.2, {} } };
         for (auto page : { WorkshopPage::Recipe, WorkshopPage::Functions, WorkshopPage::Memory, WorkshopPage::Rom,
                            WorkshopPage::Safety, WorkshopPage::Sharing, WorkshopPage::Moments,
-                           WorkshopPage::Explored, WorkshopPage::Find, WorkshopPage::Triggers, WorkshopPage::Viewers })
+                           WorkshopPage::Explored, WorkshopPage::Find, WorkshopPage::Triggers, WorkshopPage::Viewers, WorkshopPage::Cast })
         {
             f.workshop.showPage(page);
             f.workshop.refresh();
@@ -718,7 +718,7 @@ TEST_CASE("the Workshop can be made narrow: no page needs more than about 900 px
     f.workshop.show();
     for (auto page : { WorkshopPage::Recipe, WorkshopPage::Functions, WorkshopPage::Memory, WorkshopPage::Rom,
                        WorkshopPage::Safety, WorkshopPage::Sharing, WorkshopPage::Moments,
-                           WorkshopPage::Explored, WorkshopPage::Find, WorkshopPage::Triggers, WorkshopPage::Viewers })
+                           WorkshopPage::Explored, WorkshopPage::Find, WorkshopPage::Triggers, WorkshopPage::Viewers, WorkshopPage::Cast })
     {
         f.workshop.showPage(page);
         QApplication::processEvents();

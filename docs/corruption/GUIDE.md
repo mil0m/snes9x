@@ -425,6 +425,28 @@ position leans the picture, your height bends the music, or another character wa
 Picking it sets the rule to every frame and the same bytes every time, which is what following
 needs. A character's place is often two bytes, or a byte for the pixel with a finer one before it.
 
+### Characters: who is on the screen
+
+The Workshop's **Characters** page finds everybody on the screen. Press **Who Is Here?** and it
+moves the game's numbers a little, one after the other, unseen, and sees whose sprites come
+along. A few seconds later there is a list with their pictures, and which one is you.
+
+Pick one and press what it should do:
+
+- **Steps With You** goes where you go, step for step, from where it stands.
+- **Mirrors You** does the same with left and right swapped.
+- **Sticks to You** stands where you stand.
+- **Holds Still** never leaves the spot. **Trembles** can't stand still. Both work on you too.
+
+Each press adds ordinary rules to the recipe (one for across, one for down), so you can change,
+switch off or share them like any other.
+
+- **Look where you can walk.** That is how it knows which one is you.
+- **A place belongs to whoever the game puts there.** In the next room it may be somebody else:
+  that is half the fun, or look again.
+- Portraits, menus and things drawn as background aren't characters. In a game that scrolls, you
+  may be missing yourself, because moving you moves the picture instead.
+
 ### Picking bytes by what the game does with them
 
 For work RAM, **Aim** in the rule editor has five boxes. Tick some and the rule picks only bytes

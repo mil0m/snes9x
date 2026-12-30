@@ -1598,3 +1598,17 @@ Any game, standing where you can walk. Workshop, **Find**.
    - [ ] The rule editor opens with the picture's lean, and the picture leans as you walk.
 4. Do 1 with the game paused in the app, and in a text box of the game.
    - [ ] Paused in the app it still answers. In the text box it says it found nothing, and why.
+
+## 102. Characters (#104)
+Goof Troop, first beach (or any scene with people in it). Workshop, **Characters**.
+1. **Who Is Here?** and keep playing.
+   - [ ] A percentage counts up, the game plays on without a stutter you'd mind, no odd sounds.
+   - [ ] The list shows the right pictures, and *You* is you.
+2. Pick the man in the hat, **Mirrors You**, **Corrupt**, walk about.
+   - [ ] He walks as your mirror image. The recipe has two more rules, named for it.
+3. **Holds Still** on yourself.
+   - [ ] You can't leave the spot.
+4. Pause the game in the app and look again.
+   - [ ] It still finishes.
+5. Go to another room.
+   - [ ] The rules act on whoever is kept there now, or nobody. Looking again gives the new people.

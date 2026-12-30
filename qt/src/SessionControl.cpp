@@ -128,6 +128,9 @@ std::string SessionControl::findAnswer(ValueTest test, uint32_t number, int widt
     return session().findAnswer(test, number, width);
 }
 std::string SessionControl::findSteered(SteerAxis axis, int width) { return session().findSteered(axis, width); }
+CastState SessionControl::castState() { return session().castState(); }
+std::string SessionControl::castLook() { return session().castLook(); }
+std::string SessionControl::castDo(size_t who, CastDo what) { return session().castDo(who, what); }
 bool SessionControl::findUndo() { return session().findUndo(); }
 void SessionControl::findStop() { session().findStop(); }
 std::string SessionControl::findSet(uint32_t offset, int bit, uint32_t value) { return session().findSet(offset, bit, value); }

@@ -19,6 +19,7 @@ class SafetyPage;
 class SharingPage;
 class MomentsPage;
 class ExploredPage;
+class CastPage;
 class FindPage;
 class SoundPage;
 class TriggersPage;
@@ -49,6 +50,7 @@ class Workshop : public QWidget
     MomentsPage *momentsPage() const { return moments; }
     ExploredPage *exploredPage() const { return explored; }
     FindPage *findPage() const { return find; }
+    CastPage *castPage() const { return cast; }
     SoundPage *soundPage() const { return sound; }
     TriggersPage *triggersPage() const { return triggers; }
     ViewersPage *viewersPage() const { return viewers; }
@@ -93,6 +95,7 @@ class Workshop : public QWidget
     MomentsPage *moments;
     ExploredPage *explored;
     FindPage *find;
+    CastPage *cast;
     SoundPage *sound;
     TriggersPage *triggers;
     ViewersPage *viewers;

@@ -350,6 +350,22 @@ TEST_SUITE("follow")
         CHECK(g.at(0x21) == 0x01);
     }
 
+    TEST_CASE("a place of two bytes is one number, wherever the pick fell")
+    {
+        Followed f;
+        f.op.follow = FollowHow::Moves;
+        f.op.amount = 16; // pixels to sixteenths
+        auto &ram = f.mem.of(Target::WRAM);
+        ram[0x30] = 0xF8, ram[0x31] = 0x02;
+        for (int v : { 10, 11 })
+        {
+            ram[0x100] = uint8_t(v);
+            apply_op(f.op, f.state, f.mem, { Target::WRAM, 0x30, 0x31 }, { 0x31 }, f.rng);
+        }
+        CHECK(f.at(0x30) == 0x08);
+        CHECK(f.at(0x31) == 0x03);
+    }
+
     TEST_CASE("what can't work is said")
     {
         FakeMemory mem;

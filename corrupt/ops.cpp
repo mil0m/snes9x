@@ -275,9 +275,12 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
             return op.width == 2 ? v | mem.read(of, at + 1) << 8 : v;
         };
         const int now = word(op.from->target, op.from->first);
+        // A place of just two bytes is one number, wherever the pick fell.
+        const bool number = range.length() == 2 && (op.follow == FollowHow::Moves || (op.follow == FollowHow::Same && op.width == 2));
+        const std::vector<uint32_t> places = number ? std::vector<uint32_t>{ range.first } : addresses;
         if (op.follow == FollowHow::Same)
         {
-            for (auto p : addresses)
+            for (auto p : places)
                 for (int i = 0; i < op.width && p + uint32_t(i) <= range.last; i++)
                     w.put(t, p + uint32_t(i), uint8_t(now >> (8 * i)));
             break;
@@ -293,10 +296,10 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
             int by = int(f.owed);
             f.owed -= by;
             if (by)
-                for (auto p : addresses)
+                for (auto p : places)
                 {
-                    bool two = op.width == 2 && p < range.last;
-                    int v = (two ? word(t, p) : mem.read(t, p)) + by;
+                    bool two = number || (op.width == 2 && p < range.last);
+                    int v = (mem.read(t, p) | (two ? mem.read(t, p + 1) << 8 : 0)) + by;
                     w.put(t, p, uint8_t(v));
                     if (two)
                         w.put(t, p + 1, uint8_t(v >> 8));
