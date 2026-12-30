@@ -594,6 +594,7 @@ void SnesCoreAccess::begin_unseen()
     before_unseen.writes = S9xWramWrites;
     S9xWramReads = S9xWramWrites = nullptr;
     S9xSetSoundUnheard(TRUE);
+    notes_go_unseen();
     unseen_now = true;
 }
 
@@ -604,6 +605,9 @@ void SnesCoreAccess::run_unseen_frame(bool draw)
     IPPU.RenderThisFrame = draw ? TRUE : FALSE;
     S9xMainLoop();
 }
+
+std::vector<Note> SnesCoreAccess::notes_waiting() { return waiting_notes(); }
+void SnesCoreAccess::set_notes_waiting(std::vector<Note> notes) { waiting_notes() = std::move(notes); }
 
 void SnesCoreAccess::end_unseen()
 {

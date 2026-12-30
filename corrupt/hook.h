@@ -24,3 +24,8 @@ extern unsigned char (*S9xCorruptDrawHook)(unsigned char before);
 // sample leaves a chip: it may change the sample, and returns 1 to keep it from the speakers
 // (it came from the second chip, not the game's). It changes nothing of the game's chip.
 extern unsigned char (*S9xCorruptSoundHook)(int clocks, int *left, int *right);
+
+// The fourth hook (#99, notes): apu.cpp defines the pointer, SPC_DSP.cpp calls it as a chip starts a
+// note, with the chip (the game's, or the second one), the voice (0..7) and the instrument it
+// plays. It only listens.
+extern void (*S9xCorruptNoteHook)(const void *chip, int voice, int instrument);

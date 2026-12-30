@@ -17,7 +17,28 @@ enum class TriggerType
     EveryFrames,    // fire on every multiple of `every`
     ChancePerFrame, // fire with probability `chance` each frame
     Hotkey,         // fire on the frame hotkey `hotkey` (1-9) is pressed
+    Note,           // fire as the game's music or sounds start a note (#99)
     AtLoad,         // fire once when the run starts, before frame 1 (frame 0): classic ROM corruption
+};
+
+// A note the game's sound chip started: one of its eight voices (0..7) and the number of the
+// instrument it plays, as the game counts them.
+struct Note
+{
+    uint8_t voice = 0;
+    uint8_t instrument = 0;
+    bool operator==(const Note &) const = default;
+};
+// Which notes count (#99).
+struct NoteFilter
+{
+    int voice = 0;       // 1..8; 0: any
+    int instrument = -1; // 0..255; -1: any
+    bool matches(const Note &n) const
+    {
+        return (voice == 0 || n.voice + 1 == voice) && (instrument < 0 || n.instrument == instrument);
+    }
+    bool operator==(const NoteFilter &) const = default;
 };
 
 struct FrameWindow
@@ -33,6 +54,8 @@ struct Trigger
     uint32_t every = 60;
     double chance = 0.0;
     int hotkey = 1;
+    NoteFilter note;
+    uint32_t every_notes = 1; // Note: on every so many of them
     std::optional<FrameWindow> window;
     // A gate from the game's memory (#90): the name of one of the game's memory triggers. The
     // rule only fires in frames where it is true (with only_while_not: where it isn't). Empty:
@@ -42,6 +65,8 @@ struct Trigger
 };
 
 constexpr uint16_t hotkey_bit(int hotkey) { return uint16_t(1u << hotkey); }
+// Beside the pressed hotkeys (1..9): a note this rule waits for started. The engine counts them.
+constexpr uint16_t kNoteBit = 1;
 
 bool should_fire(const Trigger &t, uint64_t frame, Rng &rng, uint16_t pressed_hotkeys);
 std::optional<std::string> validate_trigger(const Trigger &t);

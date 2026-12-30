@@ -161,7 +161,8 @@ tied to an area in the file: the painted bytes inside an area's place are its pa
 play).
 
 **`when`**: exactly one of `every_frames`, `chance_per_frame` (0–1), `once_at_frame`,
-`hotkey` (1–9), or `at_load: true` (once as the run starts, before frame 1; on the ROM that's
+`hotkey` (1–9), `every_notes` (#99: on every so many notes the game's sound chip starts, with an
+optional `voice`, 1–8, and `instrument`, 0–255), or `at_load: true` (once as the run starts, before frame 1; on the ROM that's
 classic corruption), plus an optional `window: [start, end]`. Frames count from activation,
 starting at 1. Also optional (#90, not with `at_load`): `"while": "Airborne"` or
 `"while_not": "Airborne"`, the name of one of the game's memory triggers (below): the rule

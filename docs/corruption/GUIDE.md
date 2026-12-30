@@ -177,6 +177,20 @@ library. Newest are first.
 - The pencil renames the picked moment; the bin at the end of each line deletes that one (it asks).
 - The folder button shows the files: send one to share it. Its file is about 100 KB.
 
+### On the beat
+
+A rule can wait for the game's own music. Under **When**, pick **On a note**: the rule fires as the
+sound chip starts a note, so the corruption moves with what you hear.
+
+- **Every note** fires on each one; *Every 4 notes* on each fourth.
+- **Any voice** listens to all eight. One voice is often one part of the tune, like the bass.
+- **Any instrument** can be one number instead, such as the drum. The Workshop's **Sound** page shows
+  which instrument each voice is playing now.
+
+Sound effects are notes too: a jump or a hit fires the rule unless you pick a voice or an instrument
+they don't use. The recipe *Picture: dance* in **New** is a start. On a rule with random code or
+data, every eighth note is plenty.
+
 ### What did that?
 
 Something wonderful happened, and a hundred bytes had changed by then. Which one was it? Keep
@@ -360,7 +374,7 @@ that rule only.
   does and which memory it works on.
 - **Aim**: pick bytes by what they are. For the ROM, see *Corrupting the ROM*. For work RAM,
   by what the game does with them; see *Picking bytes by what the game does with them* below.
-- **When**: every N frames (60 is about a second), a chance per frame, once at a frame,
+- **When**: every N frames (60 is about a second), a chance per frame, on a note of the music, once at a frame,
   when I press a button, or once when the run starts (for the ROM: the classic way, see below).
   **Only between frames** limits it to part of the run.
 - **How Much**: **Bytes each time**, **Which bytes** (different ones each time, or the same

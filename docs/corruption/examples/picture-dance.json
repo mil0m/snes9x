@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "name": "Picture: dance",
+  "notes": "The picture moves on the music: a jolt on every note, a lean on every fourth, a flip now and then. Give a rule one voice or one instrument to follow the drum or the tune. Only the picture changes, never the game.",
+  "seed": 1106,
+  "rules": [
+    {
+      "name": "jolt",
+      "target": "picture",
+      "range": "Slabs: how far",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 40
+      },
+      "when": {
+        "every_notes": 1
+      },
+      "count": 1
+    },
+    {
+      "name": "which way",
+      "target": "picture",
+      "range": "Slabs: pattern",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 255
+      },
+      "when": {
+        "every_notes": 1
+      },
+      "count": 1
+    },
+    {
+      "name": "lean",
+      "target": "picture",
+      "range": "Lean",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 24
+      },
+      "when": {
+        "every_notes": 4
+      },
+      "count": 1
+    },
+    {
+      "name": "blocks",
+      "target": "picture",
+      "range": "Mosaic",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 3
+      },
+      "when": {
+        "every_notes": 8
+      },
+      "count": 1
+    },
+    {
+      "name": "flip",
+      "target": "picture",
+      "range": "Mirror",
+      "op": {
+        "type": "random",
+        "min": 0,
+        "max": 1
+      },
+      "when": {
+        "every_notes": 32
+      },
+      "count": 1
+    }
+  ]
+}

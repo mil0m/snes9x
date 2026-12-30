@@ -3094,10 +3094,10 @@ struct Band
     CoreMemory memory;
     std::vector<uint8_t> start;
 
-    Band()
+    explicit Band(const std::vector<uint8_t> &rom = testrom::build_sound())
     {
         REQUIRE(headless::init());
-        REQUIRE(headless::load_rom_memory(testrom::build_sound()));
+        REQUIRE(headless::load_rom_memory(rom));
         clear_sound_changes();
         headless::hear(true);
         headless::run_frames(60);
@@ -3190,6 +3190,56 @@ TEST_SUITE("sound chip (#93)")
         CHECK(same.heard.size() == longer.heard.size());
         CHECK(same.heard == longer.heard);
         CHECK(same.game == longer.game);
+    }
+
+    TEST_CASE("the notes the game starts are told, and a run ahead has its own (#99)")
+    {
+        Band b(testrom::build_notes());
+        take_notes(); // the listening begins
+        auto listen = [&](int frames) {
+            REQUIRE(headless::load_state(b.start));
+            take_notes();
+            std::vector<std::vector<Note>> out;
+            for (int f = 0; f < frames; f++)
+            {
+                headless::run_frames(1);
+                out.push_back(take_notes());
+            }
+            return out;
+        };
+        auto first = listen(60);
+        int per_voice[8] = {};
+        for (auto &f : first)
+            for (auto &n : f)
+                per_voice[n.voice & 7]++;
+        CHECK(per_voice[0] >= 7); // both notes again every 128 ms
+        CHECK(per_voice[0] <= 9);
+        CHECK(per_voice[1] == per_voice[0]);
+        CHECK(per_voice[2] == 0);
+        CHECK(listen(60) == first);
+
+        // With the second chip playing, each note still counts once.
+        b.memory.write(Target::SOUND, sc::Silenced, 1);
+        CHECK(listen(60) == first);
+        clear_sound_changes();
+
+        // A run ahead from a moment with a note waiting: it hears that one and its own, the game's stay.
+        REQUIRE(headless::load_state(b.start));
+        take_notes();
+        for (int f = 0; f < 60 && waiting_notes().empty(); f++)
+            headless::run_frames(1);
+        REQUIRE_FALSE(waiting_notes().empty());
+        auto waiting = waiting_notes();
+        auto state = headless::save_state();
+        SnesCoreAccess core;
+        core.begin_unseen();
+        CHECK(take_notes() == waiting);
+        for (int f = 0; f < 20; f++)
+            core.run_unseen_frame();
+        CHECK(waiting_notes().size() >= 4);
+        headless::load_state(state);
+        core.end_unseen();
+        CHECK(take_notes() == waiting);
     }
 
     TEST_CASE("every kind of setting changes the sound, and the game is the same as without it")

@@ -8,6 +8,7 @@
     <file alias="picture-slabs.json">../../../docs/corruption/examples/picture-slabs.json</file>
     <file alias="picture-seasick.json">../../../docs/corruption/examples/picture-seasick.json</file>
     <file alias="picture-wrong-mode.json">../../../docs/corruption/examples/picture-wrong-mode.json</file>
+    <file alias="picture-dance.json">../../../docs/corruption/examples/picture-dance.json</file>
     <file alias="picture-flip-hotkeys.json">../../../docs/corruption/examples/picture-flip-hotkeys.json</file>
     <file alias="picture-roulette.json">../../../docs/corruption/examples/picture-roulette.json</file>
     <file alias="rom-branch-flips.json">../../../docs/corruption/examples/rom-branch-flips.json</file>

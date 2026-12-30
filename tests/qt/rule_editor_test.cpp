@@ -88,6 +88,12 @@ std::vector<Rule> sample_rules()
     r.when = { .type = TriggerType::Hotkey, .hotkey = 4 };
     rules.push_back(r);
 
+    r = base(); // #99
+    r.when = { .type = TriggerType::Note, .note = { .voice = 3, .instrument = 12 }, .every_notes = 4 };
+    rules.push_back(r);
+    r.when = { .type = TriggerType::Note };
+    rules.push_back(r);
+
     r = base();
     r.op = { .type = OpType::Swap, .width = 2, .a = 0x0F00u, .b = 0x0F02u };
     rules.push_back(r);
@@ -866,6 +872,28 @@ TEST_CASE("the editor's look: headed sections, not boxes; forms whose fields gro
     // Errors read as errors in both looks: the error tone, not a fixed red.
     auto error = child<QLabel>(e, "error");
     CHECK(error->palette().color(QPalette::WindowText) != e.palette().color(QPalette::WindowText));
+}
+
+TEST_CASE("On a note: every one of any voice at first; one voice, one instrument, every so many (#99)")
+{
+    Rule r = default_rule();
+    r.range = { Target::WRAM, 0, 0xFF };
+    SizedMemory sizes;
+    RuleEditor e(r, sample_regions(), sizes);
+    auto when = e.findChild<QComboBox *>("when");
+    when->setCurrentIndex(when->findData(trigger_name(TriggerType::Note)));
+    CHECK(e.rule().when.type == TriggerType::Note);
+    CHECK(e.rule().when.note == NoteFilter{});
+    CHECK(e.rule().when.every_notes == 1);
+    e.findChild<QSpinBox *>("every_notes")->setValue(4);
+    auto voice = e.findChild<QComboBox *>("note_voice");
+    voice->setCurrentIndex(voice->findData(3));
+    e.findChild<QSpinBox *>("note_instrument")->setValue(12);
+    CHECK(e.rule().when.every_notes == 4);
+    CHECK(e.rule().when.note == NoteFilter{ .voice = 3, .instrument = 12 });
+    CHECK(describe_rule(e.rule()).find("4") != std::string::npos);
+    CHECK(ui::audit(&e).isEmpty());
+    maybe_shot(e, "rule-editor-note");
 }
 
 TEST_CASE("nothing in it is unnamed for a screen reader")

@@ -660,3 +660,25 @@ TEST_CASE("reboot detection can be switched off per recipe")
     CHECK(DetectorConfig{}.reboot);
     CHECK_FALSE(parse_recipe(R"({"format":1,"name":"x","crash_detection":{"reboot":"no"},"rules":[]})", {}).recipe);
 }
+
+TEST_CASE("a rule on a note reads and writes (#99)")
+{
+    auto when = [](const std::string &w) {
+        return parse_recipe(R"({"format":1,"name":"x","rules":[{"target":"wram","range":["0","0xFF"],"op":{"type":"random"},"when":)" +
+                                w + "}]}", {});
+    };
+    auto all = when(R"({"every_notes":1})");
+    REQUIRE(all.recipe);
+    CHECK(all.recipe->rules[0].when.note == NoteFilter{});
+    auto one = when(R"({"every_notes":4,"voice":3,"instrument":0})");
+    REQUIRE(one.recipe);
+    auto again = parse_recipe(write_recipe(*one.recipe), {});
+    REQUIRE(again.recipe);
+    auto &t = again.recipe->rules[0].when;
+    CHECK(t.type == TriggerType::Note);
+    CHECK(t.every_notes == 4);
+    CHECK(t.note == NoteFilter{ .voice = 3, .instrument = 0 });
+    for (auto bad : { R"({"every_notes":0})", R"({"every_notes":1,"voice":9})", R"({"every_notes":1,"voice":0})",
+                      R"({"every_notes":1,"instrument":256})", R"({"every_notes":1,"hotkey":2})", R"({"every_notes":"x"})" })
+        CHECK_FALSE(when(bad).recipe);
+}

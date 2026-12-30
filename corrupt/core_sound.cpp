@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <utility>
 
 namespace SNES
 {
@@ -194,6 +195,34 @@ SoundNow sound_now()
     }
     return now;
 }
+
+namespace
+{
+struct Heard
+{
+    std::vector<Note> now;     // the game's
+    std::vector<Note> unseen;  // of a run ahead
+} heard;
+
+void note_hook(const void *chip, int voice, int instrument)
+{
+    if (chip != &SNES::dsp.spc_dsp)
+        return; // the second chip plays the same notes
+    auto &list = SnesCoreAccess::unseen() ? heard.unseen : heard.now;
+    if (list.size() < 64) // nobody took them for a long while
+        list.push_back({ uint8_t(voice), uint8_t(instrument) });
+}
+} // namespace
+
+std::vector<Note> take_notes()
+{
+    S9xCorruptNoteHook = &note_hook;
+    return std::exchange(waiting_notes(), {});
+}
+
+std::vector<Note> &waiting_notes() { return SnesCoreAccess::unseen() ? heard.unseen : heard.now; }
+
+void notes_go_unseen() { heard.unseen = heard.now; }
 
 int instruments_loaded()
 {

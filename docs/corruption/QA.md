@@ -1557,3 +1557,13 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
    - [ ] It starts from the moment's start, with only that changed.
 4. Ask about a moment where nothing was corrupted.
    - [ ] It says there's nothing to explain.
+
+## 98. On a note (#99)
+1. Load a game with music, **New**, *Picture: dance*, **Corrupt**, with the sound on.
+   - [ ] The picture jolts with the music, and stands still when nothing plays.
+2. Workshop, **Sound**: note the instrument number of the drum. Edit the first rule, **When**, *Any instrument* to that number.
+   - [ ] It only jolts on the drum.
+3. Make a rule in work RAM or the ROM fire **On a note**, *Every 8 notes*.
+   - [ ] The line says *every 8 notes*, and the rule fires.
+4. Rewind or let the guard go back.
+   - [ ] The rule goes on in time.

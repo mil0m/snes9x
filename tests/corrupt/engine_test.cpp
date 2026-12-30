@@ -952,3 +952,41 @@ TEST_CASE("quiet_after keeps a target's writes from landing in later frames")
     e.on_frame(mem);
     CHECK(mem.of(Target::ROM)[0x10] == 2);
 }
+
+TEST_CASE("a rule on a note fires as its notes start, and counts them also while it can't fire (#99)")
+{
+    FakeMemory mem;
+    Engine e;
+    Recipe r;
+    Rule rule = hotkey_rule(1);
+    rule.when = { .type = TriggerType::Note, .note = { .voice = 2 }, .every_notes = 2 };
+    r.rules.push_back(rule);
+    e.set_recipe(r);
+    e.set_active(true);
+    auto at = [&] { return mem.read(Target::WRAM, 0x10); };
+    uint8_t before = at();
+    auto frame = [&](std::vector<Note> notes) {
+        e.set_notes(std::move(notes));
+        e.on_frame(mem);
+        return int(uint8_t(at() - before));
+    };
+    CHECK(frame({}) == 0);
+    CHECK(frame({ { 1, 5 } }) == 0); // the first of voice 2
+    CHECK(frame({ { 0, 5 } }) == 0); // another voice
+    CHECK(frame({ { 1, 9 } }) == 1); // the second
+    e.on_frame(mem);
+    CHECK(int(uint8_t(at() - before)) == 1); // used up
+    CHECK(frame({ { 1, 5 }, { 1, 5 }, { 1, 5 }, { 1, 5 } }) == 2); // several in a frame: once
+
+    // The count is part of the timeline: going back counts the same notes again.
+    CHECK(frame({ { 1, 5 } }) == 2);
+    auto snap = e.snapshot();
+    CHECK(frame({ { 1, 5 } }) == 3);
+    e.restore(snap);
+    CHECK(frame({ { 1, 5 } }) == 4);
+
+    // A muted rule goes on counting: the beat stays where it was.
+    e.mute_rule_until(0, e.current_frame() + 1);
+    CHECK(frame({ { 1, 5 } }) == 4);
+    CHECK(frame({ { 1, 5 } }) == 5);
+}

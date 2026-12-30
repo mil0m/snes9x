@@ -73,6 +73,7 @@ struct RuleRuntime
     OpState op_state;
     std::vector<uint32_t> sticky;
     uint64_t firings = 0;
+    uint64_t notes = 0; // matching ones since the run started (#99)
     // A kill with put_back (#61): writes to undo at a frame, if the byte still holds them.
     struct PutBack
     {

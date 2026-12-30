@@ -16,6 +16,7 @@ bool should_fire(const Trigger &t, uint64_t frame, Rng &rng, uint16_t pressed_ho
     case TriggerType::EveryFrames: return t.every > 0 && frame % t.every == 0;
     case TriggerType::ChancePerFrame: return rng.chance(t.chance);
     case TriggerType::Hotkey: return (pressed_hotkeys & hotkey_bit(t.hotkey)) != 0;
+    case TriggerType::Note: return (pressed_hotkeys & kNoteBit) != 0;
     case TriggerType::AtLoad: return false;
     }
     return false;
@@ -41,6 +42,14 @@ std::optional<std::string> validate_trigger(const Trigger &t)
         if (t.hotkey < 1 || t.hotkey > 9)
             return "hotkey must be 1..9";
         break;
+    case TriggerType::Note:
+        if (t.note.voice < 0 || t.note.voice > 8)
+            return "voice must be 1..8";
+        if (t.note.instrument < -1 || t.note.instrument > 255)
+            return "instrument must be 0..255";
+        if (t.every_notes < 1)
+            return "every_notes must be at least 1";
+        break;
     case TriggerType::AtLoad: break;
     }
     if (t.only_while.empty() && t.only_while_not)
@@ -58,6 +67,7 @@ const char *trigger_name(TriggerType t)
     case TriggerType::EveryFrames: return "every_frames";
     case TriggerType::ChancePerFrame: return "chance_per_frame";
     case TriggerType::Hotkey: return "hotkey";
+    case TriggerType::Note: return "every_notes";
     case TriggerType::AtLoad: return "at_load";
     }
     return "?";
@@ -66,7 +76,7 @@ const char *trigger_name(TriggerType t)
 std::optional<TriggerType> parse_trigger(std::string_view name)
 {
     for (auto t : { TriggerType::OnceAtFrame, TriggerType::EveryFrames,
-                    TriggerType::ChancePerFrame, TriggerType::Hotkey, TriggerType::AtLoad })
+                    TriggerType::ChancePerFrame, TriggerType::Hotkey, TriggerType::Note, TriggerType::AtLoad })
         if (name == trigger_name(t))
             return t;
     return std::nullopt;

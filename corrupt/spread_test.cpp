@@ -106,6 +106,7 @@ bool SpreadTester::begin(Engine &engine, RomKeeper &rom, CoreAccess &core, std::
     }
     start.flags.assign(flags.begin(), flags.end());
     start.engine = engine.fork();
+    start.notes = core.notes_waiting();
     start.engine.code_writes = CodeWrites::Drop; // this batch only, not what fires after it
     start.engine.quiet_from = engine.current_frame() + 1;
     start.engine.quiet_target = Target::ROM;
@@ -153,6 +154,7 @@ std::optional<RunVerdict> SpreadTester::step(Engine &engine, RomKeeper &rom, Cor
         hooks.take_derail(); // the game's: dealt with before this
     swap();
     core.load_state(now.core);
+    core.set_notes_waiting(now.notes);
     // As the ROM blame marks the game's changes: the landing watch looks for them.
     rom.on_side_change = [flags](uint32_t o, bool changed) {
         if (o < flags.size())
@@ -169,7 +171,10 @@ std::optional<RunVerdict> SpreadTester::step(Engine &engine, RomKeeper &rom, Cor
             verdict = judge.finish(flags);
     }
     if (!verdict)
+    {
         core.save_state_into(now.core);
+        now.notes = core.notes_waiting();
+    }
 
     swap();
     core.load_state(real);

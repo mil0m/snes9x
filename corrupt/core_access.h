@@ -41,6 +41,8 @@ class SnesCoreAccess : public CoreAccess
     void begin_unseen() override;
     void run_unseen_frame(bool draw = false) override;
     void end_unseen() override;
+    std::vector<Note> notes_waiting() override;
+    void set_notes_waiting(std::vector<Note> notes) override;
     static bool unseen() { return unseen_now; }
     // Kept moments (#47): the eight joypads' buttons, and every load and reset counted
     // (the front end's own loads and resets aren't: it tells the session).

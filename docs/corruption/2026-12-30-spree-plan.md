@@ -104,3 +104,39 @@ replay to the same end, within half a minute.
 - **Graphics noise has no culprit**, and the answer says so.
 - What it can't see: sound, anything that happened and passed before the last two seconds, and
   corruption already in memory when the moment begins.
+
+## #99 On a note
+
+Rules fire on a clock, by chance, on a button or while a memory trigger is true. None of these is
+what the player hears. The sound chip knows exactly when a note starts (key-on), for each of its
+eight voices, and which instrument it plays.
+
+- **When: On a note**, every so many, of any voice or one, any instrument or one.
+- **From the game's own chip**, not the second one that plays our sound settings (#93): the rule
+  follows the game's music whatever we do to it.
+- **Counted per rule in the engine**, in the state that a rollback restores, so every fourth note
+  stays every fourth.
+- **Any rule can use it**, code and data too. It isn't a visualiser with its own effects.
+- Not now: strength that follows a voice's loudness. A map from it is the natural next step.
+
+**The bar:** the same run fires in the same frames every time, and notes are neither so rare nor so
+many that the trigger is useless on real games.
+
+### How it went (2026-12-30)
+
+`corrupt-smoke --notes`, 30 s of pseudo-play each, a rule on every note:
+
+| Game | Notes a second | Firings a second | Busiest voice |
+|---|---|---|---|
+| Goof Troop | 28.7 | 10.7 | 4 (6.4 a second) |
+| Pocky & Rocky | 15.2 | 8.2 | 8 (4.6) |
+| FE4 | 9.4 | 6.1 | 1 (4.1) |
+| FF6 | 6.2 | 1.9 | 1 (1.0) |
+
+- **A second run was the same** in all four: the notes, the frames it fired in, every picture.
+- **Every note is often a lot.** Goof Troop starts one in every sixth frame, so one voice or one
+  instrument reads better as a beat.
+- **Whether it looks in time** is for ears and eyes: the clips on the day page have sound.
+- **Found on the way:** the sound test ROM (#93) restarts its notes 26 times a frame, not every
+  128 ms, because of a jump one byte off. Its tests are set to how that sounds, so it stays, and
+  the note tests use a copy with the jump put right.

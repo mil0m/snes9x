@@ -35,6 +35,7 @@ class SpreadTester : public ChangeTester
     {
         std::vector<uint8_t> core, flags;
         EngineTimeline engine;
+        std::vector<Note> notes; // started, and not yet taken by the engine (#99)
     };
 
     bool begin(Engine &engine, RomKeeper &rom, CoreAccess &core, std::span<uint8_t> flags);

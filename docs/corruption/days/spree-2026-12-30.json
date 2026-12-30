@@ -14,6 +14,10 @@
   [
    "09:04",
    "What did that? works: 23 of 24 code and data moments came down to three changes or fewer."
+  ],
+  [
+   "09:27",
+   "Rules can fire on the notes of the game's music. The same notes every time on four games."
   ]
  ],
  "entries": [
@@ -78,6 +82,37 @@
    "body": "## What it does\n\nSomething wonderful happens, and by then a hundred bytes have changed. Press **F8** to keep the moment, then **What Did That?** on the Workshop's Moments page. It plays the moment again in the background with fewer and fewer of its changes, for as long as the end still looks the same. Then it tells you, for example:\n\n> One change did it, of 30. $80:835C: DEC $51,X became INC $51,X (8.0 s in)\n\n**Play Just That** shows it alone. **Keep as Recipe** saves it.\n\n## How it was tested\n\nOn 10-second moments from Goof Troop, Pocky & Rocky, FE4 and FF6, 16 for each kind of corruption:\n\n| Corruption | Had something to explain | Down to 3 changes or fewer |\n|---|---|---|\n| Live code changes | 15 | 14 |\n| Live data changes | 9 | 9 |\n| Random work RAM | 2 | 2 |\n| Rotting graphics | 16 | 0 |\n\nCode and data answers mostly took 1 to 8 seconds. In 12 of the 24, one change alone gave exactly the same pictures.\n\n## What it can't do\n\n- Rotting graphics have no culprit: thousands of small changes add up, and it says so.\n- It judges the picture at the end, so it can't explain a sound.\n- Kept as a recipe, the change is there from the start, not from the second it first happened.",
    "ask": "Merge it?",
    "at": "09:04"
+  },
+  {
+   "id": "on-a-note",
+   "kind": "rule",
+   "state": "works",
+   "title": "On the beat",
+   "say": "Corruption that moves with the game's own music: a rule can fire on every note, or only on the drum. Turn the sound on.",
+   "videos": [
+    [
+     "note-goof.mp4",
+     "Goof Troop with the new recipe Picture: dance, clean on the left. Sound on."
+    ],
+    [
+     "note-ff6.mp4",
+     "Final Fantasy 6: one long church note after another, and the picture waits for each."
+    ],
+    [
+     "note-ff6-code.mp4",
+     "Live code changes on every fourth note, in FF6. The story loses most of its letters and the camera carries on."
+    ]
+   ],
+   "shots": [
+    [
+     "note-window.png",
+     "On a note, under When in the rule editor."
+    ]
+   ],
+   "still": 5,
+   "body": "## What it does\n\nA rule could fire on a clock, by chance or on a button. Now it can also wait for the music: **When, On a note**. Pick every note or every so many, one of the eight voices, or one instrument. It works on every kind of rule, code and data too.\n\nThere's a recipe to start from: **New, Picture: dance**.\n\n## How it was tested\n\n30 seconds of play on four games, with a rule on every note:\n\n| Game | Notes a second | Times the rule fired a second |\n|---|---|---|\n| Goof Troop | 28.7 | 10.7 |\n| Pocky & Rocky | 15.2 | 8.2 |\n| FE4 | 9.4 | 6.1 |\n| FF6 | 6.2 | 1.9 |\n\nPlayed a second time, every note, every firing and every picture was the same.\n\n## What it can't do\n\n- Sound effects are notes too. Pick a voice or an instrument to leave them out.\n- Whether it *feels* in time I can't judge: I can't hear it. Please listen.\n- You have to find the drum's number yourself, on the Workshop's Sound page.",
+   "ask": "Does it feel in time with the music?",
+   "at": "09:27"
   }
  ]
 }

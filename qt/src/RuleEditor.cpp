@@ -75,7 +75,8 @@ constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpTy
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                             OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
-                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::AtLoad };
+                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::Note,
+                                      TriggerType::AtLoad };
 
 QString qs(const std::string &s)
 {
@@ -257,6 +258,7 @@ QString trigger_label(TriggerType t)
     case TriggerType::ChancePerFrame: return QObject::tr("Chance per frame");
     case TriggerType::OnceAtFrame: return QObject::tr("Once, at a frame");
     case TriggerType::Hotkey: return QObject::tr("When I press a button");
+    case TriggerType::Note: return QObject::tr("On a note");
     case TriggerType::AtLoad: return QObject::tr("Once, when the run starts (classic ROM)");
     }
     return {};
@@ -1161,6 +1163,8 @@ void RuleEditor::buildForm()
                                tr("Each frame it fires with this chance: irregular, now and then"),
                                tr("Fires once, at one frame of the run"),
                                tr("Fires each time you press a button in the panel or on the remote page"),
+                               tr("Fires as the game's music or a sound effect starts a note, so the rule moves in time "
+                                  "with what you hear"),
                                tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed.") });
     when_combo->setToolTip(tr("When the rule fires. 60 frames are about a second"));
     when->addLayout(ui::row(when_combo));
@@ -1191,6 +1195,34 @@ void RuleEditor::buildForm()
     hotkey = spin(when_box, "hotkey", 1, 9);
     hotkey->setToolTip(tr("Fires each time you press this button: the Buttons in the corruption panel, or on the remote page"));
     when_page(tr("Button"), hotkey);
+    auto notes = new QWidget(when_pages);
+    auto notes_form = ui::form(notes);
+    notes_form->setContentsMargins(0, 0, 0, 0);
+    every_notes = spin(notes, "every_notes", 1, INT_MAX);
+    every_notes->setPrefix(tr("Every "));
+    every_notes->setSuffix(tr(" notes"));
+    every_notes->setSpecialValueText(tr("Every note"));
+    every_notes->setToolTip(tr("Fires on every so many of these notes: 4 is each fourth one. Notes that start in the "
+                               "same frame fire it once"));
+    note_voice = combo(notes, "note_voice");
+    note_voice->addItem(tr("Any voice"), 0);
+    QStringList voice_tips{ tr("Notes of all eight voices count") };
+    for (int v = 1; v <= 8; v++)
+    {
+        note_voice->addItem(tr("Voice %1").arg(v), v);
+        voice_tips << tr("Only notes voice %1 plays: often one part of the tune, like the bass").arg(v);
+    }
+    ui::itemTips(note_voice, voice_tips);
+    note_voice->setToolTip(tr("Which of the sound chip's eight voices to listen to. The Workshop's Sound page shows "
+                              "what each one plays"));
+    note_instrument = spin(notes, "note_instrument", -1, 255);
+    note_instrument->setSpecialValueText(tr("Any instrument"));
+    note_instrument->setToolTip(tr("Only notes of this instrument, such as a drum. The Workshop's Sound page shows the "
+                                   "number each voice plays now"));
+    notes_form->addRow(tr("Notes"), every_notes);
+    notes_form->addRow(tr("Voice"), note_voice);
+    notes_form->addRow(tr("Instrument"), note_instrument);
+    when_pages->addWidget(notes);
     auto at_load_note = hint_label(tr("Fires once as the run starts. On the ROM, the console then restarts, "
                                       "so the game boots from the corrupted ROM, unless the panel's Start by "
                                       "resetting the game is unticked."),
@@ -1557,6 +1589,9 @@ void RuleEditor::load(const Rule &r)
     chance->setValue(t.chance * 100.0);
     once_frame->setValue(int(std::min<uint64_t>(t.frame, INT_MAX)));
     hotkey->setValue(t.hotkey);
+    every_notes->setValue(int(std::min<uint32_t>(t.every_notes, INT_MAX)));
+    note_voice->setCurrentIndex(note_voice->findData(t.note.voice));
+    note_instrument->setValue(t.note.instrument);
     window_enabled->setChecked(t.window.has_value());
     window_start->setValue(t.window ? int(std::min<uint64_t>(t.window->start, INT_MAX)) : 0);
     window_end->setValue(t.window ? int(std::min<uint64_t>(t.window->end, INT_MAX)) : 3600);
@@ -1928,6 +1963,10 @@ RuleEditor::Built RuleEditor::build() const
     case TriggerType::ChancePerFrame: t.chance = chance->value() / 100.0; break;
     case TriggerType::OnceAtFrame: t.frame = uint64_t(once_frame->value()); break;
     case TriggerType::Hotkey: t.hotkey = hotkey->value(); break;
+    case TriggerType::Note:
+        t.every_notes = uint32_t(every_notes->value());
+        t.note = { note_voice->currentData().toInt(), note_instrument->value() };
+        break;
     case TriggerType::AtLoad: break;
     }
     if (window_enabled->isChecked() && t.type != TriggerType::AtLoad)

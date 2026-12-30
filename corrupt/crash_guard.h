@@ -41,6 +41,10 @@ struct CoreAccess
     virtual void begin_unseen() {}
     virtual void run_unseen_frame(bool /*draw*/ = false) {}
     virtual void end_unseen() {}
+    // The notes started since the engine last took them (#99): of the frames nobody sees between
+    // begin and end. No state holds them, so a test spread over frames carries its own.
+    virtual std::vector<Note> notes_waiting() { return {}; }
+    virtual void set_notes_waiting(std::vector<Note>) {}
     // The buttons held now, and setting them (a kept moment's playback, #47). Between frames.
     virtual Pads pads() { return {}; }
     virtual void set_pads(const Pads &) {}

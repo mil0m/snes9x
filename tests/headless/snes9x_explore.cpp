@@ -31,6 +31,7 @@
 #include "corrupt/code_map.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
+#include "corrupt/core_sound.h"
 #include "corrupt/engine.h"
 #include "corrupt/envelope.h"
 #include "corrupt/exploration.h"
@@ -81,6 +82,7 @@ void frame_hook()
         player.in_hook(memory);
     else if (engine.active())
     {
+        engine.set_notes(take_notes());
         recorder.hook_begin();
         engine.on_frame(rom);
         recorder.hook_end();

@@ -29,6 +29,7 @@ static const int APU_DENOMINATOR_PAL    = 709379;
 static const int MINIMUM_BUFFER_SIZE = 550 * 2;
 
 unsigned char (*S9xCorruptSoundHook)(int clocks, int *left, int *right) = NULL;
+void (*S9xCorruptNoteHook)(const void *chip, int voice, int instrument) = NULL;
 
 namespace SNES {
 #include "bapu/dsp/blargg_endian.h"

@@ -222,6 +222,13 @@ std::string describe_trigger(const Trigger &t)
         break;
     }
     case TriggerType::Hotkey: text = "button " + std::to_string(t.hotkey); break;
+    case TriggerType::Note:
+        text = t.every_notes == 1 ? "every note" : "every " + std::to_string(t.every_notes) + " notes";
+        if (t.note.voice)
+            text += " of voice " + std::to_string(t.note.voice);
+        if (t.note.instrument >= 0)
+            text += (t.note.voice ? ", instrument " : " of instrument ") + std::to_string(t.note.instrument);
+        break;
     case TriggerType::AtLoad: text = "once at load"; break;
     }
     if (t.window)

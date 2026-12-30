@@ -935,15 +935,27 @@ void Engine::on_frame(MemoryAccess &real)
         if (auto it = memory_triggers.find(name); it != memory_triggers.end())
             triggers_now[name] = trigger_true(it->second, real);
     step_strength_maps(triggers_now);
-    uint16_t hotkeys = pending_hotkeys;
+    const uint16_t pressed = pending_hotkeys;
     pending_hotkeys = 0;
+    // The notes that started since the last frame (#99), counted also while a rule can't fire, so
+    // every fourth note stays every fourth.
+    std::vector<uint8_t> note_due(current.rules.size(), 0);
+    for (size_t i = 0; i < current.rules.size() && !held_inputs.notes.empty(); i++)
+        if (auto &when = current.rules[i].when; when.type == TriggerType::Note)
+        {
+            uint64_t before = runtimes[i].notes, every = std::max<uint32_t>(1, when.every_notes);
+            for (auto &n : held_inputs.notes)
+                runtimes[i].notes += when.note.matches(n);
+            note_due[i] = runtimes[i].notes / every != before / every;
+        }
+    held_inputs.notes.clear();
     std::vector<Flip> flipping;
     flipping.swap(flips);
     for (auto &s : current.switches)
-        if (s.hotkey >= 1 && s.hotkey <= 9 && (hotkeys & hotkey_bit(s.hotkey)))
+        if (s.hotkey >= 1 && s.hotkey <= 9 && (pressed & hotkey_bit(s.hotkey)))
             flipping.push_back({ s.entry, { s.ret }, { s.was } });
     for (auto &c : current.changes)
-        if (c.hotkey >= 1 && c.hotkey <= 9 && (hotkeys & hotkey_bit(c.hotkey)))
+        if (c.hotkey >= 1 && c.hotkey <= 9 && (pressed & hotkey_bit(c.hotkey)))
             flipping.push_back(flip_of(c));
     // Timers (#61), from the run's start: at the start of each cycle, then after `for_frames`.
     auto timed = [&](Flip f, uint32_t every, uint32_t for_frames) {
@@ -1084,6 +1096,7 @@ void Engine::on_frame(MemoryAccess &real)
         if (code && code_writes == CodeWrites::Drop)
             continue;
         auto seed = Rng::rule_seed(current.seed, rule.salt);
+        const uint16_t hotkeys = pressed | (note_due[i] ? kNoteBit : 0);
         if (code && code_writes == CodeWrites::Hold && rule.test_first.value_or(hold_by_default))
         {
             HeldFiring f{ 0, ids[i], frame, runtimes[i].firings, hotkeys, rule.intensity, current.intensity,

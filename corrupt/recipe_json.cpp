@@ -408,14 +408,15 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
     if (!require_object(ctx, w, path))
         return;
     check_keys(ctx, w, path,
-               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "window", "while", "while_not" });
+               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "voice", "instrument", "at_load", "window",
+                 "while", "while_not" });
 
     int kinds = 0;
-    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load" })
+    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "at_load" })
         kinds += w.contains(key);
     if (kinds != 1)
     {
-        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, at_load");
+        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, every_notes, at_load");
         return;
     }
 
@@ -444,6 +445,18 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
             t.chance = w["chance_per_frame"].get<double>();
         else
             ctx.fail(path + ".chance_per_frame", "expected a number");
+    }
+    else if (w.contains("every_notes")) // #99
+    {
+        t.type = TriggerType::Note;
+        if (auto n = get_int_in(ctx, w["every_notes"], path + ".every_notes", 1, UINT32_MAX))
+            t.every_notes = uint32_t(*n);
+        if (w.contains("voice"))
+            if (auto n = get_int_in(ctx, w["voice"], path + ".voice", 1, 8))
+                t.note.voice = int(*n);
+        if (w.contains("instrument"))
+            if (auto n = get_int_in(ctx, w["instrument"], path + ".instrument", 0, 255))
+                t.note.instrument = int(*n);
     }
     else
     {
@@ -936,6 +949,13 @@ ojson when_json(const Trigger &t)
     case TriggerType::EveryFrames: w["every_frames"] = t.every; break;
     case TriggerType::ChancePerFrame: w["chance_per_frame"] = t.chance; break;
     case TriggerType::Hotkey: w["hotkey"] = t.hotkey; break;
+    case TriggerType::Note:
+        w["every_notes"] = t.every_notes;
+        if (t.note.voice)
+            w["voice"] = t.note.voice;
+        if (t.note.instrument >= 0)
+            w["instrument"] = t.note.instrument;
+        break;
     case TriggerType::AtLoad: w["at_load"] = true; break;
     }
     if (t.window)

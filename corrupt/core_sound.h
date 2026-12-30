@@ -1,5 +1,6 @@
 #pragma once
 #include "sound_chip.h"
+#include "trigger.h"
 
 // The sound chip's settings on the live Snes9x core (#93): the bytes of Target::SOUND, and the
 // second chip that plays them. While any isn't 0, a copy of the game's chip runs beside it on
@@ -18,6 +19,11 @@ void clear_sound_changes();
 
 // From the chip that is heard. Between frames.
 SoundNow sound_now();
+// The notes the game's chip started since the last call (#99), in order. The first call begins the
+// listening. Frames run unseen (a run ahead) have a list of their own.
+std::vector<Note> take_notes();
+std::vector<Note> &waiting_notes(); // the ones not taken yet
+void notes_go_unseen();             // a run ahead begins: it starts with the game's waiting ones
 int instruments_loaded(); // how many real ones the game has; walks through them, so not every frame
 
 } // namespace corrupt

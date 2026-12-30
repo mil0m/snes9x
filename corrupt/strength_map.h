@@ -1,4 +1,5 @@
 #pragma once
+#include "trigger.h"
 #include <array>
 #include <cstdint>
 #include <map>
@@ -80,6 +81,8 @@ struct HeldInputs
     // The game's triggers some rule names, as the engine read them at the frame's start (#91).
     // A name that isn't here is a trigger the game doesn't have: never down, also not held.
     std::map<std::string, bool> triggers;
+    // The notes the game started since the last frame (#99).
+    std::vector<Note> notes;
 };
 
 // A map's state between frames. `base` keeps decimals (0..100); `now` is what the rule uses,

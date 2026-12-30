@@ -165,6 +165,7 @@ void frame_hook()
         return;
     }
     uint64_t frame_before = engine.status().frame;
+    engine.set_notes(take_notes());
     recorder.hook_begin();
     engine.on_frame(rom);
     recorder.hook_end();
@@ -5321,6 +5322,111 @@ int run_triggers(const Recipe &base, int frames, const char *triggers_path, cons
     return 0;
 }
 
+// 32 kHz stereo, as headless::take_sound() gives it.
+void write_wav(const std::filesystem::path &path, const std::vector<int16_t> &samples)
+{
+    std::ofstream f(path, std::ios::binary);
+    auto put = [&](uint32_t v, int bytes) {
+        for (int i = 0; i < bytes; i++)
+            f.put(char(v >> (8 * i)));
+    };
+    uint32_t data = uint32_t(samples.size() * 2);
+    f << "RIFF", put(36 + data, 4), f << "WAVEfmt ", put(16, 4), put(1, 2), put(2, 2), put(32040, 4), put(32040 * 4, 4);
+    put(4, 2), put(16, 2), f << "data", put(data, 4);
+    for (auto v : samples)
+        put(uint16_t(v), 2);
+}
+
+// --notes: the notes a game starts (#99), over `frames` frames after --clip's lead: how many a
+// second, from which voices and instruments, how far apart. The same frames again must give the
+// same notes, and a recipe with a rule on one must fire in the same frames.
+int run_notes(const Recipe &recipe, int frames)
+{
+    auto env = [](const char *name, double fallback) { return getenv(name) ? atof(getenv(name)) : fallback; };
+    int lead = int(env("CORRUPT_CLIP_LEAD", 1800));
+    {
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < lead / 2;
+            access.set_pads(p.next());
+            headless::run_frames(1);
+        }
+    }
+    auto start = headless::save_state();
+    auto play = [&](const std::function<void()> &after) {
+        headless::load_state(start);
+        take_notes(); // the ones from before
+        PseudoPlayer p(4242);
+        p.menus = false;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            after();
+        }
+    };
+    using Notes = std::vector<std::vector<Note>>;
+    Notes first, again;
+    play([&] { first.push_back(take_notes()); });
+    play([&] { again.push_back(take_notes()); });
+    int total = 0, with = 0;
+    std::map<int, int> voices, instruments;
+    std::vector<int> gaps;
+    int last = -1;
+    for (int f = 0; f < frames; f++)
+    {
+        auto &now = first[size_t(f)];
+        total += int(now.size());
+        for (auto &n : now)
+            voices[n.voice + 1]++, instruments[n.instrument]++;
+        if (now.empty())
+            continue;
+        with++;
+        if (last >= 0)
+            gaps.push_back(f - last);
+        last = f;
+    }
+    std::sort(gaps.begin(), gaps.end());
+    double seconds = frames / 60.0;
+    printf("notes    %.1f a second (%.1f frames a second with one), %d frames between them (median); the same again: %s\n",
+           total / seconds, with / seconds, gaps.empty() ? 0 : gaps[gaps.size() / 2], first == again ? "yes" : "NO");
+    auto most = [&](const char *what, const std::map<int, int> &counts) {
+        std::vector<std::pair<int, int>> by;
+        for (auto [k, n] : counts)
+            by.push_back({ n, k });
+        std::sort(by.rbegin(), by.rend());
+        printf("  %-11s", what);
+        for (size_t i = 0; i < by.size() && i < 8; i++)
+            printf(" %d (%.1f/s)", by[i].second, by[i].first / seconds);
+        printf("\n");
+    };
+    most("voices", voices);
+    most("instruments", instruments);
+    if (recipe.rules.empty())
+        return first == again ? 0 : 1;
+    std::vector<uint64_t> fired[2], pictures[2];
+    for (int run = 0; run < 2; run++)
+    {
+        headless::load_state(start);
+        engine.set_recipe(recipe);
+        start_run();
+        S9xCorruptFrameHook = &frame_hook;
+        play([&] {
+            Picture pic;
+            access.picture(pic, false);
+            fired[run].push_back(engine.status().firings);
+            pictures[run].push_back(picture_hash(pic));
+        });
+        S9xCorruptFrameHook = nullptr;
+        rom.restore_clean();
+    }
+    printf("recipe   %llu firings (%.1f a second); a second run: the same frames %s, the same pictures %s\n",
+           (unsigned long long)fired[0].back(), double(fired[0].back()) / seconds, fired[0] == fired[1] ? "yes" : "NO",
+           pictures[0] == pictures[1] ? "yes" : "NO");
+    return first == again && fired[0] == fired[1] && pictures[0] == pictures[1] ? 0 : 1;
+}
+
 // --sound [seeds=3] [dir]: the sound chip's settings (#93) on a real game, as --picture does
 // it: the pseudo-player's lead, then the same buttons clean, with a second chip whose settings
 // change nothing (its samples must be the game's own, one by one), and once per seed with every
@@ -5435,16 +5541,7 @@ int run_sound(int frames, int seeds, const char *dir)
         namespace fs = std::filesystem;
         fs::create_directories(dir);
         auto wav = [&](const std::string &name, const std::vector<int16_t> &samples) {
-            std::ofstream f(fs::path(dir) / (name + ".wav"), std::ios::binary);
-            auto put = [&](uint32_t v, int bytes) {
-                for (int i = 0; i < bytes; i++)
-                    f.put(char(v >> (8 * i)));
-            };
-            uint32_t data = uint32_t(samples.size() * 2);
-            f << "RIFF", put(36 + data, 4), f << "WAVEfmt ", put(16, 4), put(1, 2), put(2, 2), put(32040, 4), put(32040 * 4, 4);
-            put(4, 2), put(16, 2), f << "data", put(data, 4);
-            for (auto v : samples)
-                put(uint16_t(v), 2);
+            write_wav(fs::path(dir) / (name + ".wav"), samples);
         };
         wav("clean", clean.samples);
         struct Take
@@ -5640,7 +5737,7 @@ int run_picture(int frames, int seeds, const char *dir)
 // recipe boots the corrupted ROM, so for it every run (clean too) powers on and plays the
 // lead again. lead.png is the scene's first frame. Prints how far each seed is from clean and
 // whether it still moves at the end, so a lively one can be picked. CORRUPT_CLIP_ONLY=<n> plays
-// only seed n.
+// only seed n. CORRUPT_CLIP_SOUND=1 writes what is heard beside each folder, as a .wav.
 int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds)
 {
     namespace fs = std::filesystem;
@@ -5718,9 +5815,12 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         for (int i = 0; i < total; i++)
             pads.push_back(p.next());
     }
-    auto play = [&](std::vector<Picture> &got) {
+    const bool sound = env("CORRUPT_CLIP_SOUND", 0) != 0;
+    using Sounds = std::vector<std::vector<int16_t>>; // one per frame
+    auto play = [&](std::vector<Picture> &got, Sounds &heard) {
         if (boots)
             play_lead();
+        headless::hear(sound);
         for (int i = 0; i < total; i++)
         {
             access.set_pads(pads[size_t(i)]);
@@ -5728,10 +5828,18 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
             Picture pic;
             access.picture(pic, false);
             got.push_back(std::move(pic));
+            if (sound)
+                heard.push_back(headless::take_sound());
         }
+        headless::hear(false);
     };
-    auto write = [&](const std::string &sub, const std::vector<Picture> &got, int from) {
+    auto write = [&](const std::string &sub, const std::vector<Picture> &got, const Sounds &heard, int from) {
         fs::create_directories(dir + "/" + sub);
+        std::vector<int16_t> samples;
+        for (int i = from; i < from + frames && sound; i++)
+            samples.insert(samples.end(), heard[size_t(i)].begin(), heard[size_t(i)].end());
+        if (sound)
+            write_wav(dir + "/" + sub + ".wav", samples);
         for (int i = 0; i < frames; i++)
         {
             char name[32];
@@ -5740,6 +5848,7 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         }
     };
     std::vector<Picture> clean;
+    Sounds clean_heard;
     if (boots)
     {
         headless::load_state(power_on);
@@ -5754,7 +5863,7 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
             tracer.note_scripts(&scripts, clean_rom);
             tracer.note_states(&states, clean_rom);
         }
-        play(clean);
+        play(clean, clean_heard);
         S9xCorruptFrameHook = nullptr;
     }
     auto variables = find_state_variables(states);
@@ -5781,15 +5890,17 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         start_run();
         S9xCorruptFrameHook = &frame_hook;
         std::vector<Picture> got;
-        play(got);
+        Sounds heard;
+        take_notes(); // the last run's
+        play(got, heard);
         S9xCorruptFrameHook = nullptr;
         int first = -1;
         for (int i = 0; i < total && first < 0; i++)
             if (differing_share(clean[size_t(i)], got[size_t(i)]) > 0.02)
                 first = i;
         int from = std::clamp(first < 0 ? skip : first - 60, skip, total - frames);
-        write("s" + std::to_string(seed), got, from);
-        write("clean-s" + std::to_string(seed), clean, from);
+        write("s" + std::to_string(seed), got, heard, from);
+        write("clean-s" + std::to_string(seed), clean, clean_heard, from);
         double apart = 0;
         for (int i = from; i < from + frames; i++)
             apart += differing_share(clean[size_t(i)], got[size_t(i)]);
@@ -6239,6 +6350,8 @@ int main(int argc, char **argv)
         return run_picture(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--sound")
         return run_sound(frames, argc > 6 ? atoi(argv[6]) : 3, argc > 7 ? argv[7] : nullptr);
+    if (argc > 5 && std::string(argv[5]) == "--notes")
+        return run_notes(*parsed.recipe, frames);
     if (argc > 5 && std::string(argv[5]) == "--scripts")
         return run_scripts(frames);
     if (argc > 6 && std::string(argv[5]) == "--clip")

@@ -851,6 +851,8 @@ inline VOICE_CLOCK( V3c )
 		{
 			v->kon_delay = 5;
 			v->env_mode  = env_attack;
+			if ( S9xCorruptNoteHook )
+				S9xCorruptNoteHook( this, int( v - m.voices ), v->regs [v_srcn] );
 		}
 	}
 

@@ -641,6 +641,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 
 ## Phase 11: golden moments (#47, #79) and the explorer (#45, #46)
 
+**On a note (#99)** - a rule fires as the game's sound chip starts a note: every so many, of one voice or instrument or any. *On a note* under When.
+- Code: core hook `S9xCorruptNoteHook` (`apu/apu.cpp`; called at key-on in `SPC_DSP.cpp`, listens only); `take_notes()` in `corrupt/core_sound.cpp`; `TriggerType::Note` and `NoteFilter` in `corrupt/trigger.h`; `Engine::on_frame` counts them per rule (`RuleRuntime::notes`, so going back counts the same again); the rule editor's When page. JSON: `"when": { "every_notes": 4, "voice": 3, "instrument": 12 }`. Starter *Picture: dance*.
+- Tests: `trigger_test.cpp`, `engine_test.cpp`, `recipe_json_test.cpp`, `rule_editor_test.cpp`; real core with `testrom::build_notes()` in `guard_integration_test.cpp`.
+- Measure: `corrupt-smoke --notes`: how many notes a second, which voices and instruments, and that a second run fires in the same frames (it did on four games). `CORRUPT_CLIP_SOUND=1` with `--clip` writes the sound too.
+- Docs: `2026-12-30-spree-plan`; GUIDE "On the beat"; QA 98.
+- Gotchas: a note is heard by the rule at the next frame's start, up to 17 ms later. No save state holds the notes waiting for that frame: a run ahead takes them along (`notes_go_unseen`, `CoreAccess::notes_waiting`), a rollback may miss or repeat one frame's. A game that restarts a held note all the time counts each.
+
 **What did that? (#98)** - names which of a kept moment's changes made its end look as it does, by playing it with fewer and fewer of them. *What Did That?* on the Moments page, with *Play Just That* and *Keep as Recipe*.
 - Code: `corrupt/cause.cpp` (`cause_units`: neighbouring bytes first written together; `only_units`; `reduce`: delta debugging over a yes/no question; `find_cause`: the last 2 s' pictures against the moment's, *the same* within a quarter of the effect, ROM bytes the game never used dropped first and that checked; `cause_lines`, `cause_recipe`, `encode_cause`). `snes9x-explore <rom> <moment> --why DIR` writes `why.json`, `what-did-it.s9xmoment` and `what-did-it.json`. App: `qt/src/CauseRunner.cpp` (its process; answers live until the app closes), `MomentsPage::showCause`, session `keepCause`/`keepFromMoment`.
 - Tests: `tests/corrupt/cause_test.cpp`; `workshop_test.cpp` ("What Did That?"); the UI tour asks about its own moment (`17c2-workshop-moments-cause.png`).

@@ -202,6 +202,8 @@ namespace sound
 constexpr uint32_t kSum = 0x20;           // WRAM, three bytes
 constexpr uint32_t kDirectory = 0x0500;   // ARAM: sounds 0, 1 and 3 are real, 2 isn't
 } // namespace sound
+// The same, with both notes starting on a beat: every 128 ms (#99).
+std::vector<uint8_t> build_notes();
 
 // A main loop calling a function with a body worth changing (#58, #60): step adds 1 to a
 // counter with ADC #$01, counts every other frame past a BEQ, and calls a helper; another

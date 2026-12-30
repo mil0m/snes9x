@@ -188,7 +188,8 @@ class RuleEditor : public QDialog
 
     QComboBox *when_combo;
     PageStack *when_pages;
-    QSpinBox *once_frame, *every_frames, *hotkey;
+    QSpinBox *once_frame, *every_frames, *hotkey, *every_notes, *note_instrument;
+    QComboBox *note_voice;
     QDoubleSpinBox *chance;
     QCheckBox *window_enabled;
     QSpinBox *window_start, *window_end;
