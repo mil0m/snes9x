@@ -617,3 +617,28 @@ TEST_SUITE("function audition (#95)")
         key(table, QEvent::KeyRelease, Qt::Key_H);
     }
 }
+
+TEST_CASE("Surprise Me says how far it is, then what it changed (#109)")
+{
+    FakeFunctions src;
+    FunctionsPage d(src);
+    d.show();
+    auto button = child<QPushButton>(d, "surprise");
+    auto message = static_cast<ui::StatusLine *>(child<QWidget>(d, "message"));
+    CHECK(button->isEnabled());
+    button->click();
+    CHECK(src.surprises == 1);
+    CHECK_FALSE(button->isEnabled());
+    CHECK(message->text().contains("2 of 5 do something"));
+    src.surprise_now = { .looks = 1, .what = { "$80:99EE LDA #$04 became LDA #$0E", "$80:99F4 INC $20 became DEC $20" } };
+    d.updateRows();
+    CHECK(button->isEnabled());
+    CHECK(message->text().contains("LDA #$04 became LDA #$0E, $80:99F4"));
+    CHECK(ui::audit(&d).isEmpty());
+    if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+        d.grab().save(QString::fromLocal8Bit(dir) + "/functions-surprise.png");
+    button->click();
+    src.surprise_now = { .looks = 2, .news = "Nothing that runs here does something when it's changed." };
+    d.updateRows();
+    CHECK(message->text().contains("Nothing that runs here"));
+}

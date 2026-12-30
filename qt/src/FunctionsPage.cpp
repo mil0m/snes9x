@@ -298,6 +298,13 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
                                   "now, with that one off, and shows what became of it. Ten seconds or so; the game plays "
                                   "on meanwhile and nothing in it changes. Do it where something is going on."));
     filter_layout->addWidget(effects_button);
+    surprise_button = new QPushButton(ui::icon("bolt"), tr("Surprise Me"), filter_row);
+    surprise_button->setObjectName("surprise");
+    surprise_button->setAutoDefault(false);
+    surprise_button->setToolTip(tr("Finds three lines of the running code that do something you can see or hear when they're changed, and that "
+                                   "the game goes on with, by trying them unseen. Then it changes them: in your recipe and in the game. "
+                                   "Again: others in their place."));
+    filter_layout->addWidget(surprise_button);
     layout->addWidget(filter_row);
 
     table = new QTableWidget(0, Cols, this);
@@ -500,6 +507,11 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     connect(filter, &QLineEdit::textChanged, this, &FunctionsPage::applyFilter);
     connect(show_filter, &QComboBox::currentIndexChanged, this, &FunctionsPage::applyFilter);
     connect(effects_button, &QPushButton::clicked, this, &FunctionsPage::findEffects);
+    connect(surprise_button, &QPushButton::clicked, this, [this] {
+        if (auto err = this->source.surprise(); !err.empty())
+            return say(tr("No surprise: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+        updateSurprise();
+    });
     connect(skip_slider, &QSlider::valueChanged, this, &FunctionsPage::skipChanged);
     connect(keep_button, &QPushButton::clicked, this, &FunctionsPage::keepSelected);
     connect(forget_button, &QPushButton::clicked, this, &FunctionsPage::forgetSelected);
@@ -814,8 +826,34 @@ void FunctionsPage::findEffects()
     updateEffects();
 }
 
+void FunctionsPage::updateSurprise()
+{
+    auto s = source.surprised();
+    surprise_button->setEnabled(!s.looking);
+    if (s.looking)
+    {
+        surprise_were = true;
+        return say(s.doing.empty() ? tr("Looking for a surprise. Keep playing.")
+                                   : tr("Looking for a surprise: %1. Keep playing.").arg(QString::fromStdString(s.doing)));
+    }
+    if (s.looks == surprise_seen)
+        return;
+    surprise_seen = s.looks;
+    if (!std::exchange(surprise_were, false))
+        return;
+    if (!s.news.empty())
+        return say(QString::fromStdString(s.news), int(ui::Tone::Warning));
+    if (s.what.empty())
+        return message->hide(); // another game
+    QStringList what;
+    for (auto &w : s.what)
+        what << QString::fromStdString(w);
+    say(tr("Changed: %1. They're in the recipe; press again for others in their place.").arg(what.join(", ")), int(ui::Tone::Ok));
+}
+
 void FunctionsPage::updateEffects()
 {
+    updateSurprise();
     auto e = source.effects();
     effects_button->setEnabled(!e.looking);
     QString text = !e.looking ? tr("What Do They Do?")

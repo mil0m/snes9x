@@ -73,6 +73,9 @@ Change make_change(uint32_t function, const ChangeOption &o, ChangeKind kind, st
 const char *change_kind_name(ChangeKind k);
 std::optional<ChangeKind> parse_change_kind(std::string_view name);
 
+// "LDA #$04 became LDA #$0E": the whole instruction, also when only its first byte changes.
+std::string change_words(const Change &c, std::span<const uint8_t> clean_rom, std::optional<uint32_t> address);
+
 // Whether two changes write some of the same bytes: only one of them can be on.
 bool changes_overlap(const Change &a, const Change &b);
 

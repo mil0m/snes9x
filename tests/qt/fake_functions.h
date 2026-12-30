@@ -115,6 +115,15 @@ struct FakeFunctions : FunctionSource
         rows[0].effect = std::make_shared<const FunctionEffect>(a);
         rows[1].effect = std::make_shared<const FunctionEffect>(FunctionEffect{ .entry = rows[1].f.entry });
     }
+    SurpriseState surprise_now; // #109
+    int surprises = 0;
+    std::string surprise() override
+    {
+        surprises++;
+        surprise_now = { .looking = true, .doing = "trying lines: 2 of 5 do something", .looks = surprise_now.looks };
+        return {};
+    }
+    SurpriseState surprised() override { return surprise_now; }
     std::vector<FunctionToTry> patches; // #108
     TriesState lines_now;
     int tries_stopped = 0;

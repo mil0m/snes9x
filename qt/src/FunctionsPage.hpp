@@ -54,6 +54,7 @@ class FunctionsPage : public QWidget
     void keepSelected();
     void skipChanged(int percent);
     void findEffects(); // what does each do (#106)
+    void updateSurprise(); // (#109)
     void updateEffects();
     void showEffect(const FunctionRow *r); // the two pictures beside the selected one's settings
     void forgetSelected();
@@ -98,6 +99,9 @@ class FunctionsPage : public QWidget
     QPushButton *show_button;
     QPushButton *hold_button;
     QPushButton *effects_button; // #106
+    QPushButton *surprise_button; // #109
+    int surprise_seen = -1;
+    bool surprise_were = false;
     int effects_seen = -1;       // the finished look the page has shown
     bool effects_were = false;   // one is on
     EffectView *effect_view;

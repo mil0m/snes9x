@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <span>
+#include <utility>
 #include <vector>
 
 // What does each function do (#106)? From one instant, the next seconds are played unseen: once as
@@ -16,6 +17,7 @@ struct FunctionToTry
 {
     uint32_t entry = 0;                // where it starts in the ROM
     std::vector<uint8_t> bytes{ 0x60 }; // written there: the return that skips it, or a line of it changed (#108)
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> also; // more places, at the same time (#109)
 };
 
 struct FunctionEffect

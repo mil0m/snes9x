@@ -427,6 +427,39 @@ that change.
   had the picture stand still at the end, and 7 showed nothing at all in the film's scene, which starts elsewhere and
   has other buttons pressed.
 
+## #109 Surprise Me
+
+#106 finds the functions that show, #108 the lines in them. What's left is work a machine can do: pick some and
+change them. One button that corrupts *code*, that you can see, and that the game survives.
+
+**Measured first** (`corrupt-smoke --mix`): three lines changed at once, no crash guard, 20 seconds of somebody playing,
+16 tries on each of six games. *Clearly* is more than 2% of the picture apart from the same play without it, on average.
+
+| three lines | still moving | clearly different |
+| --- | --- | --- |
+| of those that show and go on, checked together 10 s ahead with other buttons, picked again if not | 92 of 96 | 73 |
+| the same, not checked together | 94 | 64 |
+| of all the lines in the functions that show | 69 | 25 |
+| of all the lines in the 64 busiest functions | 90 | 31 |
+
+**Design**
+
+- `LineMix`: tries lines one at a time (2.5 s each) until 12 do something, then sets of three together for 10 s, and takes
+  the first set that shows and goes on. Lines that cover more than 60% of the picture only when there's nothing else.
+- *Surprise Me* on the Functions page. When nobody knows yet which functions show, it finds that out first. The three go into
+  the recipe as ordinary changes (*Change It* shows them, each can be taken out), and corruption starts if it's off.
+- Again: the last three go back to the game's own code, unless you edited them, and others take their place.
+
+### How it went (2026-12-30)
+
+- As the app does it, choosing from lines nobody has tried: **93 of 96 still moving, 66 clearly different and the other 27 a
+  little**. The first try took the lines in the order they came and showed less (95 moving, 59 clearly): now
+  the ones that change the most of the picture go first.
+- The 27 are 16 of Zelda's and 10 of Goof Troop's, where it is mostly the player's own sprite: a small share of the picture,
+  and hard to miss.
+- Choosing plays 4,300 to 7,900 frames ahead: 2 to 3 seconds of computing, so some five in the app beside the game (reckoned),
+  and ten or so more the first time in a game.
+
 ## Review of the day's code
 
 Two readers went over everything from #97 to #107: one the engine and the session, one the windows and the files. 16

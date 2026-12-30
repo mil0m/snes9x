@@ -367,11 +367,18 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 105.
 - Gotchas: found out on the ROM as it is, so with other rules' changes in it. The list is the place's where it was made; what is known stays until another game is loaded.
 
+**Surprise Me (#109)** - a button on the Functions page that finds three lines of the running code that do something when changed and that the game survives together, and changes them.
+- Code: `corrupt/line_mix.{h,cpp}` (`LineMix`: lines alone until enough do something, then sets of three for 10 s; `LineMixConfig`), `FunctionToTry::also` in the probe. Session `surprise`, `surpriseStep`, `linesThatMayShow`, `endSurprise`; the changes are ordinary recipe changes, `surprise_changes` remembers which to take back for the next.
+- Tests: `tests/corrupt/line_mix_test.cpp`; `functions_page_test.cpp` ("Surprise Me"); the tour's `17u` and `17v`.
+- Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --mix [sets] [lines]` (`CORRUPT_MIX_OUT=<dir>` keeps the chosen sets as recipes).
+- Docs: `2026-12-30-spree-plan`; GUIDE "Changing how a function works"; QA 107.
+- Gotchas: it plays ahead from where you are, so a menu gives menu surprises. The random order isn't from the recipe's seed: the recipe keeps the changes, not the choice.
+
 **What does each line do? (#108)** - in *Change It*, every line of the function is tried ahead changed, unseen, and a column says what became of the game; the line picked shows two pictures and has the choice that did it ready to apply.
 - Code: `corrupt/line_tries.{h,cpp}` (`line_tries`: a number at a quarter and three times its size, a decision the other way, the other half of a pair, a call skipped; `tells_more` picks the answer to show), `EffectProbe` (`FunctionToTry::bytes`). Session `tryEach`, `triedEach`, `stopTrying`, `linesStep` (after *What Do They Do?* when both are asked). `FunctionEditor` button `try_lines`, column *Tried*; `qt/src/EffectView.*` is the picture pair, shared with the Functions page.
 - Tests: `tests/corrupt/line_tries_test.cpp`, `effect_probe_test.cpp`; `function_editor_test.cpp` ("What Does Each Line Do?"); the tour's `17t`.
 - Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --lines [most]` (the functions that show; `CORRUPT_STEER_PNG=<dir>` for the pictures).
-- Docs: `2026-12-30-spree-plan`; GUIDE "Turning the game's functions off"; QA 106.
+- Docs: `2026-12-30-spree-plan`; GUIDE "Changing how a function works"; QA 106.
 - Gotchas: a line that is changed now isn't tried. The answers go when the window closes.
 
 **What do they do? (#106)** - each function that runs is tried ahead with it off, unseen, and the Functions page shows what became of the game, with a picture of before and after.

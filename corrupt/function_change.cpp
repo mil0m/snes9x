@@ -182,6 +182,18 @@ Change make_change(uint32_t function, const ChangeOption &o, ChangeKind kind, st
     return c;
 }
 
+std::string change_words(const Change &c, std::span<const uint8_t> clean_rom, std::optional<uint32_t> address)
+{
+    if (c.at >= clean_rom.size() || c.value.size() > clean_rom.size() - c.at)
+        return "code";
+    auto from = clean_rom.subspan(c.at, std::min<size_t>(4, clean_rom.size() - c.at));
+    std::vector<uint8_t> was(from.begin(), from.end()), is = was;
+    std::copy_n(c.value.begin(), std::min(c.value.size(), is.size()), is.begin());
+    bool narrow = c.value.size() < 3; // a number's width as it ran is in how much of it changes
+    bool gone = std::all_of(c.value.begin(), c.value.end(), [](uint8_t b) { return b == 0xEA; });
+    return disassemble(was, narrow, narrow, address).text + " became " + (gone ? "nothing" : disassemble(is, narrow, narrow, address).text);
+}
+
 const char *change_kind_name(ChangeKind k)
 {
     switch (k)

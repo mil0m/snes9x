@@ -83,6 +83,7 @@
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
 #include "corrupt/effect_probe.h"
+#include "corrupt/line_mix.h"
 #include "corrupt/line_tries.h"
 #include "showing.h"
 #include "corrupt/function_repeat.h"
@@ -5031,7 +5032,7 @@ int run_lines(int most)
 }
 
 // A few lines changed at once, unguarded, `frames` frames with somebody playing (#109): from the lines that
-// show and go on, one at a time (good); the same checked together 10 s ahead with other buttons first (vet);
+// show and go on, one at a time (good); chosen as the app does, checked together 10 s ahead with other buttons first (mix);
 // from all the lines tried (any); and from the lines of the 64 busiest functions (busy).
 int run_mix(int frames, int seeds, int many)
 {
@@ -5125,13 +5126,11 @@ int run_mix(int frames, int seeds, int many)
             sum += differing_share(a.pictures[i], b.pictures[i]) / double(a.pictures.size());
         return sum;
     };
-    auto check_pads = [](int i) { return effect_buttons(uint32_t(i)); };
-    Run check_clean = play({}, 600, check_pads);
     printf("mix      %zu lines show and go on, of %zu; %zu in the busiest functions\n", good.size(), any.size(), busy.size());
     if (good.size() < size_t(many))
         return 0;
-    const char *names[] = { "good", "vet", "any", "busy" };
-    int moving[4] = {}, both[4] = {}, swamped[4] = {}, clean_moving = 0, checks = 0;
+    const char *names[] = { "good", "mix", "any", "busy" };
+    int moving[4] = {}, both[4] = {}, small[4] = {}, swamped[4] = {}, clean_moving = 0, checks = 0;
     for (int seed = 1; seed <= seeds; seed++)
     {
         std::vector<Pads> pads;
@@ -5157,26 +5156,49 @@ int run_mix(int frames, int seeds, int many)
                 return set;
             };
             auto set = pick();
-            for (int again = 0; arm == 1 && again < 8; again++)
+            if (arm == 1) // as the app does it, all from the lines nobody has tried yet
             {
-                Run r = play(set, 600, check_pads);
-                checks++;
-                double d = apart(r, check_clean);
-                if (r.moving && d > kVisible && d < 0.5)
-                    break;
-                set = pick();
+                headless::load_state(start);
+                rom.restore_clean();
+                auto shuffled = any;
+                for (size_t i = shuffled.size(); i > 1; i--)
+                    std::swap(shuffled[i - 1], shuffled[size_t(rng.range(0, int64_t(i) - 1))]);
+                std::vector<Change> lines;
+                for (auto &t : shuffled)
+                {
+                    Change c;
+                    c.at = t.entry;
+                    c.value = t.bytes;
+                    c.was.assign(clean.begin() + t.entry, clean.begin() + t.entry + long(t.bytes.size()));
+                    lines.push_back(c);
+                }
+                LineMix mix;
+                set.clear();
+                if (mix.start(access, lines, live))
+                    while (!mix.step(access, live, {}, 20))
+                        checks += 20;
+                for (auto &c : mix.chosen)
+                    set.push_back({ c.at, c.value });
+                if (const char *dir = getenv("CORRUPT_MIX_OUT"))
+                {
+                    Recipe out;
+                    out.name = "surprise " + std::to_string(seed);
+                    out.changes = mix.chosen;
+                    std::ofstream(std::string(dir) + "/" + std::to_string(seed) + ".json") << write_recipe(out);
+                }
             }
             Run r = play(set, frames, played);
             double d = apart(r, plain);
             moving[arm] += r.moving;
             both[arm] += r.moving && d > kVisible;
+            small[arm] += r.moving && d > 0.001 && d <= kVisible;
             swamped[arm] += r.moving && d > 0.5;
         }
     }
     rom.restore_clean();
-    printf("mix      clean %d of %d moving; %.1f checks a set\n", clean_moving, seeds, double(checks) / seeds);
+    printf("mix      clean %d of %d moving; %.0f frames played to choose a set\n", clean_moving, seeds, double(checks) / seeds);
     for (int arm = 0; arm < 4; arm++)
-        printf("   %-5s %2d moving, %2d MOVING AND VISIBLE, %2d of those over half the picture\n", names[arm], moving[arm], both[arm], swamped[arm]);
+        printf("   %-5s %2d moving, %2d MOVING AND VISIBLE, %2d of those over half the picture; %2d more moving with a small difference\n", names[arm], moving[arm], both[arm], swamped[arm], small[arm]);
     return 0;
 }
 

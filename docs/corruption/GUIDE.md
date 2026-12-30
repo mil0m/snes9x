@@ -1088,6 +1088,13 @@ filled in: **Apply** and see for yourself. Hover a line for everything that was 
 of the changes did something and the game went on. Like the Functions page's *What Do They Do?*, it's about these
 seconds: go to a fight to find out what the fighting code does.
 
+**Surprise Me** (above the table on the Functions page) does all of that for you. It finds three lines
+that do something you can see or hear, checks unseen that the game goes on with all three for ten seconds, and changes
+them. The message says which ones, and they are in your recipe like any change you made yourself: save it, or open
+**Change It** to take one out. Press it again and three others take their place. The first time in a game takes
+some fifteen seconds, then about five. In tests 93 of 96 surprises kept the game moving for 20 seconds without the crash
+guard's help. Go where the action is first: in a menu you get a surprise about menus.
+
 For chaos: the code rules (*Swap opcodes*, *Flip branches*, *NOP out*) and the aimed byte
 rules can tick **Only inside the busiest functions**, so their changes land in the code the
 game is running all the time, and **Only where a change is low risk**, so they pick the

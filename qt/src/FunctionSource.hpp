@@ -62,6 +62,16 @@ struct TriesState
     std::vector<std::shared_ptr<const corrupt::FunctionEffect>> found; // in the order asked
 };
 
+// Surprise Me (#109): how far it is, and what it changed.
+struct SurpriseState
+{
+    bool looking = false;
+    std::string doing;             // "trying lines: 7 of them do something"
+    int looks = 0;                 // counts the ones that finished
+    std::string news;              // why nothing was found; empty: it was
+    std::vector<std::string> what; // "$80:99EE LDA #$04 became LDA #$0E"
+};
+
 // What the Functions window needs from the running game.
 struct FunctionSource
 {
@@ -114,5 +124,9 @@ struct FunctionSource
     virtual std::string tryEach(std::vector<corrupt::FunctionToTry> /*patches*/) { return "they can't be tried here"; }
     virtual TriesState triedEach() { return {}; }
     virtual void stopTrying() {}
+    // Finds a few lines of the running code that do something when changed and let the game go on, and changes
+    // them: in the recipe and in the game, in place of the last ones (#109). Error or empty.
+    virtual std::string surprise() { return "there's no game here to surprise you with"; }
+    virtual SurpriseState surprised() { return {}; }
     virtual ~FunctionSource() = default;
 };

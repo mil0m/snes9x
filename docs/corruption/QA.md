@@ -1659,3 +1659,17 @@ A game with something going on. **Functions**, **What Do They Do?**, pick one th
    - [ ] The game does what the picture said, if you're still in that place. **Put Back** ends it.
 4. Press it again and close the window halfway.
    - [ ] Nothing goes on; the next window starts empty.
+
+## 107. Surprise Me (#109)
+Load a game, play to a place with something going on. **Functions**, corruption off.
+1. **Surprise Me** and keep playing.
+   - [ ] The message says how far it is; then corruption is on, three lines are named, and something is odd.
+   - [ ] The game never paused or jumped.
+2. Again.
+   - [ ] What was odd is normal again, something else is odd. The Recipe page has three changes, not six.
+3. **Change It** on one of the functions, change that line's number, **Keep in Recipe**, then Surprise Me.
+   - [ ] Your number is still there.
+4. Save the recipe, load it.
+   - [ ] The same three.
+5. Pause the game in the app and press it.
+   - [ ] It finishes; resume and see.

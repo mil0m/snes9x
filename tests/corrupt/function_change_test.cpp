@@ -340,4 +340,19 @@ TEST_SUITE("function changes")
         REQUIRE_FALSE(bad.errors.empty());
         CHECK(bad.errors[0].find("within") != std::string::npos);
     }
+
+    TEST_CASE("a change in words, with the whole instruction (#109)")
+    {
+        std::vector<uint8_t> rom = { 0x65, 0x0B, 0xA9, 0x34, 0x12, 0xD0, 0x02, 0x20, 0x3C, 0x9D };
+        auto words = [&](uint32_t at, std::vector<uint8_t> value) {
+            Change c;
+            c.at = at;
+            c.value = std::move(value);
+            return change_words(c, rom, 0x808000 + at);
+        };
+        CHECK(words(0, { 0xE5 }) == "ADC $0B became SBC $0B");
+        CHECK(words(2, { 0xA9, 0x8D, 0x04 }) == "LDA #$1234 became LDA #$048D");
+        CHECK(words(5, { 0xF0, 0x02 }) == "BNE $8009 became BEQ $8009");
+        CHECK(words(7, { 0xEA, 0xEA, 0xEA }) == "JSR $9D3C became nothing");
+    }
 }

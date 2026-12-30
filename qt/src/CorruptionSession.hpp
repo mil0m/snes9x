@@ -23,6 +23,8 @@
 #include "corrupt/test_ahead.h"
 #include "corrupt/cast_probe.h"
 #include "corrupt/effect_probe.h"
+#include "corrupt/line_mix.h"
+#include "corrupt/line_tries.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/rom_blame.h"
@@ -293,6 +295,8 @@ class CorruptionSession
     std::string tryEach(std::vector<corrupt::FunctionToTry> patches); // what each line does (#108)
     TriesState triedEach();
     void stopTrying();
+    std::string surprise(); // a few lines changed that do something (#109)
+    SurpriseState surprised();
     // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
     std::string skipFunction(uint32_t entry, int percent);
     // Guards and names (#58, #59). Protect guards a function's body (deep: and what it
@@ -384,11 +388,19 @@ class CorruptionSession
     void effectsStep(std::chrono::milliseconds time);
     std::string findEffectsLocked();
     void linesStep(std::chrono::milliseconds time); // the same for a function's lines (#108)
+    bool timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step);
     bool probeStep(corrupt::EffectProbe &probe, std::chrono::milliseconds time); // true: done
     void probeWhilePaused(std::unique_lock<std::mutex> &lock);
     corrupt::EffectProbe line_probe;
     std::vector<corrupt::FunctionToTry> lines_asked; // until it begins
     TriesState lines_state;
+    void surpriseStep(std::chrono::milliseconds time);
+    std::vector<corrupt::Change> linesThatMayShow(); // of the functions that show, in any order
+    void endSurprise(const std::string &news);
+    corrupt::LineMix line_mix;
+    SurpriseState surprise_state;
+    std::vector<corrupt::Change> surprise_changes; // the last ones, for the next to take their place
+    bool surprise_searched = false;                // the functions were tried for this one already
     corrupt::EffectProbe effect_probe;
     bool effects_asked = false, effects_posted = false;
     EffectsState effects_state;

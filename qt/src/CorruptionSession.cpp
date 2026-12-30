@@ -251,6 +251,8 @@ void CorruptionSession::betweenFrames()
         effectsStep(std::chrono::milliseconds(9));
     else if (lines_state.looking)
         linesStep(std::chrono::milliseconds(9));
+    else if (surprise_state.looking)
+        surpriseStep(std::chrono::milliseconds(9));
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -557,6 +559,9 @@ void CorruptionSession::gameLoaded()
     line_probe.stop();
     lines_asked.clear();
     lines_state = { .looks = lines_state.looks + 1 };
+    line_mix.stop();
+    surprise_state = { .looks = surprise_state.looks + 1 };
+    surprise_changes.clear();
     effects_asked = false;
     effects_known.clear();
     effects_wait = 0;
@@ -2961,7 +2966,7 @@ std::string CorruptionSession::findEffectsLocked()
 // As in castState: between frames never comes while the game is paused.
 void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
 {
-    if (effects_posted || !(effects_asked || lines_state.looking) || !is_paused || !is_paused() || !on_emulation)
+    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking) || !is_paused || !is_paused() || !on_emulation)
         return;
     effects_posted = true;
     lock.unlock();
@@ -2973,6 +2978,8 @@ void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
             effectsStep(std::chrono::milliseconds(80));
         else if (lines_state.looking)
             linesStep(std::chrono::milliseconds(80));
+        else if (surprise_state.looking)
+            surpriseStep(std::chrono::milliseconds(80));
     });
     lock.lock();
 }
@@ -3012,15 +3019,21 @@ void CorruptionSession::stopTrying()
     lines_state = { .looks = lines_state.looks };
 }
 
-bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time)
+// Plays as many frames as fit in the time, by how long the last ones took.
+bool CorruptionSession::timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step)
 {
-    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
     bool done = false;
     auto began = std::chrono::steady_clock::now();
-    aside([&] { done = probe.step(access, bytes, { code_map.mine().data(), code_map.mine().size() }, effect_frames); });
+    aside([&] { done = step({ code_map.mine().data(), code_map.mine().size() }, effect_frames); });
     double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
     return done;
+}
+
+bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time)
+{
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    return timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return probe.step(access, bytes, flags, frames); });
 }
 
 void CorruptionSession::linesStep(std::chrono::milliseconds time)
@@ -3107,6 +3120,132 @@ void CorruptionSession::effectsStep(std::chrono::milliseconds time)
         effects_state.news = "The game goes wrong by itself in the next seconds, with every function on, so nothing can be "
                              "told. Try again in another place.";
     effect_probe.stop();
+}
+
+std::string CorruptionSession::surprise()
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    if (surprise_state.looking)
+        return {};
+    line_mix.stop();
+    surprise_searched = false;
+    surprise_state = { .looking = true, .looks = surprise_state.looks };
+    return {};
+}
+
+SurpriseState CorruptionSession::surprised()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    return surprise_state;
+}
+
+void CorruptionSession::endSurprise(const std::string &news)
+{
+    line_mix.stop();
+    surprise_state.looking = false;
+    surprise_state.doing.clear();
+    surprise_state.looks++;
+    surprise_state.news = news;
+}
+
+std::vector<Change> CorruptionSession::linesThatMayShow()
+{
+    std::vector<Change> out;
+    auto flags = code_map.combined().flags();
+    for (auto &[entry, e] : effects_known)
+    {
+        auto body = bodies.find(entry);
+        if (!shows_and_goes_on(*e) || body == bodies.end())
+            continue;
+        auto options = change_options(body->second, rom.clean(), flags, rom_where);
+        for (auto &t : line_tries(options))
+        {
+            auto c = make_change(entry, options[t.option], t.kind, std::move(t.bytes), rom.clean());
+            bool free = !c.value.empty() && c.value != c.was && changeInTheWay(c, true).empty();
+            for (size_t i = 0; i < c.was.size() && free; i++)
+                free = memory.read(Target::ROM, uint32_t(c.at + i)) == c.was[i] && !rom.locked_mask().is_hot(Target::ROM, uint32_t(c.at + i));
+            if (free)
+                out.push_back(std::move(c));
+        }
+    }
+    Rng rng(random_seed());
+    for (size_t i = out.size(); i > 1; i--)
+        std::swap(out[i - 1], out[size_t(rng.range(0, int64_t(i) - 1))]);
+    out.resize(std::min<size_t>(out.size(), 80));
+    return out;
+}
+
+void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    if (!line_mix.looking())
+    {
+        // The last ones give way: out of the recipe, unless they were edited since, and the game's own code back.
+        for (auto &c : std::exchange(surprise_changes, {}))
+        {
+            auto &kept = engine.recipe().changes;
+            if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k.at == c.at && k.value == c.value; }))
+                continue;
+            engine.remove_change(c.at);
+            guard_dirty = true;
+            if (!change_on(c, memory))
+                continue;
+            std::vector<std::pair<uint32_t, uint8_t>> back;
+            for (size_t i = 0; i < c.was.size(); i++)
+                back.push_back({ uint32_t(c.at + i), c.was[i] });
+            rom.settle(back);
+        }
+        auto lines = linesThatMayShow();
+        if (lines.empty())
+        {
+            if (std::exchange(surprise_searched, true))
+                return endSurprise("Nothing that runs here does something when it's changed. Play on to where more is going on, and try again.");
+            surprise_state.doing = "finding out what the functions do";
+            findEffectsLocked(); // first; then here again
+            return;
+        }
+        if (!line_mix.start(access, std::move(lines), bytes))
+            return endSurprise("The game's state couldn't be saved just now. Try again.");
+        surprise_state.doing = "trying lines";
+        return;
+    }
+    bool done = timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return line_mix.step(access, bytes, flags, frames); });
+    surprise_state.doing = line_mix.together() ? "trying a few together"
+                                               : "trying lines: " + std::to_string(line_mix.doing()) + " of " +
+                                                     std::to_string(line_mix.tried()) + " do something";
+    if (!done)
+        return;
+    if (line_mix.chosen.empty())
+        return endSurprise("None of the lines tried did something and let the game go on. Try again, or play on first.");
+    if (!has_recipe)
+        newRecipeLocked({});
+    if (!engine.active() && blankLocked())
+        return endSurprise("The game hasn't started yet. Try again in a moment.");
+    if (!engine.active())
+    {
+        engine.set_active(true);
+        player.stop();
+        play_pending.reset();
+    }
+    surprise_changes = std::move(line_mix.chosen);
+    for (auto &c : surprise_changes)
+    {
+        c.note = names.label(c.function);
+        engine.add_change(c);
+        engine.flip_bytes(Engine::flip_of(c, Engine::Flip::How::On));
+        char where[16];
+        auto at = rom_where.cpu_address(c.at).value_or(c.at);
+        snprintf(where, sizeof where, "$%02X:%04X", unsigned(at >> 16), unsigned(at & 0xFFFF));
+        surprise_state.what.push_back(std::string(where) + " " + change_words(c, rom.clean(), rom_where.cpu_address(c.at)));
+    }
+    guard_dirty = true;
+    endSurprise({});
+    note("Surprise: " + std::to_string(surprise_changes.size()) + (surprise_changes.size() == 1 ? " line" : " lines") + " of its code changed");
 }
 
 std::string CorruptionSession::skipFunction(uint32_t entry, int percent)

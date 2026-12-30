@@ -199,6 +199,8 @@ struct SessionFunctions : FunctionSource
     std::string tryEach(std::vector<FunctionToTry> patches) override { return s.tryEach(std::move(patches)); }
     TriesState triedEach() override { return s.triedEach(); }
     void stopTrying() override { s.stopTrying(); }
+    std::string surprise() override { return s.surprise(); }
+    SurpriseState surprised() override { return s.surprised(); }
 };
 
 // The tour's trigger: wram 0x00100 below `value`.
@@ -1175,6 +1177,35 @@ void CorruptionDock::tour(const QString &dir)
                     audit.write(QString("change it, tried: %1\n").arg(issue).toUtf8());
             editor->close();
         }
+    });
+    // Surprise Me (#109).
+    steps->push_back([=, this] {
+        openWorkshop(WorkshopPage::Functions);
+        if (auto surprise = workshop->functionsPage()->findChild<QPushButton *>("surprise"); surprise && surprise->isEnabled())
+            surprise->click();
+    });
+    steps->push_back([=, this] {
+        workshop->functionsPage()->updateRows();
+        shot(workshop, "17u-workshop-surprise-looking");
+    });
+    auto surprised = std::make_shared<int>(0);
+    auto until_surprised = std::make_shared<std::function<void()>>();
+    *until_surprised = [=, this] {
+        if (CorruptionSession::get().surprised().looking && ++*surprised < 60)
+            steps->insert(steps->begin(), *until_surprised);
+    };
+    steps->push_back(*until_surprised);
+    steps->push_back([=, this] {
+        auto s = CorruptionSession::get().surprised();
+        QStringList what;
+        for (auto &w : s.what)
+            what << qs(w);
+        auto status = CorruptionSession::get().status();
+        log(QString("surprise: %1 after %2 looks; %3; %4 bytes of the ROM changed, %5 crashes")
+                .arg(s.looking ? "still looking" : s.what.empty() ? qs(s.news) : "found").arg(*surprised).arg(what.join(", "))
+                .arg(status.rom_changed).arg(status.crashes));
+        workshop->functionsPage()->updateRows();
+        shot(workshop, "17v-workshop-surprise");
     });
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))

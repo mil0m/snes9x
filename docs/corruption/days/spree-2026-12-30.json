@@ -50,6 +50,14 @@
   [
    "11:27",
    "Only the ones that show: Skipped beats now picks functions it knows do something. 45 of 48 runs kept going without the crash guard. Final Fantasy 6 walked into a battle with Kefka."
+  ],
+  [
+   "12:07",
+   "Two reviews of everything so far: 16 bugs found and fixed, most of them where two of the new things meet."
+  ],
+  [
+   "12:07",
+   "What does each line do? Change It now tries every line ahead and shows what it does. Half of them do something."
   ]
  ],
  "entries": [
@@ -374,6 +382,37 @@
    "body": "## What it does\n\nThe random rules used to pick from the 64 busiest functions. Most of those do nothing you can see, and a few crash the game.\n\nNow a rule can pick only from **the ones that show something**: functions the game looked or sounded different without, and could do without. The app finds them by itself in about ten seconds when the rule starts. The starter **Skipped beats** uses it.\n\n## How it was tested\n\nSix games, 48 runs of 30 seconds each way, with the crash guard off:\n\n| Three functions | Looked clearly different | And the game kept going |\n|---|---|---|\n| Turned off, from the busiest | 21 | 17 |\n| A random byte of code | 35 | 10 |\n| Skipped now and then, from the busiest | 48 | 32 |\n| Skipped now and then, only ones that show | 48 | **45** |\n\nWith the guard on, two minutes on each game: 11 crashes the old way, none this way.\n\nThese are the best numbers any code corruption has had here.\n\n## What it can't do\n\n- Nothing happens for the first ten seconds, while it finds out.\n- What it found belongs to that place. Press **What Do They Do?** somewhere else to add more.",
    "ask": "Merge it? And should Function roulette pick this way too?",
    "at": "11:27"
+  },
+  {
+   "id": "what-does-each-line-do",
+   "kind": "rom",
+   "state": "works",
+   "title": "What does each line do?",
+   "say": "Change It now tries every line of a function ahead, unseen, and shows what each one does. One line in Pocky & Rocky puts everybody somewhere else than their shadow.",
+   "videos": [
+    [
+     "lines-pocky.mp4",
+     "Pocky & Rocky, clean on the left. One instruction differs: a halving became a doubling. Everybody is drawn somewhere else, the shadows stay where they really are, and the ghosts can't be seen at all."
+    ],
+    [
+     "lines-ff6.mp4",
+     "Final Fantasy 6: one number is where the message window's blue comes from."
+    ],
+    [
+     "lines-pocky2.mp4",
+     "Pocky & Rocky again, another number."
+    ]
+   ],
+   "shots": [
+    [
+     "lines-window.png",
+     "Goof Troop. Sorted by what did the most; the pictures are of the line picked, and its new value is filled in."
+    ]
+   ],
+   "still": 5,
+   "body": "## What it does\n\nOpen a function in **Workshop, Functions, Change It** and press **What Does Each Line Do?** The app plays the next 2.5 seconds unseen, once for each line with that line changed: numbers smaller and larger, decisions and sums the other way, calls skipped. Your game goes on meanwhile. The new column **Tried** says what became of the game, and a click on it puts the lines that do the most first. Pick one and you see both pictures, with the value that did it filled in, ready for **Apply**.\n\nThis is *What do they do?* one level further in: first find the function, then the line in it.\n\n## How it was tested\n\nEvery line of the functions that show something, in six games, up to 400 changes a game:\n\n| | Changes | Show or sound different, and go on | Stand still | Crash |\n|---|---|---|---|---|\n| Goof Troop | 400 | 224 | 23 | 0 |\n| Zelda | 222 | 60 | 4 | 3 |\n| Pocky & Rocky | 400 | 221 | 14 | 2 |\n| Final Fantasy 6 | 65 | 21 | 2 | 0 |\n| Lufia | 223 | 119 | 27 | 1 |\n| Fire Emblem 4 | 20 | 5 | 10 | 0 |\n\nThat is 650 of 1,330: about half of the changes do something you can see or hear.\n\n## What it can't do\n\nAn answer is about 2.5 seconds in one place. I filmed 15 of the lines it found in other scenes, and 7 of them showed nothing there.",
+   "ask": "Would you use this? And is it easy enough to find, two steps in from the Functions page?",
+   "at": "12:07"
   }
  ]
 }
