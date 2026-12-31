@@ -183,6 +183,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/FunctionEditor.cpp
     src/WritersWindow.cpp
     src/StandInWindow.cpp
+    src/WhatIfWindow.cpp
     src/ButtonsBar.cpp
     src/Cockpit.cpp
     src/StrengthMapDialog.cpp

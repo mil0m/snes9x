@@ -145,6 +145,8 @@ void CorruptionSession::betweenFrames()
         back_to_normal = false;
         if (surprise_state.looking || rotting.on())
             endSurprise("Stopped: you went back to normal."); // it would start corrupting by itself
+        if (what_state.looking)
+            whatIfLooked("Stopped: you went back to normal.");
         engine.set_active(false);
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
@@ -233,6 +235,7 @@ void CorruptionSession::betweenFrames()
     // The crash map collects this frame's writes before the guard can roll them back.
     crash_map.observe(engine.event_log(), engine.current_frame());
     auto out = guard.between_frames(engine, access);
+    what_queued.clear();
     // A kept moment keeps the history before the guard's checkpoint (#79): marked here, where
     // the guard takes them, and gone back to on a rollback (before the ROM's undo writes, which
     // it records).
@@ -259,6 +262,8 @@ void CorruptionSession::betweenFrames()
         linesStep(std::chrono::milliseconds(9));
     else if (surprise_state.looking)
         surpriseStep(std::chrono::milliseconds(9));
+    else if (what_state.looking)
+        whatIfStep(std::chrono::milliseconds(9));
     else if (bytes_state.trying)
         tryBytesStep(std::chrono::milliseconds(9));
     else if (bytes_state.looking)
@@ -575,6 +580,10 @@ void CorruptionSession::gameLoaded()
     surprise_state = { .looks = surprise_state.looks + 1 };
     surprise_changes.clear();
     rotting = {};
+    what_probe.stop();
+    what_state = { .gallery = what_state.gallery + 1 };
+    what_in.clear();
+    what_queued.clear();
     forgetBytes(); // (#114)
     effects_asked = false;
     effects_known.clear();
@@ -1736,6 +1745,8 @@ SaveResult CorruptionSession::saveRecipeAs(const std::string &name, const std::s
         saved_json = recipeJson(recipe);
         if (surprise_recipe == recipe_generation)
             surprise_recipe++; // the same recipe still (#109)
+        if (what_recipe == recipe_generation)
+            what_recipe++;
         recipe_generation++; // the dock re-reads the name and path
         note("Saved " + result.path.filename().string());
     }
@@ -3174,7 +3185,7 @@ std::string CorruptionSession::findEffectsLocked()
 // As in castState: between frames never comes while the game is paused.
 void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
 {
-    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
+    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || what_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
         return;
     effects_posted = true;
     lock.unlock();
@@ -3188,6 +3199,8 @@ void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
             linesStep(std::chrono::milliseconds(80));
         else if (surprise_state.looking)
             surpriseStep(std::chrono::milliseconds(80));
+        else if (what_state.looking)
+            whatIfStep(std::chrono::milliseconds(80));
         else if (bytes_state.trying)
             tryBytesStep(std::chrono::milliseconds(80));
         else if (bytes_state.looking)
@@ -3779,6 +3792,181 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
     }
     surprise_changes = std::move(found);
     note("Surprise: " + std::to_string(surprise_changes.size()) + (surprise_changes.size() == 1 ? " line" : " lines") + " of its code changed");
+}
+
+constexpr size_t kWhatIfPage = 18;    // pictures a look ends with
+constexpr size_t kWhatIfMost = 400;   // tried without getting there
+
+std::string CorruptionSession::whatIf(bool more)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    lookWhatIf(more);
+    return {};
+}
+
+void CorruptionSession::lookWhatIf(bool more)
+{
+    what_probe.stop();
+    if (!more)
+    {
+        what_seen.clear();
+        what_state.found.clear();
+        what_state.gallery++;
+        what_picker = WhatIfPicker(random_seed());
+    }
+    if (what_recipe != recipe_generation)
+        what_in.clear(); // another recipe's
+    what_recipe = recipe_generation;
+    what_state.looking = true;
+    what_state.tried = 0;
+    what_state.news.clear();
+    what_page = what_state.found.size() + kWhatIfPage;
+}
+
+void CorruptionSession::stopWhatIf()
+{
+    std::lock_guard lock(mutex);
+    if (what_state.looking)
+        whatIfLooked({});
+}
+
+WhatIfState CorruptionSession::whatIfs()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    auto out = what_state;
+    if (what_recipe == recipe_generation)
+        for (auto &c : what_in)
+            if (auto &kept = engine.recipe().changes; std::find(kept.begin(), kept.end(), c) != kept.end())
+                out.in.push_back(whatIfWords(c));
+    return out;
+}
+
+std::string CorruptionSession::whatIfWords(const Change &c)
+{
+    auto name = [&](uint32_t entry) {
+        if (auto n = names.label(entry); !n.empty())
+            return n;
+        char where[16];
+        auto at = rom_where.cpu_address(entry).value_or(entry);
+        snprintf(where, sizeof where, "$%02X:%04X", unsigned(at >> 16), unsigned(at & 0xFFFF));
+        return std::string(where);
+    };
+    if (auto other = stands_in(c, call_log.functions(), rom_where))
+        return name(*other) + " instead of " + name(c.function);
+    return "in " + name(c.function) + ", " + change_words(c, rom.clean(), rom_where.cpu_address(c.at));
+}
+
+void CorruptionSession::whatIfLooked(const std::string &news)
+{
+    what_probe.stop();
+    what_state.looking = false;
+    what_state.news = news;
+}
+
+std::string CorruptionSession::pickWhatIf(size_t i)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || i >= what_state.found.size())
+        return "that picture isn't there any more";
+    auto c = what_state.found[i]->idea.change;
+    if (what_recipe != recipe_generation)
+        return "another recipe is open now: look again";
+    if (!lineIsFree(c, romBeneath()))
+        return "something else changes that code now";
+    if (!has_recipe)
+        newRecipeLocked({});
+    if (!engine.active())
+    {
+        engine.set_active(true, random_seed());
+        player.stop();
+        play_pending.reset();
+    }
+    c.note = names.label(c.function);
+    engine.add_change(c);
+    engine.flip_bytes(Engine::flip_of(c, Engine::Flip::How::On));
+    guard_dirty = true;
+    what_recipe = recipe_generation; // a new one, when there was none
+    what_in.push_back(c);
+    what_queued.push_back({ c.at, c.value });
+    note("Picked: " + whatIfWords(c));
+    lookWhatIf(false); // on top of it
+    return {};
+}
+
+std::string CorruptionSession::undoWhatIf()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || what_recipe != recipe_generation || what_in.empty())
+        return "there's nothing to take back";
+    auto c = what_in.back();
+    what_in.pop_back();
+    auto &kept = engine.recipe().changes;
+    if (std::find(kept.begin(), kept.end(), c) == kept.end())
+        return "you changed or removed it since, so it stays as it is";
+    putBack(c);
+    what_queued.push_back({ c.at, c.was });
+    lookWhatIf(false);
+    return {};
+}
+
+void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    if (what_recipe != recipe_generation)
+        return whatIfLooked("Stopped: another recipe is open now.");
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    auto next = [this]() -> std::vector<FunctionToTry> {
+        if (what_state.found.size() >= what_page || what_state.tried >= kWhatIfMost)
+            return {};
+        WhatIfPicker::Game game{ what_functions, bodies, rom.clean(), what_flags, rom_where, rom.locked_mask(),
+                                 [this](const Change &c) { return lineIsFree(c, what_rom); } };
+        auto idea = what_picker.next(game);
+        if (!idea)
+            return {};
+        what_tried.push_back(*idea);
+        return { { idea->change.at, idea->change.value } };
+    };
+    if (!what_probe.looking())
+    {
+        if (what_state.tried) // it had no more to try
+            return whatIfLooked({});
+        what_functions = call_log.functions();
+        what_flags = code_map.combined().flags();
+        what_rom = romBeneath();
+        for (auto &[at, bytes] : what_queued)
+            std::copy(bytes.begin(), bytes.end(), what_rom.begin() + at);
+        what_tried.clear();
+        WhatIfPicker::Game game{ what_functions, bodies, rom.clean(), what_flags, rom_where, rom.locked_mask(), {} };
+        what_picker.start(game);
+        what_probe.take_derail = instant.is_enabled() ? takeLandings() : nullptr; // it would take back what lands where no code is
+        what_probe.on_effect = [this, next](FunctionEffect &e) {
+            auto &idea = what_tried[what_probe.effects.size() - 1];
+            what_state.tried++;
+            if (what_seen.take(e))
+            {
+                what_picker.was_new(idea);
+                what_state.found.push_back(std::make_shared<const WhatIfPicture>(WhatIfPicture{ idea, std::make_shared<const FunctionEffect>(e), whatIfWords(idea.change) }));
+            }
+            e.with = e.without = {};
+            what_probe.try_next(next());
+        };
+        auto first = next();
+        if (first.empty())
+            return whatIfLooked("Nothing that runs here can be changed. Play until something is going on, and look again.");
+        if (!what_probe.start(access, std::move(first), what_rom))
+            whatIfLooked("The game's state couldn't be saved just now. Try again.");
+        return;
+    }
+    if (!timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return what_probe.step(access, bytes, flags, frames); }, true))
+        return;
+    whatIfLooked(!what_state.tried ? "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place."
+                 : what_state.found.empty() ? "Nothing tried here changes what you see. Play on to where more is going on, and look again."
+                                            : "");
 }
 
 std::string CorruptionSession::skipFunction(uint32_t entry, int percent)

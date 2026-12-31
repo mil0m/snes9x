@@ -32,7 +32,7 @@ bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std:
         return !fits(f.entry, f.bytes.size()) || !std::all_of(f.also.begin(), f.also.end(), [&](auto &a) { return fits(a.first, a.second.size()); });
     });
     functions = std::move(asked);
-    first_used.assign(functions.size(), kNever);
+    rom_first.assign(rom.size(), kNotRead);
     first_read.assign(ram.size(), kNotRead);
     ram_reads.assign(ram.size(), 0);
     started = true;
@@ -43,7 +43,7 @@ bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std:
 void EffectProbe::stop()
 {
     origin.clear(), origin_rom.clear(), functions.clear(), clean.clear(), effects.clear();
-    stops.clear(), marks.clear(), first_used.clear(), first_read.clear(), ram_reads.clear();
+    stops.clear(), marks.clear(), rom_first.clear(), first_read.clear(), ram_reads.clear();
     base = now = {};
     found = {};
     started = have_base = watching = begun = false;
@@ -56,7 +56,6 @@ void EffectProbe::try_next(std::vector<FunctionToTry> these)
     if (these.empty())
         return;
     functions.insert(functions.begin() + long(effects.size()), these.begin(), these.end());
-    first_used.insert(first_used.begin() + long(effects.size()), these.size(), kNever);
 }
 
 void EffectProbe::see_used()
@@ -66,14 +65,17 @@ void EffectProbe::see_used()
             first_read[o] = uint8_t(stops.size() - 1);
     if (marks.empty())
         return;
-    for (size_t i = 0; i < functions.size(); i++)
+    size_t n = std::min(marks.size(), rom_first.size());
+    for (size_t o = 0; o < n;)
     {
-        if (first_used[i] != kNever || functions[i].ram)
-            continue;
-        auto used = [&](uint32_t at, size_t n) { return std::any_of(marks.begin() + at, marks.begin() + long(at + n), [](uint8_t m) { return m != 0; }); };
-        auto &f = functions[i];
-        if (used(f.entry, f.bytes.size()) || std::any_of(f.also.begin(), f.also.end(), [&](auto &a) { return used(a.first, a.second.size()); }))
-            first_used[i] = uint32_t(stops.size() - 1);
+        uint64_t eight = 1;
+        if (o + 8 <= n)
+            std::memcpy(&eight, &marks[o], 8); // nearly all of it is never used
+        size_t end = eight ? std::min(o + 8, n) : o + 8;
+        for (; eight && o < end; o++)
+            if (marks[o] && rom_first[o] == kNotRead)
+                rom_first[o] = uint8_t(stops.size() - 1);
+        o = end;
     }
 }
 
@@ -82,25 +84,21 @@ bool EffectProbe::begin(const FunctionToTry &f)
     found = { .entry = f.entry };
     now = {};
     begun = true, poked = false;
-    uint32_t stop = kNever;
-    if (f.ram)
-    {
-        auto see = [&](uint32_t at, size_t n) {
-            for (size_t o = at; o < at + n; o++)
-                if (first_read[o] != kNotRead)
-                    stop = std::min<uint32_t>(stop, first_read[o]);
-        };
-        see(f.entry, f.bytes.size());
-        for (auto &[at, bytes] : f.also)
-            see(at, bytes.size());
-    }
-    else if (marks.empty())
+    if (!f.ram && marks.empty()) // the core can't tell: from the start
     {
         now.state = origin;
         return true;
     }
-    else
-        stop = first_used[effects.size()];
+    uint32_t stop = kNever;
+    auto &first = f.ram ? first_read : rom_first;
+    auto see = [&](uint32_t at, size_t n) {
+        for (size_t o = at; o < at + n && o < first.size(); o++)
+            if (first[o] != kNotRead)
+                stop = std::min<uint32_t>(stop, first[o]);
+    };
+    see(f.entry, f.bytes.size());
+    for (auto &[at, bytes] : f.also)
+        see(at, bytes.size());
     if (stop == kNever)
         return false;
     now.state = stops[stop].state;

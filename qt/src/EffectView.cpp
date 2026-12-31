@@ -106,6 +106,16 @@ EffectView::EffectView(const QString &name, const QString &caption, const QStrin
     hide();
 }
 
+void EffectView::putTextBeside()
+{
+    auto grid = static_cast<QGridLayout *>(layout());
+    grid->removeWidget(text);
+    grid->addWidget(text, 0, 2, Qt::AlignTop);
+    grid->setColumnStretch(2, 1);
+    grid->setRowStretch(3, 0);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+}
+
 void EffectView::setEffect(std::shared_ptr<const FunctionEffect> effect, const QString &before)
 {
     setVisible(effect != nullptr);

@@ -310,6 +310,11 @@ class CorruptionSession
     void stopTrying();
     std::string surprise(); // a few lines changed that do something (#109)
     SurpriseState surprised();
+    std::string whatIf(bool more); // what could happen here (#117)
+    void stopWhatIf();
+    WhatIfState whatIfs();
+    std::string pickWhatIf(size_t i);
+    std::string undoWhatIf();
     std::string rot(int seconds); // one more line every so often (#113); 0: stops
     std::string mendRot(bool all);
     // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
@@ -445,6 +450,23 @@ class CorruptionSession
     bool surprise_was_on = false;                  // corruption, at its last step
     uint64_t surprise_recipe = 0;                  // the recipe_generation it was asked in
     bool surprise_searched = false;                // the functions were tried for this one already
+    // What could happen here (#117). The picker and what looks new are of one gallery; the copies are the game as
+    // it was when the look began.
+    void whatIfStep(std::chrono::milliseconds time);
+    void whatIfLooked(const std::string &news);
+    std::string whatIfWords(const corrupt::Change &c);
+    void lookWhatIf(bool more);
+    corrupt::EffectProbe what_probe;
+    corrupt::WhatIfPicker what_picker;
+    corrupt::WhatIfs what_seen;
+    WhatIfState what_state;
+    size_t what_page = 0; // found when this look is enough
+    std::vector<corrupt::WhatIf> what_tried;
+    std::vector<corrupt::Function> what_functions;
+    std::vector<uint8_t> what_flags, what_rom;
+    std::vector<corrupt::Change> what_in; // picked, the first one first
+    std::vector<std::pair<uint32_t, std::vector<uint8_t>>> what_queued; // picked or undone, but not in the ROM before the next frame: paused
+    uint64_t what_recipe = 0;             // the recipe_generation they're in
     corrupt::EffectProbe effect_probe;
     bool effects_asked = false, effects_posted = false;
     EffectsState effects_state;

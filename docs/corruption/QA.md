@@ -1850,3 +1850,20 @@ In a place where something is going on, **Corrupt**, **Functions**, **What Do Th
    - [ ] The game is itself again. New pictures come.
 6. Keep one on button 4, press 4 a few times.
    - [ ] In and out. Save, load the recipe: button 4 still does it.
+
+## 123. What could happen here? (#117)
+In a place where something is going on, **Functions**, **What If…**, and play on.
+1. Wait.
+   - [ ] Pictures come up one by one, each unlike the others. It stops at 18, or says why not.
+   - [ ] A small difference has a frame around it.
+2. Double-click one.
+   - [ ] The game does about what the picture shows. Corruption starts if it was off. The line *In now* names it.
+   - [ ] New pictures come, with the first change in all of them.
+3. Pick two more, then **Undo Last** twice.
+   - [ ] The game loses the last one first. The recipe has only the first one left.
+4. **Stop**, then **Show More**.
+   - [ ] The pictures stay and new ones come after them.
+5. Pause the game and pick one.
+   - [ ] New pictures come while it's paused. Go on: the pick is in.
+6. Save the recipe, load another one.
+   - [ ] The window says it stopped. *In now* is gone. **Look Again** works.

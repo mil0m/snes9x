@@ -87,6 +87,7 @@
 #include "corrupt/line_mix.h"
 #include "corrupt/line_tries.h"
 #include "corrupt/stand_in.h"
+#include "corrupt/what_if.h"
 #include "showing.h"
 #include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
@@ -5151,6 +5152,219 @@ int run_become(int each)
     return 0;
 }
 
+// One picture after another picked (#117): each time a gallery of 60 tries, one of its pictures by chance, four seconds
+// played with it; against ideas nobody tried first, from the same picker. Without the guard.
+int run_what_if_on_top(int steps, int runs)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    const int gap = 240;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    RomTracer tracer;
+    if (!tracer.start(map, nullptr, &calls.mine()))
+        return 1;
+    PseudoPlayer player(100);
+    for (int i = 0; i < lead; i++)
+    {
+        player.menus = i < int(lead * menus);
+        access.set_pads(player.next());
+        headless::run_frames(1);
+        calls.end_frame();
+    }
+    tracer.stop();
+    auto start = headless::save_state();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    auto functions = calls.functions();
+    auto bodies = function_bodies(clean, map.flags(), functions, where);
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    std::vector<Pads> pads;
+    player.menus = false;
+    for (int i = 0; i < steps * gap; i++)
+        pads.push_back(player.next());
+    const char *film = getenv("CORRUPT_STEER_PNG");
+    int first = getenv("CORRUPT_ROT_SEED") ? atoi(getenv("CORRUPT_ROT_SEED")) : 1;
+    std::vector<std::array<int, 3>> moving(size_t(steps), std::array<int, 3>{});
+    const char *names[] = { "picked", "untried", "clean" };
+    for (int seed = first; seed < first + runs; seed++)
+        for (int arm = 0; arm < 3; arm++)
+        {
+            rom.restore_clean();
+            if (!headless::load_state(start))
+                return 1;
+            Rng rng{ uint64_t(seed) * 77 };
+            WhatIfPicker picker{ uint64_t(seed) };
+            std::vector<Change> in;
+            auto reboots = access.sample().reboots;
+            for (int step = 0; step < steps; step++)
+            {
+                std::vector<uint8_t> now(live.begin(), live.end());
+                WhatIfPicker::Game game{ functions, bodies, clean, map.flags(), where, rom.locked_mask(), [&](const Change &c) {
+                    return std::equal(c.was.begin(), c.was.end(), now.begin() + c.at) &&
+                           std::none_of(in.begin(), in.end(), [&](const Change &k) { return changes_overlap(c, k); });
+                } };
+                picker.start(game);
+                std::optional<WhatIf> next;
+                std::string shown;
+                if (arm == 1)
+                    next = picker.next(game);
+                else if (arm == 0)
+                {
+                    WhatIfs seen;
+                    std::vector<WhatIf> tries, found;
+                    EffectProbe probe;
+                    auto more = [&]() -> std::vector<FunctionToTry> {
+                        auto idea = tries.size() < 60 ? picker.next(game) : std::nullopt;
+                        if (!idea)
+                            return {};
+                        tries.push_back(*idea);
+                        return { { idea->change.at, idea->change.value } };
+                    };
+                    probe.on_effect = [&](FunctionEffect &e) {
+                        auto &idea = tries[probe.effects.size() - 1];
+                        if (seen.take(e))
+                            picker.was_new(idea), found.push_back(idea);
+                        e.with = e.without = {};
+                        probe.try_next(more());
+                    };
+                    if (probe.start(access, more(), now) && probe.of())
+                        while (!probe.step(access, live, {}, 1000000))
+                            ;
+                    if (!found.empty())
+                        next = found[size_t(rng.range(0, int64_t(found.size()) - 1))];
+                    shown = std::to_string(found.size()) + " pictures";
+                }
+                if (next)
+                {
+                    in.push_back(next->change);
+                    for (size_t i = 0; i < next->change.value.size(); i++)
+                        rom.write(Target::ROM, next->change.at + uint32_t(i), next->change.value[i]);
+                }
+                uint64_t picture = 0;
+                int late = 0;
+                for (int i = 0; i < gap; i++)
+                {
+                    access.set_pads(pads[size_t(step * gap + i)]);
+                    headless::run_frames(1);
+                    if (auto s = access.sample(); s.picture_valid)
+                    {
+                        late += s.picture_hash != picture;
+                        picture = s.picture_hash;
+                    }
+                    if (film && arm != 1 && seed == first)
+                    {
+                        char name[40];
+                        snprintf(name, sizeof name, "/%s/%04d.png", arm ? "clean-s1" : "s1", step * gap + i + 1);
+                        Picture pic;
+                        access.picture(pic, false);
+                        headless::write_png(film + std::string(name), pic);
+                    }
+                }
+                auto end = access.sample();
+                bool alive = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+                moving[size_t(step)][size_t(arm)] += alive;
+                if (arm == 0)
+                    printf("  %d.%d %s, %s%s\n", seed, step + 1, shown.c_str(),
+                           !next ? "none" : next->kind == WhatIf::Other ? "another function" : change_words(next->change, clean, where.cpu_address(next->change.at)).c_str(),
+                           alive ? "" : "  STOPPED");
+                if (end.cpu_halted || end.emulation_stopped)
+                    break;
+            }
+        }
+    rom.restore_clean();
+    for (int step = 0; step < steps; step++)
+    {
+        printf("ontop %d of %d still moving:", step + 1, runs);
+        for (size_t arm = 0; arm < 3; arm++)
+            printf("  %s %d", names[arm], moving[size_t(step)][arm]);
+        printf("\n");
+    }
+    return 0;
+}
+
+// What could happen here (#117)? From one moment, [most] things tried as the app's gallery does: how many pictures come
+// of it that look unlike all the others, by how often it goes back to a function that gave something new.
+// CORRUPT_STEER_PNG=<dir>: the pictures and a recipe of each.
+int run_what_if(int most)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto functions = calls.functions();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    auto bodies = function_bodies(clean, map.flags(), functions, where);
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    for (double again : { 0.0, 0.3, 0.5, 0.7 })
+    {
+        WhatIfPicker::Game game{ functions, bodies, clean, map.flags(), where, rom.locked_mask(), {} };
+        size_t at_50 = 0, at_100 = 0, all = 0, by[WhatIf::kKinds] = {}, tried = 0;
+        double took = 0;
+        for (uint64_t seed = 1; seed <= 3; seed++)
+        {
+            WhatIfPicker picker(seed);
+            picker.again = again;
+            picker.start(game);
+            WhatIfs found;
+            std::vector<WhatIf> tries;
+            EffectProbe probe;
+            auto more = [&]() -> std::vector<FunctionToTry> {
+                auto idea = tries.size() < size_t(most) ? picker.next(game) : std::nullopt;
+                if (!idea)
+                    return {};
+                tries.push_back(*idea);
+                return { { idea->change.at, idea->change.value } };
+            };
+            probe.on_effect = [&](FunctionEffect &e) {
+                size_t i = probe.effects.size() - 1;
+                if (found.take(e))
+                {
+                    picker.was_new(tries[i]), by[tries[i].kind]++;
+                    if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && again == 0.5 && seed == 1)
+                    {
+                        char name[40];
+                        snprintf(name, sizeof name, "/what-%03zu", found.size());
+                        headless::write_png(dir + std::string(name) + ".png", e.with);
+                        Recipe r;
+                        r.name = "what if";
+                        r.changes = { tries[i].change };
+                        std::ofstream(dir + std::string(name) + ".json") << write_recipe(r);
+                    }
+                }
+                e.with = e.without = {};
+                at_50 += i == 49 ? found.size() : 0, at_100 += i == 99 ? found.size() : 0;
+                probe.try_next(more());
+            };
+            auto began = std::chrono::steady_clock::now();
+            if (!probe.start(access, more(), live) || !probe.of())
+                break;
+            while (!probe.step(access, live, {}, 1000000))
+                ;
+            took += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+            all += found.size(), tried += tries.size();
+        }
+        printf("whatif   back %.1f: %zu tried in 3 runs, new pictures: %3zu after 50, %3zu after 100, %3zu in all (%zu line, %zu other), %.1f s\n", again, tried,
+               at_50, at_100, all, by[0], by[1], took);
+    }
+    return 0;
+}
+
 // Every line of the functions that show (#108): each change the editor offers (a number to a quarter and
 // three times its size, the opposite branch, the other half of a pair, a call skipped), one at a time,
 // 150 frames ahead from one moment. How many show and go on. CORRUPT_STEER_PNG=<dir>: the pictures.
@@ -7854,6 +8068,10 @@ int main(int argc, char **argv)
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--writers")
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
+    if (argc > 5 && std::string(argv[5]) == "--what-if")
+        return run_what_if(argc > 6 ? atoi(argv[6]) : 200);
+    if (argc > 5 && std::string(argv[5]) == "--what-if-on-top")
+        return run_what_if_on_top(argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--become")
         return run_become(argc > 6 ? atoi(argv[6]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--torture")

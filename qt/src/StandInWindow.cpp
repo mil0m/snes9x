@@ -79,8 +79,8 @@ StandInWindow::StandInWindow(FunctionSource &source, const FunctionRow &row, QWi
     pictures->setWordWrap(true);
     layout->addWidget(pictures, 1);
     view = new EffectView("stand_in_view", tr("With the other one"), tr("The same moment with the picked function in this one's place"), this);
-    view->setMaximumWidth(460);
-    layout->addWidget(view, 0, Qt::AlignLeft);
+    view->putTextBeside();
+    layout->addWidget(view);
 
     message = new ui::StatusLine(this);
     message->setObjectName("message");

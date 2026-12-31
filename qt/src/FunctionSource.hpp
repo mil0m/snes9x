@@ -6,6 +6,7 @@
 #include "corrupt/patches.h"
 #include "corrupt/stand_in.h"
 #include "corrupt/try_change.h"
+#include "corrupt/what_if.h"
 #include "corrupt/write_watch.h"
 #include "TriggerChoices.hpp"
 
@@ -78,6 +79,23 @@ struct SurpriseState
     int rot = 0;                   // Slow Rot (#113): seconds from one line to the next; 0: off
     size_t rotted = 0;             // its lines, also when it stopped
     int next = 0;                  // seconds to its next one
+};
+
+// What could happen here (#117): pictures of the next seconds, each with one more thing in the code changed.
+struct WhatIfPicture
+{
+    corrupt::WhatIf idea;
+    std::shared_ptr<const corrupt::FunctionEffect> effect;
+    std::string words; // "$80:A047 LDA #$04 became LDA #$01"
+};
+struct WhatIfState
+{
+    bool looking = false;
+    size_t tried = 0; // since the last look() or go on
+    int gallery = 0;  // counts look(): another one, and `found` started again
+    std::string news; // why it stopped, when something is to be said
+    std::vector<std::shared_ptr<const WhatIfPicture>> found;
+    std::vector<std::string> in; // what you picked and is in the game now, the first one first
 };
 
 // Who sets a value (#112): one line of the game's code that writes the watched place.
@@ -169,6 +187,14 @@ struct FunctionSource
     // one, or all of them, back to the game's own code. Error or empty.
     virtual std::string rot(int /*seconds*/) { return "there's no game here"; }
     virtual std::string mendRot(bool /*all*/) { return "there's nothing to mend"; }
+    // Tries one change after another unseen, from now on, and keeps those that look unlike all the others: a new
+    // gallery, or more for the one there is; stopped after a page of them (#117). Error or empty.
+    virtual std::string whatIf(bool /*more*/) { return "there's no game here"; }
+    virtual void stopWhatIf() {}
+    virtual WhatIfState whatIfs() { return {}; }
+    // That picture's change goes into the game and the recipe, and a new gallery begins on top of it; or the last one goes out again.
+    virtual std::string pickWhatIf(size_t /*i*/) { return "there's no game here"; }
+    virtual std::string undoWhatIf() { return "there's nothing to take back"; }
     // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.
     virtual std::string watchWrites(uint32_t /*first*/, uint32_t /*last*/) { return "it can't be watched here"; }
     virtual void stopWatchingWrites() {}

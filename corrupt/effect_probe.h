@@ -109,7 +109,7 @@ class EffectProbe
     static constexpr uint32_t kNever = UINT32_MAX;
     std::vector<Stop> stops;
     std::vector<uint8_t> marks;       // of the ROM's bytes; empty when the core can't tell
-    std::vector<uint32_t> first_used; // per function: the stop before its first use
+    std::vector<uint8_t> rom_first;   // per byte of the ROM: the stop before its first use, or kNotRead
 
     EffectConfig cfg;
     std::vector<uint8_t> origin, origin_rom;

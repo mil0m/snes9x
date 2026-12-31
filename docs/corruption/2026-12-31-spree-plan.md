@@ -253,6 +253,36 @@ at the entry, so every caller gets it, jump tables included.
 - 40 take 4 s in the app.
 - *What Does Each Line Do?* and this window share one search: whoever asks last has it, and the other says so.
 
+## #117 What could happen here?
+
+*Surprise Me* chooses for you. *Stand In…* and *What Does Each Line Do?* let you choose, but you must pick a function first, and nobody knows which. So
+start from the other end: **show what the game could do from this moment, and let the player pick by picture**.
+
+- **What is tried**: a function that runs now, then a line of it changed (#108) or another one in its place (#116), half each. Half the tries go to
+  functions that gave something new before.
+- **What is shown**: only a picture unlike all the others. The screen is cut into blocks of 4 x 4 pixels, and a block counts when it differs
+  from the clean game. If more than half of two pictures' blocks differ in the same way, they are the same picture. What breaks the game, or
+  lands where no code is, isn't shown.
+- **One on top of another**: a pick goes into the game and the recipe, and the next look is with it in.
+
+### How it went
+
+`corrupt-smoke --what-if` from one moment in each of six games, 200 tries, three times:
+
+| Tries that go back to a function that gave something | New pictures after 50 | After 100 | In all |
+|---|---|---|---|
+| None | 219 | 368 | 622 |
+| 30% | 225 | 399 | 710 |
+| **50%** | 221 | 417 | **713** |
+| 70% | 238 | 407 | 725 |
+
+- That is about 40 clearly different pictures for each 200 tries. Lines and stand-ins give about as many. A function turned off was tried
+  too and added little, so it's left out.
+- **On top of each other** (`--what-if-on-top`, 36 runs, one picked by chance every four seconds, no guard): after six picks **32 of 36** games
+  still move, against 17 of 36 with changes from the same picker that nobody tried first. Clean: 36.
+- In the app 18 pictures take 6 to 10 s, while you play.
+- A place with little going on gives little: Lufia's menu gave none twice.
+
 ## Review of the day's code
 
 A second pair of eyes on #110 to #114. Seven real ones, all fixed:

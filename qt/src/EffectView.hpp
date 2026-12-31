@@ -18,6 +18,7 @@ class EffectView : public QWidget
   public:
     // The labels are called <name>_as_is, <name>_with and <name>_text.
     EffectView(const QString &name, const QString &with_caption, const QString &with_tip, QWidget *parent = nullptr);
+    void putTextBeside(); // instead of under the pictures: for a wide window
     // Nothing: it hides. `before` (rich text) goes before the sentence.
     void setEffect(std::shared_ptr<const corrupt::FunctionEffect> effect, const QString &before = {});
 

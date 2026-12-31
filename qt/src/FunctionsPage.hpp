@@ -1,4 +1,6 @@
 #pragma once
+#include <QDialog>
+#include <QPointer>
 #include <QWidget>
 
 #include "FunctionSource.hpp"
@@ -103,6 +105,8 @@ class FunctionsPage : public QWidget
     QPushButton *hold_button;
     QPushButton *effects_button; // #106
     QPushButton *surprise_button; // #109
+    QPushButton *what_if_button;  // #117
+    QPointer<QDialog> what_if;
     QPushButton *rot_button;      // #113
     std::vector<std::pair<int, QAction *>> rot_paces; // seconds
     QAction *rot_stop, *rot_last, *rot_mend;

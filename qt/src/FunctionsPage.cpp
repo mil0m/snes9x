@@ -2,6 +2,7 @@
 #include "EffectView.hpp"
 #include "FunctionEditor.hpp"
 #include "StandInWindow.hpp"
+#include "WhatIfWindow.hpp"
 #include "UiKit.hpp"
 
 #include <QCheckBox>
@@ -311,6 +312,12 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
                                    "the game goes on with, by trying them unseen. Then it changes them: in your recipe and in the game. "
                                    "Again: others in their place."));
     filter_layout->addWidget(surprise_button);
+    what_if_button = new QPushButton(ui::icon("eye"), tr("What If…"), filter_row);
+    what_if_button->setObjectName("what_if");
+    what_if_button->setAutoDefault(false);
+    what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code changed and each "
+                                  "unlike the others. Pick one and it happens, then pick what happens on top of it."));
+    filter_layout->addWidget(what_if_button);
     rot_button = new QPushButton(tr("Slow Rot"), filter_row);
     rot_button->setObjectName("rot");
     rot_button->setAutoDefault(false);
@@ -541,6 +548,15 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
         if (auto err = this->source.surprise(); !err.empty())
             return say(tr("No surprise: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
         updateSurprise();
+    });
+    connect(what_if_button, &QPushButton::clicked, this, [this] {
+        if (!what_if)
+        {
+            what_if = new WhatIfWindow(this->source, this);
+            what_if->setAttribute(Qt::WA_DeleteOnClose);
+        }
+        what_if->show();
+        what_if->raise();
     });
     connect(skip_slider, &QSlider::valueChanged, this, &FunctionsPage::skipChanged);
     connect(keep_button, &QPushButton::clicked, this, &FunctionsPage::keepSelected);

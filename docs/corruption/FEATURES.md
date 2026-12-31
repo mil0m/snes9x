@@ -404,6 +404,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `2026-12-31-spree-plan`; GUIDE "Another function in its place"; QA 122.
 - Gotchas: tried from where you are in the game. While one is in, the function's own lines do nothing: *Change It* says so.
 
+**What could happen here? (#117)** - *What If…* on the Functions page: pictures of what the game could do from this moment, each with one change to its code and each unlike the others. Pick one and it happens; the next ones are tried on top of it.
+- Code: `corrupt/what_if.{h,cpp}` (`WhatIfPicker` picks what to try, lines and stand-ins half each, oftener in functions that gave something new; `WhatIfs` says whether a picture is new, by blocks of 4 x 4 pixels that differ from the clean game). Session `whatIf`, `stopWhatIf`, `pickWhatIf`, `undoWhatIf`, `whatIfStep`; `qt/src/WhatIfWindow.*`. What you pick is an ordinary recipe change.
+- Tests: `tests/corrupt/what_if_test.cpp`, `tests/qt/what_if_window_test.cpp`; the tour's `17y` and `17y2`.
+- Measure: `corrupt-smoke <rom> <recipe> 1 <warmup> --what-if [most]` (pictures found, by how often it goes back), `--what-if-on-top [picks] [runs]` (does the game go on with one after another in). `CORRUPT_STEER_PNG=<dir>` keeps pictures and recipes, or the film.
+- Docs: `2026-12-31-spree-plan`; GUIDE "What could happen here?"; QA 123.
+- Gotchas: a look ends with 18 new pictures or 400 tries. A picture is of the 2.5 s after the moment it was tried from, so in a changed scene it may do something else. While the game is paused a pick waits for the next frame, so the look that follows gets it from `what_queued`.
+
 **Slow Rot (#113)** - Surprise Me that goes on: one more line every so often, tried on top of those before; with ten in, the oldest is mended for each new one.
 - Code: `corrupt/rot.h` (`Rot`: the time and the lines), `LineMixConfig::most` and `gentle_only`. Session `rot`, `mendRot`, `rotStep`, `putBack`; it finds a line through `surpriseStep`. The menu button on the Functions page (`addRotMenu`).
 - Tests: `tests/corrupt/rot_test.cpp`, `line_mix_test.cpp`; `functions_page_test.cpp` ("Slow Rot"); the tour's `17v2` and `17v3`.

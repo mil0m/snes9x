@@ -140,6 +140,42 @@ struct FakeFunctions : FunctionSource
         surprise_now.rot = all ? 0 : surprise_now.rot;
         return {};
     }
+    WhatIfState what_if; // #117
+    std::vector<size_t> what_if_picked;
+    std::string what_if_error;
+    std::string whatIf(bool more) override
+    {
+        if (!what_if_error.empty())
+            return what_if_error;
+        if (!more)
+            what_if.found.clear(), what_if.gallery++;
+        what_if.looking = true, what_if.tried = 0, what_if.news.clear();
+        return {};
+    }
+    void stopWhatIf() override { what_if.looking = false; }
+    WhatIfState whatIfs() override { return what_if; }
+    std::string pickWhatIf(size_t i) override
+    {
+        if (!what_if_error.empty())
+            return what_if_error;
+        what_if_picked.push_back(i);
+        what_if.in.push_back(what_if.found[i]->words);
+        return whatIf(false);
+    }
+    std::string undoWhatIf() override
+    {
+        what_if.in.pop_back();
+        return whatIf(false);
+    }
+    void could(const std::string &words, uint8_t shade)
+    {
+        FunctionEffect e{ .entry = 1, .kind = FunctionEffect::Shows, .apart = 0.3, .from = 20 };
+        e.without.w = e.with.w = 256, e.without.h = e.with.h = 224;
+        e.without.rgb.assign(256 * 224 * 3, 200);
+        e.with.rgb.assign(256 * 224 * 3, shade);
+        what_if.tried += 5;
+        what_if.found.push_back(std::make_shared<const WhatIfPicture>(WhatIfPicture{ {}, std::make_shared<const FunctionEffect>(e), words }));
+    }
     std::vector<FunctionToTry> patches; // #108
     TriesState lines_now;
     int tries_stopped = 0;

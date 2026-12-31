@@ -1,0 +1,127 @@
+#include "what_if.h"
+
+#include "function_change.h"
+#include "line_tries.h"
+#include "stand_in.h"
+
+#include <algorithm>
+#include <cstdlib>
+
+namespace corrupt
+{
+
+PictureSign sign_of(const Picture &with, const Picture &without)
+{
+    PictureSign out;
+    if (with.empty() || with.w != without.w || with.h != without.h)
+        return out;
+    int across = std::max(1, with.w / PictureSign::W), down = std::max(1, with.h > 256 ? 8 : 4);
+    for (int cy = 0; cy < PictureSign::H; cy++)
+        for (int cx = 0; cx < PictureSign::W; cx++)
+        {
+            int n = 0, other = 0, sum[3] = {};
+            for (int y = cy * down; y < std::min<int>((cy + 1) * down, with.h); y++)
+                for (int x = cx * across; x < std::min<int>((cx + 1) * across, with.w); x++)
+                {
+                    auto a = with.at(x, y), b = without.at(x, y);
+                    other += std::abs(a[0] - b[0]) + std::abs(a[1] - b[1]) + std::abs(a[2] - b[2]) > 48;
+                    for (int i = 0; i < 3; i++)
+                        sum[i] += a[i];
+                    n++;
+                }
+            if (!n || other * 4 < n)
+                continue;
+            uint16_t colour = 0;
+            for (int i = 0; i < 3; i++)
+                colour = uint16_t(colour << 3 | (sum[i] / n) >> 5);
+            out.cells[size_t(cy) * PictureSign::W + size_t(cx)] = uint16_t(colour + 1);
+            out.differs++;
+        }
+    return out;
+}
+
+double alike(const PictureSign &a, const PictureSign &b)
+{
+    size_t either = 0, same = 0;
+    for (size_t i = 0; i < a.cells.size(); i++)
+        if (a.cells[i] || b.cells[i])
+            either++, same += a.cells[i] == b.cells[i];
+    return either ? double(same) / double(either) : 1;
+}
+
+bool WhatIfs::take(const FunctionEffect &e)
+{
+    if (e.kind != FunctionEffect::Shows || e.lands)
+        return false;
+    auto sign = sign_of(e.with, e.without);
+    if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return alike(s, sign) > too_alike; }))
+        return false;
+    seen.push_back(sign);
+    return true;
+}
+
+void WhatIfPicker::start(const Game &game)
+{
+    running.clear();
+    left.clear(); // what stands in best, and what is free, is another matter now
+    for (auto &f : game.functions)
+        if (auto body = game.bodies.find(f.entry); f.now && f.type != CallType::Mixed && body != game.bodies.end() && !body->second.code.empty())
+            running.push_back(f.entry);
+}
+
+WhatIfPicker::Left &WhatIfPicker::choices(const Game &game, const Function &f)
+{
+    auto [it, fresh] = left.try_emplace(f.entry);
+    auto &out = it->second;
+    if (!fresh)
+        return out;
+    auto add = [&](WhatIf w) {
+        auto &c = w.change;
+        if (c.value != c.was && c.at + c.value.size() <= game.clean.size() && !tried.count({ c.at, c.value }) && (!game.free || game.free(c)))
+            out.of[w.kind].push_back(std::move(w));
+    };
+    auto options = change_options(game.bodies.at(f.entry), game.clean, game.flags, game.where);
+    for (auto &t : line_tries(options))
+        add({ WhatIf::Line, make_change(f.entry, options[t.option], t.kind, std::move(t.bytes), game.clean) });
+    std::string why;
+    for (auto &s : stand_ins(f, game.functions, game.bodies, game.clean, game.flags, game.where, game.locked, rng.next_u64(), 40, why))
+        add({ WhatIf::Other, std::move(s.change), s.other });
+    for (auto &list : out.of)
+        for (size_t i = list.size(); i > 1; i--)
+            std::swap(list[i - 1], list[size_t(rng.range(0, int64_t(i) - 1))]);
+    return out;
+}
+
+std::optional<WhatIf> WhatIfPicker::next(const Game &game)
+{
+    std::vector<uint32_t> known; // the hot ones that run now
+    for (uint32_t e : running)
+        if (hot.count(e))
+            known.push_back(e);
+    while (!running.empty())
+    {
+        bool back = !known.empty() && double(rng.range(0, 999)) < again * 1000;
+        auto &from = back ? known : running;
+        size_t i = size_t(rng.range(0, int64_t(from.size()) - 1));
+        uint32_t entry = from[i];
+        auto f = std::find_if(game.functions.begin(), game.functions.end(), [&](const Function &g) { return g.entry == entry; });
+        Left *l = f == game.functions.end() ? nullptr : &choices(game, *f);
+        if (!l || l->empty())
+        {
+            std::erase(running, entry);
+            std::erase(known, entry);
+            continue;
+        }
+        size_t kind = size_t(rng.range(0, WhatIf::kKinds - 1));
+        if (l->of[kind].empty())
+            kind = WhatIf::kKinds - 1 - kind;
+        auto idea = std::move(l->of[kind].back());
+        l->of[kind].pop_back();
+        if (!tried.insert({ idea.change.at, idea.change.value }).second)
+            continue;
+        return idea;
+    }
+    return std::nullopt;
+}
+
+} // namespace corrupt

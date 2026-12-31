@@ -26,6 +26,7 @@
 #include "UiKit.hpp"
 #include "SoundPage.hpp"
 #include "StandInWindow.hpp"
+#include "WhatIfWindow.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "ExploreRunner.hpp"
@@ -217,6 +218,11 @@ struct SessionFunctions : FunctionSource
     void stopTrying() override { s.stopTrying(); }
     std::string surprise() override { return s.surprise(); }
     SurpriseState surprised() override { return s.surprised(); }
+    std::string whatIf(bool more) override { return s.whatIf(more); }
+    void stopWhatIf() override { s.stopWhatIf(); }
+    WhatIfState whatIfs() override { return s.whatIfs(); }
+    std::string pickWhatIf(size_t i) override { return s.pickWhatIf(i); }
+    std::string undoWhatIf() override { return s.undoWhatIf(); }
     std::string rot(int seconds) override { return s.rot(seconds); }
     std::string mendRot(bool all) override { return s.mendRot(all); }
     std::string watchWrites(uint32_t first, uint32_t last) override { return s.watchWrites(first, last); }
@@ -1440,6 +1446,50 @@ void CorruptionDock::tour(const QString &dir)
         log(QString("stand in: %1 Then: %2").arg(in, text()));
         w->setAttribute(Qt::WA_DeleteOnClose);
         w->close();
+    });
+    // What could happen here (#117): the pictures, two picked one on top of the other, and one of them out again.
+    auto what_if = std::make_shared<QPointer<WhatIfWindow>>();
+    auto what_if_looks = std::make_shared<int>(0);
+    auto until_what_if = std::make_shared<std::function<void()>>();
+    *until_what_if = [=, this] {
+        if (*what_if && CorruptionSession::get().whatIfs().looking && ++*what_if_looks < 160)
+            steps->insert(steps->begin(), *until_what_if);
+    };
+    auto what_if_says = [=, this] {
+        auto w = what_if->data();
+        w->refresh();
+        auto line = [&](const char *name) { return dynamic_cast<ui::StatusLine *>(w->findChild<QWidget *>(name))->text(); };
+        log(QString("what if, after %1 s: %2 | %3 | %4").arg(looking_since->elapsed() / 1000.0).arg(line("news"), line("message"), w->findChild<QLabel *>("in")->text()));
+        for (auto &issue : ui::audit(w))
+            log("what if audit: " + issue);
+    };
+    steps->push_back([=, this] {
+        *what_if = new WhatIfWindow(*function_source, workshop);
+        (*what_if)->show();
+        looking_since->start();
+    });
+    for (int round = 0; round < 2; round++)
+    {
+        steps->push_back([=] { *what_if_looks = 0; });
+        steps->push_back(*until_what_if);
+        steps->push_back([=, this] {
+            what_if_says();
+            (*what_if)->findChild<QListWidget *>("pictures")->setCurrentRow(1);
+        });
+        steps->push_back([=, this] {
+            auto w = what_if->data();
+            shot(w, round ? "17y2-what-if-on-top" : "17y-what-if");
+            looking_since->start();
+            w->findChild<QPushButton *>("pick")->click();
+        });
+    }
+    steps->push_back([=, this] {
+        what_if_says();
+        (*what_if)->findChild<QPushButton *>("undo")->click();
+        what_if_says();
+        (*what_if)->setAttribute(Qt::WA_DeleteOnClose);
+        (*what_if)->close();
+        log(QString("what if: %1 in, looking %2").arg(CorruptionSession::get().whatIfs().in.size()).arg(CorruptionSession::get().whatIfs().looking));
     });
     // What the bytes do (#114): the first 8 KB, then one of those that show.
     auto bytes_looks = std::make_shared<int>(0);
