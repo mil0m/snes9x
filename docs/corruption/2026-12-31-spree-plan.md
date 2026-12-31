@@ -610,6 +610,38 @@ themselves, one after another, in the game, and the one watching says *Good Find
 
 On the way: the Explored page left a hole between the list and the pictures of the picked one, up to half a page high. Closed.
 
+## #136 Which sound plays for which
+
+A game doesn't play its sounds itself: it writes a small number to one of four ports, and a program on the sound
+chip's own processor does the rest. Hand the chip another number and the jump plays the door's sound.
+
+**Design.** Nothing says which port carries what, and it differs: Pocky & Rocky counts on one port and orders on
+another, Fire Emblem orders on the fourth, Zelda has music, two kinds of effects and one more. So the app learns by
+listening, only in frames that are really played: a number written in a frame with at most 12 writes is an order;
+the ones around a transfer of music or instruments aren't, nor a port that counts, nor 0, nor anything from $F0 up
+(stop and fade in all six games). A swap keeps to its port. When the chip says a swapped number back, the game gets
+its own, or some games would wait for ever. The swaps are part of the save state's trailer, so a kept moment, a
+rollback and a What If have them without knowing; a state without any is as before, and older apps read it.
+
+**How it went.** Two minutes of play each, eight mixes a game, the same buttons as the clean run, against any number
+at all in the same places:
+
+| game | numbers | mixed: goes on, same last picture | sounds unlike / silent | any number: same picture | unlike / silent |
+|---|---|---|---|---|---|
+| Goof Troop | 10 | 8 of 8 | 29% / 0% | 8 of 8 | 26% / 0% |
+| Pocky & Rocky | 18 | 8 of 8 | 66% / 31% | 8 of 8 | 52% / 15% |
+| Zelda | 14 | 8 of 8 | 74% / 0% | 8 of 8 | 77% / 20% |
+| Fire Emblem 4 | 16 | 8 of 8 | 47% / 31% | 8 of 8 | 35% / 6% |
+| FF6 | 5 | 8 of 8 | 0% / 0% | 8 of 8 | 0% / 0% |
+| Lufia II | 2 | 8 of 8 | 0% / 0% | 6 of 8 | 23% / 21% |
+
+- Not one mix of 48 stopped a game or changed what it shows. That can't be said of anything we do to memory.
+- The silence is music: a tune's number goes to an effect, and the tune is gone until the next. In Pocky and Fire
+  Emblem tunes and effects share a port, so nothing tells them apart; another mix, or that one line back to itself.
+- Learned numbers aren't better than any number at sounding different. They are better at being *the game's own
+  sounds*, and only a random one changed a picture.
+- In FF6 the five it learned in the seconds measured never sounded different, and Lufia II had only two.
+
 ## Review of #131 to #135
 
 A second pair of eyes read the five by itself and found eight things, each checked in the code and fixed:

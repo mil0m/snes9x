@@ -2961,6 +2961,54 @@ TEST_SUITE("keep a golden moment (#47)")
         CHECK(!without.exact);
     }
 
+    TEST_CASE("sounds that play for others (#136): the chip gets the other, the game its own answer, and a kept moment has them")
+    {
+        Keeping k(testrom::build_orders());
+        auto &orders = sound_orders();
+        orders.forget();
+        watch_sound_orders();
+        for (int i = 0; i < 20; i++)
+        {
+            orders.begin_frame();
+            k.run(1);
+            orders.end_frame();
+        }
+        auto known = orders.orders();
+        REQUIRE(known.size() == 2);
+        CHECK(known[0].port == 3);
+        CHECK(known[0].number == 5);
+        CHECK(known[1].number == 6);
+        auto said = [] { return int(S9xAPUReadPort(3)); }; // past the hook: what the chip really answers
+        k.run(3);
+        CHECK((said() == 5 || said() == 6));
+        auto plain = k.access.save_state();
+
+        orders.set_swaps({ { 3, 5, 9 }, { 3, 6, 10 } });
+        k.rec.cut("swapped");
+        k.run(200);
+        CHECK((said() == 9 || said() == 10));
+        CHECK((k.wram()[0x23] == 5 || k.wram()[0x23] == 6)); // the game can't tell
+        auto m = k.rec.take();
+        REQUIRE(m);
+        auto drawn = k.check(*m);
+        CAPTURE(drawn.text);
+        CHECK(drawn.exact);
+
+        // A state from before knows of no swaps; one from now brings them back.
+        auto now = k.access.save_state();
+        CHECK(now.size() > plain.size());
+        REQUIRE(k.access.load_state(plain));
+        CHECK(orders.swaps().empty());
+        k.run(3);
+        CHECK((said() == 5 || said() == 6));
+        REQUIRE(k.access.load_state(now));
+        CHECK(orders.swaps().size() == 2);
+        k.run(3);
+        CHECK((said() == 9 || said() == 10));
+        CHECK((k.wram()[0x23] == 5 || k.wram()[0x23] == 6));
+        orders.forget();
+    }
+
     TEST_CASE("a state loaded from elsewhere starts the history again")
     {
         Keeping k;

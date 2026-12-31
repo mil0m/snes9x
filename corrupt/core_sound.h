@@ -1,5 +1,6 @@
 #pragma once
 #include "sound_chip.h"
+#include "sound_orders.h"
 #include "trigger.h"
 
 // The sound chip's settings on the live Snes9x core (#93): the bytes of Target::SOUND, and the
@@ -25,5 +26,9 @@ std::vector<Note> take_notes();
 std::vector<Note> &waiting_notes(); // the ones not taken yet
 void notes_go_unseen();             // a run ahead begins: it starts with the game's waiting ones
 int instruments_loaded(); // how many real ones the game has; walks through them, so not every frame
+
+// What the game asks the chip for (#136), from when it's first watched. One for the one core.
+SoundOrders &sound_orders();
+void watch_sound_orders(); // puts the hook in the core, where it stays
 
 } // namespace corrupt

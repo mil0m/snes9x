@@ -206,6 +206,9 @@ void S9xFixColourBrightness (void)
 	}
 }
 
+// The corruption engine's: sees each byte between the CPU and the sound chip's ports and says what the other side gets (#136).
+uint8 (*S9xSoundPortHook)(int port, uint8 byte, bool8 write) = nullptr;
+
 void S9xSetPPU (uint8 Byte, uint16 Address)
 {
 	// MAP_PPU: $2000-$3FFF
@@ -247,7 +250,7 @@ void S9xSetPPU (uint8 Byte, uint16 Address)
 	else
 	if ((Address & 0xffc0) == 0x2140) // APUIO0, APUIO1, APUIO2, APUIO3
 		// write_port will run the APU until given clock before writing value
-		S9xAPUWritePort(Address & 3, Byte);
+		S9xAPUWritePort(Address & 3, S9xSoundPortHook ? S9xSoundPortHook(Address & 3, Byte, TRUE) : Byte);
 	else
 	if (Address <= 0x2183)
 	{
@@ -1024,8 +1027,11 @@ uint8 S9xGetPPU (uint16 Address)
 	}
 
 	if ((Address & 0xffc0) == 0x2140) // APUIO0, APUIO1, APUIO2, APUIO3
+	{
 		// read_port will run the APU until given APU time before reading value
-		return (S9xAPUReadPort(Address & 3));
+		uint8	byte = S9xAPUReadPort(Address & 3);
+		return (S9xSoundPortHook ? S9xSoundPortHook(Address & 3, byte, FALSE) : byte);
+	}
 	else
 	if (Address <= 0x2183)
     {

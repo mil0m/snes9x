@@ -688,6 +688,29 @@ void CorruptionDock::tour(const QString &dir)
             shot(&editor, "06l-rule-editor-sound");
         }
     });
+    // The game's sounds change places (#136), stay so over a rollback, and are its own again after Back to Normal.
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto error = session.mixSounds();
+        auto now = session.sound();
+        log(QString("sounds asked for: %1, mixed: %2, kept: %3 %4").arg(now.orders.size()).arg(now.swaps.size()).arg(now.recipe_swaps).arg(qs(error)));
+        openWorkshop(WorkshopPage::Sound);
+        workshop->resize(workshop->width(), 1500);
+    });
+    steps->push_back([] {});
+    steps->push_back([=, this] {
+        shot(workshop, "06m-workshop-sounds-mixed");
+        workshop->resize(workshop->width(), 720);
+        CorruptionSession::get().markCrash();
+    });
+    steps->push_back([=] {
+        log(QString("sounds after going back: %1 mixed").arg(CorruptionSession::get().sound().swaps.size()));
+        CorruptionSession::get().backToNormal();
+    });
+    steps->push_back([=] {
+        auto now = CorruptionSession::get().sound();
+        log(QString("sounds after Back to Normal: %1 mixed, %2 in the recipe").arg(now.swaps.size()).arg(now.recipe_swaps));
+    });
     // A live ROM recipe for a while: the instant revert catches what derails (#51).
     steps->push_back([=] { load(":/corruption-examples/rom-code-drip.json"); });
     for (int i = 0; i < 8; i++)

@@ -319,6 +319,18 @@ struct FakeControl : CorruptionControl
         call("sound " + std::to_string(offset) + " " + std::to_string(value) + (done ? "" : " ..."));
         return {};
     }
+    std::string setSoundSwaps(std::vector<corrupt::SoundSwap> swaps) override
+    {
+        sound_state.swaps = swaps;
+        sound_state.recipe_swaps = swaps.size();
+        call("sound swaps " + std::to_string(swaps.size()));
+        return {};
+    }
+    std::string mixSounds() override
+    {
+        call("mix sounds");
+        return {};
+    }
     void soundBack() override
     {
         sound_steps.push_back(sound_state.now);

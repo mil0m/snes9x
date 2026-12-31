@@ -217,6 +217,8 @@ SoundState SessionControl::sound()
     return s;
 }
 std::string SessionControl::setSound(uint32_t offset, uint8_t value, bool done) { return session().setSound(offset, value, done); }
+std::string SessionControl::setSoundSwaps(std::vector<SoundSwap> swaps) { return session().setSoundSwaps(std::move(swaps)); }
+std::string SessionControl::mixSounds() { return session().mixSounds(); }
 void SessionControl::soundBack() { session().chipBack(Target::SOUND); }
 void SessionControl::soundUndo() { session().soundUndo(); }
 

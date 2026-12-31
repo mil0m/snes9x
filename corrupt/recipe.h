@@ -1,4 +1,5 @@
 #pragma once
+#include "sound_orders.h"
 #include "crash_detector.h"
 #include "patches.h"
 #include "policy.h"
@@ -55,6 +56,8 @@ struct Recipe
     // Pressing one of these puts everything back to normal while the corruption goes on (UX-40),
     // as the panel's button does.
     std::vector<MapInput> reset_on;
+
+    std::vector<SoundSwap> sounds; // which of the game's sounds plays for which (#136)
 
     std::string script; // variables and triggers of its own (UX-41, trigger_script.h); empty: none
 

@@ -206,6 +206,7 @@ struct SPPU
 extern uint16				SignExtend[2];
 extern struct SPPU			PPU;
 extern struct InternalPPU	IPPU;
+extern uint8 (*S9xSoundPortHook)(int port, uint8 byte, bool8 write); // null unless the corruption engine listens (#136)
 
 void S9xResetPPU (void);
 void S9xResetPPUFast (void);

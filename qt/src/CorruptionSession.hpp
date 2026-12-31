@@ -248,6 +248,8 @@ class CorruptionSession
 
     // The sound chip's settings (#93), for the Sound page: see CorruptionControl.
     SoundState sound();
+    std::string setSoundSwaps(std::vector<corrupt::SoundSwap> swaps); // (#136) these and no others, now and in the recipe
+    std::string mixSounds(); // every sound known so far plays for another
     std::string setSound(uint32_t offset, uint8_t value, bool done);
     void chipBack(corrupt::Target chip); // every setting of it to 0, and out of the recipe
     void soundUndo();
@@ -581,6 +583,8 @@ class CorruptionSession
     void mixStep(std::chrono::milliseconds time);
     void mixLooked(const std::string &news);
     void castJumped(); // a state loaded, a rewind, back to normal, a run started, a kept moment played
+    void swapSounds(std::vector<corrupt::SoundSwap> swaps); // (#136)
+    void soundsAsKept(); // a run has the recipe's swaps, whatever a state brought
     void takeBacksGone(); // ...or a rollback: what Undo Last would write back belongs to another point in time
     void selvesStep(std::chrono::milliseconds time);
     void selvesLooked(const std::string &news);

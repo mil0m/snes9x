@@ -124,6 +124,8 @@ class SessionControl : public CorruptionControl
 
     SoundState sound() override;
     std::string setSound(uint32_t offset, uint8_t value, bool done) override;
+    std::string setSoundSwaps(std::vector<corrupt::SoundSwap> swaps) override;
+    std::string mixSounds() override;
     void soundBack() override;
     void soundUndo() override;
 

@@ -1425,6 +1425,11 @@ its own.
 **The Sound page** in the Workshop is a mixing desk. Move a slider and you hear it at once; the
 words beside it say what it does now (*2.5 semitones down*).
 
+**Which sound plays for which**, further down that page: a game asks for each sound and tune by a
+number, and the page lists those it has asked for. Pick another for any of them, or press *Mix Up*,
+and the jump sounds like the door. The line of the sound that plays now is bold, so you find out
+which is which by doing things in the game. The recipe keeps it.
+
 1. Load a game with music playing, open the **Workshop**, **Sound**.
 2. Move **Pitch**. The arrow beside a changed setting puts it back; **All Back** puts back
    everything, and **Undo** takes back your last change.

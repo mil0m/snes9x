@@ -1224,7 +1224,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                                      "patches", "pins", "switches", "changes", "protect", "crash_policy", "rom_policy", "instant_revert", "test_first",
                                      "reset_at_start",
                                      "reset_on",
-                                     "script",
+                                     "script", "sounds",
                                      "crash_detection" });
 
     if (!doc.contains("format") || !doc["format"].is_number_integer() || doc["format"].get<int>() != Recipe::kFormat)
@@ -1631,6 +1631,32 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
         if (!TriggerScript::parse(recipe.script, error))
             ctx.fail("recipe.script", (error.line ? "line " + std::to_string(error.line) + ": " : "") + error.what);
     }
+    if (doc.contains("sounds"))
+    {
+        const json &list = doc["sounds"];
+        if (!list.is_array())
+            ctx.fail("recipe.sounds", "expected a list");
+        for (size_t i = 0; list.is_array() && i < list.size(); i++)
+        {
+            std::string path = "sounds[" + std::to_string(i) + "]";
+            if (!require_object(ctx, list[i], path))
+                continue;
+            check_keys(ctx, list[i], path, { "port", "asked", "plays" });
+            int64_t at[3] = {};
+            bool all = true;
+            const char *keys[3] = { "port", "asked", "plays" };
+            for (int k = 0; k < 3; k++)
+            {
+                if (!list[i].contains(keys[k]))
+                    ctx.fail(path, std::string("needs ") + keys[k]);
+                auto n = list[i].contains(keys[k]) ? get_int_in(ctx, list[i][keys[k]], path + "." + keys[k], k ? 1 : 0, k ? 255 : 3) : std::nullopt;
+                all = all && n;
+                at[k] = n.value_or(0);
+            }
+            if (all)
+                recipe.sounds.push_back({ uint8_t(at[0]), uint8_t(at[1]), uint8_t(at[2]) });
+        }
+    }
     if (doc.contains("reset_on"))
     {
         if (!doc["reset_on"].is_array())
@@ -1912,6 +1938,13 @@ std::string write_recipe(const Recipe &recipe)
             p = e + 1;
         }
         doc["script"] = lines;
+    }
+    if (!recipe.sounds.empty())
+    {
+        auto list = ojson::array();
+        for (auto &s : recipe.sounds)
+            list.push_back({ { "port", s.port }, { "asked", s.asked }, { "plays", s.plays } });
+        doc["sounds"] = list;
     }
     if (!recipe.reset_on.empty())
     {

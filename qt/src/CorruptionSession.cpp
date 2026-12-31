@@ -143,6 +143,7 @@ void CorruptionSession::betweenFrames()
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return;
+    sound_orders().end_frame();
     if (back_to_normal)
     {
         back_to_normal = false;
@@ -156,6 +157,11 @@ void CorruptionSession::betweenFrames()
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
         clear_chips(recorded); // normal has no lens (#88), also when it stays here or nothing loaded
+        if (!sound_orders().swaps().empty())
+        {
+            sound_orders().set_swaps({});
+            recorder.cut("you went back to normal"); // the history before has them
+        }
         if (moment)
         {
             recorder.cut("you went back to normal");
@@ -240,6 +246,7 @@ void CorruptionSession::betweenFrames()
         break;
     }
     resetNow(); // before the guard: its checkpoint has it in
+    soundsAsKept(); // so do the sounds that play for others (#136)
     // Which changed ROM bytes the game used this frame, for the guard to blame.
     rom_blame.collect(engine.current_frame());
     // The crash map collects this frame's writes before the guard can roll them back.
@@ -293,6 +300,7 @@ void CorruptionSession::betweenFrames()
             sound_instruments = instruments_loaded();
         sound_looks--;
     }
+    soundsAsKept(); // the player may have changed them since the checkpoint
     live_reset.after_guard(out);
     rom.after_guard(out); // save states don't hold the ROM: undo its edits after the checkpoint
     // The instant revert watches while a run could change the ROM (the watch costs a little on
@@ -588,6 +596,8 @@ void CorruptionSession::gameLoaded()
     ahead->cancel(rom);
     game = current_game();
     clear_chips(memory); // the lens of the game before (#88)
+    sound_orders().forget();
+    watch_sound_orders();
     finder.clear();        // and the search in it (#89)
     effect_probe.stop(); // and what its functions do (#106)
     line_probe.stop();
@@ -968,6 +978,7 @@ void CorruptionSession::gameClosing()
     forgetPaint();
     forgetTry();
     clear_chips(memory);
+    sound_orders().forget();
     finder.clear();
     recorder.reset();
     player.stop();
@@ -1481,7 +1492,7 @@ bool CorruptionSession::blankLocked() const
         return false;
     auto &r = engine.recipe();
     return r.rules.empty() && r.patches.empty() && r.pins.empty() && r.switches.empty() && r.protects.empty() &&
-           r.changes.empty() && r.areas.empty() && r.script.empty() && r.reset_on.empty();
+           r.changes.empty() && r.areas.empty() && r.script.empty() && r.reset_on.empty() && r.sounds.empty();
 }
 
 void CorruptionSession::newRecipeLocked(const std::string &name)
@@ -2877,6 +2888,9 @@ SoundState CorruptionSession::sound()
     s.playing = sound_seen;
     s.instruments = sound_instruments;
     s.can_undo = soundUndoable();
+    s.orders = sound_orders().orders();
+    s.swaps = sound_orders().swaps();
+    s.recipe_swaps = has_recipe ? engine.recipe().sounds.size() : 0;
     for (auto &v : sound_seen.voices)
         v.level = 0;
     sound_looks = 120; // two seconds without being asked, and it stops
@@ -2901,6 +2915,50 @@ std::string CorruptionSession::setSound(uint32_t offset, uint8_t value, bool don
     if (done)
         paint_history.end_stroke();
     return err;
+}
+
+std::string CorruptionSession::setSoundSwaps(std::vector<SoundSwap> swaps)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (player.playing())
+        return "a kept moment is playing";
+    if (!has_recipe)
+        newRecipeLocked({});
+    engine.set_sounds(swaps);
+    swapSounds(std::move(swaps));
+    return {};
+}
+
+std::string CorruptionSession::mixSounds()
+{
+    Rng rng(std::random_device{}());
+    std::vector<SoundSwap> swaps;
+    {
+        FrameGate::Outside between(gate);
+        std::lock_guard lock(mutex);
+        swaps = sound_orders().mix(rng);
+    }
+    if (swaps.empty())
+        return "Play on until the game has asked for two sounds or more: they're listed here as they come.";
+    return setSoundSwaps(std::move(swaps));
+}
+
+// Both heard and kept in moments from here. They're in the save states, so the history before goes.
+void CorruptionSession::swapSounds(std::vector<SoundSwap> swaps)
+{
+    if (swaps == sound_orders().swaps())
+        return;
+    sound_orders().set_swaps(swaps);
+    recorder.cut("you changed which sounds play");
+}
+
+void CorruptionSession::soundsAsKept()
+{
+    if (engine.active() && !player.playing())
+        swapSounds(engine.recipe().sounds);
 }
 
 void CorruptionSession::chipBack(Target chip)
@@ -4981,6 +5039,7 @@ void CorruptionSession::beforeFrame()
         }
     }
     handStep();
+    sound_orders().begin_frame();
     recorder.before_frame(access, memory, rom.clean(), access.timeline());
 }
 

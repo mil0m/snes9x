@@ -197,6 +197,9 @@ constexpr uint32_t kMap1 = 0x0800, kMap2 = 0x1000, kTiles1 = 0x2000, kTiles2 = 0
 // and which voices ended. Their sums go to the game, which adds them into $7E:0020-22. A
 // changed chip would show in the sound CPU's memory and in the game's.
 std::vector<uint8_t> build_sound();
+// The same, and the game orders sound 5 and 6 in turn on $2143, a frame each. The chip says the
+// number back, and the game keeps what it read in $23.
+std::vector<uint8_t> build_orders();
 namespace sound
 {
 constexpr uint32_t kSum = 0x20;           // WRAM, three bytes

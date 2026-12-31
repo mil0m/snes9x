@@ -900,11 +900,15 @@ constexpr uint8_t kTrailerTag1[4] = { 'S', 'X', 'T', '1' };
 constexpr uint8_t kTrailerTag2[4] = { 'S', 'X', 'T', '2' };
 constexpr uint8_t kTrailerTag[4] = { 'S', 'X', 'T', '3' };
 constexpr size_t kTrailer = 3 + kPictureBytes + 1 + kSoundBytes + 1 + sizeof kTrailerTag;
-bool ends_with(const std::vector<uint8_t> &state, const uint8_t (&tag)[4])
+bool ends_with(std::span<const uint8_t> state, const uint8_t (&tag)[4])
 {
     return state.size() > 4 && std::equal(std::begin(tag), std::end(tag), state.end() - 4);
 }
 } // namespace
+
+// After all that, only while sounds change places (#136): the swaps, how many bytes that was (2), a
+// tag of their own. A state without any is as it always was, for the apps that don't know them.
+static constexpr uint8_t kOrdersTag[4] = { 'S', 'X', 'S', 'O' };
 
 size_t chips_in_state()
 {
@@ -914,7 +918,8 @@ size_t chips_in_state()
 bool freeze_state(std::vector<uint8_t> &state)
 {
     size_t size = S9xFreezeSize();
-    state.resize(size + kTrailer); // keeps its memory when the size is the same, as it always is
+    auto orders = sound_orders().pack();
+    state.resize(size + kTrailer + (orders.empty() ? 0 : orders.size() + 6)); // keeps its memory when the size is the same
     if (!S9xFreezeGameMem(state.data(), uint32(size)))
     {
         state.clear();
@@ -928,11 +933,39 @@ bool freeze_state(std::vector<uint8_t> &state)
     *t++ = uint8_t(kPictureBytes);
     t = std::copy(sound_changes().begin(), sound_changes().end(), t);
     *t++ = uint8_t(kSoundBytes);
-    std::copy(std::begin(kTrailerTag), std::end(kTrailerTag), t);
+    t = std::copy(std::begin(kTrailerTag), std::end(kTrailerTag), t);
+    if (!orders.empty())
+    {
+        t = std::copy(orders.begin(), orders.end(), t);
+        *t++ = uint8_t(orders.size() & 0xFF);
+        *t++ = uint8_t(orders.size() >> 8);
+        std::copy(std::begin(kOrdersTag), std::end(kOrdersTag), t);
+    }
     return true;
 }
 
+static bool thaw_core(std::span<const uint8_t> state, bool &trailer);
+
 bool thaw_state(const std::vector<uint8_t> &state)
+{
+    std::span<const uint8_t> core(state), orders;
+    if (ends_with(state, kOrdersTag))
+    {
+        size_t end = state.size() - 6, n = size_t(state[end] | state[end + 1] << 8);
+        if (n > end)
+            return false;
+        orders = core.subspan(end - n, n);
+        core = core.first(end - n);
+    }
+    bool trailer = false;
+    if (!thaw_core(core, trailer))
+        return false;
+    if (trailer) // a state Snes9x saved itself knows of no swaps, and leaves them
+        sound_orders().unpack(orders.data(), orders.size());
+    return true;
+}
+
+static bool thaw_core(std::span<const uint8_t> state, bool &trailer)
 {
     size_t size = state.size();
     // Read from the end: the tag says which parts are there, and each says how long it is. A
@@ -941,7 +974,7 @@ bool thaw_state(const std::vector<uint8_t> &state)
     PictureBytes picture{};
     SoundBytes sound{};
     bool third = ends_with(state, kTrailerTag), second = third || ends_with(state, kTrailerTag2);
-    bool trailer = second || ends_with(state, kTrailerTag1);
+    trailer = second || ends_with(state, kTrailerTag1);
     auto part = [&](auto &into) {
         if (size < 1)
             return false;

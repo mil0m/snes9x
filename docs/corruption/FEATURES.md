@@ -687,6 +687,9 @@ Used only while a frame is drawn, so the game never differs. Plan
   Ahead*, the explorer) can be fooled by a lens that keeps moving. A new setting goes at
   the end and bumps nothing else; `nominal_size(PICTURE)` in `memory.cpp` repeats the count.
 
+### Which sound plays for which (#136)
+- The Sound page lists the numbers the game asks its sound chip for, and lets any play for another: chosen one by one, or *Mix Up*. Kept in the recipe (`sounds`: port, asked, plays). `corrupt/sound_orders.*` (learning, swapping, the mix), one tiny hook in `ppu.cpp` (`S9xSoundPortHook`: what goes to and comes from `$2140-$2143`), `sound_orders()` in `core_sound.*`; the swaps ride in the save state's trailer, so kept moments, rollbacks and unseen runs have them. App: `CorruptionSession::setSoundSwaps`/`mixSounds`/`soundsAsKept`, `SoundPage::orders`. Tests: `tests/corrupt/sound_orders_test.cpp`, `tests/headless/guard_integration_test.cpp`, `tests/qt/sound_page_test.cpp`; tour `06m`. Smoke: `--sounds` (what a game writes to each port), `--sound-swaps [seeds]`. Plan `2026-12-31-spree-plan.md`; QA 135.
+
 ### The sound chip as a memory, and the Sound page (#93, UX-24)
 
 A ninth memory, **sound**: 41 one-byte settings of what you hear (0 = as the game set it). Pitch,

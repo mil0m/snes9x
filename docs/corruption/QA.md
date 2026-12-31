@@ -2030,3 +2030,19 @@ A game in English with people who talk (Lufia II, Zelda, FF6, Fire Emblem).
    - [ ] They do what they say. The recipe is in the list, and Corrupt plays it.
 6. Close the window while one plays and the search runs.
    - [ ] The game is yours, and the Explored page no longer says it's exploring.
+
+## 135. Which sound plays for which (#136)
+Goof Troop, Pocky & Rocky or Zelda, in the middle of the game, sound on.
+1. Workshop, **Sound** page, *Which sound plays for which*. Play for a minute.
+   - [ ] The sounds come into the list as the game asks for them, and a line turns bold when its sound plays.
+2. **Mix Up**, and play on.
+   - [ ] Other sounds than before when you do the same things. The game itself plays as ever.
+   - [ ] Some mixes stop the music: a tune's number went to a sound. **Mix Up** again gives another.
+3. Choose one line's sound yourself, another back to **itself**.
+   - [ ] You hear it the next time the game asks.
+4. **As the Game Asks**.
+   - [ ] All its own again. Music that was stopped comes back with the next tune the game starts.
+5. Mix, save the recipe, Back to Normal, Corrupt.
+   - [ ] Its own sounds at normal, the same mix after Corrupt.
+6. Mix, play for fifteen seconds, F8, and play the kept moment.
+   - [ ] The moment has the mixed sounds.

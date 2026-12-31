@@ -21,6 +21,7 @@
 #include <QSlider>
 #include <QSpinBox>
 #include <QStandardItemModel>
+#include <QTableWidget>
 #include <QWheelEvent>
 
 using namespace corrupt;
@@ -436,4 +437,52 @@ TEST_SUITE("the rule editor on a chip (#93)")
         CHECK(wide.e.rule().op.min == 1);
         CHECK(wide.e.rule().op.max == 255);
     }
+}
+
+TEST_CASE("Which sound plays for which (#136): listed as the game asks, chosen one by one, mixed and put back")
+{
+    Desk d;
+    auto table = child<QTableWidget>(d.page, "sound_orders");
+    auto mix = child<QPushButton>(d.page, "sound_mix"), back = child<QPushButton>(d.page, "sound_unmix");
+    CHECK_FALSE(table->isVisible());
+    CHECK_FALSE(mix->isEnabled());
+    CHECK(child<QLabel>(d.page, "sound_orders_note")->text().startsWith("None yet"));
+
+    d.control.sound_state.orders = { { 2, 0x21, 14, 300 }, { 2, 0x2B, 3, 2 }, { 3, 0x0C, 1, 9000 } };
+    d.page.look();
+    CHECK(table->isVisible());
+    CHECK(table->rowCount() == 3);
+    CHECK(table->item(0, 0)->text() == "Sound 33 on line 3");
+    CHECK(table->item(0, 1)->text() == "14");
+    CHECK_FALSE(table->item(0, 0)->font().bold());
+    CHECK(table->item(1, 0)->font().bold()); // just now
+    CHECK(mix->isEnabled());
+    CHECK_FALSE(back->isEnabled());
+
+    auto jump = child<QComboBox>(d.page, "sound_plays_2_43");
+    CHECK(jump->count() == 2); // its own line's only
+    CHECK(jump->currentText() == "itself");
+    jump->setCurrentIndex(0);
+    emit jump->activated(0);
+    CHECK(d.control.calls.back() == "sound swaps 1");
+    CHECK(d.control.sound_state.swaps == std::vector<SoundSwap>{ { 2, 0x2B, 0x21 } });
+    CHECK(d.status() == "1 sound plays as another.");
+    CHECK(child<QLabel>(d.page, "sound_orders_note")->text() == "1 of 3 play as another");
+    CHECK(ui::audit(&d.page).isEmpty());
+    d.shot("sound-orders");
+
+    mix->click();
+    CHECK(d.control.calls.back() == "mix sounds");
+    back->click();
+    CHECK(d.control.sound_state.swaps.empty());
+    CHECK(jump->currentText() == "itself");
+
+    // A recipe's swaps are listed before the game has asked for them.
+    d.control.sound_state.orders.clear();
+    d.control.sound_state.swaps = { { 1, 5, 6 } };
+    d.page.look();
+    CHECK(table->rowCount() == 2);
+    CHECK(table->item(0, 0)->text() == "Sound 5");
+    CHECK(table->item(0, 1)->text() == "not yet");
+    CHECK(child<QComboBox>(d.page, "sound_plays_1_5")->currentText() == "Sound 6");
 }

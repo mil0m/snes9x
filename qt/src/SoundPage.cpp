@@ -17,11 +17,17 @@
 #include <QSpinBox>
 #include <QStyleOptionSlider>
 #include <QStylePainter>
+#include <QAbstractItemView>
+#include <QHeaderView>
+#include <QLocale>
+#include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
 #include <cctype>
+#include <map>
+#include <set>
 
 using namespace corrupt;
 
@@ -207,6 +213,7 @@ SoundPage::SoundPage(CorruptionControl &control, QWidget *parent) : QWidget(pare
         whole.push_back(i);
     sections->addWidget(settings(tr("Whole sound"), whole));
     sections->addWidget(voices());
+    sections->addWidget(orders());
     sections->addWidget(settings(tr("Notes"), { sound::SlowStart, sound::DieAway }));
     auto echo = settings(tr("Echo"), { sound::EchoLoudness, sound::EchoTime, sound::EchoComesBack, sound::EchoTone });
     echo_note = quiet({}, echo);
@@ -374,6 +381,160 @@ QWidget *SoundPage::settings(const QString &title, const std::vector<uint32_t> &
     }
     column->addWidget(fields);
     return box;
+}
+
+QWidget *SoundPage::orders()
+{
+    auto box = new QWidget(desk);
+    auto column = new QVBoxLayout(box);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->addWidget(ui::heading(tr("Which sound plays for which"), box));
+    auto about = quiet(tr("A game asks for each sound and tune by a number. The ones it has asked for are listed as they "
+                          "come, and any can play instead of another: the jump sounds like the door. Do something in the "
+                          "game and see which line lights up."),
+                       box);
+    about->setWordWrap(true);
+    column->addWidget(about);
+    auto line = new QHBoxLayout;
+    orders_mix = new QPushButton(ui::icon("arrows-shuffle"), tr("Mix Up"), box);
+    orders_mix->setObjectName("sound_mix");
+    orders_mix->setAutoDefault(false);
+    orders_mix->setToolTip(tr("Every sound in the list plays another one's place, each once. Press again for another mix. "
+                              "A sound that turns up later plays as it is until you mix again."));
+    orders_back = new QPushButton(ui::icon("restore"), tr("As the Game Asks"), box);
+    orders_back->setObjectName("sound_unmix");
+    orders_back->setAutoDefault(false);
+    orders_back->setToolTip(tr("Every sound plays for itself again, and the recipe keeps none of this"));
+    line->addWidget(orders_mix);
+    line->addWidget(orders_back);
+    orders_note = quiet({}, box);
+    orders_note->setObjectName("sound_orders_note");
+    line->addWidget(orders_note, 1);
+    column->addLayout(line);
+    orders_table = new QTableWidget(0, 3, box);
+    orders_table->setObjectName("sound_orders");
+    orders_table->setAccessibleName(tr("Which sound plays for which"));
+    orders_table->setToolTip(tr("The sounds the game has asked for since it was loaded"));
+    orders_table->setHorizontalHeaderLabels({ tr("The game asks for"), tr("Times"), tr("You hear") });
+    orders_table->horizontalHeaderItem(0)->setToolTip(tr("The number the game uses. Bold: it asked for it just now"));
+    orders_table->horizontalHeaderItem(1)->setToolTip(tr("How often it asked since the game was loaded"));
+    orders_table->horizontalHeaderItem(2)->setToolTip(tr("The sound that plays instead"));
+    orders_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
+    orders_table->horizontalHeader()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
+    orders_table->horizontalHeader()->setSectionResizeMode(2, QHeaderView::Stretch);
+    orders_table->verticalHeader()->hide();
+    orders_table->setSelectionMode(QAbstractItemView::NoSelection);
+    orders_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    orders_table->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    column->addWidget(orders_table);
+    connect(orders_mix, &QPushButton::clicked, this, [this] {
+        problem = control.mixSounds();
+        look();
+    });
+    connect(orders_back, &QPushButton::clicked, this, [this] {
+        problem = control.setSoundSwaps({});
+        look();
+    });
+    return box;
+}
+
+void SoundPage::choose(uint8_t port, uint8_t asked, uint8_t plays)
+{
+    auto swaps = shown.swaps;
+    std::erase_if(swaps, [&](const SoundSwap &s) { return s.port == port && s.asked == asked; });
+    if (plays != asked)
+        swaps.push_back({ port, asked, plays });
+    problem = control.setSoundSwaps(std::move(swaps));
+    look();
+}
+
+void SoundPage::showOrders()
+{
+    // A line for each the game asked for, and for each the recipe swaps though it hasn't come yet.
+    std::map<std::pair<uint8_t, uint8_t>, const SoundOrder *> all;
+    for (auto &o : shown.orders)
+        all[{ o.port, o.number }] = &o;
+    for (auto &s : shown.swaps)
+        for (uint8_t n : { s.asked, s.plays })
+            all.try_emplace({ s.port, n }, nullptr);
+    std::vector<std::pair<uint8_t, uint8_t>> want;
+    std::set<uint8_t> ports;
+    for (auto &[at, o] : all)
+    {
+        want.push_back(at);
+        ports.insert(at.first);
+    }
+    auto name = [&](uint8_t port, uint8_t n) {
+        return ports.size() > 1 ? tr("Sound %1 on line %2").arg(n).arg(port + 1) : tr("Sound %1").arg(n);
+    };
+    bool open = false; // somebody is choosing: the list waits
+    for (int i = 0; i < orders_table->rowCount(); i++)
+        if (auto c = static_cast<QComboBox *>(orders_table->cellWidget(i, 2)); c && c->view()->isVisible())
+            open = true;
+    if (open)
+        return;
+    if (want != listed)
+    {
+        listed = want;
+        orders_table->setRowCount(int(want.size()));
+        int row_height = 0;
+        for (size_t i = 0; i < want.size(); i++)
+        {
+            auto [port, n] = want[i];
+            for (int c = 0; c < 2; c++)
+                orders_table->setItem(int(i), c, new QTableWidgetItem);
+            orders_table->item(int(i), 0)->setText(name(port, n));
+            orders_table->item(int(i), 1)->setTextAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            auto combo = new QComboBox;
+            combo->setObjectName(QString("sound_plays_%1_%2").arg(port).arg(n));
+            combo->setFocusPolicy(Qt::StrongFocus);
+            combo->installEventFilter(this);
+            QStringList tips;
+            for (auto [p, other] : want)
+                if (p == port)
+                {
+                    combo->addItem(other == n ? tr("itself") : name(p, other), other);
+                    tips += other == n ? tr("As the game asks") : tr("%1 plays each time the game asks for %2").arg(name(p, other), name(port, n));
+                }
+            ui::itemTips(combo, tips);
+            combo->setAccessibleName(tr("What plays for %1").arg(name(port, n)));
+            combo->setToolTip(tr("What you hear when the game asks for %1").arg(name(port, n)));
+            connect(combo, &QComboBox::activated, this, [this, combo, port, n] { choose(port, n, uint8_t(combo->currentData().toInt())); });
+            orders_table->setCellWidget(int(i), 2, combo);
+            row_height = std::max(row_height, combo->sizeHint().height() + 2);
+        }
+        for (int i = 0; i < orders_table->rowCount(); i++)
+            orders_table->setRowHeight(i, row_height);
+        int rows = std::min(8, orders_table->rowCount());
+        orders_table->setFixedHeight(orders_table->horizontalHeader()->sizeHint().height() + rows * row_height + 2 * orders_table->frameWidth());
+    }
+    orders_table->setVisible(!want.empty());
+    size_t swapped = 0;
+    for (size_t i = 0; i < want.size(); i++)
+    {
+        auto [port, n] = want[i];
+        auto *o = all[want[i]];
+        auto it = std::find_if(shown.swaps.begin(), shown.swaps.end(), [&](auto &s) { return s.port == port && s.asked == n; });
+        bool other = it != shown.swaps.end();
+        swapped += other;
+        auto first = orders_table->item(int(i), 0);
+        auto font = orders_table->font();
+        font.setBold(o && o->ago < 30);
+        if (first->font() != font)
+            first->setFont(font);
+        QString times = o ? QLocale().toString(o->times) : tr("not yet");
+        if (auto t = orders_table->item(int(i), 1); t->text() != times)
+            t->setText(times);
+        auto combo = static_cast<QComboBox *>(orders_table->cellWidget(int(i), 2));
+        combo->setCurrentIndex(combo->findData(other ? it->plays : n));
+    }
+    orders_mix->setEnabled(shown.orders.size() > 1);
+    orders_back->setEnabled(swapped || shown.recipe_swaps);
+    orders_note->setText(!shown.game_loaded          ? QString()
+                         : want.empty()              ? tr("None yet: play on, and they come.")
+                         : swapped                   ? tr("%1 of %2 play as another").arg(swapped).arg(want.size())
+                         : shown.recipe_swaps        ? tr("The recipe's come back when you press Corrupt.")
+                                                     : QString());
 }
 
 QWidget *SoundPage::voices()
@@ -696,6 +857,7 @@ void SoundPage::look()
                                     : tr("Greyed: nothing wobbles. Move Wobble: how far first."));
         }
 
+    showOrders();
     int set_now = int(std::count_if(shown.now.begin(), shown.now.end(), [](uint8_t b) { return b != 0; }));
     recipe_sets = int(std::count(shown.kept.begin(), shown.kept.end(), true));
     undo_button->setEnabled(shown.can_undo);
@@ -717,6 +879,9 @@ void SoundPage::look()
     else if (normal && recipe_sets && !set_now)
         status_line->setMessage(tr("Back to normal. The recipe's %1 come back when you press Corrupt.").arg(settings(recipe_sets)),
                                 ui::Tone::Secondary);
+    else if (!shown.swaps.empty() && !set_now)
+        status_line->setMessage(shown.swaps.size() == 1 ? tr("1 sound plays as another.") : tr("%1 sounds play as others.").arg(shown.swaps.size()),
+                                ui::Tone::Normal);
     else if (set_now)
         status_line->setMessage(tr("%1 changed.").arg(settings(set_now)), ui::Tone::Normal);
     else

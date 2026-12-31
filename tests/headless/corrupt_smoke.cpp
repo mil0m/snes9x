@@ -201,6 +201,9 @@ void start_run()
     engine.set_active(false);
     engine.set_active(true);
     control.between_frames(engine, access, &rom);
+    if (!engine.recipe().sounds.empty())
+        watch_sound_orders();
+    sound_orders().set_swaps(engine.recipe().sounds); // as the app does (#136)
     engine.hold_starts(false);
 }
 
@@ -3758,6 +3761,184 @@ int run_states(int frames)
         std::ofstream(out, std::ios::binary) << file;
         printf("file     %s\n", out);
     }
+    return 0;
+}
+
+// --sounds: what the game tells the sound chip while it plays (#136). Per port, the bytes it wrote in
+// frames without a transfer (at most 12 writes), and how often it read one back.
+int run_sounds(int frames)
+{
+    struct Port
+    {
+        std::map<int, int> values;
+        int writes = 0, reads = 0, changes = 0, last = -1;
+    };
+    static Port ports[4];
+    static std::vector<std::pair<int, uint8_t>> now;
+    static int read_now[4];
+    static std::array<int, 4> script_reads;
+    S9xSoundPortHook = [](int p, uint8 b, bool8 write) -> uint8 {
+        if (write)
+            now.push_back({ p, b });
+        else
+            read_now[p]++;
+        return b;
+    };
+    PseudoPlayer p(100);
+    int transfers = 0;
+    for (int i = 0; i < frames; i++)
+    {
+        p.menus = i < frames / 3;
+        access.set_pads(p.next());
+        now.clear();
+        std::fill(read_now, read_now + 4, 0);
+        headless::run_frames(1);
+        if (now.size() > 12)
+        {
+            transfers++;
+            continue;
+        }
+        if (getenv("CORRUPT_SOUNDS_LOG") && !now.empty())
+        {
+            printf("%5d:", i);
+            for (auto [port, b] : now)
+                printf(" %d<%02X", port, b);
+            printf("  reads %d %d %d %d\n", read_now[0], read_now[1], read_now[2], read_now[3]);
+        }
+        for (auto [port, b] : now)
+        {
+            auto &q = ports[port];
+            q.writes++;
+            q.changes += b != q.last;
+            q.last = b;
+            q.values[b]++;
+        }
+        for (int q = 0; q < 4; q++)
+            ports[q].reads += read_now[q];
+    }
+    S9xSoundPortHook = nullptr;
+    printf("transfers in %d of %d frames\n", transfers, frames);
+    for (int q = 0; q < 4; q++)
+    {
+        printf("port %d  %d writes, %d changes, %d reads, %zu values:", q, ports[q].writes, ports[q].changes, ports[q].reads, ports[q].values.size());
+        int n = 0;
+        for (auto [v, c] : ports[q].values)
+            if (n++ < 40)
+                printf(" %02X:%d", v, c);
+        printf("\n");
+    }
+    return 0;
+}
+
+// --sound-swaps [seeds=5]: does a game go on when its orders to the sound chip change places (#136)? The
+// pseudo-player plays `warmup` more frames while the orders are learned, then `frames` from there, the same
+// buttons in every arm. Per run: still running, still moving, the same last picture, the share of
+// tenths of a second that sound unlike the clean run, and that are silent where the clean run isn't.
+int run_sound_swaps(int frames, int lead, int seeds)
+{
+    headless::hear(true);
+    auto &orders = sound_orders();
+    watch_sound_orders();
+    PseudoPlayer player(100);
+    for (int i = 0; i < lead; i++)
+    {
+        player.menus = i < lead / 2;
+        access.set_pads(player.next());
+        orders.begin_frame();
+        headless::run_frames(1);
+        orders.end_frame();
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(player.next());
+    struct Run
+    {
+        bool on = false, moving = false;
+        uint64_t picture = 0, swapped = 0;
+        std::vector<double> loud, bright; // per tenth of a second
+    };
+    auto play = [&](int how, uint64_t seed) {
+        Run r;
+        headless::load_state(start);
+        Rng rng(seed);
+        auto swaps = orders.mix(rng);
+        for (auto &s : swaps)
+            if (how == 2)
+                s.plays = uint8_t(rng.range(1, SoundOrders::kCommands - 1));
+        r.swapped = swaps.size();
+        orders.set_swaps(how ? swaps : std::vector<SoundSwap>{});
+        for (size_t i = 0; how == 1 && seed == 7919 && i < swaps.size(); i++) // for a recipe
+            printf("%s{\"port\": %d, \"asked\": %d, \"plays\": %d}%s", i ? ", " : "", swaps[i].port, swaps[i].asked, swaps[i].plays, i + 1 < swaps.size() ? "" : "\n");
+        uint32_t reboots = access.sample().reboots;
+        headless::take_sound();
+        int late = 0, nmi = 0;
+        double loud = 0, steps = 0, count = 0;
+        int last = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            if (!how) // it teaches the sounds of these seconds too
+                orders.begin_frame();
+            headless::run_frames(1);
+            orders.end_frame();
+            auto s = access.sample();
+            if (i >= frames - 600)
+            {
+                late += s.picture_valid && s.picture_hash != r.picture;
+                nmi += s.nmi_enabled;
+            }
+            if (s.picture_valid)
+                r.picture = s.picture_hash;
+            for (int v : headless::take_sound())
+            {
+                loud += std::abs(v);
+                steps += std::abs(v - last);
+                last = v;
+                count++;
+            }
+            if (i % 6 == 5)
+            {
+                r.loud.push_back(loud / std::max(1.0, count));
+                r.bright.push_back(steps / std::max(1.0, count));
+                loud = steps = count = 0;
+            }
+        }
+        auto end = access.sample();
+        r.on = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && (nmi || late);
+        r.moving = r.on && late >= 3;
+        return r;
+    };
+    Run clean = play(0, 0);
+    printf("clean    %s, %s\n", clean.on ? "running" : "STOPPED", clean.moving ? "moving" : "still");
+    for (auto &o : orders.orders())
+        printf("%d:%02X x%u  ", o.port, o.number, o.times);
+    printf("\n");
+    const char *names[] = { "", "mixed", "any" };
+    for (int a = 1; a <= 2; a++)
+    {
+        int on = 0, moving = 0, same = 0;
+        double unlike = 0, silent = 0, swapped = 0;
+        for (int s = 1; s <= seeds; s++)
+        {
+            Run r = play(a, uint64_t(s) * 7919);
+            on += r.on;
+            moving += r.moving;
+            same += r.picture == clean.picture;
+            swapped += double(r.swapped);
+            for (size_t i = 0; i < r.loud.size(); i++)
+            {
+                auto far = [](double x, double y) { return std::abs(x - y) > 40 + 0.25 * std::max(x, y); };
+                unlike += far(r.loud[i], clean.loud[i]) || far(r.bright[i], clean.bright[i]);
+                silent += r.loud[i] < 10 && clean.loud[i] >= 100;
+            }
+        }
+        double tenths = double(clean.loud.size()) * seeds / 100;
+        printf("%-8s %d of %d running, %d moving, %d the same last picture; %.0f numbers swapped, %.0f%% sounds unlike, %.0f%% silent\n", names[a], on, seeds,
+               moving, same, swapped / seeds, unlike / tenths, silent / tenths);
+        fflush(stdout);
+    }
+    orders.set_swaps({});
     return 0;
 }
 
@@ -8702,6 +8883,10 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--sounds")
+        return run_sounds(frames);
+    if (argc > 5 && std::string(argv[5]) == "--sound-swaps")
+        return run_sound_swaps(frames, warmup, argc > 6 ? atoi(argv[6]) : 5);
     if (argc > 5 && std::string(argv[5]) == "--words")
         return run_words(argc > 6 ? size_t(atoi(argv[6])) : 60, argc > 7 ? atoi(argv[7]) : 0);
     if (argc > 5 && std::string(argv[5]) == "--states")

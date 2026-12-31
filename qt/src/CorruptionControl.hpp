@@ -9,6 +9,7 @@
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
 #include "corrupt/sound_chip.h"
+#include "corrupt/sound_orders.h"
 #include "corrupt/cast_hold.h"
 #include "corrupt/cast_rules.h"
 #include "corrupt/effect_probe.h"
@@ -218,6 +219,9 @@ struct SoundState
     corrupt::SoundNow playing;             // each voice; the loudest it was since the last look
     int instruments = 0;                   // how many the game has loaded
     bool can_undo = false;                 // the last thing painted was one of these
+    std::vector<corrupt::SoundOrder> orders; // the sounds the game has asked for since it was loaded (#136)
+    std::vector<corrupt::SoundSwap> swaps;   // which play for which now
+    size_t recipe_swaps = 0;                 // how many the recipe keeps
 };
 
 class ViewersControl; // crowd/ViewersControl.hpp
@@ -409,6 +413,8 @@ class CorruptionControl
     // game set it) takes it out again. `done` ends a change (a slider let go): one Undo each.
     virtual SoundState sound() { return {}; }
     virtual std::string setSound(uint32_t /*offset*/, uint8_t /*value*/, bool /*done*/) { return "No game loaded"; }
+    virtual std::string setSoundSwaps(std::vector<corrupt::SoundSwap>) { return {}; } // these and no others, kept in the recipe (#136)
+    virtual std::string mixSounds() { return {}; } // each sound known so far plays for another
     virtual void soundBack() {} // every setting to 0, and out of the recipe; one Undo
     virtual void soundUndo() {}
 

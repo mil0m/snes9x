@@ -3,6 +3,7 @@
 #include "hook.h"
 
 #include "snes9x.h"
+#include "ppu.h"
 #include "apu/apu.h"
 #include "apu/bapu/snes/snes.hpp"
 
@@ -232,6 +233,19 @@ int instruments_loaded()
 {
     const uint8_t *ram = S9xAPUGetRAM();
     return ram ? int(instruments(ram, SNES::SecondChip::registers(SNES::dsp.spc_dsp)[0x5D]).size()) : 0;
+}
+
+SoundOrders &sound_orders()
+{
+    static SoundOrders orders;
+    return orders;
+}
+
+void watch_sound_orders()
+{
+    S9xSoundPortHook = [](int port, uint8 byte, bool8 write) -> uint8 {
+        return write ? sound_orders().write(port, byte, IPPU.TotalEmulatedFrames) : sound_orders().read(port, byte);
+    };
 }
 
 } // namespace corrupt

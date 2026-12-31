@@ -15,6 +15,7 @@ class QPushButton;
 class QSlider;
 class QSpinBox;
 class QTimer;
+class QTableWidget;
 class VoiceMeter;
 namespace ui
 {
@@ -69,6 +70,9 @@ class SoundPage : public QWidget
 
     QWidget *settings(const QString &title, const std::vector<uint32_t> &offsets);
     QWidget *voices();
+    QWidget *orders();
+    void showOrders();
+    void choose(uint8_t port, uint8_t asked, uint8_t plays);
     void addRow(QGridLayout *grid, int line, uint32_t offset);
     QSlider *slider(uint32_t offset, QWidget *parent);
     void set(uint32_t offset, uint8_t value, bool done);
@@ -80,6 +84,11 @@ class SoundPage : public QWidget
     std::array<Voice, corrupt::kVoices> voice_rows;
     ui::StatusLine *status_line;
     QLabel *echo_note = nullptr;
+    // The sounds the game asks for (#136), and which plays for each.
+    QTableWidget *orders_table = nullptr;
+    QLabel *orders_note = nullptr;
+    QPushButton *orders_mix = nullptr, *orders_back = nullptr;
+    std::vector<std::pair<uint8_t, uint8_t>> listed; // port and number of each row
     QPushButton *undo_button, *back_button;
     QWidget *desk; // everything that needs a game
     QTimer *timer;

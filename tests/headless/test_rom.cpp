@@ -792,4 +792,18 @@ std::vector<uint8_t> build_notes()
     return rom;
 }
 
+std::vector<uint8_t> build_orders()
+{
+    auto rom = build_sound();
+    put(rom, 0x9059, { 0xE4, 0xF7, 0xC4, 0xF7, 0x2F, 0xBB }); // MOV A,$F7; MOV $F7,A; BRA main
+    put(rom, 0x8058, {
+        0xAD, 0x43, 0x21, 0x85, 0x23, // LDA $2143; STA $23
+        0xE6, 0x11,                   // INC $11
+        0xA5, 0x11, 0x29, 0x01, 0x18, 0x69, 0x05, 0x8D, 0x43, 0x21, // the next order
+        0x40,                         // RTI
+    });
+    fix_checksum(rom);
+    return rom;
+}
+
 } // namespace testrom
