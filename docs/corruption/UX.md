@@ -107,10 +107,6 @@ Not ready to take yet: each needs the task before it, or a plan first.
   built, UX-20.) Questions and leanings in the
   [strength map plan](./2026-12-19-strength-map-plan.md#next-eriks-notes-after-trying-it-2026-12-19).
 
-- **Triggers, next** (Erik, 2026-12-31, from his Super Mario World rules): fire once when a trigger turns
-  true, a trigger on several values, two triggers in one condition, a whole-recipe reset from a trigger.
-  Listed in [horizons](./2026-10-31-horizons.md), under *Erik's Super Mario World rules*. Needs a plan first.
-
 ## Ideas (2026-12-11)
 
 From Claude's walk through every tour picture, logged at Mikael's request. Not tasks yet:
@@ -144,7 +140,11 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+- **UX-38 to UX-41: triggers that do more, and a small script** (Erik's session, 2026-12-31).
+  Plan: [trigger scripts](./2026-12-31-trigger-scripts-plan.md). Fire once when a trigger turns true, a
+  trigger on several values, a whole-recipe reset from an input, and a script page in the Workshop (variables,
+  `if`, own triggers). Touches the engine's triggers, the recipe file, the rule editor's When, the Triggers page
+  and the main panel's reset button.
 
 ## Done
 
