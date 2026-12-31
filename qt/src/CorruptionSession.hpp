@@ -24,6 +24,7 @@
 #include "corrupt/cast_probe.h"
 #include "corrupt/effect_probe.h"
 #include "corrupt/line_mix.h"
+#include "corrupt/rot.h"
 #include "corrupt/line_tries.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
@@ -301,6 +302,8 @@ class CorruptionSession
     void stopTrying();
     std::string surprise(); // a few lines changed that do something (#109)
     SurpriseState surprised();
+    std::string rot(int seconds); // one more line every so often (#113); 0: stops
+    std::string mendRot(bool all);
     // Skipped in `percent` of the frames (#105): its rule's strength; 0 takes the rule out.
     std::string skipFunction(uint32_t entry, int percent);
     // Guards and names (#58, #59). Protect guards a function's body (deep: and what it
@@ -397,9 +400,11 @@ class CorruptionSession
     void effectsStep(std::chrono::milliseconds time);
     std::string findEffectsLocked();
     void linesStep(std::chrono::milliseconds time); // the same for a function's lines (#108)
-    bool timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step);
+    // `landings`: the instant revert's watch is on meanwhile, also when nothing in the game is changed.
+    bool timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step, bool landings = false);
+    std::function<std::optional<corrupt::DerailWatch::Note>()> takeLandings(); // for a probe; none when it can't be known
     std::vector<uint8_t> romBeneath() const;
-    bool probeStep(corrupt::EffectProbe &probe, std::chrono::milliseconds time); // true: done
+    bool probeStep(corrupt::EffectProbe &probe, std::chrono::milliseconds time, bool landings = false); // true: done
     void probeWhilePaused(std::unique_lock<std::mutex> &lock);
     corrupt::EffectProbe line_probe;
     std::vector<corrupt::FunctionToTry> lines_asked; // until it begins
@@ -408,6 +413,11 @@ class CorruptionSession
     bool lineIsFree(const corrupt::Change &c, std::span<const uint8_t> now) const;
     std::vector<corrupt::Change> linesThatMayShow(); // of the functions that show, in any order
     void endSurprise(const std::string &news);
+    void surpriseLooked(const std::string &news);  // one look is over; Slow Rot goes on
+    bool surpriseMayGoOn();                        // false: it was ended
+    bool putBack(const corrupt::Change &c);        // out of the recipe, the game's own code back. True: from the next frame
+    void rotStep();
+    corrupt::Rot rotting; // Slow Rot (#113)
     corrupt::LineMix line_mix;
     SurpriseState surprise_state;
     std::vector<corrupt::Change> surprise_changes; // the last ones, for the next to take their place

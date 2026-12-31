@@ -242,6 +242,37 @@ TEST_SUITE("effect probe")
         CHECK(probe.effects[5].kind == FunctionEffect::Crashes);
     }
 
+    TEST_CASE("what the instant revert would take back: a landing while these bytes are changed, and theirs")
+    {
+        Toy toy;
+        std::vector<uint8_t> flags(toy.rom.size(), codeflag::Opcode);
+        EffectProbe probe;
+        int asked = 0;
+        // The tracer: it lands each time the square's function is off, and blames whatever is marked.
+        uint32_t blamed = 0x10;
+        probe.take_derail = [&]() -> std::optional<DerailWatch::Note> {
+            asked++;
+            for (uint32_t f = 0; f < 6; f++) // only the one that's off is marked
+                CHECK(((flags[f * 16] & codeflag::Changed) != 0) == (toy.rom[f * 16] == kReturn));
+            if (toy.rom[0x10] != kReturn)
+                return std::nullopt;
+            CHECK((flags[0x10] & codeflag::Changed));
+            return DerailWatch::Note{ Landing::Brk, 0x8000, { blamed } };
+        };
+        for (uint32_t slice : { 1000000u, 7u })
+            for (uint32_t at : { 0x10u, 0x3Fu })
+            {
+                blamed = at;
+                REQUIRE(probe.start(toy, all(), toy.rom));
+                while (!probe.step(toy, toy.rom, flags, slice))
+                    CHECK(std::count(flags.begin(), flags.end(), codeflag::Opcode) == long(flags.size()));
+                CHECK(std::count(flags.begin(), flags.end(), codeflag::Opcode) == long(flags.size()));
+                for (auto &e : probe.effects)
+                    CHECK(e.lands == (e.entry == 0x10 && at == 0x10));
+            }
+        CHECK(asked > 0);
+    }
+
     TEST_CASE("no answers when it can't start, or goes wrong with every function on")
     {
         Toy toy;

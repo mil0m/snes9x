@@ -55,6 +55,7 @@ class FunctionsPage : public QWidget
     void skipChanged(int percent);
     void findEffects(); // what does each do (#106)
     void updateSurprise(); // (#109)
+    void addRotMenu();     // (#113)
     void updateEffects();
     void showEffect(const FunctionRow *r); // the two pictures beside the selected one's settings
     void forgetSelected();
@@ -102,6 +103,9 @@ class FunctionsPage : public QWidget
     QPushButton *hold_button;
     QPushButton *effects_button; // #106
     QPushButton *surprise_button; // #109
+    QPushButton *rot_button;      // #113
+    std::vector<std::pair<int, QAction *>> rot_paces; // seconds
+    QAction *rot_stop, *rot_last, *rot_mend;
     int surprise_seen = -1;
     bool surprise_were = false;
     int effects_seen = -1;       // the finished look the page has shown

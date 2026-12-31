@@ -143,7 +143,7 @@ void CorruptionSession::betweenFrames()
     if (back_to_normal)
     {
         back_to_normal = false;
-        if (surprise_state.looking)
+        if (surprise_state.looking || rotting.on())
             endSurprise("Stopped: you went back to normal."); // it would start corrupting by itself
         engine.set_active(false);
         rom.restore_clean();
@@ -256,6 +256,8 @@ void CorruptionSession::betweenFrames()
         linesStep(std::chrono::milliseconds(9));
     else if (surprise_state.looking)
         surpriseStep(std::chrono::milliseconds(9));
+    else if (rotting.on())
+        rotStep();
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -566,6 +568,7 @@ void CorruptionSession::gameLoaded()
     line_mix.stop();
     surprise_state = { .looks = surprise_state.looks + 1 };
     surprise_changes.clear();
+    rotting = {};
     effects_asked = false;
     effects_known.clear();
     effects_wait = 0;
@@ -3212,14 +3215,26 @@ void CorruptionSession::stopTrying()
 }
 
 // Plays as many frames as fit in the time, by how long the last ones took.
-bool CorruptionSession::timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step)
+bool CorruptionSession::timedStep(std::chrono::milliseconds time, const std::function<bool(std::span<uint8_t> flags, uint32_t frames)> &step, bool landings)
 {
     bool done = false;
+    bool lent = landings && tracer.tracing() && !watching_derails;
+    if (lent)
+        tracer.watch_derails(&derails);
     auto began = std::chrono::steady_clock::now();
     aside([&] { done = step({ code_map.mine().data(), code_map.mine().size() }, effect_frames); });
+    if (lent)
+        tracer.watch_derails(nullptr);
     double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
     effect_frames = uint32_t(std::clamp(effect_frames * double(time.count()) / std::max(took, 0.1), 4.0, 300.0));
     return done;
+}
+
+std::function<std::optional<DerailWatch::Note>()> CorruptionSession::takeLandings()
+{
+    if (!tracer.tracing())
+        return {};
+    return [this] { return tracer.take_derail(); };
 }
 
 // The ROM without what a rule turned off for a moment (#61, #105): between frames a skipped function's
@@ -3231,10 +3246,10 @@ std::vector<uint8_t> CorruptionSession::romBeneath() const
     return out;
 }
 
-bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time)
+bool CorruptionSession::probeStep(EffectProbe &probe, std::chrono::milliseconds time, bool landings)
 {
     std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
-    return timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return probe.step(access, bytes, flags, frames); });
+    return timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return probe.step(access, bytes, flags, frames); }, landings);
 }
 
 void CorruptionSession::linesStep(std::chrono::milliseconds time)
@@ -3254,7 +3269,8 @@ void CorruptionSession::linesStep(std::chrono::milliseconds time)
             end("The game's state couldn't be saved just now. Try again.");
         return;
     }
-    bool done = probeStep(line_probe, time);
+    line_probe.take_derail = takeLandings();
+    bool done = probeStep(line_probe, time, true);
     for (size_t i = lines_state.found.size(); i < line_probe.effects.size(); i++)
         lines_state.found.push_back(std::make_shared<const FunctionEffect>(std::move(line_probe.effects[i])));
     if (done)
@@ -3328,9 +3344,11 @@ std::string CorruptionSession::surprise()
     std::lock_guard lock(mutex);
     if (!game_loaded)
         return "no game loaded";
+    if (rotting.on())
+        return "Slow Rot is going";
     if (surprise_state.looking)
         return {};
-    line_mix.stop();
+    line_mix = LineMix();
     surprise_searched = false;
     surprise_state = { .looking = true, .looks = surprise_state.looks };
     surprise_was_on = engine.active();
@@ -3342,16 +3360,119 @@ SurpriseState CorruptionSession::surprised()
 {
     std::unique_lock lock(mutex);
     probeWhilePaused(lock);
-    return surprise_state;
+    auto out = surprise_state;
+    out.rot = int(rotting.pace() / 60);
+    out.rotted = surprise_recipe == recipe_generation ? rotting.lines.size() : 0;
+    out.next = int((rotting.left() + 59) / 60);
+    return out;
 }
 
-void CorruptionSession::endSurprise(const std::string &news)
+std::string CorruptionSession::rot(int seconds)
+{
+    std::lock_guard lock(mutex);
+    if (seconds <= 0)
+    {
+        if (rotting.on() && surprise_state.looking)
+            surpriseLooked({});
+        rotting.stop();
+        return {};
+    }
+    if (!game_loaded)
+        return "no game loaded";
+    if (!rotting.on())
+    {
+        if (surprise_state.looking)
+            return "it's looking for a surprise just now";
+        if (surprise_recipe != recipe_generation)
+            rotting.lines.clear(); // another recipe's
+        surprise_was_on = engine.active();
+        surprise_recipe = recipe_generation;
+        surprise_state = { .looks = surprise_state.looks };
+    }
+    rotting.start(uint32_t(seconds) * 60);
+    return {};
+}
+
+std::string CorruptionSession::mendRot(bool all)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || surprise_recipe != recipe_generation || rotting.lines.empty())
+        return "there's nothing to mend";
+    if (all && rotting.on() && surprise_state.looking)
+        surpriseLooked({});
+    if (all)
+        rotting.stop();
+    do
+        putBack(*rotting.last());
+    while (all && !rotting.lines.empty());
+    return {};
+}
+
+// Between frames, when nothing is being tried: whether it's time for the next line.
+void CorruptionSession::rotStep()
+{
+    if (checking || running_ahead || !surpriseMayGoOn() || !rotting.tick())
+        return;
+    LineMixConfig one; // measured: ten such lines on top of each other, and 22 of 24 runs still moved
+    one.many = 1;
+    one.enough = 3;
+    one.most = 30;
+    one.drowned = 0.4;
+    one.gentle_only = true;
+    line_mix = LineMix(one);
+    surprise_searched = !rotting.search_again();
+    surprise_state = { .looking = true, .looks = surprise_state.looks };
+}
+
+void CorruptionSession::surpriseLooked(const std::string &news)
 {
     line_mix.stop();
     surprise_state.looking = false;
     surprise_state.doing.clear();
     surprise_state.looks++;
     surprise_state.news = news;
+}
+
+void CorruptionSession::endSurprise(const std::string &news)
+{
+    rotting.stop();
+    surpriseLooked(news);
+}
+
+// Turned off (you, or the guard giving up) or another recipe since: it doesn't start that by itself.
+bool CorruptionSession::surpriseMayGoOn()
+{
+    bool was = std::exchange(surprise_was_on, engine.active());
+    if (was && !engine.active())
+        endSurprise("Stopped: corruption was turned off.");
+    else if (surprise_recipe != recipe_generation)
+        endSurprise("Stopped: another recipe is open now.");
+    else
+        return true;
+    return false;
+}
+
+bool CorruptionSession::putBack(const Change &c)
+{
+    auto &kept = engine.recipe().changes;
+    if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k == c; }))
+        return false; // yours now: another value, a button, a timer
+    bool in = engine.change_in(c, memory);
+    engine.remove_change(c.at);
+    guard_dirty = true;
+    if (!in)
+        return false;
+    if (!change_on(c, memory)) // under a skipped function's return: once that's back on
+    {
+        engine.flip_bytes(Engine::flip_of(c, Engine::Flip::How::Off));
+        return true;
+    }
+    std::vector<std::pair<uint32_t, uint8_t>> back;
+    for (size_t i = 0; i < c.was.size(); i++)
+        back.push_back({ uint32_t(c.at + i), c.was[i] });
+    rom.settle(back);
+    return false;
 }
 
 // The game's own bytes, not kept clean, and none of the recipe's changes there: also one that's off now.
@@ -3400,56 +3521,41 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
 {
     if (!game_loaded || checking || running_ahead)
         return;
-    // Turned off (you, or the guard giving up) or another recipe since: it doesn't start that by itself.
-    if (surprise_was_on && !engine.active())
-        return endSurprise("Stopped: corruption was turned off.");
-    surprise_was_on = engine.active();
-    if (surprise_recipe != recipe_generation)
-        return endSurprise("Stopped: another recipe is open now.");
+    if (!surpriseMayGoOn())
+        return;
+    auto nothing = [this](const char *news) {
+        if (!rotting.on())
+            return endSurprise(news);
+        rotting.missed();
+        surpriseLooked("No line to rot found this time. It looks again; it finds more where more is going on.");
+    };
     std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
     if (!line_mix.looking())
     {
         bool wait = false;
-        // The last ones give way: out of the recipe, unless they were edited since, and the game's own code back.
-        for (auto &c : std::exchange(surprise_changes, {}))
-        {
-            auto &kept = engine.recipe().changes;
-            if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k == c; }))
-                continue; // yours now: another value, a button, a timer
-            bool in = engine.change_in(c, memory);
-            engine.remove_change(c.at);
-            guard_dirty = true;
-            if (!in)
-                continue;
-            if (!change_on(c, memory)) // under a skipped function's return: once that's back on
-            {
-                engine.flip_bytes(Engine::flip_of(c, Engine::Flip::How::Off));
-                wait = true;
-                continue;
-            }
-            std::vector<std::pair<uint32_t, uint8_t>> back;
-            for (size_t i = 0; i < c.was.size(); i++)
-                back.push_back({ uint32_t(c.at + i), c.was[i] });
-            rom.settle(back);
-        }
+        if (!rotting.on()) // the last ones give way
+            for (auto &c : std::exchange(surprise_changes, {}))
+                wait |= putBack(c);
         if (wait && engine.active())
             return; // the next frame puts it back
         auto lines = linesThatMayShow();
         if (lines.empty())
         {
             if (std::exchange(surprise_searched, true))
-                return endSurprise("Nothing that runs here does something when it's changed. Play on to where more is going on, and try again.");
+                return nothing("Nothing that runs here does something when it's changed. Play on to where more is going on, and try again.");
             surprise_state.doing = "finding out what the functions do";
             findEffectsLocked(); // first; then here again
             return;
         }
         line_mix.beneath = [this](std::span<uint8_t> copy) { engine.undo_put_backs(copy); };
+        if (instant.is_enabled())
+            line_mix.take_derail = takeLandings(); // it would take back what lands where no code is
         if (!line_mix.start(access, std::move(lines), bytes))
-            return endSurprise("The game's state couldn't be saved just now. Try again.");
+            return nothing("The game's state couldn't be saved just now. Try again.");
         surprise_state.doing = "trying lines";
         return;
     }
-    bool done = timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return line_mix.step(access, bytes, flags, frames); });
+    bool done = timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return line_mix.step(access, bytes, flags, frames); }, true);
     surprise_state.doing = line_mix.together() ? "trying a few together"
                                                : "trying lines: " + std::to_string(line_mix.doing()) + " of " +
                                                      std::to_string(line_mix.tried()) + " do something";
@@ -3464,7 +3570,7 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
         return;
     }
     if (line_mix.chosen.empty())
-        return endSurprise("None of the lines tried did something and let the game go on. Try again, or play on first.");
+        return nothing("None of the lines tried did something and let the game go on. Try again, or play on first.");
     if (!has_recipe)
         newRecipeLocked({});
     if (!engine.active())
@@ -3473,8 +3579,8 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
         player.stop();
         play_pending.reset();
     }
-    surprise_changes = std::move(line_mix.chosen);
-    for (auto &c : surprise_changes)
+    auto found = std::move(line_mix.chosen);
+    for (auto &c : found)
     {
         c.note = names.label(c.function);
         engine.add_change(c);
@@ -3485,7 +3591,16 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
         surprise_state.what.push_back(std::string(where) + " " + change_words(c, rom.clean(), rom_where.cpu_address(c.at)));
     }
     guard_dirty = true;
-    endSurprise({});
+    surprise_recipe = recipe_generation; // a new one, when there was none
+    surpriseLooked({});
+    if (rotting.on())
+    {
+        note("Slow rot: " + surprise_state.what.back());
+        if (auto oldest = rotting.found(std::move(found[0])))
+            putBack(*oldest);
+        return;
+    }
+    surprise_changes = std::move(found);
     note("Surprise: " + std::to_string(surprise_changes.size()) + (surprise_changes.size() == 1 ? " line" : " lines") + " of its code changed");
 }
 
@@ -3883,7 +3998,7 @@ void CorruptionSession::startPending()
         return;
     Moment m = std::move(*play_pending);
     play_pending.reset();
-    if (surprise_state.looking)
+    if (surprise_state.looking || rotting.on())
         endSurprise("Stopped: a kept moment started playing.");
     engine.set_active(false); // a playback is what happened then, not the recipe now
     engine.forget_put_backs();

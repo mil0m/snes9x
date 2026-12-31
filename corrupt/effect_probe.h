@@ -1,8 +1,11 @@
 #pragma once
 #include "crash_guard.h"
+#include "derail.h"
 #include "picture.h"
 
 #include <cstdint>
+#include <functional>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -35,6 +38,7 @@ struct FunctionEffect
     double apart = 0;    // the largest share of the picture that differed, 0..1
     uint32_t from = 0;   // the frame it first did (or the crash)
     bool sound = false;  // the notes differ
+    bool lands = false;  // it sends the CPU where no code is, though the game may go on: the instant revert takes it back
     Picture with, without; // the two where they were furthest apart; empty when they never were
 };
 
@@ -67,6 +71,8 @@ class EffectProbe
     std::vector<FunctionEffect> effects; // in the order asked, as they are found
     uint32_t played = 0; // frames
     size_t unused = 0;   // of the effects: their bytes weren't used in the time, so nothing was played
+    // The instant revert's watch (#51), taken after each frame; none: `lands` is never set.
+    std::function<std::optional<DerailWatch::Note>()> take_derail;
     bool all_frames = false; // for measuring: play every one from the start, used or not
 
   private:

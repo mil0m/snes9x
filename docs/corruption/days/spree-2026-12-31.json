@@ -10,6 +10,14 @@
   [
    "12:15",
    "Three cards up. Next: from a value in memory to the code that sets it."
+  ],
+  [
+   "12:31",
+   "Who sets it? is up: from the lives or the clock to the line of code that changes it."
+  ],
+  [
+   "13:12",
+   "13:20 Slow Rot is in: Surprise Me that keeps going. On the way I found that the crash guard undid one in six of Surprise Me's lines, and fixed that."
   ]
  ],
  "entries": [
@@ -77,6 +85,64 @@
    "body": "## What was wrong\n\nI looked for why Surprise Me took so long when the work itself is a few seconds. macOS stretches ordinary sleeps when the lid is closed: 16 ms became about 120 ms. The app sleeps between frames, so everything in it ran slowly. It would have been the same for anyone playing over the remote page with your lid down.\n\n## What it does now\n\nA small thread with a real-time deadline wakes the app on time. Asked for 14.0 ms, it slept 14.0 ms, lid closed. It does nothing else.\n\nTwo more things got quicker on the way. Trying lines skips those the game doesn't run in that time: the same answers on six games, with 5 to 35% fewer frames. The tour that photographs every window takes 45 seconds instead of 5 minutes.\n\n## What I haven't tested\n\nA real session over the remote page with the lid closed. It's in the test list (QA 117).",
    "ask": "Merge it?",
    "at": "12:15"
+  },
+  {
+   "id": "who-sets-it",
+   "kind": "rom",
+   "state": "works",
+   "title": "Who sets it?",
+   "say": "Found your lives? One button shows which lines of the game's code take them away, as they do it. Any of those lines can be changed on the spot.",
+   "videos": [
+    [
+     "who-pocky-clock.mp4",
+     "Pocky & Rocky, clean on the left. Look at TIME at the bottom: two numbers changed, and the clock runs upwards. Nothing else is different."
+    ]
+   ],
+   "shots": [
+    [
+     "who-window.png",
+     "The line that writes the value, and what ran just before it, in words."
+    ],
+    [
+     "who-change.png",
+     "Change It opens on the line you picked."
+    ]
+   ],
+   "still": 5,
+   "body": "## What it does\n\n**Find** tells you where the game keeps a value. **Change It** changes the game's code. Until now you had to read assembly to get from one to the other.\n\nPick the value on the **Find** page, press **Who Sets It?** and play on. When it changes, the line that did it is in the list: *91 became 90*. Below it are the lines that ran just before, each with a sentence about what it does. Pick any of them and press **Change It**.\n\nIn Pocky & Rocky the clock is a byte that one line writes. The lines above that one say: only every 64th frame, take 1 away. I changed the 64 to 4 and *take away* to *add*.\n\n## How it was tested\n\nDoes it find all the lines? I took 232 values that move, in six games, left out every line it found for each, and played the same buttons again. If the list is complete, the value stands still.\n\n| | Values |\n|---|---|\n| Stood still | 185 |\n| Moved anyway | 7 |\n| Couldn't be tested this way | 40 |\n\nThe 7 took a way through the code that hadn't run before. The 40 have a writer that can't simply be left out, such as the stack.\n\n## What it can't do\n\nIt only sees what happens while the window is open. Values the game copies around can lead you to the copy first: then ask the same question about where that line reads from.",
+   "ask": "Merge it? And would you want the same button on the Memory page, for any byte you select?",
+   "at": "12:31"
+  },
+  {
+   "id": "slow-rot",
+   "kind": "rom",
+   "state": "works",
+   "title": "Slow Rot",
+   "say": "Surprise Me that keeps going. Every so often one more line of the game's code goes bad, on top of the ones before. The game is fine, then something is off, and then it falls apart while you play.",
+   "videos": [
+    [
+     "rot-ff6.mp4",
+     "FF6, clean on the left. A new line every 4 seconds: the text goes bad first, and at the end the soldiers fall to pieces."
+    ],
+    [
+     "rot-zelda.mp4",
+     "Zelda, clean on the left, also every 4 seconds. Small things: the numbers at the top, and Link himself."
+    ]
+   ],
+   "shots": [
+    [
+     "rot-page.png",
+     "The button counts the lines, the message names the last one."
+    ],
+    [
+     "rot-menu.png",
+     "Three paces, and three ways back."
+    ]
+   ],
+   "still": 28,
+   "body": "## What it does\n\nOn the **Functions** page, next to **Surprise Me**. Pick a pace (10 seconds, 30 seconds or 2 minutes) and play. Each new line is tried unseen first, together with those already in. Lines that would cover the whole picture are left out, because nothing shows after one of those.\n\nWith ten in, the oldest is mended for each new one. So it can go on all evening without piling up. You can take the last one back, stop and keep it as it is, or mend it all. The lines are in your recipe, so a rot you like can be saved.\n\n## How it was tested\n\nTen lines on top of each other, one every 5 seconds, without the crash guard. Four runs on each of six games. How many were still moving at the end:\n\n| Lines | Still moving |\n|---|---|\n| Slow Rot's | 22 of 24 |\n| Picked by chance, from the same functions | 6 of 24 |\n| Picked by chance, from the busiest functions | 15 of 24 |\n\n## A bug I found in Surprise Me\n\nOne in six of the lines it picked was undone by the crash guard almost at once: the game went on fine with them, but they ran for a moment into something that isn't code, and the guard reacts to that. So you often got two changes instead of three. Both buttons leave such lines out now.\n\n## What it can't do\n\nWhere little is going on it often finds nothing. On FE4's map it found a line only 13 times out of 40. It says so and tries again later.",
+   "ask": "Is ten lines at once right, or should it pile up further? And should there be a pace for a whole evening, such as one line every 10 minutes?",
+   "at": "13:12"
   }
  ]
 }

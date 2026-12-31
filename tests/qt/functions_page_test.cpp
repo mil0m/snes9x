@@ -13,6 +13,7 @@
 #include <QElapsedTimer>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QPushButton>
 #include <optional>
 #include <QTableWidget>
@@ -650,6 +651,57 @@ TEST_SUITE("function audition (#95)")
         CHECK(says);
         key(table, QEvent::KeyRelease, Qt::Key_H);
     }
+}
+
+TEST_CASE("Slow Rot: its pace, what it does, and the ways back (#113)")
+{
+    FakeFunctions src;
+    FunctionsPage d(src);
+    d.show();
+    auto button = child<QPushButton>(d, "rot");
+    auto message = static_cast<ui::StatusLine *>(child<QWidget>(d, "message"));
+    auto act = [&](const char *name) { return button->menu()->findChild<QAction *>(name); };
+    for (auto a : button->menu()->actions())
+        CHECK((a->isSeparator() || !a->toolTip().isEmpty()));
+    CHECK(button->text() == "Slow Rot");
+    CHECK_FALSE(act("rot_stop")->isEnabled());
+    CHECK_FALSE(act("rot_last")->isEnabled());
+    CHECK_FALSE(act("rot_mend")->isEnabled());
+    act("rot_30")->trigger();
+    CHECK(src.surprise_now.rot == 30);
+    CHECK(act("rot_30")->isChecked());
+    CHECK_FALSE(act("rot_10")->isChecked());
+    CHECK(button->text() == "Rotting: 0");
+    CHECK_FALSE(child<QPushButton>(d, "surprise")->isEnabled());
+    CHECK(message->text().contains("looking for a line"));
+    // Found between two looks at it.
+    src.surprise_now = { .looks = 1, .what = { "$80:99EE LDA #$04 became LDA #$0E" }, .rot = 30, .rotted = 1, .next = 30 };
+    d.updateRows();
+    CHECK(button->text() == "Rotting: 1");
+    CHECK(message->text().contains("LDA #$0E. 1 line now"));
+    CHECK(ui::audit(&d).isEmpty());
+    if (auto dir = qgetenv("CORRUPT_SHOTS_DIR"); !dir.isEmpty())
+        d.grab().save(QString::fromLocal8Bit(dir) + "/functions-rot.png");
+    src.surprise_now = { .looks = 2, .news = "No line to rot found this time.", .rot = 30, .rotted = 1 };
+    d.updateRows();
+    CHECK(message->text().contains("No line to rot"));
+    src.surprise_now.rotted = 3;
+    act("rot_last")->trigger();
+    CHECK(button->text() == "Rotting: 2");
+    act("rot_stop")->trigger();
+    CHECK(button->text() == "Slow Rot");
+    CHECK(message->text().contains("stopped with 2 lines"));
+    CHECK(act("rot_mend")->isEnabled()); // also when it stopped
+    act("rot_mend")->trigger();
+    CHECK(src.surprise_now.rotted == 0);
+    CHECK_FALSE(act("rot_mend")->isEnabled());
+    // Ended by itself.
+    act("rot_10")->trigger();
+    d.updateRows();
+    src.surprise_now = { .looks = 3, .news = "Stopped: corruption was turned off." };
+    d.updateRows();
+    CHECK(message->text().contains("turned off"));
+    CHECK(child<QPushButton>(d, "surprise")->isEnabled());
 }
 
 TEST_CASE("Surprise Me says how far it is, then what it changed (#109)")

@@ -5250,6 +5250,30 @@ int run_mix(int frames, int seeds, int many)
         return 1;
     while (!probe.step(access, live, {}, 1000000))
         ;
+    if (getenv("CORRUPT_MIX_LANDS")) // what the instant revert (#51) would take back of them
+    {
+        RomTracer tracer;
+        DerailWatch watch;
+        if (!tracer.start(map))
+            return 1;
+        tracer.watch_derails(&watch);
+        EffectProbe again;
+        again.take_derail = [&] { return tracer.take_derail(); };
+        if (!again.start(access, any, live))
+            return 1;
+        while (!again.step(access, live, { map.data(), map.size() }, 1000000))
+            ;
+        int shows = 0, lands = 0, other = 0, differ = 0;
+        for (size_t i = 0; i < again.effects.size(); i++)
+        {
+            auto &e = again.effects[i];
+            differ += e.kind != probe.effects[i].kind;
+            bool good = shows_and_goes_on(e);
+            shows += good, lands += good && e.lands, other += !good && e.lands;
+        }
+        printf("mix      %d lines show and go on, %d of them land where no code is; %d of the other %zu do; %d answers differ with the watch\n", shows, lands, other, any.size() - size_t(shows), differ);
+        return 0;
+    }
     std::vector<FunctionToTry> good;
     for (size_t i = 0; i < probe.effects.size(); i++)
         if (shows_and_goes_on(probe.effects[i]))
@@ -5369,6 +5393,189 @@ int run_mix(int frames, int seeds, int many)
     printf("mix      clean %d of %d moving; %.0f frames played to choose a set\n", clean_moving, seeds, double(checks) / seeds);
     for (int arm = 0; arm < 4; arm++)
         printf("   %-5s %2d moving, %2d MOVING AND VISIBLE, %2d of those over half the picture; %2d more moving with a small difference\n", names[arm], moving[arm], both[arm], swamped[arm], small[arm]);
+    return 0;
+}
+
+// Slow Rot (#113): one more line changed every `gap` frames, the old ones staying, unguarded, while somebody
+// plays. How many of the runs still move after each, and how far the picture is from the clean game's:
+// each line found as the app does it, on top of those before (rot); any line of the functions that show
+// something (any); any line of the 64 busiest functions (busy).
+int run_rot(int gap, int steps, int runs)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto start = headless::save_state();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    auto lines_of = [&](const std::vector<uint32_t> &entries) {
+        std::vector<Change> out;
+        std::set<uint32_t> seen;
+        for (uint32_t entry : entries)
+        {
+            auto options = change_options(function_body(clean, map.flags(), entry, where), clean, map.flags(), where);
+            std::erase_if(options, [&](const ChangeOption &o) { return !seen.insert(o.at).second; });
+            for (auto &t : line_tries(options))
+                out.push_back(make_change(entry, options[t.option], t.kind, t.bytes, clean));
+        }
+        return out;
+    };
+    std::vector<uint32_t> busy_entries;
+    for (auto &f : busiest(calls.functions(), 64))
+        busy_entries.push_back(f.entry);
+    auto any = lines_of(showing_here(access, calls.functions())), busy = lines_of(busy_entries);
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    setvbuf(stdout, nullptr, _IOLBF, 0);
+    LineMixConfig one;
+    one.many = 1;
+    one.enough = size_t(getenv("CORRUPT_ROT_ENOUGH") ? atoi(getenv("CORRUPT_ROT_ENOUGH")) : 3);
+    one.drowned = getenv("CORRUPT_ROT_DROWNED") ? atof(getenv("CORRUPT_ROT_DROWNED")) : one.drowned;
+    one.gentle_only = getenv("CORRUPT_ROT_GENTLE") != nullptr;
+    one.most = 30;
+    int first = getenv("CORRUPT_ROT_SEED") ? atoi(getenv("CORRUPT_ROT_SEED")) : 1;
+    const char *names[] = { "rot", "any", "busy" };
+    std::vector<std::array<int, 3>> moving(size_t(steps), { 0, 0, 0 });
+    std::vector<std::array<double, 3>> apart(size_t(steps), { 0, 0, 0 });
+    int none = 0, clean_moving = 0, looks = 0;
+    double ms = 0;
+    for (int seed = first; seed < first + runs; seed++)
+    {
+        std::vector<Pads> pads;
+        PseudoPlayer p(uint64_t(4000 + seed));
+        p.menus = false;
+        for (int i = 0; i < gap * steps; i++)
+            pads.push_back(p.next());
+        std::vector<Picture> plain;
+        for (int arm = -1; arm < 3; arm++)
+        {
+            headless::load_state(start);
+            rom.restore_clean();
+            Rng rng(uint64_t(seed) * 0x9E3779B97F4A7C15ULL + uint64_t(arm + 1));
+            std::vector<Change> in;
+            auto free = [&](const Change &c) { return std::none_of(in.begin(), in.end(), [&](auto &o) { return changes_overlap(o, c); }); };
+            uint32_t reboots = access.sample().reboots;
+            size_t look = 0;
+            for (int step = 0; step < steps; step++)
+            {
+                std::optional<Change> next;
+                auto &from = arm == 2 ? busy : any;
+                if (arm == 0)
+                {
+                    std::vector<Change> lines;
+                    for (auto &c : from)
+                        if (free(c))
+                            lines.push_back(c);
+                    for (size_t i = lines.size(); i > 1; i--)
+                        std::swap(lines[i - 1], lines[size_t(rng.range(0, int64_t(i) - 1))]);
+                    LineMix mix(one);
+                    auto t = std::chrono::steady_clock::now();
+                    RomTracer tracer; // as in the app: not what the instant revert would take back
+                    DerailWatch watch;
+                    if (!tracer.start(map))
+                        return 1;
+                    tracer.watch_derails(&watch);
+                    mix.take_derail = [&] { return tracer.take_derail(); };
+                    if (mix.start(access, lines, live))
+                        while (!mix.step(access, live, { map.data(), map.size() }, 120))
+                            ;
+                    tracer.stop();
+                    ms += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+                    looks++;
+                    if (!mix.chosen.empty())
+                        next = mix.chosen[0];
+                    none += mix.chosen.empty();
+                }
+                else if (arm > 0)
+                    for (int tries = 0; tries < 100 && !next; tries++)
+                        if (auto &c = from[size_t(rng.range(0, int64_t(from.size()) - 1))]; free(c))
+                            next = c;
+                if (next)
+                {
+                    in.push_back(*next);
+                    for (size_t i = 0; i < next->value.size(); i++)
+                        rom.write(Target::ROM, next->at + uint32_t(i), next->value[i]);
+                }
+                uint64_t picture = 0;
+                int late = 0;
+                double sum = 0;
+                for (int i = 0; i < gap; i++)
+                {
+                    access.set_pads(pads[size_t(step * gap + i)]);
+                    headless::run_frames(1);
+                    auto s = access.sample();
+                    if (s.picture_valid)
+                    {
+                        late += s.picture_hash != picture;
+                        picture = s.picture_hash;
+                    }
+                    if (const char *film = getenv("CORRUPT_ROT_FILM"); film && arm < 1 && seed == first)
+                    {
+                        char name[40];
+                        snprintf(name, sizeof name, "/%s/%04d.png", arm ? "clean-s1" : "s1", step * gap + i + 1);
+                        Picture pic;
+                        access.picture(pic, false);
+                        headless::write_png(film + std::string(name), pic);
+                    }
+                    if (i % 10 == 9)
+                    {
+                        Picture pic;
+                        access.picture(pic, false);
+                        if (arm < 0)
+                            plain.push_back(std::move(pic));
+                        else
+                            sum += differing_share(pic, plain[look++]) / double(gap / 10);
+                    }
+                }
+                auto end = access.sample();
+                bool alive = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+                if (arm < 0)
+                    clean_moving += alive;
+                else if (alive)
+                {
+                    moving[size_t(step)][size_t(arm)]++;
+                    apart[size_t(step)][size_t(arm)] += sum;
+                }
+                if (arm >= 0 && getenv("CORRUPT_ROT_LIST") && next)
+                    printf("  %s %d.%-2d %s %s %.0f%%%s\n", names[arm], seed, step + 1, hex(where.cpu_address(next->at).value_or(0)).c_str(),
+                           change_words(*next, clean, where.cpu_address(next->at)).c_str(), 100 * sum, alive ? "" : "  STOPPED");
+                if (end.cpu_halted || end.emulation_stopped)
+                    break;
+            }
+            if (const char *dir = getenv("CORRUPT_ROT_OUT"); dir && arm == 0)
+            {
+                Recipe out;
+                out.name = "rot " + std::to_string(seed);
+                out.changes = in;
+                std::ofstream(std::string(dir) + "/" + std::to_string(seed) + ".json") << write_recipe(out);
+            }
+        }
+    }
+    rom.restore_clean();
+    printf("rot      %zu and %zu lines to choose from; clean %d of %d moving; %.0f ms to find one, %d of %d not found\n", any.size(), busy.size(),
+           clean_moving, runs * steps, ms / std::max(1, looks), none, looks);
+    for (int step = 0; step < steps; step++)
+    {
+        printf("rot %2d  ", step + 1);
+        for (size_t arm = 0; arm < 3; arm++)
+            printf("  %s %d moving, %3.0f%% apart", names[arm], moving[size_t(step)][arm],
+                   100 * apart[size_t(step)][arm] / std::max(1, moving[size_t(step)][arm]));
+        printf("\n");
+    }
     return 0;
 }
 
@@ -7110,6 +7317,8 @@ int main(int argc, char **argv)
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--writers")
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
+    if (argc > 5 && std::string(argv[5]) == "--rot")
+        return run_rot(frames, argc > 6 ? atoi(argv[6]) : 12, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--mix")
         return run_mix(frames, argc > 6 ? atoi(argv[6]) : 16, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--lines")

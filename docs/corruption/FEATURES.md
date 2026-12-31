@@ -387,7 +387,14 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Tests: `tests/corrupt/line_mix_test.cpp`; `functions_page_test.cpp` ("Surprise Me"); the tour's `17u` and `17v`.
 - Speed: `EffectProbe` plays only the tries whose bytes the game uses in those frames, from just before the first use (`CoreAccess::watch_rom_use`; `CORRUPT_LINES_CHECK=1` with `--lines` plays them all as well and counts answers that differ: 0). `common/video/std_chrono_throttle.cpp` keeps the app at full speed with the Mac's lid closed, when macOS stretches ordinary sleeps. Both: `2026-12-31-spree-plan`.
 - Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --mix [sets] [lines]` (`CORRUPT_MIX_OUT=<dir>` keeps the chosen sets as recipes).
+- Gotchas: a line can show something and go on, and still land where no code is; the instant revert puts it back at once (one in six, `CORRUPT_MIX_LANDS=1` with `--mix` counts). So `EffectProbe::take_derail` watches as it does, `FunctionEffect::lands` says so, and `LineMix` leaves them out.
 - Docs: `2026-12-30-spree-plan`; GUIDE "Changing how a function works"; QA 115.
+
+**Slow Rot (#113)** - Surprise Me that goes on: one more line every so often, tried on top of those before; with ten in, the oldest is mended for each new one.
+- Code: `corrupt/rot.h` (`Rot`: the time and the lines), `LineMixConfig::most` and `gentle_only`. Session `rot`, `mendRot`, `rotStep`, `putBack`; it finds a line through `surpriseStep`. The menu button on the Functions page (`addRotMenu`).
+- Tests: `tests/corrupt/rot_test.cpp`, `line_mix_test.cpp`; `functions_page_test.cpp` ("Slow Rot"); the tour's `17v2` and `17v3`.
+- Measure: `corrupt-smoke <rom> <recipe> <frames per line> <warmup> --rot [lines] [runs]` (`CORRUPT_ROT_GENTLE=1 CORRUPT_ROT_DROWNED=0.4` as in the app; `CORRUPT_ROT_LIST=1` names the lines, `CORRUPT_ROT_FILM=<dir>` keeps every picture of the first run and the clean one).
+- Docs: `2026-12-31-spree-plan`; GUIDE "Changing how a function works"; QA 120.
 - Gotchas: it plays ahead from where you are, so a menu gives menu surprises. The random order isn't from the recipe's seed: the recipe keeps the changes, not the choice.
 
 **What does each line do? (#108)** - in *Change It*, every line of the function is tried ahead changed, unseen, and a column says what became of the game; the line picked shows two pictures and has the choice that did it ready to apply.

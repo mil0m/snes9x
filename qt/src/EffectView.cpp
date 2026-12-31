@@ -23,7 +23,7 @@ QString effect_short(const FunctionEffect &e)
     }
     return QObject::tr("the same");
 }
-QString effect_long(const FunctionEffect &e)
+static QString what_was_seen(const FunctionEffect &e)
 {
     QString after = QObject::tr("%1 s").arg(e.from / 60.0, 0, 'f', 1);
     switch (e.kind)
@@ -37,6 +37,12 @@ QString effect_long(const FunctionEffect &e)
     case FunctionEffect::Nothing: break;
     }
     return QObject::tr("Nothing was different here in 2.5 s. It may matter in another place.");
+}
+QString effect_long(const FunctionEffect &e)
+{
+    if (!e.lands || e.kind == FunctionEffect::Crashes)
+        return what_was_seen(e);
+    return what_was_seen(e) + " " + QObject::tr("It ran into something that isn't code: the guard puts the line back at once then, unless you turned that off on the Safety page.");
 }
 
 namespace

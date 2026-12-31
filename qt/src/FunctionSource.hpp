@@ -72,6 +72,9 @@ struct SurpriseState
     int looks = 0;                 // counts the ones that finished
     std::string news;              // why nothing was found; empty: it was
     std::vector<std::string> what; // "$80:99EE LDA #$04 became LDA #$0E"
+    int rot = 0;                   // Slow Rot (#113): seconds from one line to the next; 0: off
+    size_t rotted = 0;             // its lines, also when it stopped
+    int next = 0;                  // seconds to its next one
 };
 
 // Who sets a value (#112): one line of the game's code that writes the watched place.
@@ -157,6 +160,10 @@ struct FunctionSource
     // them: in the recipe and in the game, in place of the last ones (#109). Error or empty.
     virtual std::string surprise() { return "there's no game here to surprise you with"; }
     virtual SurpriseState surprised() { return {}; }
+    // One more such line every so many seconds, on top of those before, until 0 stops it (#113); and the last
+    // one, or all of them, back to the game's own code. Error or empty.
+    virtual std::string rot(int /*seconds*/) { return "there's no game here"; }
+    virtual std::string mendRot(bool /*all*/) { return "there's nothing to mend"; }
     // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.
     virtual std::string watchWrites(uint32_t /*first*/, uint32_t /*last*/) { return "it can't be watched here"; }
     virtual void stopWatchingWrites() {}

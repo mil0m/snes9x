@@ -1801,3 +1801,21 @@ A game with lives, energy or a clock. **Find** it, pick it, **Who Sets It?**
    - [ ] The value stands still.
 5. Leave the window open and load another game.
    - [ ] It says it no longer watches.
+
+## 120. Slow Rot (#113)
+In a place where something is going on, **Functions**, **Slow Rot**.
+1. *A Line Every 10 Seconds*, and play on for a minute.
+   - [ ] The first line within some seconds, then one about every ten; the button counts them and the message names each.
+   - [ ] The game goes bad little by little, and you can still play.
+2. Pause for half a minute.
+   - [ ] No new lines.
+3. *Take the Last One Back*.
+   - [ ] The count goes down by one, and what that line did ends (what it did to memory may stay).
+4. *Stop Here*, then look at **In play**.
+   - [ ] No more lines; those there stay. **Save**, load the recipe again: they're back.
+5. *Mend It All*.
+   - [ ] None of them left in the recipe.
+6. Start it again and press **Back to Normal**.
+   - [ ] It says it stopped, and it stays stopped.
+7. Surprise Me, a few times.
+   - [ ] All three lines stay in: the guard doesn't put one back in the first seconds.

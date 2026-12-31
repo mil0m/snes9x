@@ -19,9 +19,11 @@ struct LineMixConfig
     size_t many = 3;         // lines changed at once
     size_t enough = 12;      // that do something: then no more are tried
     size_t hopeless = 24;    // tried without one that does anything: no more either (about half do, #108)
+    size_t most = 60;        // tried at all: where little shows any more, the rest won't do better
     size_t sets = 8;         // tried together at most
     uint32_t together = 600; // frames a set is played
     double drowned = 0.6;    // more of the picture than this: only when there's nothing gentler
+    bool gentle_only = false; // not even then
 };
 
 // Some frames at a time, like the probe it uses: after each step the core and the ROM are as they were.
@@ -40,6 +42,8 @@ class LineMix
     size_t doing() const { return good.size(); }    // of those, that do something and go on
 
     std::vector<Change> chosen; // when done; empty: nothing was found
+    // The instant revert's watch: what it would take back isn't chosen then (EffectProbe::take_derail).
+    std::function<std::optional<DerailWatch::Note>()> take_derail;
     // Changes a copy of the ROM the tries start from (what a rule turned off for a moment is on in it).
     std::function<void(std::span<uint8_t>)> beneath;
 

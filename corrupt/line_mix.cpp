@@ -33,6 +33,7 @@ bool LineMix::start(CoreAccess &core, std::vector<Change> asked, std::span<const
     for (auto &c : lines)
         patches.push_back(patch_of(c));
     probe = EffectProbe();
+    probe.take_derail = take_derail;
     if (!probe.start(core, std::move(patches), base(rom)))
         return false;
     phase = Phase::Alone;
@@ -85,6 +86,7 @@ bool LineMix::begin_sets(CoreAccess &core, std::span<const uint8_t> rom)
     EffectConfig longer;
     longer.frames = cfg.together;
     probe = EffectProbe(longer);
+    probe.take_derail = take_derail;
     looked = 0;
     phase = Phase::Together;
     return !patches.empty() && probe.start(core, std::move(patches), base(rom));
@@ -102,9 +104,9 @@ bool LineMix::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> 
     if (phase == Phase::Alone)
     {
         for (; alone < probe.effects.size(); alone++)
-            if (auto &e = probe.effects[alone]; shows_and_goes_on(e))
+            if (auto &e = probe.effects[alone]; shows_and_goes_on(e) && !e.lands)
                 good.push_back({ alone, e.apart });
-        if (!done && good.size() < cfg.enough && !(good.empty() && alone >= cfg.hopeless))
+        if (!done && good.size() < cfg.enough && alone < cfg.most && !(good.empty() && alone >= cfg.hopeless))
             return false;
         if (begin_sets(core, rom))
             return false;
@@ -114,11 +116,11 @@ bool LineMix::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8_t> 
     for (; looked < probe.effects.size() && chosen.empty(); looked++)
     {
         auto &e = probe.effects[looked];
-        if (!shows_and_goes_on(e))
+        if (!shows_and_goes_on(e) || e.lands)
             continue;
         if (e.apart <= cfg.drowned)
             take(looked);
-        else if (!fallback)
+        else if (!fallback && !cfg.gentle_only)
             fallback = looked;
     }
     if (chosen.empty() && !done)

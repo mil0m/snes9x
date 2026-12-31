@@ -129,3 +129,38 @@ reads assembly could cross: which code takes the life away?
 - 80% of the 926 lines are in functions the app knows; the rest get the stretch around them.
 - Pocky & Rocky's clock, found this way: `AND #$003F` (every 64th frame), `LDA $0F12`, `SBC #$0001`, `STA $0F12`.
   `AND #$0003` and `ADC` make it run upwards, 16 times as fast, and nothing else in the picture changes.
+
+## #113 Slow rot
+
+*Surprise Me* (#109) changes three lines and is done. The best evenings go bad slowly: the game is fine, then
+something is off, and an hour later nobody knows how it got there. *Slow Rot* is Surprise Me that goes on.
+
+- **One line at a time, tried on top of those already in**, since it's together that they must go on.
+- **Gentler than a surprise**: what changes more than 40% of the picture is left for another time, rather than taken
+  when there's nothing else. One such line hides all that come after it.
+- **Ten at once; then the oldest is mended for each new one.** So it doesn't end, and doesn't pile up.
+- Only time in the game counts, so a pause doesn't rot. Lines are ordinary changes in the recipe. *Stop Here* leaves
+  them, *Take the Last One Back* and *Mend It All* undo them.
+- Where nothing is found it says so and tries again at its pace; the functions are only tried again (the slow part)
+  every fourth time.
+
+Found on the way: **the instant revert (#51) took back one surprise line in six.** The game plays on with them, but
+they send the CPU for a moment where no code is, and the guard puts the line back at that. The probe has the same watch now, and
+Surprise Me and Slow Rot leave such lines out unless the instant revert is off. *Change It*'s list says it of a line.
+
+### How it went
+
+- `corrupt-smoke --rot`, a line every 5 seconds, no guard, four runs on each of six games. Still moving after ten:
+
+  | Lines | Moving after 3 | After 6 | After 10 |
+  |---|---|---|---|
+  | found as Slow Rot does | 23 of 24 | 24 | 22 |
+  | any line of the functions that show something | 14 | 8 | 6 |
+  | any line of the 64 busiest functions | 22 | 18 | 15 |
+
+  (A run counts at each step by itself: one that stands still can move again after the next line.)
+- The first try took lines that cover the picture when there was nothing else, as Surprise Me does: on three of six games
+  (one run each) more than 60% of it was different within six lines. With gentle ones only it is 3 to 31% after ten on four games, 56% on FF6 and 79% on Pocky & Rocky,
+  where the camera ends up elsewhere.
+- About 1 s to find a line. Where little runs, often none: 27 of 40 times on FE4's map.
+- Landings: 289 of the 1634 lines that show something and go on. Watching for them changes no other answer.

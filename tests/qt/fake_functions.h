@@ -127,6 +127,19 @@ struct FakeFunctions : FunctionSource
         return {};
     }
     SurpriseState surprised() override { return surprise_now; }
+    std::string rot(int seconds) override // #113
+    {
+        surprise_now.rot = seconds;
+        return {};
+    }
+    std::string mendRot(bool all) override
+    {
+        if (!surprise_now.rotted)
+            return "there's nothing to mend";
+        surprise_now.rotted = all ? 0 : surprise_now.rotted - 1;
+        surprise_now.rot = all ? 0 : surprise_now.rot;
+        return {};
+    }
     std::vector<FunctionToTry> patches; // #108
     TriesState lines_now;
     int tries_stopped = 0;

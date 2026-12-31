@@ -1182,6 +1182,14 @@ button, a timer or a trigger. It takes a few seconds, longer the first time in a
 Turning corruption off ends the search. In tests 93 of 96 surprises kept the game moving for 20 seconds without the crash
 guard's help. Go where the action is first: in a menu you get a surprise about menus.
 
+**Slow Rot**, beside it, is Surprise Me that goes on. Pick a pace in its menu and play: every 10 seconds, 30 seconds or
+2 minutes one more line is changed, on top of those before. It takes gentle ones, so the game goes bad slowly
+instead of all at once. With ten in, the oldest is mended for each new one, and it can go on all evening. The button
+counts them, and the message says what the last one was. In its menu, **Take the Last One Back** undoes the newest,
+**Stop Here** ends it with everything left as it is, and **Mend It All** gives the game its own code back. The lines
+are in your recipe, so **Save** keeps a rot you like. In tests 22 of 24 games still moved with ten lines in, without the
+crash guard's help; with ten lines picked by chance, 6 did.
+
 For chaos: the code rules (*Swap opcodes*, *Flip branches*, *NOP out*) and the aimed byte
 rules can tick **Only inside the busiest functions**, so their changes land in the code the
 game is running all the time, and **Only where a change is low risk**, so they pick the

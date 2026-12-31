@@ -120,6 +120,19 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
     }
     Pads held = core.pads();
     core.begin_unseen();
+    auto mark = [&](const FunctionToTry &f, bool on) { // as changed bytes, for the watch
+        auto one = [&](uint32_t at, size_t n) {
+            for (size_t i = at; i < at + n && i < flags.size(); i++)
+                flags[i] = on ? uint8_t(flags[i] | codeflag::Changed) : flags_before[i];
+        };
+        one(f.entry, f.bytes.size());
+        for (auto &[at, bytes] : f.also)
+            one(at, bytes.size());
+    };
+    auto is_in = [](const FunctionToTry &f, uint32_t offset) {
+        auto in = [&](uint32_t at, size_t n) { return offset >= at && offset - at < n; };
+        return in(f.entry, f.bytes.size()) || std::any_of(f.also.begin(), f.also.end(), [&](auto &a) { return in(a.first, a.second.size()); });
+    };
     bool done = false;
     for (uint32_t left = frames; left && !done;)
     {
@@ -147,6 +160,11 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             for (auto &[at, bytes] : f->also)
                 std::copy(bytes.begin(), bytes.end(), rom.begin() + at);
         }
+        if (f && take_derail)
+        {
+            mark(*f, true);
+            take_derail(); // one from before
+        }
         core.set_notes_waiting({});
         while (left && now.frame < cfg.frames && !now.crashed)
         {
@@ -162,6 +180,9 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             auto notes = core.notes_waiting(); // each frame: the list holds only so many
             now.notes.insert(now.notes.end(), notes.begin(), notes.end());
             core.set_notes_waiting({});
+            if (f && take_derail)
+                if (auto note = take_derail())
+                    found.lands |= std::any_of(note->culprits.begin(), note->culprits.end(), [&](uint32_t c) { return is_in(*f, c); });
             auto s = core.sample();
             if (watching && (look || now.frame == cfg.frames))
                 see_used();
@@ -194,6 +215,8 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
                 }
             }
         }
+        if (f && take_derail)
+            mark(*f, false);
         if (f)
         {
             std::copy_n(origin_rom.begin() + f->entry, f->bytes.size(), rom.begin() + f->entry);

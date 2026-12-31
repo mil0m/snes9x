@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -307,6 +308,13 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
                                    "the game goes on with, by trying them unseen. Then it changes them: in your recipe and in the game. "
                                    "Again: others in their place."));
     filter_layout->addWidget(surprise_button);
+    rot_button = new QPushButton(tr("Slow Rot"), filter_row);
+    rot_button->setObjectName("rot");
+    rot_button->setAutoDefault(false);
+    rot_button->setToolTip(tr("Surprise Me that goes on: every so often one more line of the running code is changed, tried unseen first, on "
+                              "top of those before. With ten in, the oldest is mended for each new one. The lines are in your recipe."));
+    addRotMenu();
+    filter_layout->addWidget(rot_button);
     layout->addWidget(filter_row);
 
     table = new QTableWidget(0, Cols, this);
@@ -839,10 +847,84 @@ void FunctionsPage::findEffects()
     updateEffects();
 }
 
+static QString linesText(size_t n)
+{
+    return n == 1 ? QObject::tr("1 line") : QObject::tr("%1 lines").arg(n);
+}
+
+void FunctionsPage::addRotMenu()
+{
+    auto menu = new QMenu(rot_button);
+    menu->setObjectName("rot_menu");
+    menu->setToolTipsVisible(true);
+    auto item = [&](const char *name, const QString &text, const QString &tip, std::function<std::string()> act) {
+        auto a = menu->addAction(text);
+        a->setObjectName(name);
+        a->setToolTip(tip);
+        connect(a, &QAction::triggered, this, [this, act] {
+            if (auto err = act(); !err.empty())
+                say(tr("Slow Rot: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+            surprise_seen = source.surprised().looks; // what it says is said
+            updateSurprise();
+        });
+        return a;
+    };
+    for (auto &[seconds, text] : { std::pair{ 10, tr("A Line Every 10 Seconds") }, { 30, tr("A Line Every 30 Seconds") },
+                                   { 120, tr("A Line Every 2 Minutes") } })
+    {
+        auto a = item(qPrintable(QString("rot_%1").arg(seconds)), text,
+                      tr("Starts it at this pace, or changes the pace. Only time in the game counts: none while it's paused."),
+                      [this, seconds = seconds] {
+                          auto err = source.rot(seconds);
+                          if (err.empty())
+                              say(tr("Slow rot: looking for a line. Keep playing."));
+                          return err;
+                      });
+        a->setCheckable(true);
+        rot_paces.push_back({ seconds, a });
+    }
+    menu->addSeparator();
+    rot_stop = item("rot_stop", tr("Stop Here"), tr("No more lines. Those that are in stay, in the recipe and in the game."), [this] {
+        say(tr("Slow rot stopped with %1 changed. They stay, in the recipe and in the game.").arg(linesText(source.surprised().rotted)));
+        return source.rot(0);
+    });
+    rot_last = item("rot_last", tr("Take the Last One Back"), tr("The newest line is the game's own again, and out of the recipe. The rot goes on."), [this] {
+        auto err = source.mendRot(false);
+        if (err.empty())
+            say(tr("The last line is the game's own again."), int(ui::Tone::Ok));
+        return err;
+    });
+    rot_mend = item("rot_mend", tr("Mend It All"), tr("Stops, and all its lines are the game's own again and out of the recipe. What they did to the game's memory stays: "
+                                                      "Back to Normal goes back to before."), [this] {
+        auto err = source.mendRot(true);
+        if (err.empty())
+            say(tr("Slow rot stopped, and its lines are the game's own again."), int(ui::Tone::Ok));
+        return err;
+    });
+    for (auto a : { rot_stop, rot_last, rot_mend })
+        a->setEnabled(false);
+    rot_button->setMenu(menu);
+}
+
 void FunctionsPage::updateSurprise()
 {
     auto s = source.surprised();
-    surprise_button->setEnabled(!s.looking);
+    surprise_button->setEnabled(!s.looking && !s.rot);
+    rot_button->setEnabled(!s.looking || s.rot);
+    for (auto &[seconds, a] : rot_paces)
+        a->setChecked(seconds == s.rot);
+    rot_stop->setEnabled(s.rot > 0);
+    rot_last->setEnabled(s.rotted > 0);
+    rot_mend->setEnabled(s.rotted > 0);
+    if (auto text = s.rot ? tr("Rotting: %1").arg(s.rotted) : tr("Slow Rot"); rot_button->text() != text)
+        rot_button->setText(text);
+    surprise_were |= s.rot > 0; // a quick look can come and go between two of ours
+    if (s.looking && s.rot)
+    {
+        if (!s.rotted) // later ones come unannounced
+            say(tr("Slow rot: %1. Keep playing.").arg(s.doing.empty() ? tr("looking for a line") : QString::fromStdString(s.doing)));
+        return;
+    }
     if (s.looking)
     {
         surprise_were = true;
@@ -854,6 +936,8 @@ void FunctionsPage::updateSurprise()
     surprise_seen = s.looks;
     if (!std::exchange(surprise_were, false))
         return;
+    if (s.rot && s.news.empty() && !s.what.empty())
+        return say(tr("Rotted: %1. %2 now, in the recipe.").arg(QString::fromStdString(s.what.back()), linesText(s.rotted)), int(ui::Tone::Ok));
     if (!s.news.empty())
         return say(QString::fromStdString(s.news), int(ui::Tone::Warning));
     if (s.what.empty())

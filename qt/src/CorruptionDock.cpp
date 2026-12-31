@@ -39,6 +39,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QMenu>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -207,6 +208,8 @@ struct SessionFunctions : FunctionSource
     void stopTrying() override { s.stopTrying(); }
     std::string surprise() override { return s.surprise(); }
     SurpriseState surprised() override { return s.surprised(); }
+    std::string rot(int seconds) override { return s.rot(seconds); }
+    std::string mendRot(bool all) override { return s.mendRot(all); }
     std::string watchWrites(uint32_t first, uint32_t last) override { return s.watchWrites(first, last); }
     void stopWatchingWrites() override { s.stopWatchingWrites(); }
     WritesState writes() override { return s.writes(); }
@@ -1333,6 +1336,45 @@ void CorruptionDock::tour(const QString &dir)
                 .arg(status.rom_changed).arg(status.crashes));
         workshop->functionsPage()->updateRows();
         shot(workshop, "17v-workshop-surprise");
+    });
+    // Slow Rot (#113), faster than its menu has it: three lines, one back, then all of them.
+    auto rot_looks = std::make_shared<int>(0);
+    steps->push_back([=, this] {
+        log(QString("slow rot: start %1").arg(qs(CorruptionSession::get().rot(3))));
+        looking_since->start();
+    });
+    auto until_rotted = std::make_shared<std::function<void()>>();
+    *until_rotted = [=, this] {
+        workshop->functionsPage()->updateRows();
+        if (CorruptionSession::get().surprised().rotted < 3 && ++*rot_looks < 100)
+            steps->insert(steps->begin(), *until_rotted);
+    };
+    steps->push_back(*until_rotted);
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto report = [&](const char *when) {
+            auto s = session.surprised();
+            log(QString("slow rot, %1: %2 lines, every %3 s, %4 bytes of the ROM changed, %5 crashes")
+                    .arg(when).arg(s.rotted).arg(s.rot).arg(session.status().rom_changed).arg(session.status().crashes));
+        };
+        report(qPrintable(QString("after %1 s").arg(looking_since->elapsed() / 1000)));
+        shot(workshop, "17v2-workshop-slow-rot");
+        if (auto button = workshop->functionsPage()->findChild<QPushButton *>("rot"))
+        {
+            button->menu()->popup(button->mapToGlobal(QPoint(0, button->height())));
+            shot(button->menu(), "17v3-slow-rot-menu");
+            button->menu()->hide();
+        }
+        session.mendRot(false);
+        report("one back");
+        session.mendRot(true);
+        report("mended");
+        session.rot(3); // and Back to Normal ends it
+        session.backToNormal();
+    });
+    steps->push_back([=, this] {
+        auto s = CorruptionSession::get().surprised();
+        log(QString("slow rot, back to normal: every %1 s, %2").arg(s.rot).arg(qs(s.news)));
     });
     part(2);
     steps->push_back([=, this] {

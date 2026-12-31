@@ -132,12 +132,50 @@ TEST_SUITE("line mix")
         CHECK(mix.tried() == 3);
         CHECK(run(game, mix, 100) == std::set<int>{ 7, 8, 9 });
     }
+    TEST_CASE("where little shows it stops trying after a while")
+    {
+        Lines game;
+        LineMixConfig cfg;
+        cfg.most = 4;
+        LineMix mix(cfg);
+        REQUIRE(mix.start(game, all_lines({ 7, 3, 3, 3, 3, 3, 3, 8 }), game.rom));
+        while (!mix.together())
+            REQUIRE_FALSE(mix.step(game, game.rom, {}, 10));
+        CHECK(mix.tried() == 4);
+        CHECK(run(game, mix, 100) == std::set<int>{ 7 });
+    }
     TEST_CASE("what covers the picture only when there's nothing gentler")
     {
         Lines game;
         LineMix mix;
         REQUIRE(mix.start(game, all_lines({ 6, 3 }), game.rom));
         CHECK(run(game, mix, 1000000) == std::set<int>{ 6 });
+        LineMixConfig cfg;
+        cfg.gentle_only = true; // Slow Rot: rather nothing this time
+        LineMix gentle(cfg);
+        REQUIRE(gentle.start(game, all_lines({ 6, 3 }), game.rom));
+        CHECK(run(game, gentle, 1000000).empty());
+    }
+    TEST_CASE("not what the instant revert would take back")
+    {
+        Lines game;
+        std::vector<uint8_t> flags(game.rom.size(), 0);
+        LineMix mix;
+        // Line 7 lands by itself, 8 and 9 only together.
+        mix.take_derail = [&]() -> std::optional<DerailWatch::Note> {
+            if (!game.on(7) || (!game.on(8) && !game.on(9)))
+                return DerailWatch::Note{ Landing::Brk, 0x8000, { 0x17, 0x18 } };
+            return std::nullopt;
+        };
+        REQUIRE(mix.start(game, all_lines({ 7, 8, 9, 10, 11 }), game.rom));
+        while (!mix.step(game, game.rom, flags, 1000000))
+            ;
+        std::set<uint32_t> got;
+        for (auto &c : mix.chosen)
+            got.insert(c.at - 0x10);
+        CHECK(got.size() == 3);
+        CHECK_FALSE(got.count(7));
+        CHECK_FALSE((got.count(8) && got.count(9)));
     }
     TEST_CASE("nothing does anything: nothing; nothing goes together: one alone")
     {
