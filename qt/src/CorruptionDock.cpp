@@ -119,6 +119,7 @@ struct SessionMemorySource : MemorySource
     MemoryTriggers triggers() override { return s.triggers(); }
     std::vector<std::string> scriptTriggers() override { return s.status().script_triggers; }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
+    corrupt::WordsKnown wordsKnown() override { return s.status().words; }
     std::vector<std::pair<uint32_t, std::string>> stateChoices() override { return s.status().state_choices; }
     RuleTryer *tryer = nullptr;
     RuleTryer *ruleTryer() override { return tryer; }

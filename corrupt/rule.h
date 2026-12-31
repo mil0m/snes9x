@@ -11,6 +11,7 @@
 #include "ram_behaviour.h"
 #include "revert_log.h"
 #include "script_swap.h"
+#include "words.h"
 #include "state_jump.h"
 #include "strength_map.h"
 #include "trigger.h"
@@ -66,6 +67,7 @@ struct Rule
 
 // The most bytes a rule picks at a time, in a file and in the editor.
 constexpr uint32_t kMaxCount = 1000000;
+constexpr uint32_t kEveryWord = 100000; // a word rule's count from here on says "every word" (#133)
 constexpr uint64_t kMaxCopied = uint64_t(1) << 22; // bytes a firing of Copy writes at most
 
 // What a rule remembers between frames. Reset when the recipe is (re)started.
@@ -92,7 +94,7 @@ struct RuleRuntime
 inline bool needs_aim(const Rule &rule)
 {
     return rule.aim.active() || is_code_op(rule.op.type) || is_jump_op(rule.op.type) || is_function_op(rule.op.type) ||
-           is_script_op(rule.op.type) || is_state_op(rule.op.type) || rule.behaviour || rule.showing;
+           is_script_op(rule.op.type) || is_state_op(rule.op.type) || is_word_op(rule.op.type) || rule.behaviour || rule.showing;
 }
 
 // For a rule that needs aim: the ROM offsets it may pick (worked out once per run), and
@@ -106,6 +108,7 @@ struct AimedBytes
     const std::vector<Function> *functions = nullptr;
     const std::vector<ScriptSlot> *script_slots = nullptr; // a script op's places (#44)
     const std::vector<StateTarget> *states = nullptr;      // a state jump's slots (#33)
+    const WordAim *words = nullptr;                        // a word op's words (#133)
     const std::function<bool(uint32_t)> *state_in_play = nullptr; // ...and whether the game is reading one
 };
 

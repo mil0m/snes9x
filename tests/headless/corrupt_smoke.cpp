@@ -121,6 +121,7 @@
 #include "corrupt/explore.h"
 #include "corrupt/script_engines.h"
 #include "corrupt/script_swap.h"
+#include "corrupt/words.h"
 #include "corrupt/state_vars.h"
 #include "corrupt/tables.h"
 #include "corrupt/envelope.h"
@@ -3757,6 +3758,83 @@ int run_states(int frames)
         std::ofstream(out, std::ios::binary) << file;
         printf("file     %s\n", out);
     }
+    return 0;
+}
+
+// --words [shown=60] [seconds]: the game's own words (#133): its letters, how many there are, and
+// some. With seconds, plays that long with every one changed, against cruder changes in the same places.
+int run_words(size_t shown, int seconds)
+{
+    auto clean = rom.clean();
+    auto began = std::chrono::steady_clock::now();
+    auto found = find_words(clean);
+    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    if (!found.letters)
+    {
+        printf("words    none: no text that reads as English (%.2f s)\n", took);
+        return 0;
+    }
+    auto byte = [](std::optional<uint8_t> b) { return b ? hex(*b) : std::string("none"); };
+    printf("words    a=%s A=%s space=%s; %zu words, %zu different (%.2f s)\n", hex(found.letters->lower).c_str(),
+           byte(found.letters->upper).c_str(), byte(found.letters->space).c_str(), found.words.size(), found.texts.size(), took);
+    for (size_t i = 0; i < shown && !found.words.empty(); i++)
+        printf("%s ", found.text(found.words[i * found.words.size() / shown], clean).c_str());
+    printf("\n");
+    if (!seconds)
+        return 0;
+
+    // Does the game go on with every word changed? From power on, `seconds` of pseudo-play, five
+    // seeds each: other words, letters mixed up, any letters in their place, any bytes in their place.
+    auto words = std::make_shared<const GameWords>(std::move(found));
+    auto aim = aim_words(words, 0, uint32_t(clean.size() - 1), {});
+    std::vector<uint32_t> all(aim.at.size());
+    std::iota(all.begin(), all.end(), 0u);
+    auto start = headless::save_state();
+    const char *arms[] = { "clean", "words", "mixed", "letters", "bytes" };
+    int frames = seconds * 60;
+    for (int a = 0; a < 5; a++)
+    {
+        int on = 0, moving = 0;
+        for (int seed = 1; seed <= (a ? 5 : 1); seed++)
+        {
+            headless::load_state(start);
+            rom.restore_clean();
+            Rng rng{ uint64_t(seed) * 77 + uint64_t(a) };
+            Op op;
+            op.type = OpType::WordSwap;
+            op.scramble = a == 2;
+            if (a == 1 || a == 2)
+                apply_word_swap(aim, all, op, rom, rng);
+            for (auto &w : words->words)
+                for (uint32_t i = w.offset; a > 2 && i < w.offset + w.length; i++)
+                    rom.write(Target::ROM, i, a == 3 ? uint8_t(words->letters->lower + rng.range(0, 25)) : uint8_t(rng.range(0, 255)));
+            PseudoPlayer p(100);
+            uint32_t reboots = access.sample().reboots;
+            uint64_t picture = 0;
+            int late = 0, nmi = 0;
+            for (int i = 0; i < frames; i++)
+            {
+                p.menus = i < frames / 2;
+                access.set_pads(p.next());
+                headless::run_frames(1);
+                auto s = access.sample();
+                if (i >= frames - 600)
+                {
+                    late += s.picture_valid && s.picture_hash != picture;
+                    nmi += s.nmi_enabled;
+                }
+                if (s.picture_valid)
+                    picture = s.picture_hash;
+            }
+            auto end = access.sample();
+            bool runs = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && (nmi || late);
+            on += runs;
+            moving += runs && late >= 3;
+        }
+        printf("%-8s %d of %d still running after %d s, %d moving\n", arms[a], on, a ? 5 : 1, seconds, moving);
+        fflush(stdout);
+    }
+    rom.restore_clean();
     return 0;
 }
 
@@ -8549,6 +8627,10 @@ int main(int argc, char **argv)
     rom.set_clock([] { return engine.current_frame(); });
     rom.game_loaded(SnesCoreAccess::locked_rom());
     engine.set_locked(rom.locked_mask());
+    engine.set_words([] { // word ops pick from the game's own words (#133)
+        static const auto words = std::make_shared<const GameWords>(find_words(rom.clean()));
+        return words;
+    });
     printf("recipe   %s (seed %llu, %zu rules)\n", parsed.recipe->name.c_str(),
            (unsigned long long)parsed.recipe->seed, parsed.recipe->rules.size());
 
@@ -8620,6 +8702,8 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--words")
+        return run_words(argc > 6 ? size_t(atoi(argv[6])) : 60, argc > 7 ? atoi(argv[7]) : 0);
     if (argc > 5 && std::string(argv[5]) == "--states")
         return run_states(frames);
     if (argc > 5 && std::string(argv[5]) == "--state-jumps")

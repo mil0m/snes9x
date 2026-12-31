@@ -40,6 +40,7 @@
 #include "corrupt/run_control.h"
 #include "corrupt/save_backup.h"
 
+#include <future>
 #include <filesystem>
 #include <functional>
 #include <array>
@@ -648,6 +649,7 @@ class CorruptionSession
     void dressBefore();           // another recipe or seed is about to take over
     corrupt::RomAddresses rom_where;        // for disassembly in the viewer
     std::vector<uint8_t> code_shown;        // everyone's map, copied between frames while the viewer shows the ROM
+    std::shared_future<std::shared_ptr<const corrupt::GameWords>> game_words; // searched for as the game loads (#133)
     std::vector<uint8_t> code_for_aim;      // everyone's map as aimed rules saw it when this run started
     corrupt::CodeCoverage code_coverage;
     corrupt::RomHeat rom_heat;              // the viewer's Live overlay, while it shows the ROM

@@ -55,6 +55,7 @@ std::string describe_strength(const Rule &rule, double all_rules)
     bool whole = is_area_op(op.type) || (op.type == OpType::Swap && op.a && op.b);
     const char *verb = op.type == OpType::Kill ? "turns off" : whole && op.type == OpType::Swap ? "swaps"
                        : op.type == OpType::PointerSwap || op.type == OpType::ScriptSwap   ? "swaps"
+                       : is_word_op(op.type)                                               ? "changes"
                        : op.type == OpType::ScriptNudge                                    ? "nudges an argument of"
                        : op.type == OpType::StateJump                                      ? "sets"
                                                                                            : "changes";
@@ -63,6 +64,8 @@ std::string describe_strength(const Rule &rule, double all_rules)
             return std::to_string(n) + (n == 1 ? " jump table entry" : " jump table entries");
         if (is_script_op(op.type))
             return std::to_string(n) + (n == 1 ? " script command" : " script commands");
+        if (is_word_op(op.type))
+            return plural(n, "word");
         if (op.type == OpType::StateJump)
             return std::to_string(n) + (n == 1 ? " state variable" : " state variables");
         return plural(n, is_code_op(op.type) ? "instruction" : op.type == OpType::Kill ? "function" : is_chip(rule.range.target) ? "setting" : "byte");
@@ -82,6 +85,9 @@ std::string describe_strength(const Rule &rule, double all_rules)
         if (scaled.bits != op.bits)
             how += " instead of " + std::to_string(op.bits);
     }
+
+    if (is_word_op(op.type) && rule.count >= kEveryWord)
+        return text + "it changes " + (e < 1 ? percent(e) + " of the game's words" : "every word of the game") + " each time it fires.";
 
     double expected = rule.count * e;
     std::string what = whole ? std::string(verb) + (op.type == OpType::Swap ? " the pair" : " the whole area") : "";
@@ -189,6 +195,11 @@ std::string describe_op(const Rule &rule)
     case OpType::PointerSwap:
         text = std::string("swap pointers") + (op.mutual ? " both ways" : "") + (op.likely ? " (unused entries too)" : "");
         break;
+    case OpType::WordSwap:
+        text = !op.say.empty() ? "put in words of your own: " + (op.say.size() > 40 ? op.say.substr(0, 40) + "..." : op.say)
+               : op.scramble   ? "mix up the letters of words"
+                               : "swap words";
+        break;
     case OpType::ScriptSwap:
     case OpType::ScriptNudge:
     {
@@ -223,6 +234,8 @@ std::string describe_op(const Rule &rule)
         }
         break;
     }
+    if (is_word_op(op.type) && rule.count >= kEveryWord)
+        return text + ", all of them";
     return text + " x" + std::to_string(rule.count);
 }
 

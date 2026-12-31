@@ -1253,6 +1253,52 @@ TEST_CASE("script ops pick an engine of the game's, or any; without one the page
     CHECK_FALSE(ok_enabled(e)); // a nudge by nothing
 }
 
+TEST_CASE("Change words (#133): what the text is like, what each word becomes, and your own words")
+{
+    SizedMemory sizes;
+    RuleEditor e(default_rule(), {}, sizes);
+    e.show();
+    choose(e, "target", "rom");
+    choose(e, "op", "word_swap");
+    QApplication::processEvents();
+    auto known = child<QLabel>(e, "words_known");
+    CHECK(known->text().startsWith("Looking for"));
+    WordsKnown none;
+    none.looked = true;
+    e.setWords(none);
+    CHECK(known->text().startsWith("No text the app can read"));
+    e.setWords({ true, 3021, { "sword", "castle" } });
+    CHECK(known->text().contains("such as sword, castle"));
+
+    auto how = child<QComboBox>(e, "word_how");
+    auto mine = child<QLineEdit>(e, "word_say");
+    CHECK_FALSE(mine->isVisible());
+    CHECK(e.rule().op.type == OpType::WordSwap);
+    CHECK_FALSE(e.rule().op.scramble);
+    CHECK_FALSE(e.rule().aim.active());
+    CHECK(e.rule().range.first == 0); // the whole ROM: text is anywhere
+    CHECK(e.rule().range.last == sizes.size(Target::ROM) - 1);
+    CHECK(e.rule().count == kEveryWord);
+    how->setCurrentIndex(1);
+    CHECK(e.rule().op.scramble);
+    how->setCurrentIndex(2);
+    QApplication::processEvents();
+    CHECK(mine->isVisible());
+    mine->setText("123");
+    CHECK_FALSE(e.error().isEmpty());
+    mine->setText("frog cheese");
+    CHECK(e.error().isEmpty());
+    CHECK(e.rule().op.say == "frog cheese");
+    CHECK(child<QLabel>(e, "summary")->text().contains("frog cheese"));
+    QApplication::processEvents();
+    maybe_shot(e, "rule-editor-words");
+
+    RuleEditor again(e.rule(), {}, sizes);
+    CHECK(again.rule().op.say == "frog cheese");
+    child<QComboBox>(again, "word_how")->setCurrentIndex(0);
+    CHECK(again.rule().op.say.empty());
+}
+
 TEST_CASE("Jump to another state: only for wram, any variable or one jump's, and what to do when none is known (#33)")
 {
     SizedMemory sizes;

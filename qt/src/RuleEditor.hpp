@@ -72,6 +72,8 @@ class RuleEditor : public QDialog
     // each engine's dispatch site (a ROM offset) and how to name it.
     void setScriptEngines(const std::vector<std::pair<uint32_t, QString>> &engines);
     // The same for Jump to another state (#33): each jump a state variable picks for.
+    // The words of the game's text, for Change words (#133): how many, and a few of them.
+    void setWords(const corrupt::WordsKnown &known);
     void setStateJumps(const std::vector<std::pair<uint32_t, QString>> &jumps);
     // What the game does with each byte of work RAM (#96), a RamKind each; empty: not known yet.
     void setRamKinds(std::vector<uint8_t> kinds);
@@ -186,6 +188,9 @@ class RuleEditor : public QDialog
     QLabel *nudge_none;
     QComboBox *script_engine; // Swap script commands: which engine
     QComboBox *nudge_engine;  // Nudge script arguments: which engine
+    QLabel *words_known;      // Change words: what the game's text is like
+    QComboBox *word_how;
+    QLineEdit *word_say;
     QLabel *state_none;       // "no state variable found yet"
     QComboBox *state_site;    // Jump to another state: which jump's
     QSpinBox *nudge_min;

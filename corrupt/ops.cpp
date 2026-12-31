@@ -1,4 +1,5 @@
 #include "ops.h"
+#include "words.h"
 #include "crash_map.h"
 #include "echo.h"
 
@@ -77,6 +78,7 @@ const char *op_name(OpType t)
     case OpType::PointerSwap: return "pointer_swap";
     case OpType::Kill: return "kill";
     case OpType::ScriptSwap: return "script_swap";
+    case OpType::WordSwap: return "word_swap";
     case OpType::ScriptNudge: return "script_nudge";
     case OpType::StateJump: return "state_jump";
     }
@@ -170,7 +172,7 @@ std::optional<OpType> parse_op(std::string_view name)
     for (auto t : { OpType::Add, OpType::Random, OpType::Bitflip, OpType::Swap, OpType::Copy, OpType::Freeze, OpType::Follow,
                     OpType::Shuffle, OpType::Shift, OpType::Flip, OpType::Levels, OpType::Filter, OpType::Stamp,
                     OpType::Fill, OpType::Echo, OpType::OpcodeSwap, OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
-                    OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump })
+                    OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump, OpType::WordSwap })
         if (name == op_name(t))
             return t;
     return std::nullopt;
@@ -362,6 +364,8 @@ std::vector<WriteEvent> apply_op(const Op &op, OpState &state, MemoryAccess &mem
         break; // apply_script_swap, apply_script_nudge
     case OpType::StateJump:
         break; // apply_state_jump
+    case OpType::WordSwap:
+        break; // apply_word_swap
     }
 
     return w.events;
@@ -475,6 +479,14 @@ std::optional<std::string> validate_op(const Op &op, const AddressRange &range, 
             return "min and max must be within -255..255";
         if (op.min == 0 && op.max == 0)
             return "min and max can't both be 0";
+        break;
+    case OpType::WordSwap:
+        if (range.target != Target::ROM)
+            return "word_swap works on the rom target only";
+        if (op.say.size() > 2000)
+            return "say must be at most 2000 letters";
+        if (!op.say.empty() && typed_words(op.say).empty())
+            return "say needs a word of at most 14 letters, a to z";
         break;
     case OpType::StateJump:
         if (range.target != Target::WRAM)

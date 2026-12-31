@@ -555,6 +555,44 @@ Fewer pictures, then, and a quarter of the crashes. What the numbers don't say i
 town's walls through it, Fire Emblem's lords in front of the wrong country, one lord with another one's face, FF6's river with the sky of the scene before. Two moments of one room have
 little to give each other: Goof Troop gave 35, Pocky & Rocky 4.
 
+## #133 Words changing places
+
+A game's text is letters counted from a byte of its own: `a` is `$61` in one, `$1A` in another. Old hands find it by typing a word they see and searching for the same steps between letters.
+Nobody has to: counted from the right place a ROM reads as English, from any other it doesn't. So the app **finds the text by itself**, and an op **changes its words**: another of the
+game's words of the same length, its own letters mixed up, or words somebody types. No pointer, no text command and no code is touched.
+
+### How it went
+
+Twelve ROMs, every byte tried as `a`, counting the different words that read as English:
+
+| | The right one | The next best |
+|---|---|---|
+| Fire Emblem 4 (English) | 5,103 | 158 |
+| Fire Emblem 5 (English) | 5,057 | 180 |
+| FF6 T-Edition | 4,351 | 398 |
+| Lufia II | 1,479 | 283 |
+| Zelda | 409 | 59 |
+| Goof Troop (capitals only) | 355 | 50 |
+| Japanese games, and Pocky & Rocky | none | 35 to 182 |
+
+So: at least 250, and three times the next. Finding them takes 0.1 to 1.2 seconds, beside the game as it loads.
+
+The first films showed what counting didn't: Zelda's status bar came apart (a table with "ALAL" beside "XALAL") and Fire Emblem's text ran out of its box (the byte before "It" was a command
+and, by chance, a letter). Hence only whole texts, with many different words, a word begins at its capital, and one seen once that is a common word but for its first letter is that word.
+
+`corrupt-smoke --words 60 90`: every word changed, then 90 seconds played, five seeds in each of five games:
+
+| | Went on, moving |
+|---|---|
+| Other words of the game | **25 of 25** |
+| Letters mixed up | 25 of 25 |
+| Any letters | 25 of 25 |
+| Any bytes in the same places | 14 of 25 |
+
+Going on isn't what the words are for, then: any letters do that. They're for reading.
+
+A new rule for functions, scripts, jump tables or words now starts with the whole ROM: it used to start with 120 KB of it, which had few of them.
+
 ## Review of #128 to #130
 
 An independent read of the three found nine things, all fixed:

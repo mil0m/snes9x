@@ -162,7 +162,11 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     // Below one address, intensity becomes the chance to fire at all, so a gentle
     // setting still means "less" for count-1 rules. Skipped frames aren't firings,
     // which keeps the values of the firings that do happen replayable.
-    double expected = rule.count * intensity;
+    // More words than the game has are all of them, and half strength is then half of them.
+    uint32_t most = is_word_op(rule.op.type) && aimed && aimed->words && !aimed->words->at.empty()
+                        ? uint32_t(std::min<size_t>(rule.count, aimed->words->at.size()))
+                        : rule.count;
+    double expected = most * intensity;
     if (expected < 1.0)
     {
         Rng thin = Rng::for_firing(seed ^ kThinSalt, rule_index, frame);
@@ -175,7 +179,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     bool killing = is_function_op(rule.op.type);
     bool scripting = is_script_op(rule.op.type);
     bool jumping = is_state_op(rule.op.type);
-    bool aiming = needs_aim(rule) && !swapping && !killing && !scripting && !jumping;
+    bool wording = is_word_op(rule.op.type);
+    bool aiming = needs_aim(rule) && !swapping && !killing && !scripting && !jumping && !wording;
     if (aiming && (!aimed || !aimed->bytes || aimed->bytes->empty()))
         return {};
     if (swapping && (!aimed || !aimed->swaps || aimed->swaps->empty()))
@@ -185,6 +190,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
     if (scripting && (!aimed || !aimed->script_slots || aimed->script_slots->empty()))
         return {};
     if (jumping && (!aimed || !aimed->states || aimed->states->empty()))
+        return {};
+    if (wording && (!aimed || !aimed->words || aimed->words->at.empty()))
         return {};
 
     Rng rng = Rng::for_firing(seed, rule_index, rt.firings++);
@@ -211,6 +218,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
             return pick_distinct({ rule.range.target, 0, uint32_t(aimed->functions->size() - 1) }, n, rng);
         if (scripting) // slot numbers
             return pick_distinct({ rule.range.target, 0, uint32_t(aimed->script_slots->size() - 1) }, n, rng);
+        if (wording) // word numbers
+            return pick_distinct({ rule.range.target, 0, uint32_t(aimed->words->at.size() - 1) }, n, rng);
         if (jumping) // slot numbers, of variables the game is using now
             return pick_states(*aimed->states, n, rng, aimed->state_in_play ? *aimed->state_in_play : nullptr);
         if (aiming)
@@ -270,6 +279,8 @@ std::vector<WriteEvent> fire_rule(const Rule &rule, RuleRuntime &rt, MemoryAcces
         Op scaled = scaled_op(rule.op, intensity); // gentler at lower strength, like Add
         return apply_script_nudge(*aimed->script_slots, addresses, scaled.min, scaled.max, mem, rng, skip);
     }
+    if (wording)
+        return apply_word_swap(*aimed->words, addresses, rule.op, mem, rng, skip);
     if (jumping)
         return apply_state_jump(*aimed->states, addresses, mem, rng, skip);
     if (killing)
@@ -308,7 +319,8 @@ size_t fit_aimed_ranges(std::vector<Rule> &rules, size_t rom_size)
     size_t fitted = 0;
     for (auto &r : rules)
     {
-        bool aimed = is_jump_op(r.op.type) || is_function_op(r.op.type) || is_script_op(r.op.type);
+        bool aimed = is_jump_op(r.op.type) || is_function_op(r.op.type) || is_script_op(r.op.type) ||
+                     is_word_op(r.op.type);
         if (aimed && r.range.target == Target::ROM && !r.rect && !r.shape && rom_size && r.range.first < rom_size &&
             r.range.last >= rom_size)
         {
@@ -323,7 +335,7 @@ std::vector<uint32_t> aim_rule(const Rule &rule, std::span<const uint8_t> rom, s
                                const HotMask *busy, const HotMask *low_risk)
 {
     if (rule.range.target != Target::ROM || flags.empty() || is_jump_op(rule.op.type) || is_function_op(rule.op.type) ||
-        is_script_op(rule.op.type) || is_state_op(rule.op.type))
+        is_script_op(rule.op.type) || is_state_op(rule.op.type) || is_word_op(rule.op.type))
         return {};
     auto out = is_code_op(rule.op.type) ? code_op_targets(rule.op.type, rom, flags, rule.range.first, rule.range.last, rule.aim)
                                         : aimed_bytes(rom, flags, rule.range.first, rule.range.last, rule.aim);

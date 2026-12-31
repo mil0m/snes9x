@@ -578,6 +578,14 @@ void RomPage::refresh(const PanelStatus &status)
                            .arg(plural(status.script_engines, tr("1 script engine found"), tr("%1 script engines found")))
                            .arg(plural(status.script_commands, tr("1 command"), tr("%1 commands")))
                            .arg(QLocale().toString(qulonglong(status.script_usable)));
+        if (auto &w = status.words; w.words)
+        {
+            QStringList some;
+            for (auto &word : w.some)
+                some << QString::fromStdString(word);
+            learned << tr("%1 of its text, such as %2.")
+                           .arg(plural(w.words, tr("1 word"), tr("%1 words")), some.join(", "));
+        }
         if (status.state_variables)
             learned << tr("%1, in %2 of work RAM: what the game is doing now (the Memory page's States shows them).")
                            .arg(plural(status.state_variables, tr("1 state variable found"), tr("%1 state variables found")))

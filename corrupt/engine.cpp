@@ -434,6 +434,8 @@ void Engine::restart()
     run_jumps.clear();
     script_aims.clear();
     run_scripts.clear();
+    word_aims.clear();
+    run_words.reset();
     state_aims.clear();
     ram_aims.clear();
     run_kinds.clear();
@@ -1348,6 +1350,27 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
         aimed_now.script_slots = &found->second;
         return &aimed_now;
     }
+    if (is_word_op(rule.op.type))
+    {
+        auto found = word_aims.find(ids[index]);
+        if (found == word_aims.end())
+        {
+            if (!run_words && game_words)
+                run_words = game_words();
+            if (!run_words)
+            {
+                aimed_now = {};
+                return &aimed_now;
+            }
+            if (run_flags.empty() && code_flags)
+                run_flags = code_flags();
+            found = word_aims.emplace(ids[index], aim_words(run_words, rule.range.first, rule.range.last, run_flags)).first;
+            keep_inside(rule, found->second.at, [&](uint32_t k) { return run_words->words[k].offset; });
+        }
+        aimed_now = {};
+        aimed_now.words = &found->second;
+        return &aimed_now;
+    }
     if (is_state_op(rule.op.type))
     {
         auto found = state_aims.find(ids[index]);
@@ -1478,6 +1501,8 @@ size_t Engine::aimed_count(size_t index) const
         return k->second.size();
     if (auto sc = script_aims.find(ids[index]); sc != script_aims.end())
         return sc->second.size();
+    if (auto w = word_aims.find(ids[index]); w != word_aims.end())
+        return w->second.at.size();
     if (auto st = state_aims.find(ids[index]); st != state_aims.end())
         return st->second.size();
     if (auto r = ram_aims.find(ids[index]); r != ram_aims.end())

@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "Frog cheese",
+  "notes": "Every word of the game's text becomes frog, cheese, moose or one of the others in the list, where it fits. Edit the rule and type your own: names of your friends, say. In games whose text the app can read (English, not packed).",
+  "seed": 13302,
+  "rules": [
+    {
+      "name": "frog cheese",
+      "target": "rom",
+      "range": [ "0x0", "0x7FFFFF" ],
+      "op": { "type": "word_swap", "say": "owl cat frog duck moose goose cheese banana pickle penguin sausage trombone" },
+      "when": { "once_at_frame": 1 },
+      "count": 100000
+    }
+  ]
+}

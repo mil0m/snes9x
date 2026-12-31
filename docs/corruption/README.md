@@ -156,6 +156,7 @@ tied to an area in the file: the painted bytes inside an area's place are its pa
 | `pointer_swap` | `reach` (`seen`, default, or `likely`), `mutual` (default false) | `rom`: a jump table entry gets another routine its dispatcher went to; `count` is entries |
 | `echo` | `frames_ago` (1–600, default 60) | wram, sram, vram, oam, cgram, aram: the whole place gets what it held that many frames ago; `intensity` below 1 is the chance that it happens; not with `at_load` |
 | `state_jump` | `engine` (optional: the ROM offset of one jump, `"0x01100E"`; else any) | `wram`: a state variable gets another value it has held, picking another routine; `count` is variables |
+| `word_swap` | `scramble` (default false) or `say` (your words, `"frog cheese"`) | `rom`: a word of the game's text becomes another of its words of the same length, gets its letters mixed up, or becomes one of yours; `count` is words, 100000 and up all of them |
 
 `shift` to `fill` act on the whole area at once and ignore `count` and `pick`.
 `opcode_swap`, `branch_flip` and `nop_out` only pick instructions the code map knows;

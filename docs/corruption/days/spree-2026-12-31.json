@@ -86,6 +86,10 @@
   [
    "21:17",
    "21:17 Two moments at once: pieces of a kept moment's memory in the running game. 70 of 2,226 broke it, against 282 with random bytes, and 214 of 216 still ran after twenty seconds."
+  ],
+  [
+   "21:35",
+   "21:35 Words changing places: the app finds a game's text by itself, and every word becomes another, or frog, or cheese."
   ]
  ],
  "entries": [
@@ -647,6 +651,40 @@
    "body": "## How you use it\n\n1. Press **F8** in one room, then play on to another.\n2. Workshop, **Moments**. Pick the one you kept, then **Mix Into Now…**\n3. Pictures come while the game plays on. Pick one, **Do It Once**. **Undo Last** takes it out again.\n\nF8 keeps the mixture, and it plays back exactly.\n\n## How it works\n\nRandom bytes are values the game never had. These are values it did have, only for another room. The app takes pieces of 16 bytes to 16 KB, tries each one unseen, and shows the ones that look unlike the rest.\n\n## Does the game survive?\n\nVery well. I tried 2,226 pieces in six games. **70 broke the game, against 282 with random bytes.** I then played 216 of the mixtures on for twenty seconds, and 214 were still running.\n\nRandom bytes gave more pictures (514 against 290), but those are mostly noise and odd colours. These are mixtures.\n\n## Good to know\n\nThe two moments should be from different places. Two moments of the same beach had little to give each other.",
    "ask": "Would you like it to pick among all your kept moments by itself, instead of one you choose?",
    "at": "21:17"
+  },
+  {
+   "id": "words",
+   "kind": "rom",
+   "state": "works",
+   "title": "Frog cheese",
+   "say": "The app finds the game's own text by itself, and changes what people say.",
+   "videos": [
+    [
+     "words-fe4.mp4",
+     "Fire Emblem 4, with Frog cheese: “Cat Duck of cat Pickle Penguin”"
+    ],
+    [
+     "words-lufia.mp4",
+     "Lufia, with Wrong words: “It's spooky, you know” is now “It's spooky, bee butt”. That one is the game's own words, at random"
+    ],
+    [
+     "words-ff6.mp4",
+     "FF6, with the letters mixed up: it can almost be read"
+    ],
+    [
+     "words-zelda.mp4",
+     "Zelda, asking for help from the frog on of the castle"
+    ]
+   ],
+   "shots": [
+    [
+     "words-rule.png",
+     "The rule: another word of the game, its own letters mixed up, or words you type"
+    ]
+   ],
+   "body": "## How you use it\n\nLoad the starter **Wrong words** or **Frog cheese**, turn corruption on, and talk to somebody. In Frog cheese, edit the rule and type your own words, such as your friends' names.\n\nStrength is how many of the words change.\n\n## How it works\n\nEvery game writes its letters in its own way: `a` is one number in Zelda and another in Lufia. The app tries all of them. Counted from the right one, the ROM reads as English. From any other, it doesn't. Fire Emblem 4 gave 5,103 different words from the right one and 158 from the next best.\n\nA word only gets one of the same length, and nothing else in the text is touched. So the text boxes, the lines and the names keep working.\n\n## Does the game survive?\n\nI changed **every word** in five games and played 90 seconds, five times each: all 25 went on. With random bytes in the same places, 14 of 25 did.\n\n## Good to know\n\n- It needs a game in English whose text isn't packed. It works in Lufia II, Zelda, FF6, Fire Emblem 4 and 5 and Goof Troop. Pocky & Rocky and Japanese games have nothing it can read, and the rule says so.\n- Zelda and FF6 store common letter pairs in a shorter way, so there it's often half words.\n- What is on the screen already stays until it's written again.",
+   "ask": "Should a word always become the same other word, so “castle” is “cheese” all through the game? Now it's a new one in every place.",
+   "at": "21:35"
   }
  ]
 }

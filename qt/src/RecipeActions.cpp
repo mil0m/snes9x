@@ -81,6 +81,7 @@ RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::v
         for (auto &[site, name] : status.state_choices)
             states.push_back({ site, QString::fromStdString(name) });
         dialog.setStateJumps(states);
+        dialog.setWords(status.words);
         dialog.setRamKinds(this->control.ramKinds());
         dialog.setRamShowing(this->control.ramShowing());
         dialog.setTryer(tryer);

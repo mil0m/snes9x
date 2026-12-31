@@ -988,6 +988,21 @@ again: a script that loops, an event you go back to, a battle, or a kept moment 
 Or the classic way, *Once, when the run starts*: the game boots with its scripts changed.
 Starter: **Script swap** (one every 5 seconds).
 
+**Words.** The app finds the game's own text by itself: what people say, the names of items, the
+menus. The ROM page says how many words there are, and names a few. **Change words of the
+game's text** (*What*, for the ROM) gives each picked word
+
+- **another of the game's words** of the same length: "My name is Alive";
+- **its own letters, mixed up**, the first and last where they were: "Mliday, the ctalse is";
+- **one of the words you type**: every frog, every cheese, every friend's name. Type some of
+  three, four, five and six letters, so every word finds one that fits.
+
+Nothing but the letters changes, so the game plays on as before. What is on the screen already
+stays until it's written again: talk to somebody. **Words each time** at 100,000 is every word of
+the game, and *Strength* is then how many of them. It works in games in English whose text isn't
+packed; the rule says so when it can't read any.
+Starters: **Wrong words** and **Frog cheese** (edit its rule and type your own).
+
 **States.** A game keeps small notes in its work RAM about what it is doing: which screen or
 mode it's in, what each enemy is up to, whether a door is opening. It reads the note and jumps
 to the routine that goes with it. While you play, the app sees which bytes the game picks its

@@ -674,6 +674,12 @@ void CorruptionSession::gameLoaded()
     // Pointer swaps pick from the jump tables found so far (everyone's), as a run starts.
     engine.set_jump_tables([this] { return jump_tables; });
     engine.set_script_engines([this] { return script_engines; }); // script ops pick from them (#44)
+    // The game's own words, for word ops (#133). It takes up to a second, so it's done beside the
+    // game; a rule that fires before that waits, so a recipe does the same every time.
+    game_words = std::async(std::launch::async, [clean = rom.clean()] {
+                     return std::shared_ptr<const GameWords>(std::make_shared<GameWords>(find_words(clean)));
+                 }).share();
+    engine.set_words([this] { return game_words.get(); });
     engine.set_state_variables([this] { return state_log.variables(); }, &RomTracer::state_in_play); // state jumps (#33)
     engine.set_ram_kinds([this] { return ram_watch.kinds(); }); // rules aimed by behaviour (#96)
     engine.set_functions([this] { return call_log.functions(); }); // what kill ops pick from (#34)
@@ -1990,6 +1996,8 @@ CorruptionSession::Status CorruptionSession::status()
             s.script_usable += c.usable();
         s.script_places += e.usable_places().size();
     }
+    if (game_words.valid() && game_words.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        s.words = about_words(*game_words.get());
     s.state_variables = state_log.variables().size();
     std::map<uint32_t, std::pair<size_t, size_t>> state_sites; // jump -> places, states
     for (auto &v : state_log.variables())

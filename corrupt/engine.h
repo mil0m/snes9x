@@ -178,6 +178,8 @@ class Engine
     void set_jump_tables(std::function<std::vector<JumpTable>()> tables) { jump_tables = std::move(tables); }
     // The script engines found so far (#43), which script ops pick from (#44); asked when a run
     // starts, like the jump tables.
+    // The game's own words, for word ops (#133). Asked for once a run.
+    void set_words(std::function<std::shared_ptr<const GameWords>()> words) { game_words = std::move(words); }
     void set_script_engines(std::function<std::vector<ScriptEngine>()> engines) { script_engines = std::move(engines); }
     // The state variables found so far (#28), which state jumps pick from (#33); asked when a run
     // starts, and again while there are none. `in_play` says whether the game is using a slot now.
@@ -459,6 +461,9 @@ class Engine
     std::span<const uint8_t> run_flags; // the code map this run aims with
     std::function<std::vector<JumpTable>()> jump_tables;
     std::function<std::vector<ScriptEngine>()> script_engines;
+    std::function<std::shared_ptr<const GameWords>()> game_words;
+    std::shared_ptr<const GameWords> run_words;
+    std::unordered_map<uint64_t, WordAim> word_aims; // by rule id, for this run
     std::vector<ScriptEngine> run_scripts;                                // the engines this run's script ops pick from
     std::unordered_map<uint64_t, std::vector<ScriptSlot>> script_aims;    // by rule id, for this run
     std::function<std::vector<StateVariable>()> state_variables;

@@ -59,6 +59,9 @@ enum class OpType
 
     // State op: work RAM only, on state variables the tracer found (state_jump.h, #33).
     StateJump, // a state variable gets another value it has held
+
+    // Word op: ROM only, on the words of the game's own text (words.h, #133).
+    WordSwap, // a word becomes another of the same length
 };
 
 constexpr bool is_jump_op(OpType t) { return t == OpType::PointerSwap; }
@@ -66,6 +69,7 @@ constexpr bool is_function_op(OpType t) { return t == OpType::Kill; }
 constexpr bool is_script_op(OpType t) { return t == OpType::ScriptSwap || t == OpType::ScriptNudge; }
 
 constexpr bool is_state_op(OpType t) { return t == OpType::StateJump; }
+constexpr bool is_word_op(OpType t) { return t == OpType::WordSwap; }
 
 enum class Axis
 {
@@ -154,6 +158,9 @@ struct Op
     // Script ops: only the engine dispatched from this ROM offset (#44); empty: any engine.
     // State jump: only the variables of the jump at this ROM offset; empty: any.
     std::optional<uint32_t> engine;
+    // Word swap: its own letters in another order, or words somebody typed (`say` wins).
+    bool scramble = false;
+    std::string say;
 };
 
 // Per-rule state that has to survive between firings.

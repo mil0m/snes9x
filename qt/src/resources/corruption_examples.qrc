@@ -19,6 +19,8 @@
     <file alias="rom-operand-nudge.json">../../../docs/corruption/examples/rom-operand-nudge.json</file>
     <file alias="rom-pointer-roulette.json">../../../docs/corruption/examples/rom-pointer-roulette.json</file>
     <file alias="rom-script-swap.json">../../../docs/corruption/examples/rom-script-swap.json</file>
+    <file alias="rom-wrong-words.json">../../../docs/corruption/examples/rom-wrong-words.json</file>
+    <file alias="rom-frog-cheese.json">../../../docs/corruption/examples/rom-frog-cheese.json</file>
     <file alias="state-jump.json">../../../docs/corruption/examples/state-jump.json</file>
     <file alias="rom-function-roulette.json">../../../docs/corruption/examples/rom-function-roulette.json</file>
     <file alias="rom-function-flicker.json">../../../docs/corruption/examples/rom-function-flicker.json</file>

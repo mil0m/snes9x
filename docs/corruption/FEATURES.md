@@ -565,6 +565,23 @@ Corrupt scripts in their own vocabulary. Plan `2026-11-23-script-engines-plan.md
   `--script-swaps [seeds] [count]` (swap, nudge, any command, random byte and clean on the
   same upcoming places); `--clip` learns scripts too (the docs page's FF6 clip).
 
+### The game's own words (#133)
+
+The text found without being told how the game writes its letters, and an op that changes its
+words. Plan `2026-12-31-spree-plan.md`, #133; GUIDE "Words"; QA 132.
+
+- `corrupt/words.{h,cpp}`: `find_words` tries every byte as `a` and keeps the one from which
+  the ROM reads as English (`GameLetters`: `a`, `A`, the space), then the words of whole texts,
+  without control codes that look like letters; `about_words` for a window; `aim_words` (in the
+  range, never bytes seen running); `apply_word_swap` (another word, `scramble`, `say`).
+- Op `word_swap` (`is_word_op`, ROM only; `Op::scramble`, `Op::say`). The engine asks `set_words`
+  once a run. A count past the number of words is all of them, so strength is a share.
+- App: the session searches as the game loads, on its own thread (`game_words`); a rule that
+  fires earlier waits for it. The rule editor's *Change words of the game's text*, the ROM page's
+  line (`PanelStatus::words`); starters `rom-wrong-words.json`, `rom-frog-cheese.json`.
+- Tests: `tests/corrupt/words_test.cpp`, `rule_editor_test.cpp`. Smoke: `--words [shown] [seconds]`
+  (the letters, some words; with seconds, whether the game goes on with every one changed).
+
 ### State variables (#28) and state jump (#33)
 
 The work RAM bytes that pick which routine a dispatcher runs (game mode, an enemy's

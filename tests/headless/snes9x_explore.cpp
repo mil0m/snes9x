@@ -542,6 +542,10 @@ int main(int argc, char **argv)
         return std::span<const uint8_t>(aim_flags);
     });
     engine.set_jump_tables([&] { return tables; });
+    engine.set_words([] { // word ops (#133)
+        static const auto words = std::make_shared<const GameWords>(find_words(rom.clean()));
+        return words;
+    });
     engine.set_functions([&] { return functions; });
     engine.set_busy_code([&] { return busy_mask; });
     S9xCorruptFrameHook = &frame_hook;

@@ -1990,3 +1990,18 @@ Any game with rooms (Lufia II, Zelda).
    - [ ] What it went over is back. What the game did with it meanwhile may stay.
 5. F8, then play that moment.
    - [ ] It does the same again.
+
+## 132. The game's own words (#133)
+A game in English with people who talk (Lufia II, Zelda, FF6, Fire Emblem).
+1. Workshop, **ROM** page, a few seconds after the game has loaded.
+   - [ ] It says how many words of its text it found, and a few of them.
+2. Load the starter **Wrong words**, turn corruption on, talk to somebody.
+   - [ ] They talk nonsense in the game's own words. The box, its speed and its lines are as before.
+3. Turn corruption off and talk again.
+   - [ ] They make sense.
+4. **Frog cheese**: edit its rule, type names of your own, talk to somebody.
+   - [ ] Your names are in what they say.
+5. In that rule, **Its own letters, mixed up**.
+   - [ ] It can almost be read.
+6. Pocky & Rocky: add a rule, rom, **Change words of the game's text**.
+   - [ ] The rule says the app can read no text in this game.

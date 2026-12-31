@@ -254,13 +254,13 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
         return;
     check_keys(ctx, o, path, { "type", "min", "max", "mode", "bits", "mask", "width", "a", "b", "from", "length", "value",
                                "window", "dx", "dy", "wrap", "axis", "curve", "amount", "kernel", "reach", "mutual", "pick",
-                               "put_back", "engine", "frames_ago", "how", "low", "high", "times" });
+                               "put_back", "engine", "frames_ago", "how", "low", "high", "times", "scramble", "say" });
 
     if (!o.contains("type") || !o["type"].is_string() || !parse_op(o["type"].get<std::string>()))
     {
         ctx.fail(path + ".type", "expected one of add, random, bitflip, swap, copy, freeze, follow, shuffle, shift, flip, "
                                  "levels, filter, stamp, fill, echo, opcode_swap, branch_flip, nop_out, pointer_swap, kill, script_swap, "
-                                 "script_nudge, state_jump");
+                                 "script_nudge, state_jump, word_swap");
         return;
     }
     op.type = *parse_op(o["type"].get<std::string>());
@@ -338,6 +338,20 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
             op.engine = site;
         else
             ctx.fail(path + ".engine", "expected the ROM offset of a script engine or a jump, like \"0x009A8E\"");
+    }
+    if (o.contains("scramble"))
+    {
+        if (o["scramble"].is_boolean())
+            op.scramble = o["scramble"].get<bool>();
+        else
+            ctx.fail(path + ".scramble", "expected true or false");
+    }
+    if (o.contains("say"))
+    {
+        if (o["say"].is_string())
+            op.say = o["say"].get<std::string>();
+        else
+            ctx.fail(path + ".say", "expected words, like \"frog cheese monkey\"");
     }
     if (o.contains("mutual"))
     {
@@ -1007,6 +1021,12 @@ ojson op_json(const Op &op)
             o["pick"] = "showing";
         if (op.put_back)
             o["put_back"] = op.put_back;
+        break;
+    case OpType::WordSwap:
+        if (op.scramble)
+            o["scramble"] = true;
+        if (!op.say.empty())
+            o["say"] = op.say;
         break;
     case OpType::ScriptNudge:
         o["min"] = op.min;

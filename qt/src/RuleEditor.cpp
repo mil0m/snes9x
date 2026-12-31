@@ -75,7 +75,7 @@ constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpTy
                             OpType::Follow, OpType::Freeze, OpType::Shuffle, OpType::Shift,  OpType::Flip,   OpType::Levels,
                             OpType::Filter, OpType::Stamp,   OpType::Fill,    OpType::Echo,    OpType::OpcodeSwap,
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
-                            OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
+                            OpType::ScriptSwap, OpType::ScriptNudge, OpType::WordSwap, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
                                       TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::Note, TriggerType::AtLoad,
                                       TriggerType::TurnsTrue }; // TurnsFalse is picked on its page
@@ -122,6 +122,7 @@ QString op_label(OpType t)
     case OpType::Kill: return QObject::tr("Turn functions off");
     case OpType::ScriptSwap: return QObject::tr("Swap script commands");
     case OpType::ScriptNudge: return QObject::tr("Nudge script arguments");
+    case OpType::WordSwap: return QObject::tr("Change words of the game's text");
     case OpType::StateJump: return QObject::tr("Jump to another state");
     }
     return {};
@@ -210,6 +211,10 @@ QString op_tip(OpType t)
         return tip(QObject::tr("A script command stays, one of its numbers changes a little:\n"
                                "another dialogue, map, character or position."),
                    code);
+    case OpType::WordSwap:
+        return tip(QObject::tr("What people say, names of items, menus: a word becomes another of the game's words,\n"
+                               "gets its letters mixed up, or becomes one you type."),
+                   QObject::tr("The ROM only, in games whose text the app can read (English)."));
     case OpType::StateJump:
         return tip(QObject::tr("The game does another of its own things at the wrong time:\n"
                                "a byte that picks its routine gets another value it has held."),
@@ -221,7 +226,7 @@ QString op_tip(OpType t)
 // Ops that work on the game's code, which only the ROM has (#69).
 constexpr bool rom_only(OpType t)
 {
-    return is_code_op(t) || is_jump_op(t) || is_function_op(t) || is_script_op(t);
+    return is_code_op(t) || is_jump_op(t) || is_function_op(t) || is_script_op(t) || is_word_op(t);
 }
 
 // The one memory an op works on, if only one.
@@ -362,6 +367,11 @@ std::vector<OpGroup> opGroups()
             groups.push_back({ QObject::tr("Code: the ROM only"),
                                QObject::tr("Change the game's code so it does the wrong thing with its own parts.\n"
                                            "Only the ROM has code: choose rom under Where."),
+                               {} });
+        else if (t == OpType::WordSwap)
+            groups.push_back({ QObject::tr("Text: the ROM only"),
+                               QObject::tr("Change what the game says, without touching how it says it.\n"
+                                           "Only the ROM has its text: choose rom under Where."),
                                {} });
         else if (t == OpType::StateJump)
             groups.push_back({ QObject::tr("States: work RAM only"),
@@ -593,6 +603,19 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
         if (op_combo->currentData() == QString(op_name(OpType::StateJump)) && region_combo->currentData().toString().isEmpty() &&
             first_edit->text() == hexa(usual.first, usual.target) && last_edit->text() == hexa(usual.last, usual.target))
             first_edit->setText(hexa(0, usual.target));
+        // What the app finds by itself, functions, scripts, words, is all over the ROM: the same
+        // few KB would leave nearly all of it out.
+        auto op = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
+        size_t rom = this->sizes.size(Target::ROM);
+        if ((is_jump_op(op) || is_function_op(op) || is_script_op(op) || is_word_op(op)) && rom &&
+            target_of(target_combo) == Target::ROM && region_combo->currentData().toString().isEmpty() &&
+            first_edit->text().toUInt(nullptr, 0) == usual.first && last_edit->text().toUInt(nullptr, 0) == usual.last)
+        {
+            first_edit->setText(hexa(0, Target::ROM));
+            last_edit->setText(hexa(uint32_t(rom - 1), Target::ROM));
+        }
+        if (is_word_op(op) && count_spin->value() == int(default_rule().count))
+            count_spin->setValue(int(kEveryWord)); // one word among thousands is never seen
     });
     hide_missing_targets(target_combo, sizes);
     hide_missing_targets(copy_target, sizes);
@@ -1142,6 +1165,35 @@ void RuleEditor::buildForm()
     nudge_engine = engine_combo(nudge_page, "nudge_engine");
     f->addRow(tr("Engine"), nudge_engine);
     setScriptEngines({});
+
+    // Change words (#133).
+    auto word_page = page(f);
+    f->addRow(hint_label(tr("The game's own text: what people say, item names, menus. Words keep their length, so the game "
+                            "reads on as before."),
+                         word_page));
+    words_known = hint_label({}, word_page);
+    words_known->setObjectName("words_known");
+    f->addRow(words_known);
+    word_how = new QComboBox(word_page);
+    word_how->setObjectName("word_how");
+    word_how->setToolTip(tr("What each picked word of the game's text becomes"));
+    word_how->addItem(tr("Another of the game's words"), QString("swap"));
+    word_how->addItem(tr("Its own letters, mixed up"), QString("scramble"));
+    word_how->addItem(tr("One of these words"), QString("say"));
+    ui::itemTips(word_how, { tr("One of the same length, from anywhere in the game: \"My name is Alive\""),
+                             tr("The first and last letter stay, so it can almost be read: \"Mliday, the ctalse\""),
+                             tr("Words you type: every frog, every cheese. Each goes where it fits.") });
+    f->addRow(tr("It becomes"), word_how);
+    word_say = line(word_page, "word_say", "frog cheese moose banana");
+    word_say->setToolTip(tr("Your words, with spaces between: letters a to z, up to 14 each. Type some of 3, 4, 5 and 6 letters "
+                            "so every word finds one that fits; a shorter one is filled up with spaces."));
+    f->addRow(tr("Words"), word_say);
+    connect(word_how, &QComboBox::currentIndexChanged, this, [this, f] {
+        f->setRowVisible(word_say, word_how->currentData() == "say");
+        QTimer::singleShot(0, this, [this] { fitToContents(); });
+    });
+    f->setRowVisible(word_say, false);
+    setWords({});
 
     // Jump to another state (#33).
     auto state_page = page(f);
@@ -1770,6 +1822,10 @@ void RuleEditor::load(const Rule &r)
             c->setCurrentIndex(at);
         }
         break;
+    case OpType::WordSwap:
+        word_how->setCurrentIndex(!op.say.empty() ? 2 : op.scramble ? 1 : 0);
+        word_say->setText(QString::fromStdString(op.say));
+        break;
     case OpType::StateJump:
         if (op.engine && state_site->findData(QVariant::fromValue(qulonglong(*op.engine))) < 0)
             state_site->addItem(jumpNotFound(*op.engine), QVariant::fromValue(qulonglong(*op.engine)));
@@ -2176,6 +2232,12 @@ RuleEditor::Built RuleEditor::build() const
         }
         break;
     }
+    case OpType::WordSwap:
+        op.scramble = word_how->currentData() == "scramble";
+        op.say = word_how->currentData() == "say" ? word_say->text().toStdString() : std::string();
+        if (word_how->currentData() == "say" && typed_words(op.say).empty() && err.isEmpty())
+            err = tr("words: type at least one, letters a to z");
+        break;
     case OpType::StateJump:
         if (auto data = state_site->currentData(); data.isValid())
             op.engine = uint32_t(data.toULongLong());
@@ -2234,6 +2296,7 @@ RuleEditor::Built RuleEditor::build() const
     r.aim = {};
     // A pointer swap aims at jump tables, a kill at functions, a script op at script commands.
     if (r.range.target == Target::ROM && !is_jump_op(op.type) && !is_function_op(op.type) && !is_script_op(op.type) &&
+        !is_word_op(op.type) &&
         !is_area_op(op.type)) // they fill a whole area: the section is hidden
     {
         if (!is_code_op(op.type))
@@ -2364,6 +2427,19 @@ void RuleEditor::setStateJumps(const std::vector<std::pair<uint32_t, QString>> &
     state_site->setEnabled(!jumps.empty());
     if (auto form = qobject_cast<QFormLayout *>(state_none->parentWidget()->layout()))
         form->setRowVisible(state_none, jumps.empty());
+}
+
+void RuleEditor::setWords(const WordsKnown &known)
+{
+    QStringList some;
+    for (auto &w : known.some)
+        some << qs(w);
+    words_known->setText(!known.looked  ? tr("Looking for the game's text…")
+                         : !known.words ? tr("No text the app can read in this game: it knows English, written as letters. This rule "
+                                             "does nothing here.")
+                                        : tr("%1 words found in this game, such as %2.")
+                                              .arg(QLocale().toString(qulonglong(known.words)), some.join(", ")));
+    ui::setTone(words_known, known.looked && !known.words ? ui::Tone::Warning : ui::Tone::Secondary);
 }
 
 void RuleEditor::setRamKinds(std::vector<uint8_t> kinds)
@@ -2551,13 +2627,14 @@ void RuleEditor::refresh()
     bool rom = target_of(target_combo) == Target::ROM;
     auto op_type = parse_op(op_combo->currentData().toString().toStdString()).value_or(OpType::Random);
     bool code_op = is_code_op(op_type), jump_op = is_jump_op(op_type), function_op = is_function_op(op_type),
-         script_op = is_script_op(op_type), state_op = is_state_op(op_type);
+         script_op = is_script_op(op_type), state_op = is_state_op(op_type), word_op = is_word_op(op_type);
     aim_box->setEnabled(rom && !area_op);
     role_combo->setEnabled(!code_op);
     if (auto label = qobject_cast<QLabel *>(how_form->labelForField(count_spin)))
         label->setText(jump_op       ? tr("Entries each time")
                        : function_op ? tr("Functions each time")
                        : script_op   ? tr("Commands each time")
+                       : word_op     ? tr("Words each time")
                        : state_op    ? tr("Variables each time")
                        : chip        ? tr("Settings each time")
                                      : tr("Bytes each time"));
@@ -2565,6 +2642,7 @@ void RuleEditor::refresh()
         label->setText(jump_op       ? tr("Which entries")
                        : function_op ? tr("Which functions")
                        : script_op   ? tr("Which commands")
+                       : word_op     ? tr("Which words")
                        : state_op    ? tr("Which variables")
                        : chip        ? tr("Which settings")
                                      : tr("Which bytes"));
@@ -2576,12 +2654,14 @@ void RuleEditor::refresh()
     count_spin->setToolTip(jump_op       ? tr("How many jump table entries it changes each time it fires")
                            : function_op ? tr("How many functions it turns off each time it fires")
                            : script_op   ? tr("How many script commands it changes each time it fires")
+                           : word_op     ? tr("How many words it changes each time it fires. 100,000 is every word of any game, and "
+                                              "Strength is then how many of them")
                            : state_op    ? tr("How many state variables it changes each time it fires")
                            : chip        ? tr("How many of the settings it changes each time it fires")
                                          : tr("How many bytes it changes each time it fires"));
     // Sections that don't apply are hidden, and the pages take only the room they need;
     // the dialog fits itself again when that changes.
-    bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op, show_rect = rect;
+    bool show_aim = rom && !area_op && !jump_op && !function_op && !script_op && !word_op, show_rect = rect;
     bool show_ram = target_of(target_combo) == Target::WRAM && !area_op && !state_op;
     bool layout_changed = aim_box->isVisibleTo(this) != show_aim || ram_box->isVisibleTo(this) != show_ram ||
                           shown_chip != (setting ? 2 : chip) ||

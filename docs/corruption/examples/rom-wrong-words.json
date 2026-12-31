@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "name": "Wrong words",
+  "notes": "Every word of the game's text becomes another of its words, of the same length: My name is Alive. Everything else works as it did, since no code, pointer or text command is touched. Turn Strength down for fewer of them. In games whose text the app can read (English, not packed); the ROM page says how many words it found. What is on the screen already stays until it's written again.",
+  "seed": 13301,
+  "rules": [
+    {
+      "name": "wrong words",
+      "target": "rom",
+      "range": [ "0x0", "0x7FFFFF" ],
+      "op": { "type": "word_swap" },
+      "when": { "once_at_frame": 1 },
+      "count": 100000
+    }
+  ]
+}
