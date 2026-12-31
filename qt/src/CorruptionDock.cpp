@@ -857,6 +857,10 @@ void CorruptionDock::tour(const QString &dir)
         }
         workshop->memoryPage()->refresh();
         shot(workshop, "15c-workshop-memory-go-to");
+        // The selection's size typed (UX-37).
+        log(QString("resize: \"%1\"").arg(workshop->memoryPage()->areasList()->resizeTo("64")));
+        workshop->memoryPage()->refresh();
+        shot(workshop, "15d-workshop-memory-resized");
         choose(workshop->memoryPage(), "target", "rom");
         openWorkshop(WorkshopPage::Safety);
     });

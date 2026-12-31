@@ -265,4 +265,76 @@ TEST_SUITE("areas (UX-14)")
         CHECK(e.recipe().rules[1].area.empty());
         CHECK(e.recipe().rules[1].range.last == 0x2FFFu);
     }
+
+    TEST_CASE("a typed size: the first byte stays, too much is cut (UX-37)")
+    {
+        constexpr size_t kSize = 0x20000;
+        Region run(Target::WRAM, 0x160E, 0x160F);
+        auto last = [&](const char *text) {
+            auto r = resized(run, text, kSize);
+            CAPTURE(text);
+            CHECK(r.error.empty());
+            CHECK(r.where.first == 0x160Eu);
+            return r.where.last;
+        };
+        for (auto text : { "12", "$C", "0x0c", "12 bytes", " 12bytes ", "$C bytes" })
+            CHECK(last(text) == 0x1619u);
+        CHECK(last("1 byte") == 0x160Eu);
+        CHECK(last("2 KB") == 0x160Eu + 2047);
+        CHECK(last("999999") == 0x1FFFFu);
+        CHECK(last("8 MB") == 0x1FFFFu);
+        CHECK(resized(run, "8 MB", kSize).cut);
+        CHECK_FALSE(resized(run, "12", kSize).cut);
+        for (auto text : { "", "0", "-3", "lots", "16 x 8", "1.5 KB", "12 13" })
+        {
+            CAPTURE(text);
+            auto r = resized(run, text, kSize);
+            CHECK_FALSE(r.error.empty());
+            CHECK(r.where.same_place(run));
+        }
+
+        Region box = rect_region(Target::WRAM, 0x1010, Rect{ 64, 16, 8 });
+        auto big = resized(box, "32 x 4", kSize);
+        CHECK(big.error.empty());
+        CHECK(big.where.same_place(rect_region(Target::WRAM, 0x1010, Rect{ 64, 32, 4 })));
+        auto wide = resized(box, "100x99999", kSize); // to the row's end, and the last whole row
+        CHECK(wide.cut);
+        CHECK(wide.where.rect->width == 48u);
+        CHECK(wide.where.last <= 0x1FFFFu);
+        CHECK(wide.where.last + 64 > 0x1FFFFu);
+        CHECK_FALSE(validate_region(wide.where, LargestMemory{}));
+        CHECK_FALSE(resized(box, "12", kSize).error.empty());
+
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 8;
+        CHECK_FALSE(can_resize(flag));
+        CHECK_FALSE(resized(flag, "2", kSize).error.empty());
+    }
+
+    TEST_CASE("a named area of the game moves: the rules on it follow, and what can't stops it (UX-37)")
+    {
+        LargestMemory sizes;
+        Region was(Target::WRAM, 0x100, 0x101), now(Target::WRAM, 0x100, 0x10F);
+        Rule on = rule_at("on", was), off = rule_at("off", was);
+        on.region = "stats";
+        Recipe r;
+        r.rules = { on, off };
+        CHECK_FALSE(check_library_area(r, {}, "stats", now, sizes));
+        CHECK(check_library_area(r, {}, "stats", Region(Target::WRAM, 0, 0x20000), sizes)); // past the end
+        MemoryTriggers triggers;
+        triggers["Lives"] = MemoryTrigger{ .where = was, .region = "stats" };
+        auto why = check_library_area(r, triggers, "stats", now, sizes);
+        REQUIRE(why);
+        CHECK(why->find("Lives") != std::string::npos);
+        CHECK_FALSE(check_library_area(r, triggers, "stats", Region(Target::WRAM, 0x100, 0x100), sizes));
+
+        Engine e;
+        e.set_recipe(r);
+        auto other = e.rule_id(1);
+        e.move_region("stats", now);
+        CHECK(place_of(e.recipe().rules[0]).same_place(now));
+        CHECK(e.recipe().rules[0].region == "stats");
+        CHECK(place_of(e.recipe().rules[1]).same_place(was));
+        CHECK(e.rule_id(1) == other);
+    }
 }

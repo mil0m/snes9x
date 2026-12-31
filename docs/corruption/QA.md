@@ -1545,8 +1545,22 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
 4. Rule editor, **Memory** on *rom*, **Custom range**: paste `$7E160E-$7E1619` into **From**.
    - [ ] Memory becomes *wram*, From `0x0160E`, to `0x01619`, at once.
 
-## 97. An area's size isn't typed (UX-36)
-1. Memory page: pick a place, then double-click its size ("12 bytes") in **Areas**. The same on a named area.
-   - [ ] No text field opens.
-2. Double-click the name.
-   - [ ] It opens for typing, and Return renames the area.
+## 97. An area's name and size are typed apart (UX-36)
+1. Memory page: double-click an area's name, type another, press Return.
+   - [ ] It's renamed; its size is as it was.
+2. Double-click its size, type `lots`, press Return.
+   - [ ] The line under the picture says why not; name and size are as they were.
+
+## 98. Type an area's size (UX-37)
+1. Paste `$7E0072` into **Go to**, then double-click **1 byte** on the selection's line, type `9`, press Return.
+   - [ ] 9 bytes are selected: `$7E0072-$7E007A`.
+2. Name it, add a rule, then type `$20` as its size.
+   - [ ] 32 bytes, still picked and outlined; the rule editor's From and to show the new range.
+3. The same with a rectangle drawn in **Pixels**: `16 x 8`, then `12`.
+   - [ ] The rectangle changes shape; `12` is refused with what to type instead.
+4. Type `99 MB` on an area.
+   - [ ] It goes to the memory's end, and the line says so.
+5. An area with a bookmark (kept for the game) that a recipe uses.
+   - [ ] It asks, naming the recipes. No leaves it. Clicking away instead of pressing Return leaves it too.
+6. A flag ("bit 3").
+   - [ ] Its size doesn't open.

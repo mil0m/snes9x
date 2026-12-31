@@ -104,6 +104,7 @@ class Engine
     void put_area(RecipeArea area);                                   // adds it, or moves the one of that name with its rules
     void rename_area(const std::string &from, const std::string &to); // its rules follow
     void remove_area(const std::string &name);                        // its rules keep their place, unnamed
+    void move_region(const std::string &name, const Region &where);   // a named area of the game moved: the rules on it follow
     void set_rule_area(size_t index, const std::string &area);        // puts a rule that is at the area's place on it
     void area_to_region(const std::string &name);                     // it became a named area of the game: rules point there
     // Reordering (UX-16), live: rules fire top to bottom. `to` is where it ends up (past the end:

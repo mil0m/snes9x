@@ -206,6 +206,18 @@ void Engine::rename_trigger(const std::string &from, const std::string &to)
     rename_trigger_in(current, from, to);
 }
 
+void Engine::move_region(const std::string &name, const Region &where)
+{
+    for (size_t i = 0; i < current.rules.size(); i++)
+    {
+        if (name.empty() || current.rules[i].region != name || place_of(current.rules[i]).same_place(where))
+            continue;
+        Rule moved = current.rules[i];
+        set_place(moved, where);
+        replace_rule(i, std::move(moved));
+    }
+}
+
 void Engine::put_area(RecipeArea area)
 {
     auto it = std::find_if(current.areas.begin(), current.areas.end(), [&](auto &a) { return a.name == area.name; });

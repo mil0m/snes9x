@@ -510,7 +510,9 @@ at, each with the rules on it and the paint in it.
 In the list, a rule's line has a box (on and off) and its **Strength**; double-click it
 for all its settings. Click an area, or its name on the picture, to pick it; the picked one
 is outlined in the highlight colour. Double-click an area's name (or the pencil) to rename
-it: its rules follow. Each line ends in its own bin: it removes that rule (it asks), the
+it: its rules follow. Double-click its size to resize it: type `12`, `$C` or `64 KB`, or `16 x 8` for a rectangle, and
+press Return. The first byte stays, its rules follow and its paint stays where it is. An area kept for the game asks first
+when recipes use it. Each line ends in its own bin: it removes that rule (it asks), the
 paint in that area (it asks), or that area's name (its rules keep their place; nothing is
 lost). A selection that isn't kept has none: the next selection replaces it.
 

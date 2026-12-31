@@ -26,7 +26,10 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QDropEvent>
+#include <QAbstractSpinBox>
+#include <QFocusEvent>
 #include <QKeyEvent>
+#include <memory>
 #include <QStandardItemModel>
 
 using namespace corrupt;
@@ -280,7 +283,10 @@ struct FakeSource : MemorySource
     {
         if (auto err = validate_region_name(name))
             return *err;
+        if (auto err = check_library_area(engine.recipe(), {}, name, range, memory))
+            return *err;
         named[name] = range;
+        engine.move_region(name, range);
         return {};
     }
     std::string renameRegion(const std::string &from, const std::string &to) override
@@ -2333,51 +2339,218 @@ TEST_CASE("double-clicking a rule edits that rule, also when the selection's lin
     CHECK(edited == "rule 1");
 }
 
-TEST_CASE("a double-click on an area's size types nothing: only its name can be typed (UX-36)")
+namespace
+{
+// The Areas list with a mouse and a keyboard: a field opened by a double-click, typed in, closed.
+struct AreaTyping
 {
     FakeSource src;
-    src.named["Lives"] = Region(Target::WRAM, 0x2005, 0x2006);
-    MemoryViewer v(src);
-    v.resize(1000, 800);
-    v.show();
-    v.refresh();
-    child<PixelView>(v, "pixels")->select(0x5000, 0x50FF); // listed first, as Area 1: not kept yet
-    auto tree = child<QTreeWidget>(v, "areas");
-    auto list = v.areasList();
-    auto twice = [&](int row, int column) {
-        auto index = tree->model()->index(row, column);
-        QPointF at = tree->visualRect(index).center();
+    std::unique_ptr<MemoryViewer> v;
+    QTreeWidget *tree = nullptr;
+    QString said;
+
+    void open()
+    {
+        v = std::make_unique<MemoryViewer>(src);
+        v->resize(1000, 800);
+        v->show();
+        v->refresh();
+        tree = child<QTreeWidget>(*v, "areas");
+    }
+    AreasList *list() { return v->areasList(); }
+    int row(const QString &name)
+    {
+        for (int i = 0; i < tree->topLevelItemCount(); i++)
+            if (tree->topLevelItem(i)->text(0) == name)
+                return i;
+        return -1;
+    }
+    QString size(const QString &name) { return row(name) < 0 ? QString() : tree->topLevelItem(row(name))->text(1); }
+    void twice(int row, int column)
+    {
+        QPointF at = tree->visualRect(tree->model()->index(row, column)).center();
         for (auto type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease })
         {
             QMouseEvent e(type, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton,
                           type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
             QApplication::sendEvent(tree->viewport(), &e);
         }
-    };
-    REQUIRE(tree->topLevelItem(0)->text(1) == "256 bytes");
-    for (int row : { 0, 1 })
-    {
-        CAPTURE(row);
-        twice(row, 1);
-        CHECK_FALSE(list->typingName());
-        // The edit key names the area, from the size too.
-        tree->setCurrentItem(tree->topLevelItem(row), 1);
-        QKeyEvent key(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
-        QApplication::sendEvent(tree, &key);
-        if (list->typingName()) // F2 is the edit key everywhere but on a Mac
-        {
-            auto field = tree->viewport()->findChild<QLineEdit *>();
-            REQUIRE(field);
-            CHECK(field->text() == tree->topLevelItem(row)->text(0));
-            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-            QApplication::sendEvent(field, &escape);
-            QApplication::processEvents();
-        }
     }
-    CHECK(src.named.count("Lives"));
-    CHECK(src.recipe().areas.empty());
-    twice(1, 0);
-    CHECK(list->typingName());
-    REQUIRE(tree->viewport()->findChild<QLineEdit *>());
-    CHECK(tree->viewport()->findChild<QLineEdit *>()->text() == "Lives");
+    QLineEdit *field()
+    {
+        for (auto e : tree->viewport()->findChildren<QLineEdit *>())
+            if (!qobject_cast<QAbstractSpinBox *>(e->parentWidget()))
+                return e;
+        return nullptr;
+    }
+    void key(int k)
+    {
+        QKeyEvent press(QEvent::KeyPress, k, Qt::NoModifier);
+        QApplication::sendEvent(field(), &press);
+        for (int i = 0; i < 5; i++)
+            QApplication::processEvents();
+        v->refresh();
+    }
+    void type(const QString &name, const QString &size, int with = Qt::Key_Return)
+    {
+        twice(row(name), 1);
+        REQUIRE(field());
+        CHECK(field()->text() == this->size(name));
+        field()->setText(size);
+        key(with);
+        CHECK_FALSE(list()->typingName());
+    }
+    QString status() { return child<QLabel>(*v, "selection")->text(); }
+};
+} // namespace
+
+TEST_SUITE("typing an area's size (UX-37)")
+{
+    TEST_CASE("a recipe's area: its rules follow, its name doesn't change")
+    {
+        AreaTyping t;
+        t.src.engine.put_area({ "stats", Region(Target::WRAM, 0x100, 0x101) });
+        Rule r = default_rule();
+        r.name = "on stats";
+        set_place(r, Region(Target::WRAM, 0x100, 0x101));
+        r.area = "stats";
+        t.src.engine.add_rule(r);
+        t.open();
+        REQUIRE(t.size("stats") == "2 bytes");
+        t.type("stats", "12");
+        CHECK(t.size("stats") == "12 bytes");
+        REQUIRE(find_area(t.src.recipe(), "stats"));
+        CHECK(find_area(t.src.recipe(), "stats")->where.last == 0x10Bu);
+        CHECK(t.src.recipe().areas.size() == 1);
+        CHECK(t.src.recipe().rules[0].range.last == 0x10Bu);
+        CHECK(t.src.recipe().rules[0].area == "stats");
+        // It stays picked, and the picture shows its new size.
+        REQUIRE(t.list()->picked());
+        CHECK(t.list()->picked()->name == "stats");
+        CHECK(t.v->selectedPlace()->last == 0x10Bu);
+        CHECK(t.status().contains("12 bytes"));
+
+        t.type("stats", "4,096 bytes"); // as the list writes it
+        CHECK(find_area(t.src.recipe(), "stats")->where.length() == 4096u);
+        t.type("stats", "9999999"); // to the memory's end, and it says so
+        CHECK(find_area(t.src.recipe(), "stats")->where.last == 0x1FFFFu);
+        CHECK(t.status().contains("all that fits"));
+        t.type("stats", "$10", Qt::Key_Escape); // not after all
+        CHECK(find_area(t.src.recipe(), "stats")->where.last == 0x1FFFFu);
+        t.type("stats", "lots");
+        CHECK(t.status().contains("Couldn't resize"));
+        CHECK(t.size("stats") != "lots");
+        CHECK(find_area(t.src.recipe(), "stats")->where.last == 0x1FFFFu);
+        CHECK(t.src.recipe().areas[0].name == "stats");
+    }
+
+    TEST_CASE("the selection, and a rectangle")
+    {
+        AreaTyping t;
+        t.open();
+        child<PixelView>(*t.v, "pixels")->select(0x5000, 0x50FF);
+        t.type("Area 1", "16");
+        REQUIRE(t.v->selectedPlace());
+        CHECK(t.v->selectedPlace()->first == 0x5000u);
+        CHECK(t.v->selectedPlace()->last == 0x500Fu);
+        CHECK(t.size("Area 1") == "16 bytes");
+        CHECK(t.src.recipe().areas.empty()); // still only the selection
+
+        child<QSpinBox>(*t.v, "row_width")->setValue(64);
+        child<PixelView>(*t.v, "pixels")->selectRect(0x1000, 16, 8);
+        CHECK(t.list()->rename("title").isEmpty());
+        t.type("title", "32 x 4");
+        auto title = find_area(t.src.recipe(), "title");
+        REQUIRE(title);
+        REQUIRE(title->where.rect);
+        CHECK(title->where.rect->width == 32u);
+        CHECK(title->where.rect->height == 4u);
+        t.type("title", "12");
+        CHECK(t.status().contains("16 x 8"));
+    }
+
+    TEST_CASE("the game's kept area asks when recipes use it, and only Return changes it")
+    {
+        AreaTyping t;
+        t.src.named["stats"] = Region(Target::WRAM, 0x2005, 0x2006);
+        t.src.named["alone"] = Region(Target::WRAM, 0x3000, 0x3001);
+        t.open();
+        QStringList asked;
+        bool answer = false;
+        t.list()->confirm = [&](const QString &, const QString &q) {
+            asked << q;
+            return answer;
+        };
+        t.type("stats", "8");
+        REQUIRE(asked.size() == 1);
+        CHECK(asked[0].contains("boss rush"));
+        CHECK(t.src.named["stats"].length() == 2u);
+        CHECK(t.size("stats") == "2 bytes");
+        answer = true;
+        t.type("stats", "8");
+        CHECK(t.src.named["stats"].length() == 8u);
+        CHECK(t.size("stats") == "8 bytes");
+        asked.clear();
+        t.type("alone", "4");
+        CHECK(asked.isEmpty()); // nothing uses it
+        CHECK(t.src.named["alone"].length() == 4u);
+
+        // Clicking away from the field isn't enough for something every recipe shares.
+        t.twice(t.row("alone"), 1);
+        REQUIRE(t.field());
+        t.field()->setText("9");
+        QFocusEvent out(QEvent::FocusOut);
+        QApplication::sendEvent(t.field(), &out);
+        for (int i = 0; i < 5; i++)
+            QApplication::processEvents();
+        CHECK(t.src.named["alone"].length() == 4u);
+    }
+
+    TEST_CASE("a place rules share becomes an area, and paint stays where it is")
+    {
+        AreaTyping t;
+        Rule r = default_rule();
+        r.name = "drip";
+        r.range = { Target::WRAM, 0x400, 0x4FF };
+        t.src.engine.add_rule(r);
+        t.src.engine.add_patches(Target::WRAM, { { 0x4F0, 1 } });
+        t.open();
+        t.type("drip", "16");
+        REQUIRE(t.src.recipe().areas.size() == 1);
+        CHECK(t.src.recipe().areas[0].where.last == 0x40Fu);
+        CHECK(t.src.recipe().rules[0].range.last == 0x40Fu);
+        CHECK(t.src.recipe().patches.size() == 1);
+        CHECK(t.src.recipe().patches[0].at == 0x4F0u);
+    }
+
+    TEST_CASE("a flag and loose paint have no size to type; the edit key is for the name")
+    {
+        AreaTyping t;
+        Region flag(Target::WRAM, 0x72, 0x72);
+        flag.bits = 8;
+        t.src.named["Airborne"] = flag;
+        t.src.named["Lives"] = Region(Target::WRAM, 0x2005, 0x2006);
+        t.src.engine.add_patches(Target::WRAM, { { 0x4F0, 1 } });
+        t.open();
+        for (auto name : { "Airborne", "Other paint" })
+        {
+            REQUIRE(t.row(name) >= 0);
+            t.twice(t.row(name), 1);
+            CHECK_FALSE(t.list()->typingName());
+        }
+        t.tree->setCurrentItem(t.tree->topLevelItem(t.row("Lives")), 1);
+#ifdef Q_OS_MACOS
+        QKeyEvent edit(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+#else
+        QKeyEvent edit(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
+#endif
+        QApplication::sendEvent(t.tree, &edit);
+        REQUIRE(t.field());
+        CHECK(t.field()->text() == "Lives");
+        t.field()->setText("Extra lives");
+        t.key(Qt::Key_Return);
+        CHECK(t.src.named.count("Extra lives"));
+        CHECK(t.src.named["Extra lives"].length() == 2u);
+        CHECK(ui::audit(t.v.get()).isEmpty());
+    }
 }

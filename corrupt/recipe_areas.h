@@ -1,4 +1,5 @@
 #pragma once
+#include "memory_trigger.h"
 #include "recipe_json.h"
 
 #include <optional>
@@ -17,6 +18,23 @@ std::vector<size_t> area_rules(const Recipe &recipe, std::string_view name); // 
 // Why the area can't be added, or moved there: a bad name, a place that doesn't fit the
 // game's memory, or a rule on it that wouldn't work there. Nothing when it can.
 std::optional<std::string> check_area(const Recipe &recipe, const RecipeArea &area, const MemoryAccess &mem);
+
+// The same for a named area of the game's library: the rules of `recipe` on it, and the triggers
+// that read it (one or two bytes at most).
+std::optional<std::string> check_library_area(const Recipe &recipe, const MemoryTriggers &triggers, const std::string &name,
+                                              const Region &where, const MemoryAccess &mem);
+
+// A size typed for a place (UX-37): "12", "$C", "12 bytes", "64 KB", or "16 x 8" (width by height)
+// for a rectangle. Its first byte stays; what doesn't fit is cut at the memory's end, and a
+// rectangle at the end of its row.
+struct Resized
+{
+    Region where;
+    bool cut = false;
+    std::string error; // why not: the text isn't a size, or the place has no size to type
+};
+bool can_resize(const Region &where); // not a shape, nor some bits of one byte
+Resized resized(const Region &where, const std::string &text, size_t memory_size);
 
 // A name no area of the recipe or of the game's library has yet: "Area 1", "Area 2"...
 std::string free_area_name(const Recipe &recipe, const Regions &library);

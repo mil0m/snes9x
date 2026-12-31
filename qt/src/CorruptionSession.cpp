@@ -1244,10 +1244,19 @@ std::string CorruptionSession::saveRegion(const std::string &name, const Region 
     std::lock_guard lock(mutex);
     if (!game_loaded || library_root.empty())
         return "load a game and choose a library folder first";
-    auto err = Library(library_root).set_region(game, name, where);
-    if (err.empty())
-        note("Named " + name + ". Recipes using it get its range when they're loaded.");
-    return err;
+    Library library(library_root);
+    loadTriggers();
+    if (auto err = check_library_area(engine.recipe(), engine.game_triggers(), name, where, memory))
+        return *err;
+    if (auto err = library.set_region(game, name, where); !err.empty())
+        return err;
+    engine.move_region(name, where); // the running recipe follows; the others get it when they're loaded
+    loadTriggers();
+    rules_generation++;
+    if (!recipe_path.empty())
+        recipesRewritten(library, { recipe_path }); // its file now means the new place too
+    note("Named " + name + ". Recipes using it get its range when they're loaded.");
+    return {};
 }
 
 std::string CorruptionSession::renameRegion(const std::string &from, const std::string &to)
