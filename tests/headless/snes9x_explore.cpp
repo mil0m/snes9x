@@ -791,7 +791,7 @@ int main(int argc, char **argv)
                     std::array<uint8_t, 544> oam;
                     for (uint32_t i = 0; i < oam.size(); i++)
                         oam[i] = memory.read(Target::OAM, i);
-                    run.push_back(sprite_frame(oam));
+                    run.push_back(sprite_frame(oam, SnesCoreAccess::scrolls()));
                     if (half_second && f % 30 == 29)
                         half_second();
                     if (core_access.sample().cpu_halted)

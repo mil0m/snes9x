@@ -451,7 +451,7 @@
    "shots": [
     [
      "knobs.png",
-     "The Knobs window: turned down, as it is, turned up, and a slider"
+     "The Knobs window: turned down, as it is, turned up, your name for it, and a slider"
     ],
     [
      "knob-pocky.png",
@@ -462,7 +462,7 @@
      "FF6: turn where the pieces are drawn and the machines come apart"
     ]
    ],
-   "body": "## How it finds them\n\nMost numbers in a game are addresses and flags, and changing one breaks something. A speed is different: a little less and things go a little less far, a little more and they go a little further. So the app plays **your last eight seconds again, unseen**, with one number turned down and up at a time, and looks at where everything on the screen goes.\n\nThat turned out to be nearly a yes or no question. Of 1,246 numbers in eight seconds of Goof Troop, 53 are knobs, and four of those are speeds.\n\n## How you use it\n\n1. Walk, jump and shoot for a few seconds.\n2. Workshop, Functions, **Knobs**, **Find Knobs**. About a minute; you play on.\n3. Turn. Left of the middle is slower, then nothing at all, then **the other way round**.\n\nNumbers that belong together turn as one, like the speeds for left and right.\n\n## Good to know\n\nIt finds what moved in those seconds, so do a lot in them. It looks at characters and things, not at backgrounds or timers. In a dialogue or a menu there are no speeds to find.",
+   "body": "## How it finds them\n\nMost numbers in a game are addresses and flags, and changing one breaks something. A speed is different: a little less and things go a little less far, a little more and they go a little further. So the app plays **your last eight seconds again, unseen**, with one number turned down and up at a time, and looks at where everything on the screen goes.\n\nThat turned out to be nearly a yes or no question. Of 1,246 numbers in eight seconds of Goof Troop, 53 are knobs, and four of those are speeds.\n\n## How you use it\n\n1. Walk, jump and shoot for a few seconds.\n2. Workshop, Functions, **Knobs**, **Find Knobs**. About a minute; you play on.\n3. Turn. Left of the middle is slower, then nothing at all, then **the other way round**.\n\nNumbers that belong together turn as one, like the speeds for left and right.\n\n## Good to know\n\nIt finds what moved in those seconds, so do a lot in them. It looks at characters and things, not at backgrounds or timers. In a dialogue or a menu there are no speeds to find. Knobs are kept with the game: they're there next time, with the names you give them, and Erik sees yours.",
    "ask": "Should knobs be able to move by themselves too, slowly up and down while you play?",
    "at": "18:36"
   }

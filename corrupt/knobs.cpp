@@ -8,9 +8,21 @@
 namespace corrupt
 {
 
-SpriteFrame sprite_frame(std::span<const uint8_t> oam)
+namespace
+{
+constexpr size_t kMoves = size_t(kSprites) * 2 + 8; // in a frame: what Shift::by has of it
+// From one scroll to the other, the short way round.
+int scrolled(uint16_t a, uint16_t b)
+{
+    int d = (b - a) & 1023;
+    return d >= 512 ? d - 1024 : d;
+}
+} // namespace
+
+SpriteFrame sprite_frame(std::span<const uint8_t> oam, const std::array<uint16_t, 8> &scroll)
 {
     SpriteFrame out;
+    out.scroll = scroll;
     out.spots = read_sprites(oam);
     for (size_t i = 0; i < size_t(kSprites) && oam.size() >= 544; i++)
         out.looks[i] = uint16_t(oam[i * 4 + 2] | (oam[i * 4 + 3] & 1) << 8);
@@ -25,7 +37,7 @@ bool differ(const SpriteFrame &a, const SpriteFrame &b)
         if (x.shown() != y.shown() || (x.shown() && (x.x != y.x || x.y != y.y || a.looks[i] != b.looks[i])))
             return true;
     }
-    return false;
+    return a.scroll != b.scroll;
 }
 
 size_t first_difference(const SpriteRun &a, const SpriteRun &b)
@@ -47,6 +59,8 @@ size_t furthest_apart(const SpriteRun &a, const SpriteRun &b, size_t from)
         for (size_t i = 0; i < size_t(kSprites); i++)
             if (auto &x = a[f].spots[i], &y = b[f].spots[i]; x.shown() && y.shown())
                 far += std::min(64, std::abs(x.x - y.x) + std::abs(x.y - y.y));
+        for (size_t i = 0; i < 8; i++)
+            far += 4 * std::abs(scrolled(a[f].scroll[i], b[f].scroll[i]));
         if (far > most)
             most = far, best = f;
     }
@@ -58,6 +72,7 @@ Shift shift_between(const SpriteRun &base, const SpriteRun &run, size_t from, si
     Shift out;
     size_t to = std::min({ from + frames, base.size(), run.size() }), shown = 0, same = 0, moved = 0;
     for (size_t f = from; f < to; f++)
+    {
         for (size_t i = 0; i < size_t(kSprites); i++)
         {
             float dx = 0, dy = 0;
@@ -74,6 +89,14 @@ Shift shift_between(const SpriteRun &base, const SpriteRun &run, size_t from, si
                 moved++, out.pixels += std::hypot(dx, dy);
             out.by.push_back(dx), out.by.push_back(dy);
         }
+        for (size_t i = 0; i < 8; i++)
+        {
+            int d = scrolled(base[f].scroll[i], run[f].scroll[i]);
+            if (d)
+                moved++, out.pixels += std::abs(d);
+            out.by.push_back(float(d) * 4); // a background is most of what you see: it counts as a handful of sprites
+        }
+    }
     out.intact = shown ? double(same) / double(shown) : 1;
     out.pixels = moved ? out.pixels / double(moved) : 0;
     return out;
@@ -91,7 +114,7 @@ double dot(const Shift &a, const Shift &b)
 // How far things get, against how far they are as it begins: a place is there at once, a speed adds up.
 double growth(const Shift &a)
 {
-    const size_t one = size_t(kSprites) * 2;
+    const size_t one = kMoves;
     double begins = 0, most = 0;
     int counted = 0;
     for (size_t f = 0; f * one < a.by.size(); f++)

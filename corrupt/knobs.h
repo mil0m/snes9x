@@ -22,14 +22,15 @@ struct SpriteFrame
 {
     SpriteSpots spots{};
     std::array<uint16_t, kSprites> looks{}; // the picture each shows: its tile, and which half of them
+    std::array<uint16_t, 8> scroll{};       // of the four backgrounds, across and down: with a camera that follows, walking moves these
 };
-SpriteFrame sprite_frame(std::span<const uint8_t> oam);
+SpriteFrame sprite_frame(std::span<const uint8_t> oam, const std::array<uint16_t, 8> &scroll = {});
 using SpriteRun = std::vector<SpriteFrame>;
 
-// How far each sprite is from where it was in the other run, those that look the same in both.
+// How far each sprite is from where it was in the other run, and each background.
 struct Shift
 {
-    std::vector<float> by; // x, y for each sprite of each frame looked at
+    std::vector<float> by; // x, y for each sprite and each background of each frame looked at
     double intact = 0;     // the share of the sprites shown that look the same
     double pixels = 0;     // how far, on average, over those that moved
 };

@@ -39,6 +39,7 @@ class SnesCoreAccess : public CoreAccess
     // The sizes sprites have now, in pixels: across and down, small then large (#104).
     static std::array<int, 4> sprite_sizes();
     static std::span<const uint8_t> sprite_table(); // its 544 bytes
+    static std::array<uint16_t, 8> scrolls(); // of the four backgrounds, across and down each
     void reset_console() override; // S9xReset, then re-arms the reset watch (the ROM may have changed)
     // Test before applying (#52): frames run with nothing drawn (which also makes them
     // faster), the WRAM counters off, and the reset watch's count, the frameskip choice and

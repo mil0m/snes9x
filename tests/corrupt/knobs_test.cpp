@@ -64,6 +64,28 @@ TEST_SUITE("knobs (#126)")
         CHECK(nothing.score() == 0);
     }
 
+    TEST_CASE("with a camera that follows, the walk is in the background")
+    {
+        auto play_at = [](uint32_t v) {
+            SpriteRun run;
+            for (int f = 0; f < 200; f++)
+            {
+                SpriteFrame s;
+                for (auto &spot : s.spots)
+                    spot.y = 240;
+                s.spots[0] = { 120, 100, false }; // always in the middle
+                s.scroll[0] = uint16_t((1000 + f * signed_value(v, 1) / 4) & 1023); // past the edge: round again
+                run.push_back(s);
+            }
+            return run;
+        };
+        auto s = knob_steps(8, 1);
+        auto m = measure_knob(play_at(8), play_at(s.less), play_at(s.more), play_at(s.much_less), play_at(s.much_more));
+        CHECK(m.score() > 0.9);
+        CHECK(m.grows >= kAddsUp);
+        CHECK(m.intact == 1);
+    }
+
     TEST_CASE("the frame to show is where the two ends are furthest apart")
     {
         Numbers slow, fast;

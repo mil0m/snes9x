@@ -446,7 +446,9 @@ Better than I thought: the measure is nearly yes or no. On scenes with someone w
   apart than they begin.
 - Data read once is a picture being unpacked: 57,000 bytes on FE4. What's read in most half seconds goes first, and the app stops after three minutes.
 - Sixteen-bit numbers in tables are told by turning the high byte too: it goes the same way, much further.
-- Only what sprites show is found. A timer, a scroll or a count of lives isn't.
+- **With a camera that follows, walking faster doesn't move the player but the background**, so the scroll of the four backgrounds counts too. None of these
+  scenes has such a camera (the numbers above stay as they were); a made-up game that has one is in the tests.
+- Only what moves is found. A timer or a count of lives isn't.
 
 ## #127 Knobs are kept, named and shared
 

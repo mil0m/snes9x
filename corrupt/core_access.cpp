@@ -666,6 +666,14 @@ std::array<int, 4> SnesCoreAccess::sprite_sizes()
     return kSizes[PPU.OBJSizeSelect & 7];
 }
 
+std::array<uint16_t, 8> SnesCoreAccess::scrolls()
+{
+    std::array<uint16_t, 8> out;
+    for (size_t i = 0; i < 4; i++)
+        out[i * 2] = PPU.BG[i].HOffset & 1023, out[i * 2 + 1] = PPU.BG[i].VOffset & 1023;
+    return out;
+}
+
 std::span<const uint8_t> SnesCoreAccess::sprite_table() { return { PPU.OAMData, sizeof(PPU.OAMData) }; }
 
 std::vector<Note> SnesCoreAccess::notes_waiting() { return waiting_notes(); }
