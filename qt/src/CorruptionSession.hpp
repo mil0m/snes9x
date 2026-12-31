@@ -261,6 +261,11 @@ class CorruptionSession
     std::string castGrab(size_t who);
     void castDrag(double dx, double dy);
     void castDrop(double vx, double vy);
+    std::string castSelves(size_t who, bool more);
+    void stopSelves();
+    SelvesState selves();
+    std::string castBecome(size_t i, bool keep);
+    std::string castWasBefore();
     bool findUndo();
     void findStop();
     std::string findSet(uint32_t offset, int bit, uint32_t value);
@@ -517,6 +522,21 @@ class CorruptionSession
     };
     std::optional<Hand> hand;
     void handStep(); // right before a frame
+    SelvesState selves_state; // what else one of them could be (#130)
+    corrupt::EffectProbe selves_probe;
+    corrupt::SelvesPicker selves_picker;
+    corrupt::WhatIfs selves_seen;
+    std::vector<corrupt::SelfTry> selves_tried;
+    size_t selves_page = 0;
+    int selves_cast = 0; // the look at the characters `who` is from
+    struct Became
+    {
+        corrupt::SelfTry idea;
+        std::string rule; // the one that holds it; empty: it was written once
+    };
+    std::vector<Became> became;
+    void selvesStep(std::chrono::milliseconds time);
+    void selvesLooked(const std::string &news);
     std::vector<corrupt::CastMember> cast;
     std::string steer_news;
     bool steer_failed = false;

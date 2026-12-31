@@ -1271,8 +1271,44 @@ void CorruptionDock::tour(const QString &dir)
             log("characters audit: " + issue);
         CorruptionSession::get().castDrop(3, -1);
     });
+    auto looking_since = std::make_shared<QElapsedTimer>();
     steps->push_back([=, this] {
         hand_says("thrown");
+        workshop->castPage()->findChild<QTableWidget *>("cast")->selectRow(int(*who_held));
+        cast_click("cast_selves");
+        looking_since->start();
+    });
+    // What else could that one be (#130)?
+    auto self_looks = std::make_shared<int>(0);
+    auto until_selves = std::make_shared<std::function<void()>>();
+    *until_selves = [=, this] {
+        if (CorruptionSession::get().selves().looking && ++*self_looks < 160)
+            steps->insert(steps->begin(), *until_selves);
+    };
+    steps->push_back(*until_selves);
+    steps->push_back([=, this] {
+        auto w = workshop->castPage()->findChild<QDialog *>("selves_window");
+        auto s = CorruptionSession::get().selves();
+        log(QString("selves: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+        if (!w)
+            return log("selves: NO WINDOW");
+        if (auto list = w->findChild<QListWidget *>("selves"); list->count())
+            list->setCurrentRow(list->count() / 2);
+    });
+    steps->push_back([=, this] {
+        auto w = workshop->castPage()->findChild<QDialog *>("selves_window");
+        shot(w, "17o3-selves");
+        for (auto &issue : ui::audit(w))
+            log("selves audit: " + issue);
+        w->findChild<QPushButton *>("keep")->click();
+        log(QString("selves: kept, %1 rules").arg(CorruptionSession::get().status().rules.size()));
+    });
+    steps->push_back([=, this] {
+        shot(workshop, "17o4-characters-became");
+        auto w = workshop->castPage()->findChild<QDialog *>("selves_window");
+        w->findChild<QPushButton *>("undo")->click();
+        log(QString("selves: taken back, %1 rules, %2 in").arg(CorruptionSession::get().status().rules.size()).arg(CorruptionSession::get().selves().in));
+        w->close();
         openWorkshop(WorkshopPage::Functions);
     });
     // A rule that picks from the functions that show finds them out by itself (#107).
@@ -1365,7 +1401,6 @@ void CorruptionDock::tour(const QString &dir)
     });
     // Surprise Me (#109).
     auto surprised = std::make_shared<int>(0);
-    auto looking_since = std::make_shared<QElapsedTimer>();
     auto looked_for = std::make_shared<double>(0);
     steps->push_back([=, this] {
         openWorkshop(WorkshopPage::Functions);

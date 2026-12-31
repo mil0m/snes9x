@@ -495,6 +495,27 @@ had nobody to be found in the scenes tried: nothing in them was a sprite the sea
 - A place of one byte ends at 255, so nobody can be carried out of the part of the room it counts in.
 - It isn't only people. FE4's towns are sprites too: the whole map of them came along.
 
+## #130 What else could it be?
+
+A game keeps who somebody is, what they do and how they're drawn right beside where they are. So:
+
+- **Every byte the game reads within 64 before and 128 after a character's position is tried as another**, unseen, one at a time (`EffectProbe`, as *What If…* does with lines). Bytes
+  nearer to somebody else's position are theirs and left out, and so are the positions.
+- First what the *others* on the screen have at the same distance from their own position (a soldier with the other soldier's number), then a step up and down, then any value; half of
+  the last on bytes that already did something.
+- A picture is kept when it looks unlike every other so far, and less than 30% of the screen changed.
+- One that's picked is written once, or held by an ordinary rule (freeze, with the value, each frame).
+
+### How it went
+
+Fifteen characters in Goof Troop, FF6 and Lufia, every byte around them: 1 to 38 pictures unlike each other in 1 to 14 s, more than ten for ten of the fifteen. A soldier in FF6
+turns into a chocobo, Lufia's girl into a blond boy outside the house, the man in the hat into half of Goofy, a fish, a stack of barrels, or bits of everybody at once. Others stand in
+another pose, walk off or are gone. Eight things in FF6's first scene that count as characters did nothing in 8,500 tries.
+
+Do they last? Each of 231 pictures from scenes that go on by themselves was played for twenty seconds with buttons pressed. **Written once, 216 went on; kept by a rule, 209.** After five
+seconds 197 and 192 still looked different from the untouched game. Most of those that didn't were FF6's two soldiers (kept: 55 of 75 went on), in a
+scene that waits for them to walk. (Two more of Lufia's scenes stand still by themselves, so nothing could be told there.)
+
 ## Review of #125 to #127
 
 Twelve findings by a second pair of eyes, all fixed:

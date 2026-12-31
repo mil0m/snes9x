@@ -11,12 +11,15 @@
 #include "corrupt/sound_chip.h"
 #include "corrupt/cast_hold.h"
 #include "corrupt/cast_rules.h"
+#include "corrupt/effect_probe.h"
+#include "corrupt/selves.h"
 #include "corrupt/picture.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 
 #include <array>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -176,6 +179,24 @@ struct CastScene
     std::vector<corrupt::CastSpot> spots; // as many as the cast
 };
 
+// What else one of them could be (#130): a picture for each that looks unlike the others.
+struct SelfPicture
+{
+    corrupt::SelfTry idea;
+    std::shared_ptr<const corrupt::FunctionEffect> effect;
+};
+struct SelvesState
+{
+    bool looking = false;
+    size_t who = 0;
+    bool you = false;
+    size_t tried = 0;
+    int gallery = 0;  // counts looks: another one, and `found` started again
+    std::string news; // why it stopped, when something is to be said
+    std::vector<std::shared_ptr<const SelfPicture>> found;
+    size_t in = 0; // how many of the picked can be taken back
+};
+
 // One of the game's memory triggers and what it reads now (UX-25).
 struct TriggerLook
 {
@@ -331,6 +352,13 @@ class CorruptionControl
     virtual std::string castGrab(size_t /*who*/) { return "No game loaded"; }
     virtual void castDrag(double /*dx*/, double /*dy*/) {}
     virtual void castDrop(double /*vx*/, double /*vy*/) {}
+    // What else could it be (#130)? Looks between frames, on with the pictures so far when `more`; one that was found goes
+    // into the game, once or, with `keep`, by a rule that holds it there; the last one taken back.
+    virtual std::string castSelves(size_t /*who*/, bool /*more*/) { return "No game loaded"; }
+    virtual void stopSelves() {}
+    virtual SelvesState selves() { return {}; }
+    virtual std::string castBecome(size_t /*i*/, bool /*keep*/) { return "No game loaded"; }
+    virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}
     // Writes a value to a place once, to check it is the right one. Nothing is kept. `bit`: of

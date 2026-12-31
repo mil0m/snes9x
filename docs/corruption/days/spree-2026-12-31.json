@@ -74,6 +74,10 @@
   [
    "19:17",
    "19:17 You can pick up characters with the mouse now, drag them anywhere and throw them"
+  ],
+  [
+   "20:09",
+   "20:09 What else could it be: a window of pictures of what a character could turn into. 209 of 231 kept ones still run after twenty seconds."
   ]
  ],
  "entries": [
@@ -541,6 +545,36 @@
    "body": "## How you use it\n\n1. Workshop, **Characters**, **Who Is Here?**\n2. The picture is the game itself, live. **Drag** somebody.\n3. Let go in a movement and they fly on. The arrow keys work too.\n\nThrough walls, into the sea, into the sky. Press F8 and what you did is in the kept moment.\n\n## How it works\n\nThe app already knew where the game keeps each character's position. Now it writes those numbers every frame, following your mouse, so the game can't move them while you hold them.\n\nI held everyone it found in eight scenes of five games. **212 of 247 sprites stood exactly where the hand was**, and most of the rest one pixel off. Nothing crashed. Most stay where you put them; somebody who was walking may go back to their path.\n\n## Good to know\n\nIt finds characters by moving their sprites, so it depends on the scene. In the Pocky & Rocky scenes I tried it found nobody.",
    "ask": "Should you also be able to pin somebody where you drop them, with one key, so it becomes a rule in the recipe?",
    "at": "19:17"
+  },
+  {
+   "id": "selves",
+   "kind": "ram",
+   "state": "works",
+   "title": "What else could it be?",
+   "say": "Pick a character and see pictures of everything it could turn into. Choose one and it happens.",
+   "videos": [
+    [
+     "selves-goof.mp4",
+     "Goof Troop: the man in the hat, a new number about every second"
+    ],
+    [
+     "selves-ff6.mp4",
+     "FF6: the soldier at the back. Third in line: a chocobo"
+    ],
+    [
+     "selves-lufia.mp4",
+     "Lufia: the girl becomes a blond boy outside the house"
+    ]
+   ],
+   "shots": [
+    [
+     "selves.png",
+     "The window: each picture is one number changed"
+    ]
+   ],
+   "body": "## How you use it\n\n1. Workshop, **Characters**, **Who Is Here?**\n2. Pick somebody, then **What Else Could It Be?…**\n3. Pictures come in while the game plays on, about 18 in 7 to 10 seconds in Goof Troop.\n4. **Do It Once** writes the number and lets the game go on from there. **Keep It So** makes it a rule in the recipe. **Undo Last** takes it back.\n\n## How it works\n\nRight beside where a character is, the game keeps who it is, what it does and how it's drawn. The app tries other numbers there, one at a time, unseen. First it borrows from the others on the screen, then it goes a step up and down, then anything. You only see the ones that look unlike the rest.\n\n## Does the game survive?\n\nMostly. I played 231 of these for twenty seconds each with buttons pressed. **216 went on when written once, 209 when kept by a rule.** Most of them still looked different after five seconds.\n\n## Good to know\n\nSome give a real other character, many give a mess of pieces. In FF6's first scene nothing happened at all, whatever I tried.",
+   "ask": "Do you want to be able to do this to everyone on the screen at once?",
+   "at": "20:09"
   }
  ]
 }

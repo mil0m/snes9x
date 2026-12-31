@@ -461,6 +461,10 @@ Or pick one and press what it should do:
 - **Sticks to You** stands where you stand.
 - **Holds Still** never leaves the spot. **Trembles** can't stand still. Both work on you too.
 
+**What Else Could It Be?…** Beside a character's position a game keeps who it is, what it does and how it's drawn. The app tries other numbers there, unseen, and
+shows a picture of each thing that came of it: a soldier as a chocobo, a man in pieces, somebody else altogether. **Do It Once** writes the number and lets the
+game go on from there. **Keep It So** adds a rule that holds it. **Undo Last** takes it back.
+
 Each press adds ordinary rules to the recipe (one for across, one for down), so you can change,
 switch off or share them like any other.
 

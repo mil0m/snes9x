@@ -270,6 +270,8 @@ void CorruptionSession::betweenFrames()
         surpriseStep(std::chrono::milliseconds(9));
     else if (what_state.looking)
         whatIfStep(std::chrono::milliseconds(9));
+    else if (selves_state.looking)
+        selvesStep(std::chrono::milliseconds(9));
     else if (bytes_state.trying)
         tryBytesStep(std::chrono::milliseconds(9));
     else if (bytes_state.looking)
@@ -603,6 +605,9 @@ void CorruptionSession::gameLoaded()
     cast.clear();
     cast_state = { .looks = cast_state.looks + 1 };
     hand.reset();
+    selves_probe.stop();
+    selves_state = { .gallery = selves_state.gallery + 1 };
+    became.clear();
     sound_sets.clear();
     recorder.reset();
     dressed.clear();
@@ -2271,6 +2276,8 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
         cast_ram.assign(ram.begin(), ram.end());
         cast_scroll = SnesCoreAccess::scrolls();
         hand.reset();
+        if (selves_state.looking)
+            selvesLooked("Stopped: the characters are looked for again.");
         aside([&] {
             std::vector<uint8_t> before(flags.begin(), flags.end());
             auto reads = access.reads_ahead(3);
@@ -2359,6 +2366,9 @@ std::string CorruptionSession::castDo(size_t who, CastDo what)
     return {};
 }
 
+constexpr size_t kWhatIfPage = 18;    // pictures a look ends with
+constexpr size_t kWhatIfMost = 400;   // tried without getting there
+
 CastScene CorruptionSession::castScene()
 {
     FrameGate::Outside between(gate);
@@ -2428,6 +2438,175 @@ void CorruptionSession::handStep()
     hand->flying |= hand->let_go;
     if (hand->flying && hand->flight.over())
         hand.reset();
+}
+
+std::string CorruptionSession::castSelves(size_t who, bool more)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (who >= cast.size())
+        return "Look again: they are gone from the list";
+    if (more && selves_state.gallery && selves_cast != cast_state.looks)
+        return "The characters were looked for again since: pick one there";
+    selves_probe.stop();
+    if (!more || who != selves_state.who || !selves_state.gallery)
+    {
+        selves_seen.clear();
+        selves_state.found.clear();
+        selves_state.gallery++;
+        selves_picker = SelvesPicker(random_seed());
+    }
+    selves_state.who = who;
+    selves_state.you = who < cast_state.cast.size() && cast_state.cast[who].you;
+    selves_cast = cast_state.looks;
+    selves_state.looking = true;
+    selves_state.tried = 0;
+    selves_state.news.clear();
+    selves_page = selves_state.found.size() + kWhatIfPage;
+    return {};
+}
+
+void CorruptionSession::stopSelves()
+{
+    std::lock_guard lock(mutex);
+    if (selves_state.looking)
+        selvesLooked({});
+}
+
+SelvesState CorruptionSession::selves()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    auto out = selves_state;
+    out.in = became.size();
+    return out;
+}
+
+void CorruptionSession::selvesLooked(const std::string &news)
+{
+    selves_probe.stop();
+    selves_state.looking = false;
+    selves_state.news = news;
+}
+
+void CorruptionSession::selvesStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    std::span<uint8_t> ram{ Memory.RAM, memory.size(Target::WRAM) };
+    auto next = [this]() -> std::vector<FunctionToTry> {
+        if (selves_state.found.size() >= selves_page || selves_state.tried >= kWhatIfMost)
+            return {};
+        auto idea = selves_picker.next();
+        if (!idea)
+            return {};
+        selves_tried.push_back(*idea);
+        return { { .entry = idea->offset, .bytes = { uint8_t(idea->was ^ idea->value) }, .ram = true } };
+    };
+    if (!selves_probe.looking())
+    {
+        if (selves_state.tried || selves_state.who >= cast.size())
+            return selvesLooked({});
+        std::vector<uint32_t> reads;
+        std::span<uint8_t> flags{ code_map.mine().data(), code_map.mine().size() };
+        aside([&] {
+            std::vector<uint8_t> before(flags.begin(), flags.end());
+            reads = access.reads_ahead(3);
+            std::copy(before.begin(), before.end(), flags.begin());
+        });
+        selves_picker.start(cast, selves_state.who, reads, ram);
+        selves_tried.clear();
+        selves_probe.ram = ram;
+        selves_probe.on_effect = [this, next](FunctionEffect &e) {
+            constexpr double kAll = 0.3; // of the picture: that's the scene gone, not somebody else in it
+            auto &idea = selves_tried[selves_probe.effects.size() - 1];
+            selves_state.tried++;
+            if (e.apart <= kAll && selves_seen.take(e))
+            {
+                selves_picker.was_new(idea);
+                selves_state.found.push_back(std::make_shared<const SelfPicture>(SelfPicture{ idea, std::make_shared<const FunctionEffect>(e) }));
+            }
+            e.with = e.without = {};
+            selves_probe.try_next(next());
+        };
+        auto first = next();
+        if (first.empty())
+            return selvesLooked("The game reads nothing near where this one is kept. Try another one.");
+        if (!selves_probe.start(access, std::move(first), bytes))
+            selvesLooked("The game's state couldn't be saved just now. Try again.");
+        return;
+    }
+    if (!timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return selves_probe.step(access, bytes, flags, frames); }, true))
+        return;
+    selvesLooked(!selves_state.tried ? "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place."
+                 : selves_state.found.empty() ? "Nothing beside its position changes what you see. Try another one."
+                                              : "");
+}
+
+std::string CorruptionSession::castBecome(size_t i, bool keep)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || i >= selves_state.found.size())
+        return "that picture isn't there any more";
+    if (player.playing())
+        return "a kept moment is playing";
+    auto idea = selves_state.found[i]->idea;
+    idea.was = memory.read(Target::WRAM, idea.offset);
+    Became b{ idea, {} };
+    if (keep)
+    {
+        Rule r;
+        char what[64];
+        snprintf(what, sizeof what, "%s: $%05X is $%02X", selves_state.you ? "you" : ("character " + std::to_string(selves_state.who + 1)).c_str(), idea.offset, idea.value);
+        r.name = what;
+        r.range = { Target::WRAM, idea.offset, idea.offset };
+        r.when = { .type = TriggerType::EveryFrames, .every = 1 };
+        r.pick = Pick::Sticky;
+        r.count = 1;
+        r.op = { .type = OpType::Freeze, .value = idea.value };
+        if (auto err = validate_rule(r, memory))
+            return *err;
+        if (!has_recipe)
+            newRecipeLocked({});
+        engine.add_rule(r);
+        rules_generation++;
+        if (!engine.active())
+        {
+            engine.set_active(true, random_seed());
+            play_pending.reset();
+        }
+        b.rule = r.name;
+        note("Added the rule " + r.name);
+    }
+    recorded.write(Target::WRAM, idea.offset, idea.value);
+    became.push_back(std::move(b));
+    return {};
+}
+
+std::string CorruptionSession::castWasBefore()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || became.empty())
+        return "there's nothing to take back";
+    auto b = became.back();
+    became.pop_back();
+    if (!b.rule.empty())
+    {
+        auto &rules = engine.recipe().rules;
+        for (size_t i = rules.size(); i-- > 0;)
+            if (rules[i].name == b.rule)
+            {
+                engine.remove_rule(i);
+                rules_generation++;
+                break;
+            }
+    }
+    recorded.write(Target::WRAM, b.idea.offset, b.idea.was);
+    return {};
 }
 
 bool CorruptionSession::findUndo()
@@ -3296,7 +3475,7 @@ std::string CorruptionSession::findEffectsLocked()
 // As in castState: between frames never comes while the game is paused.
 void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
 {
-    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || what_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
+    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || what_state.looking || selves_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
         return;
     effects_posted = true;
     lock.unlock();
@@ -3312,6 +3491,8 @@ void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
             surpriseStep(std::chrono::milliseconds(80));
         else if (what_state.looking)
             whatIfStep(std::chrono::milliseconds(80));
+        else if (selves_state.looking)
+            selvesStep(std::chrono::milliseconds(80));
         else if (bytes_state.trying)
             tryBytesStep(std::chrono::milliseconds(80));
         else if (bytes_state.looking)
@@ -3905,8 +4086,6 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
     note("Surprise: " + std::to_string(surprise_changes.size()) + (surprise_changes.size() == 1 ? " line" : " lines") + " of its code changed");
 }
 
-constexpr size_t kWhatIfPage = 18;    // pictures a look ends with
-constexpr size_t kWhatIfMost = 400;   // tried without getting there
 
 std::string CorruptionSession::whatIf(bool more)
 {

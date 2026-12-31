@@ -7,6 +7,7 @@
 #include "CorruptionControl.hpp"
 
 class CastStage;
+class SelvesWindow;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -48,7 +49,8 @@ class CastPage : public QWidget
     ui::StatusLine *count_line, *message;
     QTableWidget *table;
     std::vector<std::pair<QPushButton *, corrupt::CastDo>> doers;
-    QPushButton *follow_button, *memory_button;
+    QPushButton *selves_button, *follow_button, *memory_button;
+    SelvesWindow *selves = nullptr;
     std::vector<CastLook> shown;
     unsigned shown_looks = 0;
     bool game_loaded = false;

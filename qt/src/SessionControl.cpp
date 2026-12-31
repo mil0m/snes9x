@@ -142,6 +142,11 @@ CastScene SessionControl::castScene() { return session().castScene(); }
 std::string SessionControl::castGrab(size_t who) { return session().castGrab(who); }
 void SessionControl::castDrag(double dx, double dy) { session().castDrag(dx, dy); }
 void SessionControl::castDrop(double vx, double vy) { session().castDrop(vx, vy); }
+std::string SessionControl::castSelves(size_t who, bool more) { return session().castSelves(who, more); }
+void SessionControl::stopSelves() { session().stopSelves(); }
+SelvesState SessionControl::selves() { return session().selves(); }
+std::string SessionControl::castBecome(size_t i, bool keep) { return session().castBecome(i, keep); }
+std::string SessionControl::castWasBefore() { return session().castWasBefore(); }
 bool SessionControl::findUndo() { return session().findUndo(); }
 void SessionControl::findStop() { session().findStop(); }
 std::string SessionControl::findSet(uint32_t offset, int bit, uint32_t value) { return session().findSet(offset, bit, value); }

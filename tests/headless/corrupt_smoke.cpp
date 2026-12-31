@@ -4860,6 +4860,152 @@ int run_cast(int frames, int tries)
         }
         for (auto &c : r.cast)
         {
+            // CORRUPT_SELVES=<dir>: what else could this one be (#130)? The bytes around its position, each to what the others
+            // hold there, a step up and down, and by chance; what looks unlike the rest is a picture.
+            if (auto dir = getenv("CORRUPT_SELVES"))
+            {
+                auto place = best_place(c.x.empty() ? c.y : c.x);
+                std::set<uint32_t> own, read(candidates.begin(), candidates.end());
+                for (auto *places : { &c.x, &c.y })
+                    for (auto &m : *places)
+                        own.insert(m.offset), own.insert(m.offset + uint32_t(m.width) - 1);
+                Rng dice(uint64_t(n) * 77 + place->offset);
+                std::vector<FunctionToTry> asked;
+                std::vector<std::string> how;
+                size_t fields = 0;
+                for (long o = long(place->offset) - 64; o < long(place->offset) + 128; o++)
+                {
+                    if (o < 0 || !read.count(uint32_t(o)) || own.count(uint32_t(o)))
+                        continue;
+                    fields++;
+                    uint8_t is = ram[size_t(o)];
+                    std::set<uint8_t> values;
+                    for (auto &other : r.cast)
+                        if (auto p = best_place(c.x.empty() ? other.y : other.x); p && p != place)
+                            values.insert(ram[size_t(std::clamp<long>(o - long(place->offset) + long(p->offset), 0, long(ram.size()) - 1))]);
+                    size_t theirs = values.size();
+                    values.insert(uint8_t(is + 1)), values.insert(uint8_t(is - 1));
+                    for (int i = 0; i < 3; i++)
+                        values.insert(uint8_t(dice.range(0, 255)));
+                    (void)theirs;
+                    values.erase(is);
+                    for (auto v : values)
+                    {
+                        asked.push_back({ .entry = uint32_t(o), .bytes = { uint8_t(is ^ v) }, .ram = true });
+                        char text[40];
+                        snprintf(text, sizeof text, "$%05lX %02X>%02X", o, is, v);
+                        how.push_back(text);
+                    }
+                }
+                EffectProbe probe;
+                probe.ram = ram;
+                auto t1 = std::chrono::steady_clock::now();
+                std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+                auto here = access.save_state();
+                std::vector<uint8_t> ram_at_start(ram.begin(), ram.end());
+                if (!probe.start(access, asked, live))
+                    continue;
+                while (!probe.step(access, live, {}, 1000000))
+                    ;
+                headless::load_state(here);
+                WhatIfs found;
+                std::vector<size_t> lasting;
+                size_t kinds[5] = {};
+                for (size_t i = 0; i < probe.effects.size(); i++)
+                {
+                    auto &e = probe.effects[i];
+                    kinds[e.kind]++;
+                    if (e.kind != FunctionEffect::Shows || e.apart > 0.3 || !found.take(e))
+                        continue;
+                    char name[90];
+                    snprintf(name, sizeof name, "/%d-%zu-%03zu.png", n + 1, size_t(&c - &r.cast[0]) + 1, found.size());
+                    headless::write_png(dir + std::string(name), e.with);
+                    printf("           %s  %s  %.1f%% from frame %u\n", name + 1, how[i].c_str(), 100 * e.apart, e.from);
+                    lasting.push_back(i);
+                }
+                printf("selves   %zu fields, %zu tried: %zu nothing, %zu show, %zu sound, %zu stop, %zu crash; %zu unlike each other, %.1f s\n", fields, asked.size(), kinds[0], kinds[1],
+                       kinds[2], kinds[3], kinds[4], found.size(), std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count());
+                // CORRUPT_SELVES_FILM=<moment>:<place in the list>: one after the other, each kept for a second and put back.
+                if (int moment = 0, who = 0; getenv("CORRUPT_SELVES_FILM") && sscanf(getenv("CORRUPT_SELVES_FILM"), "%d:%d", &moment, &who) == 2)
+                {
+                    if (n + 1 != moment || &c != &r.cast[size_t(who - 1)])
+                        continue;
+                    headless::load_state(here);
+                    int frame = 0;
+                    for (size_t i = 0; i <= lasting.size() && i <= 14; i++)
+                    {
+                        long now = i ? long(lasting[i - 1]) : -1;
+                        for (int f = 0; f < 50; f++, frame++)
+                        {
+                            if (now >= 0)
+                                Memory.RAM[asked[size_t(now)].entry] = uint8_t(ram_at_start[asked[size_t(now)].entry] ^ asked[size_t(now)].bytes[0]);
+                            headless::run_frames(1);
+                            Picture pic;
+                            access.picture(pic, false);
+                            char name[40];
+                            snprintf(name, sizeof name, "/f%04d.png", frame);
+                            headless::write_png(dir + std::string(name), pic);
+                        }
+                        headless::load_state(here);
+                        headless::run_frames(1);
+                    }
+                    return 0;
+                }
+                // CORRUPT_SELVES_LAST: each of them written once, and kept every frame, for twenty seconds with buttons pressed.
+                if (getenv("CORRUPT_SELVES_LAST"))
+                {
+                    struct Lived
+                    {
+                        bool goes_on = false;
+                        Picture later;
+                    };
+                    auto live = [&](long which, bool keep) {
+                        headless::load_state(here);
+                        uint32_t reboots = access.sample().reboots;
+                        PseudoPlayer p(130);
+                        p.menus = false;
+                        Lived l;
+                        uint64_t last = 0;
+                        int stood = 0;
+                        bool stopped = false;
+                        for (int f = 0; f < 1200 && !stopped; f++)
+                        {
+                            if (which >= 0 && (keep || !f))
+                                Memory.RAM[asked[size_t(which)].entry] = uint8_t(ram_at_start[asked[size_t(which)].entry] ^ asked[size_t(which)].bytes[0]);
+                            access.set_pads(p.next());
+                            headless::run_frames(1);
+                            auto s = access.sample();
+                            stopped = s.cpu_halted || s.emulation_stopped || s.reboots != reboots;
+                            if (f % 15 != 14)
+                                continue;
+                            Picture pic;
+                            access.picture(pic, false);
+                            uint64_t h = 1469598103934665603ULL;
+                            for (auto v : pic.rgb)
+                                h = (h ^ uint64_t(v)) * 1099511628211ULL;
+                            if (h != last)
+                                last = h, stood = f;
+                            if (f == 299)
+                                l.later = pic;
+                        }
+                        l.goes_on = !stopped && stood + 300 > 1200;
+                        return l;
+                    };
+                    auto untouched = live(-1, false);
+                    size_t on[2] = {}, other[2] = {};
+                    for (auto i : lasting)
+                        for (int keep = 0; keep < 2; keep++)
+                        {
+                            auto l = live(long(i), keep);
+                            on[keep] += l.goes_on;
+                            other[keep] += l.goes_on && !l.later.empty() && l.later.rgb != untouched.later.rgb;
+                        }
+                    printf("lasts    untouched %s; of %zu, once: %zu go on, %zu of them still differ after 5 s; kept: %zu go on, %zu differ\n", untouched.goes_on ? "goes on" : "STANDS STILL",
+                           lasting.size(), on[0], other[0], on[1], other[1]);
+                    headless::load_state(here);
+                }
+                continue;
+            }
             // CORRUPT_HOLD_FILM=<dir>, CORRUPT_HOLD_WHO=<moment>:<place in the list>: carried around in a ring and thrown, a picture a frame.
             if (auto dir = getenv("CORRUPT_HOLD_FILM"))
             {

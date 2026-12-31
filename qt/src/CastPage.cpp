@@ -1,6 +1,7 @@
 #include "CastPage.hpp"
 
 #include "CastStage.hpp"
+#include "SelvesWindow.hpp"
 #include "UiKit.hpp"
 #include "corrupt/chips.h"
 #include "corrupt/memory.h"
@@ -164,6 +165,22 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     do_row->addStretch(1);
     layout->addLayout(do_row);
     auto place_row = new QHBoxLayout;
+    selves_button = button("eye", tr("What Else Could It Be?…"),
+                           tr("Pictures of what this one turns into when the numbers beside its position are others: another pose, another "
+                              "person, a monster. Pick one and it happens."),
+                           "cast_selves");
+    place_row->addWidget(selves_button);
+    connect(selves_button, &QPushButton::clicked, this, [this] {
+        int i = selected();
+        if (i < 0)
+            return;
+        if (!selves)
+            selves = new SelvesWindow(this->control, this);
+        selves->onPlay = onPlay;
+        selves->look(size_t(i), shown[size_t(i)].you ? tr("you") : tr("character %1").arg(i + 1));
+        selves->show();
+        selves->raise();
+    });
     follow_button = button("device-gamepad", tr("Follow It…"),
                            tr("Make a rule that ties something else to how far across it is: the picture's lean at first; "
                               "pick anything under Where."),
@@ -327,6 +344,7 @@ void CastPage::show(const CastState &state)
         known |= c.you;
     for (auto [b, what] : doers)
         b->setEnabled(game_loaded && i >= 0 && !state.looking && (!cast_needs_you(what) || (known && !shown[size_t(i)].you)));
+    selves_button->setEnabled(game_loaded && i >= 0 && !state.looking);
     follow_button->setEnabled(game_loaded && i >= 0);
     memory_button->setEnabled(game_loaded && i >= 0);
 

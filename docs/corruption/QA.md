@@ -1706,6 +1706,12 @@ Goof Troop, first beach (or any scene with people in it). Workshop, **Characters
    - [ ] The one picked moves a little that way.
 9. F8, then play the moment back.
    - [ ] It does all of it again.
+10. Pick the man in the hat, **What Else Could It Be?…** (#130).
+   - [ ] Pictures come one by one, each unlike the others, while the game plays on.
+11. Pick a picture, **Do It Once**. Then another, **Keep It So**.
+   - [ ] It happens in the game. The second adds a rule to the recipe, named for the character.
+12. **Undo Last** twice.
+   - [ ] The rule is gone, and he is himself again or nearly: what the game did meanwhile stays.
 
 ## 111. Skipped beats (#105)
 FF6's opening (or any game with text), then **Functions** in the Workshop, corruption on.

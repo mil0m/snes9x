@@ -78,6 +78,11 @@ class SessionControl : public CorruptionControl
     std::string castGrab(size_t who) override;
     void castDrag(double dx, double dy) override;
     void castDrop(double vx, double vy) override;
+    std::string castSelves(size_t who, bool more) override;
+    void stopSelves() override;
+    SelvesState selves() override;
+    std::string castBecome(size_t i, bool keep) override;
+    std::string castWasBefore() override;
     bool findUndo() override;
     void findStop() override;
     std::string findSet(uint32_t offset, int bit, uint32_t value) override;
