@@ -38,6 +38,7 @@ struct Recipe
     std::string notes;
     GameId game;
     uint64_t seed = 0;
+    bool new_seed = false; // another one every start (UX-42); the file says "new" instead of a seed
     double intensity = 1.0; // 0..1, multiplies every rule's intensity (the panel's Chaos slider)
     std::string anchor_state; // phase 3: save state the recipe starts from
     std::vector<Rule> rules;

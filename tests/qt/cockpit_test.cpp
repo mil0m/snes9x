@@ -722,6 +722,27 @@ TEST_SUITE("cockpit")
         CHECK(f.control.calls.back() == "reset at start on");
     }
 
+    TEST_CASE("New seed every start: a tick beside the seed; typing a seed takes it off (UX-42)")
+    {
+        Fixture f;
+        f.control.running(1);
+        f.cockpit->refresh();
+        auto box = child<QCheckBox>(*f.cockpit, "new_seed");
+        CHECK_FALSE(box->isHidden());
+        CHECK_FALSE(box->isChecked());
+        CHECK_FALSE(box->toolTip().isEmpty());
+        box->click();
+        CHECK(f.control.calls.back() == "new seed on");
+        f.cockpit->refresh();
+        CHECK(box->isChecked());
+        auto seed = child<QLineEdit>(*f.cockpit, "seed");
+        seed->setText("77");
+        emit seed->returnPressed();
+        CHECK(f.control.calls.back() == "seed 77");
+        f.cockpit->refresh();
+        CHECK_FALSE(box->isChecked());
+    }
+
     TEST_CASE("what resets the recipe by itself: a list of inputs beside the button (UX-40)")
     {
         Fixture f;

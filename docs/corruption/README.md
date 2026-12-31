@@ -230,7 +230,8 @@ dividing by zero gives 0.
 every rule's intensity, `anchor_state`, the file name of the recipe's saved moment, and
 `patches`, the painted bytes: `[{ "target": "rom", "at": "0x21A3F", "bytes": "EAEA" }]`, and
 `pins`, kept ROM changes: `[{ "rom": "0x21A3F", "value": "0xF0", "was": "0xD0", "note": "…" }]`
-(`was` is the clean value; a pin that doesn't match the ROM is skipped). `reset_at_start` (default `true`): a recipe
+(`was` is the clean value; a pin that doesn't match the ROM is skipped). `seed` can also be `"new"` (UX-42): the app rolls
+another one every start, and the seed of a run isn't written. `reset_at_start` (default `true`): a recipe
 that changes the ROM as it starts resets the game, to boot from the changed ROM; `false` plays on from where the game is.
 
 **Crash settings, per recipe, optional**:

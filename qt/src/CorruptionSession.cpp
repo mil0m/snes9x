@@ -905,6 +905,8 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     if (!problems.empty())
         return problems;
 
+    if (recipe.new_seed)
+        recipe.seed = random_seed(); // loaded while corrupting: that is a start too
     bool was_active = engine.active();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
@@ -938,7 +940,7 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
         else if (auto state = load_anchor(path.parent_path() / recipe.anchor_state, error))
         {
             control.request_start_from(std::move(*state));
-            engine.set_active(true);
+            engine.set_active(true, random_seed());
             player.stop(); // as when corruption is turned on: a kept moment playing ends here
             play_pending.reset();
             note("Starting from its saved moment");
@@ -1435,7 +1437,7 @@ std::string CorruptionSession::removeRule(size_t index)
 void CorruptionSession::setActive(bool active)
 {
     std::lock_guard lock(mutex);
-    engine.set_active(active && has_recipe && game_loaded && !blankLocked());
+    engine.set_active(active && has_recipe && game_loaded && !blankLocked(), random_seed());
     if (engine.active())
     {
         player.stop(); // corrupting again: the playback of a kept moment ends where it is
@@ -1447,7 +1449,7 @@ bool CorruptionSession::toggleActive()
 {
     std::lock_guard lock(mutex);
     bool on = !engine.active() && has_recipe && game_loaded && !blankLocked();
-    engine.set_active(on);
+    engine.set_active(on, random_seed());
     if (on)
     {
         player.stop();
@@ -1468,9 +1470,17 @@ uint64_t CorruptionSession::reroll()
     return seed;
 }
 
+void CorruptionSession::setNewSeed(bool on)
+{
+    std::lock_guard lock(mutex);
+    if (has_recipe)
+        engine.set_new_seed(on);
+}
+
 void CorruptionSession::setSeed(uint64_t seed)
 {
     std::lock_guard lock(mutex);
+    engine.set_new_seed(false); // this one is wanted, also at the next start
     engine.reroll(seed);
 }
 
@@ -1822,6 +1832,7 @@ CorruptionSession::Status CorruptionSession::status()
     }
     s.rom_at_start = rom_at_start(engine.recipe());
     s.reset_at_start = engine.recipe().reset_at_start;
+    s.new_seed = engine.recipe().new_seed;
     s.reset_on = engine.recipe().reset_on;
     s.script = !engine.recipe().script.empty();
     s.script_triggers = engine.trigger_script().own_triggers();
@@ -2881,7 +2892,9 @@ void CorruptionSession::keepPending()
     std::string what = rom_name;
     if (has_recipe && !blankLocked())
     {
-        m->recipe = recipeJson(engine.recipe());
+        Recipe played = engine.recipe();
+        played.new_seed = false; // a moment is one run: its dice stay (UX-42)
+        m->recipe = recipeJson(played);
         m->recipe_name = engine.recipe().name;
         m->seed = engine.recipe().seed;
         m->triggers = triggers_of(engine.recipe(), engine.game_triggers()); // for the explorer (UX-26)

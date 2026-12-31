@@ -1147,7 +1147,9 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
     if (doc.contains("seed"))
     {
         const json &s = doc["seed"];
-        if (s.is_number_unsigned())
+        if (s.is_string() && s.get<std::string>() == "new")
+            recipe.new_seed = true; // UX-42
+        else if (s.is_number_unsigned())
             recipe.seed = s.get<uint64_t>();
         else if (auto n = get_int(ctx, s, "recipe.seed"))
             recipe.seed = uint64_t(*n);
@@ -1624,7 +1626,10 @@ std::string write_recipe(const Recipe &recipe)
         doc["notes"] = recipe.notes;
     if (!recipe.game.title.empty() || !recipe.game.sha256.empty() || !recipe.game.crc32.empty())
         doc["game"] = { { "title", recipe.game.title }, { "sha256", recipe.game.sha256 }, { "crc32", recipe.game.crc32 } };
-    doc["seed"] = recipe.seed;
+    if (recipe.new_seed)
+        doc["seed"] = "new"; // the one it has now is only this run's
+    else
+        doc["seed"] = recipe.seed;
     if (recipe.intensity != 1.0)
         doc["intensity"] = recipe.intensity;
     if (!recipe.anchor_state.empty())

@@ -33,6 +33,7 @@ void SessionControl::normalHere() { session().backToNormal(true); }
 void SessionControl::resetRule(size_t index) { session().resetRule(index); }
 void SessionControl::resetAndContinue() { session().resetAndContinue(); }
 uint64_t SessionControl::reroll() { return session().reroll(); }
+void SessionControl::setNewSeed(bool on) { session().setNewSeed(on); }
 void SessionControl::setSeed(uint64_t seed) { session().setSeed(seed); }
 void SessionControl::pressButton(int key) { session().pressHotkey(key); }
 void SessionControl::setRuleEnabled(size_t index, bool on) { session().setRuleEnabled(index, on); }

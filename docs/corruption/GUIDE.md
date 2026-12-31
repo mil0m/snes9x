@@ -260,7 +260,7 @@ sees yours.
 | **Recipe** | A saved set of rules: what to corrupt, how and when. Each game has its own. **Starters** are recipes that come with the app. |
 | **Rule** | One line of a recipe: "every 2 seconds, put a random value in 1 byte of work RAM". |
 | **Run** | Corruption switched on, from the moment you press Corrupt until you stop. |
-| **Seed** | The dice. The same recipe with the same seed, from the same start, does exactly the same thing. **Re-roll** picks a new seed; click the number next to it and type to set one. |
+| **Seed** | The dice. The same recipe with the same seed, from the same start, does exactly the same thing. **Re-roll** picks a new seed; click the number next to it and type to set one. Within a run every firing already rolls differently; it's the next run that repeats it all. Tick **Always new** and no two runs go the same way. It's saved with the recipe. |
 | **Strength** | How hard a rule hits: fewer bytes each time, smaller changes, and below one byte, less often. Each rule has one; **Strength, all rules** turns them all up or down together. They multiply: a rule at 50% with all rules at 50% hits at 25%. Hover a rule's slider to see what that means for it ("changes 2 of its 8 bytes each time it fires"). |
 | **Memory** | Which part of the console a rule changes (see below). |
 | **Start moment** | A save state taken when a run starts. **Back to Normal** goes back to it, and **Save** stores it with the recipe (with *Remember where each run starts* on), so loading the recipe replays from the same spot. |
@@ -1266,6 +1266,8 @@ with `ws://127.0.0.1:9000`, and type what viewers say: `Ann: !1`, `mod Bo: !norm
   stack.
 - **Gentle first.** *Gentle WRAM noise* is the mild starter; for the wilder ones, turn
   **Chaos** down before pressing Corrupt and up from there.
+- **Always new** is ticked and something great happens? Untick it and Save: the seed showing is the
+  one that did it, also after Stop. Or press the star: a kept moment always plays the same.
 - **Same seed, same chaos.** If something great happens, Save right away: with the start
   moment it plays out the same way again (as long as you press the same buttons).
 

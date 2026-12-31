@@ -63,6 +63,7 @@ struct PanelStatus
     bool paused = false;             // the emulation is paused (the app's, not the session's)
 
     bool rom_at_start = false;       // the recipe changes the ROM as it starts (UX-34)...
+    bool new_seed = false;           // every start rolls another seed (UX-42)
     bool reset_at_start = true;      // ...and resets the game then, to boot from it
     std::vector<std::string> script_triggers; // the triggers its script makes (UX-41)
     bool script = false;                      // it has one
@@ -189,6 +190,7 @@ class CorruptionControl
     virtual std::string setResetInputs(const std::vector<corrupt::MapInput> &) { return "No game loaded"; }
     virtual uint64_t reroll() = 0; // the new seed
     virtual void setSeed(uint64_t seed) = 0;
+    virtual void setNewSeed(bool on) = 0;
     virtual void pressButton(int key) = 0;
     virtual void setRuleEnabled(size_t index, bool on) = 0;
     virtual void setRuleIntensity(size_t index, double intensity) = 0;

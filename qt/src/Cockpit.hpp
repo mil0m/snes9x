@@ -10,6 +10,7 @@
 
 class ButtonsBar;
 class IntensitySlider;
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -98,6 +99,7 @@ class Cockpit : public QWidget
     QString shown_keep;
     IntensitySlider *chaos_slider;
     QLineEdit *seed_edit;
+    QCheckBox *new_seed_check;
     QPushButton *reroll_button;
     QWidget *run_controls;
     class QCheckBox *reset_check; // UX-34

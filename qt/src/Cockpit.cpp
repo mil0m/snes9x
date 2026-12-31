@@ -305,11 +305,20 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     seed_edit->setFrame(false); // a quiet number; click it to type another
     ui::numbersOnly(seed_edit);  // UX-6
     seed_edit->setToolTip(tr("The dice. The same recipe with the same seed, from the same start, does the same "
-                             "thing every time. Click and type one, then press Enter to use it."));
+                             "thing every time. Click and type one, then press Enter to use it (this unticks "
+                             "Always new)."));
     reroll_button = button(tr("Re-roll"), this, "dice-5");
     reroll_button->setObjectName("reroll");
     reroll_button->setToolTip(tr("New dice: same recipe, different corruption, starting over."));
+    new_seed_check = new QCheckBox(tr("Always new"), this); // beside the seed: the panel has no height to spare
+    new_seed_check->setObjectName("new_seed");
+    new_seed_check->setAccessibleName(tr("A new seed every start"));
+    new_seed_check->setToolTip(tr("Ticked: each time you press Corrupt, or load the recipe, it gets a new seed, so no two runs "
+                                  "go the same way. Unticked: every run uses the seed beside it. Seen something good? Untick this "
+                                  "and Save, and the recipe keeps the seed of the run you just saw."));
+    connect(new_seed_check, &QCheckBox::clicked, this, [this](bool on) { this->control.setNewSeed(on); });
     seed_row->addWidget(seed_edit, 1);
+    seed_row->addWidget(new_seed_check);
     seed_row->addWidget(reroll_button);
     auto seed_label = new QLabel(tr("Seed"), this);
     seed_label->setBuddy(seed_edit);
@@ -610,6 +619,7 @@ void Cockpit::refresh()
                                            : tr("Everything also goes back to normal on: %1").arg(resets.join(", ")));
     reset_check->setVisible(status.rom_at_start); // for the others a start never resets
     reset_check->setChecked(status.reset_at_start);
+    new_seed_check->setChecked(status.new_seed);
     mark_button->setVisible(usable);
     soft_lock_button->setVisible(usable);
     chaos_slider->refresh(status.intensity);

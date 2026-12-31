@@ -108,7 +108,8 @@ class CorruptionSession
     void resetRule(size_t index);
     void resetAndContinue();
     uint64_t reroll();   // returns the new seed
-    void setSeed(uint64_t seed);
+    void setSeed(uint64_t seed); // and keeps to it: no new one every start
+    void setNewSeed(bool on);    // the recipe's, from the next start (UX-42)
     void pressHotkey(int n);
     void setRuleEnabled(size_t index, bool enabled);
     void setRuleIntensity(size_t index, double intensity);

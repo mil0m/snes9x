@@ -99,7 +99,10 @@ class Engine
 
     // Turning on (again) restarts the run from frame 0, which is what makes
     // "recipe + seed from activation" replayable.
-    void set_active(bool on);
+    // `fresh`: the seed a start uses when the recipe wants a new one each time (UX-42). The engine
+    // has no chance of its own, so whoever starts it brings the number.
+    void set_active(bool on, std::optional<uint64_t> fresh = std::nullopt);
+    void set_new_seed(bool on) { current.new_seed = on; } // counts from the next start
     bool active() const { return is_active; }
     uint64_t current_frame() const { return frame; }
 

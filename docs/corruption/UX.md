@@ -140,15 +140,18 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-- **UX-42: a new seed every start** (Erik's session, 2026-12-31). Erik doesn't want every run to go the same way.
-  Each firing already has dice of its own (seed, rule, how many times it fired); what repeats is the whole run, as
-  Corrupt starts it again on the recipe's seed. So: a tick under **Seed**, *New seed every start*, kept in the recipe
-  as `"seed": "new"`. Not new dice from nowhere at each firing: rollbacks, tests ahead and kept moments play frames
-  again and need the same ones, and a run would look no different. Unticking keeps the seed that is showing, and
-  so does typing one. The engine stays free of chance of its own: the session rolls. Touches the recipe file, the
-  panel's seed row and the session's starts.
+*(nothing right now)*
 
 ## Done
+
+### UX-42: a new seed every start
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a tick beside **Seed**, *Always new*. Each firing already had dice of its own, from the seed, the
+  rule and how many times it fired; what repeated was the whole run, since every start used the recipe's seed. Ticked,
+  each start (Corrupt, or loading the recipe) rolls another. Kept in the recipe as `"seed": "new"`. Unticking keeps the
+  seed that is showing, so a good run can still be saved; typing a seed unticks it. Not a new seed at each firing, as
+  Erik first put it: a run would look no different, and the crash guard, the test ahead and kept moments play frames
+  again and need the same dice. QA 103.
 
 ### UX-38 to UX-41: triggers that do more, and a small script
 - **Who:** Erik, with Claude (2026-12-31)

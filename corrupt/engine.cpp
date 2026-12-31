@@ -126,10 +126,12 @@ uint64_t Engine::rule_id(size_t index) const
     return index < ids.size() ? ids[index] : 0;
 }
 
-void Engine::set_active(bool on)
+void Engine::set_active(bool on, std::optional<uint64_t> fresh)
 {
     if (on && !is_active)
     {
+        if (current.new_seed && fresh)
+            current.seed = *fresh;
         reset_strengths();
         restart();
     }

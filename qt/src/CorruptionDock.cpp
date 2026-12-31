@@ -694,6 +694,24 @@ void CorruptionDock::tour(const QString &dir)
                 .arg(status.engine.frame).arg(status.rom_changed).arg(differ).arg(now.size()));
         session.removeRule(status.rules.size() - 1);
         session.setResetAtStart(true);
+        // A new seed every start (UX-42): off, two starts have the same one; on, others. A run's own
+        // seed doesn't make the recipe look edited; one typed is kept.
+        auto start = [&session] {
+            session.setActive(false);
+            session.setActive(true);
+            return session.status().engine.seed;
+        };
+        auto was = session.status().engine.seed;
+        auto one = start(), two = start();
+        session.setNewSeed(true);
+        auto edited = session.status().edited;
+        auto three = start(), four = start();
+        bool same_mark = session.status().edited == edited;
+        session.setSeed(was);
+        auto five = start();
+        log(QString("new seed every start: off %1, on %2, edited mark %3, typed seed %4")
+                .arg(one == two ? "same" : "DIFFERENT", three != four && three != one ? "different" : "SAME",
+                     same_mark ? "unmoved" : "MOVED", five == was && !session.status().new_seed ? "kept" : "LOST"));
     });
     steps->push_back([=] { CorruptionSession::get().backToNormal(); });
     steps->push_back([=, this] {

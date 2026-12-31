@@ -1602,3 +1602,18 @@ Super Mario World with *Jumping* (`$7E0072` is one of `$0B, $0C`) is the example
    - [ ] The page is empty, and the recipe works as it did.
 7. Light and dark, on the Mac's own style (`TOUR_PLATFORM=cocoa`).
    - [ ] The text is in a fixed-width font, the words are bold and notes quiet but readable.
+
+## 103. New seed every start (UX-42)
+A recipe with a saved moment and a rule on *Random value* shows it best.
+1. In the panel, untick **Always new** (as every recipe starts). **Corrupt**, watch, **Stop**, **Corrupt**.
+   - [ ] The same run again, and the same seed.
+2. Tick it. **Corrupt**, **Stop**, **Corrupt**.
+   - [ ] Another seed each time, and another run. The recipe isn't marked *unsaved* by that, only by the tick.
+3. Save, load another recipe and come back.
+   - [ ] The box is still ticked, and loading rolled a new seed too.
+4. **Stop** after a run you liked, untick it, **Save**, load the recipe again.
+   - [ ] That run's seed, and the same run from the saved moment.
+5. Tick it, then type a seed and press Enter.
+   - [ ] The tick goes off, and **Stop**, **Corrupt** uses the typed seed.
+6. With it ticked, keep a moment (the star), and play it twice.
+   - [ ] The same both times.

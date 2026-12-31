@@ -5,7 +5,7 @@
 #include "corrupt/recipe_json.h"
 #include "corrupt/trigger_script.h"
 
-#include <chrono>
+#include <ctime>
 
 using namespace corrupt;
 
@@ -271,11 +271,11 @@ end)");
             sum += "+1";
         sum += "\nend";
         Playing p(sum);
-        auto from = std::chrono::steady_clock::now();
+        auto from = std::clock(); // the processor's time: a busy computer isn't a slow script
         for (int i = 0; i < 60; i++)
             p.step({});
         CHECK(p.value("x") > 30000);
-        CHECK(std::chrono::steady_clock::now() - from < std::chrono::seconds(1)); // a second of play
+        CHECK(double(std::clock() - from) / CLOCKS_PER_SEC < 1.0); // a second of play
 
         // Bits of scripts in any order: parsed or refused, and what parses runs.
         const char *bits[] = { "var x", "trigger T", "on J", "on not T", "every frame", "every 2 frames", "if x > 1", "else",
