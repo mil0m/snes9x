@@ -3921,6 +3921,75 @@ std::string CorruptionSession::pickWhatIf(size_t i)
     return {};
 }
 
+std::string CorruptionSession::gameKey()
+{
+    std::lock_guard lock(mutex);
+    return game_loaded ? game.sha256 : std::string();
+}
+
+std::string CorruptionSession::justPlayed(const fs::path &file, JustPlayed &out)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game is loaded";
+    auto m = recorder.take();
+    if (!m || m->frames.size() < 180)
+        return "play a few seconds first";
+    m->game = game;
+    if (auto err = write_file_atomic(file, encode_moment(*m)); !err.empty())
+        return err;
+    out = { game.sha256, rom_file, library_root, user_name() };
+    return {};
+}
+
+std::string CorruptionSession::turnTo(const std::vector<Change> &changes)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game is loaded";
+    for (auto &c : changes)
+    {
+        if (c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > rom.clean().size())
+            return "that number isn't in this game";
+        if (c.value != c.was)
+            if (auto why = changeInTheWay(c, true); !why.empty())
+                return why;
+    }
+    bool any = std::any_of(changes.begin(), changes.end(), [](const Change &c) { return c.value != c.was; });
+    if (any && !has_recipe)
+        newRecipeLocked({});
+    if (any && !engine.active())
+    {
+        engine.set_active(true, random_seed());
+        player.stop();
+        play_pending.reset();
+    }
+    for (auto &c : changes)
+    {
+        auto &kept = engine.recipe().changes;
+        auto it = std::find_if(kept.begin(), kept.end(), [&](const Change &k) { return k.at == c.at; });
+        if (c.value == c.was)
+        {
+            if (it == kept.end())
+                continue;
+            Change out = *it;
+            engine.remove_change(c.at);
+            engine.flip_bytes(Engine::flip_of(out, Engine::Flip::How::Off));
+        }
+        else
+        {
+            Change in = c;
+            if (it != kept.end()) // its button stays
+                in.hotkey = it->hotkey;
+            engine.add_change(in);
+            engine.flip_bytes(Engine::flip_of(in, Engine::Flip::How::On));
+        }
+        guard_dirty = true;
+    }
+    return {};
+}
+
 std::string CorruptionSession::undoWhatIf()
 {
     FrameGate::Outside between(gate);

@@ -1,0 +1,129 @@
+#include "doctest/doctest.h"
+
+#include "KnobsWindow.hpp"
+#include "UiKit.hpp"
+#include "fake_functions.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QElapsedTimer>
+#include <QFile>
+#include <QLabel>
+#include <QPushButton>
+#include <QSlider>
+#include <QTemporaryDir>
+
+namespace
+{
+template <typename T>
+T *child(QWidget &w, const char *name)
+{
+    auto c = dynamic_cast<T *>(w.findChild<QWidget *>(name));
+    REQUIRE(c);
+    return c;
+}
+bool until(const std::function<bool()> &done)
+{
+    QElapsedTimer t;
+    t.start();
+    while (!done() && t.elapsed() < 8000)
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+    return done();
+}
+} // namespace
+
+TEST_SUITE("knobs (#126)")
+{
+    TEST_CASE("found ones come as they're found; turning one turns all of its table, in the game and the recipe")
+    {
+        QTemporaryDir tmp;
+        FakeFunctions src;
+        src.clean.assign(0x1000, 0), src.now = src.clean;
+        auto put = [&](uint32_t at, std::initializer_list<uint8_t> bytes) {
+            std::copy(bytes.begin(), bytes.end(), src.clean.begin() + at);
+            src.now = src.clean;
+        };
+        put(0x100, { 0x80, 0x01 }), put(0x10A, { 0x80, 0xFE }), put(0x200, { 5 }), put(0x300, { 0xA9, 0x18 });
+        KnobsWindow w(src);
+        w.show();
+        auto script = tmp.path() + "/knobs.sh";
+        QFile out(script);
+        REQUIRE(out.open(QIODevice::WriteOnly));
+        out.write("#!/bin/sh\n" // <rom> <moment> --knobs <dir> --part k/n
+                  "test -f \"$2\" || exit 1\necho 'progress 1 100'\n"
+                  "case $6 in\n"
+                  "0/3) echo 'knob {\"at\":256,\"width\":2,\"value\":384,\"data\":true,\"speed\":true,\"score\":0.9,\"where\":\"$83:8100\"}'\n"
+                  "sleep 1; echo 'knob {\"at\":266,\"width\":2,\"value\":65152,\"data\":true,\"speed\":true,\"score\":0.9,\"where\":\"$83:810A\"}';;\n"
+                  "1/3) echo 'knob {\"at\":512,\"width\":1,\"value\":5,\"data\":true,\"speed\":false,\"score\":0.9,\"where\":\"$83:8200\"}';;\n"
+                  "2/3) echo 'knob {\"at\":769,\"width\":1,\"value\":24,\"data\":false,\"function\":752,\"speed\":true,\"score\":0.8,\"where\":\"$83:8300 LDA #$18\"}';;\n"
+                  "esac\necho 'progress 100 100'\necho 'done     all'\n");
+        out.close();
+        QFile::setPermissions(script, QFile::permissions(script) | QFileDevice::ExeOwner);
+        w.knobRunner()->setTool(script);
+        auto news = child<ui::StatusLine>(w, "news");
+        auto places = child<QCheckBox>(w, "places");
+        CHECK(places->isHidden());
+        CHECK(child<QLabel>(w, "none")->isVisible());
+        child<QPushButton>(w, "find")->click();
+        CHECK(child<QPushButton>(w, "find")->text() == "Stop");
+        auto rows = [&] {
+            std::vector<QSlider *> all;
+            for (auto r : w.findChildren<QWidget *>("knob_row"))
+                if (r->isVisible())
+                    all.push_back(r->findChild<QSlider *>());
+            std::sort(all.begin(), all.end(), [](auto a, auto b) { return a->accessibleName() < b->accessibleName(); });
+            return all;
+        };
+        REQUIRE(until([&] { return w.knobRunner()->found().size() == 3; }));
+        w.refresh();
+        REQUIRE(rows().size() == 2); // the place is behind its checkbox
+        CHECK(places->text().contains("the 1 that only say"));
+
+        // Turned before the other half of its table is found: that one comes along.
+        rows()[0]->setValue(4);
+        REQUIRE(src.turned_to.size() == 1);
+        REQUIRE(src.turned_to[0].size() == 1);
+        CHECK(src.turned_to[0][0].value == std::vector<uint8_t>{ 0x00, 0x03 });
+        REQUIRE(until([&] { return !w.knobRunner()->running(); }));
+        w.refresh();
+        CHECK(rows().size() == 2);
+        REQUIRE(src.turned_to.back().size() == 2);
+        CHECK(src.now[0x10B] == 0xFD); // twice as fast the other way
+        CHECK(news->text().contains("300 numbers tried: 2 speeds, 1 places"));
+        places->click();
+        CHECK(rows().size() == 3);
+        QApplication::processEvents();
+        CHECK(ui::audit(&w).isEmpty());
+
+        // In the code: its instruction goes along.
+        auto code = rows()[1];
+        CHECK(code->accessibleName().contains("LDA"));
+        code->setValue(-4);
+        CHECK(src.turned_to.back()[0].at == 0x300);
+        CHECK(src.now[0x301] == 0);
+        // Something else changed it: said, and where the slider was isn't claimed.
+        src.now[0x301] = 99;
+        w.refresh();
+        bool said = false;
+        for (auto l : w.findChildren<QLabel *>())
+            said |= l->text() == "changed by something else";
+        CHECK(said);
+        // Taken out elsewhere (Back to Normal): the slider goes back.
+        src.now = src.clean;
+        w.refresh();
+        CHECK(rows()[0]->value() == 0);
+        rows()[0]->setValue(2);
+        child<QPushButton>(w, "all_back")->click();
+        CHECK(src.now == src.clean);
+        src.turn_error = "another change there is in the way: put that back first";
+        rows()[0]->setValue(1);
+        CHECK(child<ui::StatusLine>(w, "message")->text().contains("in the way"));
+        src.turn_error.clear();
+
+        // Another game: they're not its.
+        src.game_key = "b";
+        w.refresh();
+        QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        CHECK(rows().empty());
+    }
+}

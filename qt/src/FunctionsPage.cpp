@@ -3,6 +3,7 @@
 #include "FunctionEditor.hpp"
 #include "StandInWindow.hpp"
 #include "WhatIfWindow.hpp"
+#include "KnobsWindow.hpp"
 #include "UiKit.hpp"
 
 #include <QCheckBox>
@@ -297,35 +298,47 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     filter_layout->addWidget(filter, 1);
     filter_layout->addWidget(show_filter);
     filter_layout->addWidget(count);
+    layout->addWidget(filter_row);
+    // What the app finds by itself, on a row of their own.
+    auto finders = new QWidget(this);
+    auto finders_layout = new QHBoxLayout(finders);
+    finders_layout->setContentsMargins(0, 0, 0, 0);
     // Every one tried ahead with it off (#106).
-    effects_button = new QPushButton(ui::icon("eye"), tr("What Do They Do?"), filter_row);
+    effects_button = new QPushButton(ui::icon("eye"), tr("What Do They Do?"), finders);
     effects_button->setObjectName("effects");
     effects_button->setAutoDefault(false);
     effects_button->setToolTip(tr("Plays the next seconds of the game unseen, once for each function that runs right "
                                   "now, with that one off, and shows what became of it. Ten seconds or so; the game plays "
                                   "on meanwhile and nothing in it changes. Do it where something is going on."));
-    filter_layout->addWidget(effects_button);
-    surprise_button = new QPushButton(ui::icon("bolt"), tr("Surprise Me"), filter_row);
+    finders_layout->addWidget(effects_button);
+    surprise_button = new QPushButton(ui::icon("bolt"), tr("Surprise Me"), finders);
     surprise_button->setObjectName("surprise");
     surprise_button->setAutoDefault(false);
     surprise_button->setToolTip(tr("Finds three lines of the running code that do something you can see or hear when they're changed, and that "
                                    "the game goes on with, by trying them unseen. Then it changes them: in your recipe and in the game. "
                                    "Again: others in their place."));
-    filter_layout->addWidget(surprise_button);
-    what_if_button = new QPushButton(ui::icon("eye"), tr("What If…"), filter_row);
+    finders_layout->addWidget(surprise_button);
+    what_if_button = new QPushButton(ui::icon("eye"), tr("What If…"), finders);
     what_if_button->setObjectName("what_if");
     what_if_button->setAutoDefault(false);
     what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code or data changed and each "
                                   "unlike the others. Pick one and it happens, then pick what happens on top of it."));
-    filter_layout->addWidget(what_if_button);
-    rot_button = new QPushButton(tr("Slow Rot"), filter_row);
+    finders_layout->addWidget(what_if_button);
+    knobs_button = new QPushButton(ui::icon("adjustments-horizontal"), tr("Knobs"), finders);
+    knobs_button->setObjectName("knobs");
+    knobs_button->setAutoDefault(false);
+    knobs_button->setToolTip(tr("Finds the numbers in the game that are speeds, gravity and the like, by turning each one up and down unseen, and gives you a "
+                                "slider for each"));
+    finders_layout->addWidget(knobs_button);
+    rot_button = new QPushButton(tr("Slow Rot"), finders);
     rot_button->setObjectName("rot");
     rot_button->setAutoDefault(false);
     rot_button->setToolTip(tr("Surprise Me that goes on: every so often one more line of the running code is changed, tried unseen first, on "
                               "top of those before. With ten in, the oldest is mended for each new one. The lines are in your recipe."));
     addRotMenu();
-    filter_layout->addWidget(rot_button);
-    layout->addWidget(filter_row);
+    finders_layout->addWidget(rot_button);
+    finders_layout->addStretch(1);
+    layout->addWidget(finders);
 
     table = new QTableWidget(0, Cols, this);
     table->setObjectName("functions");
@@ -557,6 +570,12 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
         }
         what_if->show();
         what_if->raise();
+    });
+    connect(knobs_button, &QPushButton::clicked, this, [this] {
+        if (!knobs)
+            knobs = new KnobsWindow(this->source, this); // kept: what it found is there again
+        knobs->show();
+        knobs->raise();
     });
     connect(skip_slider, &QSlider::valueChanged, this, &FunctionsPage::skipChanged);
     connect(keep_button, &QPushButton::clicked, this, &FunctionsPage::keepSelected);

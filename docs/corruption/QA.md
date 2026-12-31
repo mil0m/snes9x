@@ -1930,3 +1930,18 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] The same: it keeps what was there before.
 4. Corrupt, then load a saved state, and press **Keep What You Left**.
    - [ ] It's kept, and the message says that it couldn't be checked.
+
+## 130. The game's own knobs (#126)
+1. Play something where you walk, jump or shoot. In the last seconds, do all of it, both ways.
+2. Workshop, Functions, **Knobs**, **Find Knobs**, and go on playing.
+   - [ ] The line counts up, and knobs come as they're found. The game doesn't stutter.
+   - [ ] After about a minute it says how many speeds and places there are.
+3. Turn a speed to about twice as much.
+   - [ ] What moved goes faster at once. The Recipe page has the change, called *speed*.
+   - [ ] All the way to the left it goes the other way.
+4. **Back to Normal** in the panel, with the window open.
+   - [ ] The slider goes back to the middle by itself.
+5. Tick **Also show…** and turn a few places.
+   - [ ] Something on the screen comes apart.
+6. **All Back**.
+   - [ ] The game is as it was, and the changes are gone from the recipe.

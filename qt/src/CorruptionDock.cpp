@@ -27,6 +27,7 @@
 #include "SoundPage.hpp"
 #include "StandInWindow.hpp"
 #include "WhatIfWindow.hpp"
+#include "KnobsWindow.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "GifRunner.hpp"
@@ -227,6 +228,9 @@ struct SessionFunctions : FunctionSource
     WhatIfState whatIfs() override { return s.whatIfs(); }
     std::string pickWhatIf(size_t i) override { return s.pickWhatIf(i); }
     std::string undoWhatIf() override { return s.undoWhatIf(); }
+    std::string gameKey() override { return s.gameKey(); }
+    std::string justPlayed(const std::filesystem::path &file, JustPlayed &out) override { return s.justPlayed(file, out); }
+    std::string turnTo(const std::vector<Change> &changes) override { return s.turnTo(changes); }
     std::string rot(int seconds) override { return s.rot(seconds); }
     std::string mendRot(bool all) override { return s.mendRot(all); }
     std::string watchWrites(uint32_t first, uint32_t last) override { return s.watchWrites(first, last); }
@@ -1496,6 +1500,51 @@ void CorruptionDock::tour(const QString &dir)
         (*what_if)->setAttribute(Qt::WA_DeleteOnClose);
         (*what_if)->close();
         log(QString("what if: %1 in, looking %2").arg(CorruptionSession::get().whatIfs().in.size()).arg(CorruptionSession::get().whatIfs().looking));
+    });
+    // Knobs (#126): the search on what the tour just played, and one turned.
+    auto knobs = std::make_shared<QPointer<KnobsWindow>>();
+    auto knob_waits = std::make_shared<int>(0);
+    auto until_knobs = std::make_shared<std::function<void()>>();
+    *until_knobs = [=, this] {
+        if (*knobs && (*knobs)->knobRunner()->running() && ++*knob_waits < 200)
+            steps->insert(steps->begin(), *until_knobs);
+    };
+    steps->push_back([=, this] {
+        *knobs = new KnobsWindow(*function_source, workshop);
+        (*knobs)->show();
+        (*knobs)->findChild<QPushButton *>("find")->click();
+        looking_since->start();
+    });
+    steps->push_back(*until_knobs);
+    steps->push_back([=, this] {
+        auto w = knobs->data();
+        w->refresh();
+        if (auto places = w->findChild<QCheckBox *>("places"); places->isVisible() && w->knobRunner()->found().size() < 60)
+            places->setChecked(true);
+        log(QString("knobs, after %1 s: %2").arg(looking_since->elapsed() / 1000.0).arg(dynamic_cast<ui::StatusLine *>(w->findChild<QWidget *>("news"))->text()));
+        for (auto row : w->findChildren<QWidget *>("knob_row"))
+            if (row->isVisible())
+            {
+                row->findChild<QSlider *>()->setValue(4);
+                break;
+            }
+    });
+    steps->push_back([=, this] {
+        auto w = knobs->data();
+        shot(w, "17z-knobs");
+        for (auto &issue : ui::audit(w))
+            log("knobs audit: " + issue);
+        for (auto l : w->findChildren<QLabel *>())
+            if (l->isVisible() && l->text().contains("→"))
+                log("knobs: turned " + l->text());
+        w->findChild<QPushButton *>("all_back")->click();
+    });
+    steps->push_back([=, this] {
+        auto w = knobs->data();
+        w->refresh();
+        log(QString("knobs: all back, %1").arg(w->findChild<QPushButton *>("all_back")->isEnabled() ? "BUT ONE IS STILL TURNED" : "none turned"));
+        w->setAttribute(Qt::WA_DeleteOnClose);
+        w->close();
     });
     // What the bytes do (#114): the first 8 KB, then one of those that show.
     auto bytes_looks = std::make_shared<int>(0);

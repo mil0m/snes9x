@@ -317,6 +317,9 @@ class CorruptionSession
     void stopWhatIf();
     WhatIfState whatIfs();
     std::string pickWhatIf(size_t i);
+    std::string gameKey();
+    std::string justPlayed(const std::filesystem::path &file, JustPlayed &out); // #126
+    std::string turnTo(const std::vector<corrupt::Change> &changes);
     std::string undoWhatIf();
     std::string rot(int seconds); // one more line every so often (#113); 0: stops
     std::string mendRot(bool all);

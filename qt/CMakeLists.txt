@@ -184,6 +184,8 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/WritersWindow.cpp
     src/StandInWindow.cpp
     src/WhatIfWindow.cpp
+    src/KnobRunner.cpp
+    src/KnobsWindow.cpp
     src/ButtonsBar.cpp
     src/Cockpit.cpp
     src/StrengthMapDialog.cpp

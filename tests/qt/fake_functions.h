@@ -2,6 +2,7 @@
 // A stand-in for the running game, for the Functions window and Change It… tests.
 #include "FunctionSource.hpp"
 
+#include <fstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -139,6 +140,24 @@ struct FakeFunctions : FunctionSource
         surprise_now.rotted = all ? 0 : surprise_now.rotted - 1;
         surprise_now.rot = all ? 0 : surprise_now.rot;
         return {};
+    }
+    std::vector<std::vector<Change>> turned_to; // #126
+    std::string game_key = "a", turn_error;
+    std::string gameKey() override { return game_key; }
+    std::string justPlayed(const std::filesystem::path &file, JustPlayed &out) override
+    {
+        std::ofstream(file) << "moment";
+        out = { game_key, "/tmp/a.sfc", {}, "mikael" };
+        return {};
+    }
+    std::string turnTo(const std::vector<Change> &changes) override
+    {
+        turned_to.push_back(changes);
+        if (turn_error.empty())
+            for (auto &c : changes)
+                for (size_t i = 0; i < c.value.size(); i++)
+                    now[c.at + i] = c.value[i];
+        return turn_error;
     }
     WhatIfState what_if; // #117
     std::vector<size_t> what_if_picked;

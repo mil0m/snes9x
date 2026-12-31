@@ -1178,6 +1178,23 @@ lines seen so far, so only what writes the value from then on shows up.
 
 In Pocky & Rocky it led from the clock to two numbers, and now the time runs upwards.
 
+## The game's own knobs
+
+A game is full of numbers. Most are addresses, pictures and flags, and changing one breaks something. But some are *how fast you walk*, *how hard you
+fall*, *how far a shot goes*. The app can find those.
+
+1. Do something where a lot moves: walk both ways, jump, shoot.
+2. Workshop, **Functions**, **Knobs**, and press **Find Knobs**. Play on; it takes about a minute, and they come as they're found.
+3. Turn one. It counts at once, in the game and in your recipe.
+
+The app plays your last eight seconds again, unseen, with one number a little lower and a little higher at a time. Where things go a little less far one
+way and a little further the other, it's a knob. The three pictures show the same instant with it turned down, as it is, and turned up.
+
+The marks on a slider are *none at all*, *the game's own*, *twice* and *three times* as much. All the way to the left is the other way round: walk left and
+you go right. Numbers that belong together, such as the speeds for left and right, turn as one.
+
+**Also show the … that only say where a piece is drawn** adds the places: a head, a shadow, a letter. Turn a few and a character comes apart.
+
 ## Changing how a function works
 
 Turning gravity off is one thing; changing it is more fun. Select a function and **Change

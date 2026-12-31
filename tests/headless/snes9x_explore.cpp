@@ -33,6 +33,7 @@
 #include "corrupt/stand_in.h"
 #include "corrupt/effect_probe.h"
 #include "corrupt/exact_recipe.h"
+#include "corrupt/knobs.h"
 #include "corrupt/what_if.h"
 #include "corrupt/calls.h"
 #include "corrupt/cause.h"
@@ -311,6 +312,36 @@ int gif(const Moment &m, const fs::path &file, bool beside, size_t limit)
     return 0;
 }
 
+// The moment's last frames as a moment of their own: played up to there.
+std::optional<Moment> last_of(const Moment &m, uint32_t frames)
+{
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    Moment out = m;
+    size_t before = m.frames.size() - frames;
+    S9xCorruptFrameHook = &frame_hook;
+    core_access.begin_unseen();
+    bool ok = player.start(m, core_access, memory, clean);
+    for (size_t f = 0; ok && f < before; f++)
+    {
+        ok = player.before_frame(core_access, memory);
+        core_access.run_unseen_frame(false);
+    }
+    if (ok)
+    {
+        out.state = core_access.save_state();
+        out.rom.clear();
+        for (uint32_t i = 0; i < clean.size(); i++)
+            if (uint8_t v = memory.read(Target::ROM, i); v != clean[i])
+                out.rom.push_back({ i, v });
+        out.frames.erase(out.frames.begin(), out.frames.begin() + std::ptrdiff_t(before));
+    }
+    player.stop();
+    core_access.end_unseen();
+    S9xCorruptFrameHook = nullptr;
+    rom.restore_clean();
+    return ok ? std::optional(std::move(out)) : std::nullopt;
+}
+
 // Six pictures across a kept moment, the first and the last frame's among them (#122).
 int strip(const Moment &m, const fs::path &file)
 {
@@ -369,7 +400,8 @@ int main(int argc, char **argv)
         return 2;
     }
     bool gif_beside = false;
-    std::string gif_file, strip_file, grow_file, again_dir;
+    int part = 0, parts = 1;
+    std::string gif_file, strip_file, grow_file, again_dir, knobs_dir;
     std::string library_root, out_dir, why_dir, user = user_name();
     long variants = -1;
     double minutes = 0;
@@ -385,6 +417,16 @@ int main(int argc, char **argv)
             gif_file = value, gif_beside = flag == "--gif-beside";
         else if (flag == "--again")
             again_dir = value;
+        else if (flag == "--part") // K/N: every Nth number from the Kth on (--knobs)
+        {
+            if (sscanf(value.c_str(), "%d/%d", &part, &parts) != 2 || parts < 1 || part < 0 || part >= parts)
+            {
+                fprintf(stderr, "--part is like 0/3\n");
+                return 2;
+            }
+        }
+        else if (flag == "--knobs")
+            knobs_dir = value;
         else if (flag == "--grow")
             grow_file = value;
         else if (flag == "--strip")
@@ -414,7 +456,7 @@ int main(int argc, char **argv)
     if (variants < 0 && minutes <= 0)
         variants = 300;
     bool game_folder = std::string(argv[2]) == "--game-folder";
-    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && strip_file.empty() && again_dir.empty() && !game_folder)
+    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && strip_file.empty() && again_dir.empty() && knobs_dir.empty() && !game_folder)
     {
         fprintf(stderr, "say where it goes: --library DIR or --out DIR\n");
         return 2;
@@ -455,6 +497,15 @@ int main(int argc, char **argv)
         return strip(*moment, strip_file);
     if (!why_dir.empty())
         return why(*moment, why_dir, library_root, game, user);
+    if (!knobs_dir.empty() && getenv("SNES9X_KNOBS_CLEAN")) // for measuring: the game without what was done to it
+        moment = only_units(*moment, {});
+    if (!knobs_dir.empty() && seconds * 60 + 1 < double(moment->frames.size())) // the last of it: what you just did
+        moment = last_of(*moment, uint32_t(seconds * 60));
+    if (!moment)
+    {
+        fprintf(stderr, "the moment doesn't play\n");
+        return 1;
+    }
     uint32_t window = uint32_t(std::min<double>(moment->frames.size(), std::max(2.0, seconds) * 60));
     if (window < 120)
     {
@@ -667,6 +718,209 @@ int main(int argc, char **argv)
             trace.calls[entry] = uint32_t(n);
         return run;
     };
+
+    // --knobs DIR: which of its numbers are knobs (#126). Each found is written as it's found: a line, and three pictures.
+    if (!knobs_dir.empty())
+    {
+        tracer.stop();
+        const bool all = getenv("SNES9X_KNOBS_ALL") != nullptr; // for measuring: say what every number did
+        // The moment as it was, changes and all, so what's found is a knob in the game as it's played.
+        Moment base_play = *moment;
+        base_play.frames.resize(window);
+        base_play.after.clear();
+        if (getenv("SNES9X_KNOBS_WALK")) // for measuring: someone who walks around and presses the buttons
+            for (uint32_t f = 0; f < window; f++)
+            {
+                static const uint16_t way[] = { 0x0100, 0x0400, 0x0200, 0x0800 }; // right, down, left, up
+                static const uint16_t button[] = { 0x8000, 0x0080, 0x4000, 0x0040 }; // B, A, Y, X
+                base_play.frames[f].pads = {};
+                base_play.frames[f].pads[0] = uint16_t(way[f / 75 % 4] | (f % 40 < 12 ? button[f / 40 % 4] : 0));
+            }
+        if (auto set = getenv("SNES9X_KNOBS_SET")) // for films: the moment with these turned, "hex offset:width:steps,..."
+        {
+            std::map<uint32_t, uint8_t> put(base_play.rom.begin(), base_play.rom.end());
+            std::istringstream words(set);
+            for (std::string w; std::getline(words, w, ',');)
+            {
+                unsigned at = 0;
+                int width = 1, steps = 0;
+                if (sscanf(w.c_str(), "%x:%d:%d", &at, &width, &steps) != 3 || at + 2 > size)
+                    continue;
+                uint32_t v = turned(clean[at] | (width == 2 ? clean[at + 1] << 8 : 0), width, steps);
+                for (int b = 0; b < width; b++)
+                    put[at + uint32_t(b)] = uint8_t(v >> (8 * b));
+            }
+            base_play.rom.assign(put.begin(), put.end());
+            return write_file(knobs_dir, encode_moment(base_play)) ? 0 : 1;
+        }
+        std::vector<uint8_t> changed(size, 0);
+        for (auto [at, value] : base_play.rom)
+            changed[at] = value != clean[at];
+        for (auto &f : base_play.frames)
+            for (auto *writes : { &f.before, &f.during })
+                for (auto &w : *writes)
+                    if (w.target == Target::ROM && w.offset < size)
+                        changed[w.offset] = 1;
+
+        const size_t uncut = kKnobFrames + 2;
+        SpriteRun base;
+        std::vector<uint8_t> used(size, 0);
+        bool halted = false;
+        std::function<void()> half_second;
+        // One run with a number turned, or without. It ends when enough is seen, and draws one frame when asked.
+        auto play = [&](const Knob *k, uint32_t value, std::optional<uint32_t> draw, Picture *picture) {
+            SpriteRun run;
+            Moment m = base_play;
+            for (int b = 0; k && b < k->width; b++)
+            {
+                std::pair<uint32_t, uint8_t> put{ k->at + uint32_t(b), uint8_t(value >> (8 * b)) };
+                m.rom.insert(std::lower_bound(m.rom.begin(), m.rom.end(), put), put);
+            }
+            halted = false;
+            size_t differs = SIZE_MAX;
+            core_access.begin_unseen();
+            if (player.start(std::move(m), core_access, memory, clean))
+                for (uint32_t f = 0; player.before_frame(core_access, memory); f++)
+                {
+                    core_access.run_unseen_frame(draw && f + 2 >= *draw);
+                    if (draw && f == *draw)
+                    {
+                        core_access.picture(*picture, false);
+                        break;
+                    }
+                    std::array<uint8_t, 544> oam;
+                    for (uint32_t i = 0; i < oam.size(); i++)
+                        oam[i] = memory.read(Target::OAM, i);
+                    run.push_back(sprite_frame(oam));
+                    if (half_second && f % 30 == 29)
+                        half_second();
+                    if (core_access.sample().cpu_halted)
+                    {
+                        halted = true;
+                        break;
+                    }
+                    if (k && differs == SIZE_MAX && f < base.size() && differ(base[f], run[f]))
+                        differs = f;
+                    if (differs != SIZE_MAX && f >= differs + uncut)
+                        break;
+                }
+            player.stop();
+            core_access.end_unseen();
+            return run;
+        };
+        // In how many half seconds each byte is used: a speed again and again, a picture being unpacked once.
+        std::vector<uint8_t> often(size, 0);
+        auto count_use = [&] {
+            for (size_t i = 0; i < size; i++)
+                if (used[i])
+                    often[i]++, used[i] = 0;
+        };
+        core_access.watch_rom_use(used);
+        half_second = count_use;
+        base = play(nullptr, 0, {}, nullptr);
+        half_second = nullptr;
+        count_use();
+        core_access.watch_rom_use({});
+        if (halted || base.size() < window)
+        {
+            fprintf(stderr, "the moment doesn't play to its end\n");
+            return 1;
+        }
+
+        std::vector<Knob> numbers;
+        std::set<uint32_t> had;
+        auto at_text = [&](uint32_t o) {
+            char text[16];
+            auto cpu = where.cpu_address(o).value_or(o);
+            snprintf(text, sizeof text, "$%02X:%04X", unsigned(cpu >> 16), unsigned(cpu & 0xFFFF));
+            return std::string(text);
+        };
+        auto free = [&](uint32_t at) { return at < size && !changed[at] && !rom.locked_mask().is_hot(Target::ROM, at); };
+        for (auto &[entry, body] : bodies)
+            for (auto &o : change_options(body, clean, all_flags, where))
+                if (o.kind == ChangeKind::Number && often[o.at] && free(o.at) && free(o.at + 1) && free(o.at + uint32_t(o.width)) && had.insert(o.at).second)
+                    numbers.push_back({ .at = o.at + 1, .width = o.width, .value = o.value, .function = entry, .where = at_text(o.at) + " " + o.text });
+        size_t in_code = numbers.size();
+        for (uint32_t at : data_bytes(all_flags, [&](uint32_t at) { return often[at] && free(at); }))
+            numbers.push_back({ .at = at, .value = clean[at], .data = true, .where = at_text(at) });
+        size_t in_all = numbers.size();
+        Rng dice(20261231); // the same for every part of the search (--part), so they share it out
+        for (size_t i = numbers.size(); i > 1; i--)
+            std::swap(numbers[i - 1], numbers[size_t(dice.range(0, int64_t(i) - 1))]);
+        auto uses = [&](const Knob &k) { return k.data ? int(often[k.at]) : 256; }; // the code's first, there are few
+        std::stable_sort(numbers.begin(), numbers.end(), [&](const Knob &a, const Knob &b) { return uses(a) > uses(b); });
+        size_t first = size_t(std::count_if(numbers.begin(), numbers.end(), [&](const Knob &k) { return uses(k) > 1; }));
+        std::vector<Knob> mine;
+        for (size_t i = size_t(part); i < numbers.size(); i += size_t(parts))
+            mine.push_back(std::move(numbers[i]));
+        printf("numbers  %zu in the code, %zu in data, %zu of them read once, %zu to try here\n", in_code, in_all - in_code, in_all - first, mine.size());
+        std::error_code ec;
+        fs::create_directories(knobs_dir, ec);
+
+        size_t tried = 0, moves = 0, knobs = 0;
+        auto t0 = std::chrono::steady_clock::now();
+        for (auto &k : mine)
+        {
+            double spent = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            if (stop_asked || (variants >= 0 && long(tried) >= variants) || (minutes > 0 && spent > minutes * 60))
+                break;
+            if (tried++ % 10 == 0)
+                printf("progress %zu %zu\n", tried, mine.size());
+            auto run = [&](uint32_t value) { return play(&k, value, {}, nullptr); };
+            // Its next byte is its high one when a step there goes the same way, much further.
+            auto s = knob_steps(k.value, k.width);
+            auto more = run(s.more);
+            if (halted || first_difference(base, more) >= base.size())
+                continue;
+            auto less = run(s.less);
+            if (halted)
+                continue;
+            moves++;
+            if (measure_knob(base, less, more, less, more).opposite < 0.2)
+                continue;
+            if (k.data && free(k.at + 1) && often[k.at + 1])
+            {
+                Knob wide = k;
+                wide.width = 2, wide.value = clean[k.at] | clean[k.at + 1] << 8;
+                auto up = play(&wide, (wide.value + 0x100) & 0xFFFF, {}, nullptr);
+                bool lost = halted;
+                auto m = measure_knob(base, less, more, less, up, 24); // a whole pixel a frame more is soon out of sight
+                // more goes the same way in both; the wide step has to go it too, and further than a byte's step
+                if (!lost && m.up_onward > 0.6 && m.up_further > 1.5)
+                {
+                    k = wide;
+                    s = knob_steps(k.value, k.width);
+                    more = run(s.more), less = run(s.less);
+                }
+            }
+            auto much_less = run(s.much_less);
+            bool lost = halted;
+            auto much_more = run(s.much_more);
+            lost |= halted;
+            auto m = measure_knob(base, less, more, much_less, much_more);
+            if (all)
+                printf("number   %s v %d onset %zu opposite %.2f onward %.2f further %.1f intact %.2f px %.1f grows %.1f score %.2f\n", k.where.c_str(), signed_value(k.value, k.width), m.onset, m.opposite, m.onward, m.further, m.intact, m.pixels, m.grows, m.score());
+            if (lost || m.score() < 0.5)
+                continue;
+            knobs++;
+            k.score = m.score(), k.pixels = m.pixels, k.speed = m.grows >= kAddsUp;
+            // The frame where the two ends are furthest apart.
+            uint32_t at = uint32_t(furthest_apart(much_less, much_more, m.onset));
+            std::vector<Picture> three(3);
+            play(&k, s.much_less, at, &three[0]);
+            play(nullptr, 0, at, &three[1]);
+            play(&k, s.much_more, at, &three[2]);
+            char name[32];
+            snprintf(name, sizeof name, "%06X.png", k.at);
+            if (std::none_of(three.begin(), three.end(), [](const Picture &p) { return p.empty(); }) &&
+                headless::write_png((fs::path(knobs_dir) / name).string(), headless::strip_of(three)))
+                k.picture = name;
+            printf("knob %s\n", encode_knob(k).c_str());
+        }
+        printf("done     %zu of %zu tried, %zu move something, %zu knobs, %.0f s\n", tried, mine.size(), moves, knobs,
+               std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
+        return 0;
+    }
 
     // --again DIR: does a kept find do it again (#124)? Each candidate of an exploration from this moment: its own
     // run, its recipe played afresh, and what it had changed in the ROM by the end put in from the start.

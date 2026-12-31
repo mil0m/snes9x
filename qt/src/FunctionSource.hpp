@@ -11,12 +11,21 @@
 #include "TriggerChoices.hpp"
 
 #include <cstdint>
+#include <filesystem>
 #include <utility>
 
 #include <memory>
 #include <optional>
 #include <string>
 #include <vector>
+
+// The last seconds of the game, written to a file, and what else a search in them needs (#126).
+struct JustPlayed
+{
+    std::string game; // FunctionSource::gameKey()
+    std::filesystem::path rom, library;
+    std::string user;
+};
 
 // One function the call graph knows (#26), as the Functions window shows it (#34).
 struct FunctionRow
@@ -195,6 +204,10 @@ struct FunctionSource
     // That picture's change goes into the game and the recipe, and a new gallery begins on top of it; or the last one goes out again.
     virtual std::string pickWhatIf(size_t /*i*/) { return "there's no game here"; }
     virtual std::string undoWhatIf() { return "there's nothing to take back"; }
+    virtual std::string gameKey() { return {}; } // which game is loaded; empty: none
+    virtual std::string justPlayed(const std::filesystem::path & /*file*/, JustPlayed & /*out*/) { return "there's no game here"; }
+    // These numbers in the game and the recipe to these values, or out of both where the value is the clean one (#126). Error or empty.
+    virtual std::string turnTo(const std::vector<corrupt::Change> & /*changes*/) { return "there's no game here"; }
     // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.
     virtual std::string watchWrites(uint32_t /*first*/, uint32_t /*last*/) { return "it can't be watched here"; }
     virtual void stopWatchingWrites() {}

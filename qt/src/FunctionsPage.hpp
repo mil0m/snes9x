@@ -106,6 +106,8 @@ class FunctionsPage : public QWidget
     QPushButton *effects_button; // #106
     QPushButton *surprise_button; // #109
     QPushButton *what_if_button;  // #117
+    QPushButton *knobs_button;    // #126
+    QPointer<QDialog> knobs;
     QPointer<QDialog> what_if;
     QPushButton *rot_button;      // #113
     std::vector<std::pair<int, QAction *>> rot_paces; // seconds

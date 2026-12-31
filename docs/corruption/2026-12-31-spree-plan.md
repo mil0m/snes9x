@@ -417,6 +417,37 @@ history starts again at every jump.
 In the tour on Goof Troop: 20 s left behind, kept after Back to Normal, and they play back exactly. A rollback by the crash guard or
 by a crash watch isn't offered: what it threw away ends in a crash.
 
+## #126 The game's own knobs
+
+Most ways to corrupt a game break something. But among its numbers are its speeds, its gravity and where things are drawn, and turning one of those *bends*
+the game. Which are they? Nothing in the code says so, but trying does:
+
+- **A knob turned down and up a little moves things opposite ways, and turned further, further the same way.** An index, an address or a flag does nothing of
+  the kind: any other value is something else altogether.
+- What moves is read off the sprite table, frame by frame. A speed adds up over the frames; a place is off by the same distance at once.
+- It's tried on **the last eight seconds you played**, with your buttons, because a number only shows when it's used. The recorder of kept moments has them.
+- Each found one gets a slider: the other way round, none at all, the game's own, up to four times as much. It's an ordinary change in the recipe.
+- A table's equal numbers turn as one, whichever sign: Goof Troop walks right by `$0180` and left by `$FE80`.
+
+### How it went
+
+Better than I thought: the measure is nearly yes or no. On scenes with someone walking around and pressing buttons, three processes, about a minute a game:
+
+| Game | Numbers tried | Move something | Knobs | Of them speeds |
+|---|---|---|---|---|
+| Goof Troop | 1246 | 455 | 53 | 4: walking, each way, and a fish |
+| Zelda | 961 | 257 | 60 | 1: how fast Link walks |
+| Pocky & Rocky | 1286 | 332 | 36 | 10: walking, sliding, shots, and a drift where there was none |
+| FF6, a dialogue | 1077 | 105 | 5 | 0 |
+| Lufia, a menu opening | 3024 | 856 | 5 | 0 |
+| FE4, a map standing still | 3237 | 156 | 0 | 0 |
+
+- The first version said a speed is what's further off *at the end*, and threw Link's speed away: he walks into a wall. It asks now whether things get further
+  apart than they begin.
+- Data read once is a picture being unpacked: 57,000 bytes on FE4. What's read in most half seconds goes first, and the app stops after three minutes.
+- Sixteen-bit numbers in tables are told by turning the high byte too: it goes the same way, much further.
+- Only what sprites show is found. A timer, a scroll or a count of lives isn't.
+
 ## Review of #118 to #124
 
 Ten findings, nine of them about what can go wrong with #124's recipes and with files from others. All real, all fixed:
