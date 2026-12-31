@@ -98,6 +98,10 @@
   [
    "21:48",
    "21:48 The show: the explorer's finds play one after another, G and N rate them, any button on the pad takes over."
+  ],
+  [
+   "22:24",
+   "22:24 the jump sounds like the door: a game's own sounds change places. And a review of the last five pieces found eight faults, all fixed"
   ]
  ],
  "entries": [
@@ -736,6 +740,32 @@
    "body": "## How you use it\n\nWorkshop, **Explored**, **Watch the Show…**. Then lean back.\n\n- **G**: good find. **N**: not a find, and on to the next.\n- **Press a button on the pad and the game is yours**, still broken the way that find broke it. **Go On** carries on with the show.\n- **Keep as Recipe** if you want to play it yourself later.\n\nNothing kept or explored yet? Play for ten seconds and open it. It uses those seconds, and the first find comes after a minute or two.\n\n## Why\n\nThe explorer finds more than anybody looks at. It's a list you have to click through, one by one, so we have no ratings to learn from yet. Ratings are what would teach it what you two like. Now that's one key while you watch.\n\n## Good to know\n\n- With three or fewer left it looks for more by itself, using one processor core, for as long as the window is open. You can turn that off.\n- The films here were put together from finds the explorer had made earlier today.\n- I also closed a big hole on the Explored page, between the list and its pictures.",
    "ask": "Should it also show finds from your other games, or only from the one you have open?",
    "at": "21:48"
+  },
+  {
+   "id": "sounds",
+   "kind": "ram",
+   "state": "works",
+   "title": "The jump sounds like the door",
+   "say": "The game's own sounds change places. Turn your sound on.",
+   "videos": [
+    [
+     "sounds-goof.mp4",
+     "Goof Troop: seven seconds as they are, then the same seven with the sounds mixed up"
+    ],
+    [
+     "sounds-pocky.mp4",
+     "Pocky & Rocky, the same way"
+    ]
+   ],
+   "shots": [
+    [
+     "sounds-page.png",
+     "The Sound page after Mix Up. The lines come as the game asks for sounds"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **Sound**, further down: **Which sound plays for which**. Play for a minute so the list fills, then press **Mix Up**. Or pick what plays for each one yourself. The line of the sound that plays right now is bold, so jump and see which one it is.\n\nThe recipe keeps it, and so do kept moments.\n\n## How it works\n\nA game asks its sound chip for sounds by number. We hand the chip another number, one the game has used itself. When the chip says the number back, the game gets its own, so it never notices.\n\n## Does it break the game?\n\nNo. 48 mixes on six games, two minutes each: every one went on to exactly the same last picture as without.\n\n## Good to know\n\n- I can't hear. I compared what comes out with the clean run, and it's different in 29 to 74% of the time on Goof Troop, Pocky, Zelda and Fire Emblem. **Whether it's funny is yours to say.**\n- Some mixes stop the music, because a tune's number went to a sound effect. Press Mix Up again.\n- In the seconds I tried, FF6 and Lufia II sounded the same: the app had learned only a few of their sounds.",
+   "ask": "Should sounds that turn up later join the mix by themselves? Now they play as they are until you press Mix Up again.",
+   "at": "22:24"
   }
  ]
 }
