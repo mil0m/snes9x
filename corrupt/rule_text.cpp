@@ -223,6 +223,8 @@ std::string describe_trigger(const Trigger &t)
     }
     case TriggerType::Hotkey: text = "button " + std::to_string(t.hotkey); break;
     case TriggerType::AtLoad: text = "once at load"; break;
+    case TriggerType::TurnsTrue: text = "when " + t.turns + " turns true"; break;
+    case TriggerType::TurnsFalse: text = "when " + t.turns + " turns false"; break;
     }
     if (t.window)
         text += ", frames " + std::to_string(t.window->start) + "-" + std::to_string(t.window->end);

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace corrupt
 {
@@ -388,6 +389,7 @@ void Engine::restart()
     held_firings.clear();
     held_bytes.clear();
     left_put_backs.clear();
+    before = {};
     rom_extent.clear();
     land_through = 0;
     code_writes = CodeWrites::Land; // whoever holds them says so before the run's first frame
@@ -878,6 +880,7 @@ EngineTimeline Engine::fork() const
     t.held_bytes = held_bytes;
     t.land_through = land_through;
     t.left_put_backs = left_put_backs;
+    t.before = before;
     return t;
 }
 
@@ -899,6 +902,7 @@ void Engine::swap_timeline(EngineTimeline &t)
     std::swap(held_bytes, t.held_bytes);
     std::swap(land_through, t.land_through);
     std::swap(left_put_backs, t.left_put_backs);
+    std::swap(before, t.before);
     std::swap(rom_extent, t.rom_extent);
 }
 
@@ -919,6 +923,7 @@ void Engine::on_frame(MemoryAccess &real)
     for (auto &name : named_triggers())
         if (auto it = memory_triggers.find(name); it != memory_triggers.end())
             triggers_now[name] = trigger_true(it->second, real);
+    auto triggers_were = std::exchange(before.triggers, triggers_now);
     step_strength_maps(triggers_now);
     uint16_t hotkeys = pending_hotkeys;
     pending_hotkeys = 0;
@@ -1059,7 +1064,7 @@ void Engine::on_frame(MemoryAccess &real)
             continue;
         if (frame <= mutes[i])
             continue;
-        if (!gate_open(rule.when, triggers_now))
+        if (!gate_open(rule.when, triggers_now, triggers_were))
             continue;
         bool code = is_code_memory(rule.range.target);
         if (code && code_writes == CodeWrites::Drop)
@@ -1315,7 +1320,7 @@ void Engine::drop_vetoes_through(uint64_t at)
 
 EngineSnapshot Engine::snapshot() const
 {
-    return { frame, ids, runtimes, held_firings, land_through, left_put_backs };
+    return { frame, ids, runtimes, held_firings, land_through, left_put_backs, before };
 }
 
 void Engine::restore(const EngineSnapshot &snap)
@@ -1326,6 +1331,7 @@ void Engine::restore(const EngineSnapshot &snap)
     land_through = snap.land_through;
     rebuild_held_bytes();
     left_put_backs = snap.left_put_backs;
+    before = snap.before;
     for (size_t j = 0; j < snap.rule_ids.size() && j < snap.runtimes.size(); j++)
         if (!index_of(snap.rule_ids[j])) // edited or removed since
             leave_put_backs(snap.runtimes[j]);
@@ -1401,14 +1407,17 @@ void Engine::set_rule_strength_reset(size_t index, int reset)
         current.rules[index].strength_reset = std::clamp(reset, -1, 100);
 }
 
-bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &now) const
+bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &now, const std::map<std::string, bool> &was)
 {
-    if (when.only_while.empty())
+    if (when.named().empty())
         return true;
-    auto it = now.find(when.only_while);
+    auto it = now.find(when.named());
     if (it == now.end())
         return false; // a trigger the game doesn't have: never, whichever way it is asked
-    return it->second != when.only_while_not;
+    if (!when.on_turn())
+        return it->second != when.only_while_not;
+    auto then = was.find(when.turns);
+    return then != was.end() && then->second != it->second && it->second == (when.type == TriggerType::TurnsTrue);
 }
 
 std::vector<std::string> Engine::named_triggers() const
@@ -1420,7 +1429,7 @@ std::vector<std::string> Engine::named_triggers() const
     };
     for (auto &rule : current.rules)
     {
-        add(rule.when.only_while);
+        add(rule.when.named());
         for (auto &e : rule.strength_map)
             add(e.input.trigger);
     }

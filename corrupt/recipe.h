@@ -70,7 +70,7 @@ inline bool uses_trigger(const Recipe &recipe, const std::string &name)
 {
     for (auto &rule : recipe.rules)
     {
-        if (rule.when.only_while == name)
+        if (!name.empty() && rule.when.named() == name)
             return true;
         for (auto &e : rule.strength_map)
             if (e.input.trigger == name)
@@ -85,6 +85,8 @@ inline void rename_trigger_in(Recipe &recipe, const std::string &from, const std
     {
         if (rule.when.only_while == from)
             rule.when.only_while = to;
+        if (rule.when.turns == from)
+            rule.when.turns = to;
         for (auto &e : rule.strength_map)
             if (e.input.trigger == from)
                 e.input.trigger = to;

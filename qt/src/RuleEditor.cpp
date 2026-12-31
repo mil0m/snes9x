@@ -76,7 +76,8 @@ constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpTy
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                             OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
-                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::AtLoad };
+                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::AtLoad,
+                                      TriggerType::TurnsTrue }; // TurnsFalse is picked on its page
 
 QString qs(const std::string &s)
 {
@@ -259,6 +260,8 @@ QString trigger_label(TriggerType t)
     case TriggerType::OnceAtFrame: return QObject::tr("Once, at a frame");
     case TriggerType::Hotkey: return QObject::tr("When I press a button");
     case TriggerType::AtLoad: return QObject::tr("Once, when the run starts (classic ROM)");
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse: return QObject::tr("Once, each time a trigger turns true or false");
     }
     return {};
 }
@@ -1196,7 +1199,8 @@ void RuleEditor::buildForm()
                                tr("Each frame it fires with this chance: irregular, now and then"),
                                tr("Fires once, at one frame of the run"),
                                tr("Fires each time you press a button in the panel or on the remote page"),
-                               tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed.") });
+                               tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed."),
+                               tr("Fires once each time one of the game's triggers turns true (or false): once a jump, once a hit") });
     when_combo->setToolTip(tr("When the rule fires. 60 frames are about a second"));
     when->addLayout(ui::row(when_combo));
     when_pages = new PageStack(when_box);
@@ -1231,6 +1235,11 @@ void RuleEditor::buildForm()
                                       "resetting the game is unticked."),
                                    when_box);
     when_page({}, at_load_note);
+    turns_combo = combo(when_box, "turns");
+    turns_combo->setToolTip(tr("Fires once in the frame this memory trigger turns true (or false): once a jump, not every "
+                               "frame in the air. Triggers are made on the Workshop's Triggers page, or on Find for a "
+                               "place you don't know yet."));
+    when_page(tr("Trigger"), turns_combo);
 
     auto window_row = new QHBoxLayout;
     window_enabled = new QCheckBox(tr("Only from frame"), when_box);
@@ -1254,7 +1263,7 @@ void RuleEditor::buildForm()
     while_row->addWidget(while_label);
     while_row->addWidget(while_combo, 1);
     when->addLayout(while_row);
-    fillTriggers({});
+    fillTriggers({}, {});
     auto frames_hint = hint_label(tr("Frames count from turning the recipe on; 60 is about a second."), when_box);
     window_enabled->setToolTip(tr("Only fire between these two frames of the run"));
     window_start->setToolTip(tr("The first frame it may fire at"));
@@ -1610,7 +1619,7 @@ void RuleEditor::load(const Rule &r)
     }
 
     const Trigger &t = r.when;
-    select(when_combo, trigger_name(t.type));
+    select(when_combo, trigger_name(t.on_turn() ? TriggerType::TurnsTrue : t.type));
     every_frames->setValue(int(std::min<uint64_t>(t.every, INT_MAX)));
     chance->setValue(t.chance * 100.0);
     once_frame->setValue(int(std::min<uint64_t>(t.frame, INT_MAX)));
@@ -1618,7 +1627,8 @@ void RuleEditor::load(const Rule &r)
     window_enabled->setChecked(t.window.has_value());
     window_start->setValue(t.window ? int(std::min<uint64_t>(t.window->start, INT_MAX)) : 0);
     window_end->setValue(t.window ? int(std::min<uint64_t>(t.window->end, INT_MAX)) : 3600);
-    fillTriggers(t);
+    auto key = [](const std::string &name, bool negated) { return name.empty() ? QString() : (negated ? "!" : "") + qs(name); };
+    fillTriggers(key(t.only_while, t.only_while_not), key(t.turns, t.type == TriggerType::TurnsFalse));
 
     for (auto [k, check] : kind_checks)
         check->setChecked(r.behaviour & kind_bit(k));
@@ -1662,46 +1672,55 @@ void RuleEditor::selectBits(uint8_t bits)
     bits_combo->setCurrentIndex(i);
 }
 
-// "Only while": always, then each of the game's triggers, true and not. A trigger the rule
-// names that the game doesn't have stays listed, saying so. Data: the name, "!" before it for not.
-void RuleEditor::fillTriggers(const Trigger &chosen)
+// The two places a rule names a memory trigger, "Only while" and "each time it turns": each of
+// the game's triggers, true and not. One the rule names that the game doesn't have stays listed,
+// saying so. Data: the name, "!" before it for not.
+void RuleEditor::fillTriggers(const QString &gate, const QString &turning)
 {
-    QSignalBlocker quiet(while_combo);
+    auto fill = [this](QComboBox *box, const QString &chosen, const QString &yes, const QString &no, const QString &yes_tip,
+                       const QString &no_tip) {
+        auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
+            QString text = (negated ? no : yes).arg(qs(name));
+            if (missing)
+                text = tr("%1 (this game has no such trigger)").arg(text);
+            box->addItem(text, (negated ? "!" : "") + qs(name));
+            box->setItemData(box->count() - 1, tip, Qt::ToolTipRole);
+        };
+        for (auto &[name, t] : triggers)
+        {
+            QString what = qs(describe_memory_trigger(t));
+            add(name, false, yes_tip.arg(what), false);
+            add(name, true, no_tip.arg(what), false);
+        }
+        bool negated = chosen.startsWith('!');
+        std::string name = chosen.mid(negated ? 1 : 0).toStdString();
+        if (!name.empty() && !triggers.count(name))
+            add(name, negated,
+                tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page, or "
+                   "pick another."),
+                true);
+        if (!name.empty())
+            select(box, chosen);
+    };
+    QSignalBlocker quiet(while_combo), still(turns_combo);
     while_combo->clear();
     while_combo->addItem(tr("Always (no trigger)"), QString());
     while_combo->setItemData(0, tr("The rule fires on its own timing, whatever the game is doing"), Qt::ToolTipRole);
-    auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
-        QString text = negated ? tr("Not %1").arg(qs(name)) : qs(name);
-        if (missing)
-            text = tr("%1 (this game has no such trigger)").arg(text);
-        while_combo->addItem(text, (negated ? "!" : "") + qs(name));
-        while_combo->setItemData(while_combo->count() - 1, tip, Qt::ToolTipRole);
-    };
-    for (auto &[name, t] : triggers)
+    fill(while_combo, gate, "%1", tr("Not %1"), tr("Only in frames where %1"), tr("Only in frames where it is not so that %1"));
+    turns_combo->clear();
+    fill(turns_combo, turning, tr("%1 turns true"), tr("%1 turns false"), tr("Fires in the first frame where %1"),
+         tr("Fires in the first frame where it is no longer so that %1"));
+    if (!turns_combo->count())
     {
-        QString what = qs(describe_memory_trigger(t));
-        add(name, false, tr("Only in frames where %1").arg(what), false);
-        add(name, true, tr("Only in frames where it is not so that %1").arg(what), false);
+        turns_combo->addItem(tr("This game has no triggers yet"), QString());
+        turns_combo->setItemData(0, tr("Make one on the Workshop's Triggers page, then come back"), Qt::ToolTipRole);
     }
-    if (!chosen.only_while.empty() && !triggers.count(chosen.only_while))
-        add(chosen.only_while, chosen.only_while_not,
-            tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page, or "
-               "pick another."),
-            true);
-    if (!chosen.only_while.empty())
-        select(while_combo, (chosen.only_while_not ? "!" : "") + qs(chosen.only_while));
 }
 
 void RuleEditor::setTriggers(const MemoryTriggers &list)
 {
     triggers = list;
-    Trigger chosen;
-    QString key = while_combo->currentData().toString();
-    chosen.only_while_not = key.startsWith('!');
-    chosen.only_while = key.mid(chosen.only_while_not ? 1 : 0).toStdString();
-    if (chosen.only_while.empty())
-        chosen = original.when;
-    fillTriggers(chosen);
+    fillTriggers(while_combo->currentData().toString(), turns_combo->currentData().toString());
     refresh();
 }
 
@@ -1991,10 +2010,17 @@ RuleEditor::Built RuleEditor::build() const
     case TriggerType::OnceAtFrame: t.frame = uint64_t(once_frame->value()); break;
     case TriggerType::Hotkey: t.hotkey = hotkey->value(); break;
     case TriggerType::AtLoad: break;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse:
+        if (QString on = turns_combo->currentData().toString(); on.startsWith('!'))
+            t = { .type = TriggerType::TurnsFalse, .turns = on.mid(1).toStdString() };
+        else
+            t.turns = on.toStdString();
+        break;
     }
     if (window_enabled->isChecked() && t.type != TriggerType::AtLoad)
         t.window = FrameWindow{ uint64_t(window_start->value()), uint64_t(window_end->value()) };
-    if (QString gate = while_combo->currentData().toString(); !gate.isEmpty() && t.type != TriggerType::AtLoad)
+    if (QString gate = while_combo->currentData().toString(); !gate.isEmpty() && t.type != TriggerType::AtLoad && !t.on_turn())
     {
         t.only_while_not = gate.startsWith('!');
         t.only_while = gate.mid(t.only_while_not ? 1 : 0).toStdString();
@@ -2358,7 +2384,8 @@ void RuleEditor::refresh()
         check->setEnabled(class_mode->currentData() != "all");
     bool at_load = when_combo->currentData() == QString(trigger_name(TriggerType::AtLoad));
     window_enabled->setEnabled(!at_load); // the run's start isn't a frame
-    while_combo->setEnabled(!at_load);    // nor has the game run yet
+    bool on_turn = when_combo->currentData() == QString(trigger_name(TriggerType::TurnsTrue));
+    while_combo->setEnabled(!at_load && !on_turn); // nor has the game run yet; and one trigger is enough
     bool code = is_code_memory(target_of(target_combo));
     test_first_combo->setEnabled(code && !at_load);
     test_first_combo->setToolTip(

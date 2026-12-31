@@ -18,6 +18,8 @@ enum class TriggerType
     ChancePerFrame, // fire with probability `chance` each frame
     Hotkey,         // fire on the frame hotkey `hotkey` (1-9) is pressed
     AtLoad,         // fire once when the run starts, before frame 1 (frame 0): classic ROM corruption
+    TurnsTrue,      // fire in the frame the memory trigger `turns` turns true (UX-38)
+    TurnsFalse,     // or false
 };
 
 struct FrameWindow
@@ -39,6 +41,13 @@ struct Trigger
     // no gate. The engine checks it, before should_fire; at_load rules have none.
     std::string only_while;
     bool only_while_not = false;
+    // TurnsTrue and TurnsFalse: that trigger's name. What it was the frame before is the engine's
+    // to know, so it decides; should_fire says yes. No only_while with these.
+    std::string turns;
+
+    bool on_turn() const { return type == TriggerType::TurnsTrue || type == TriggerType::TurnsFalse; }
+    // The memory trigger it names, either way; empty: none.
+    const std::string &named() const { return on_turn() ? turns : only_while; }
 };
 
 constexpr uint16_t hotkey_bit(int hotkey) { return uint16_t(1u << hotkey); }

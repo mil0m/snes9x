@@ -193,8 +193,9 @@ class RuleEditor : public QDialog
     QCheckBox *window_enabled;
     QSpinBox *window_start, *window_end;
     QComboBox *while_combo; // a memory trigger as a gate (#90)
+    QComboBox *turns_combo; // the one it fires on when that turns (UX-38)
     corrupt::MemoryTriggers triggers;
-    void fillTriggers(const corrupt::Trigger &chosen);
+    void fillTriggers(const QString &gate, const QString &turning);
 
     QSpinBox *count_spin;
     QComboBox *pick_combo;

@@ -1260,6 +1260,41 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(gate->count() == 6);
     }
 
+    TEST_CASE("each time a trigger turns: picked, kept in the rule's when, and no second trigger beside it (UX-38)")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        rule.when.only_while = "Airborne";
+        RuleEditor e(rule, {}, sizes);
+        choose(e, "when", "turns_true");
+        CHECK(!ok_enabled(e)); // no triggers yet: nothing to pick
+        CHECK(child<QComboBox>(e, "turns")->currentText().contains("no triggers yet"));
+        e.setTriggers(game_triggers());
+        CHECK(ok_enabled(e));
+        auto turns = child<QComboBox>(e, "turns");
+        CHECK(turns->count() == 4);
+        for (int i = 0; i < turns->count(); i++)
+            CHECK_MESSAGE(!turns->itemData(i, Qt::ToolTipRole).toString().isEmpty(), i);
+        choose(e, "turns", "Nearly dead");
+        CHECK(e.rule().when.type == TriggerType::TurnsTrue);
+        CHECK(e.rule().when.turns == "Nearly dead");
+        CHECK(e.rule().when.only_while.empty());
+        CHECK(!child<QComboBox>(e, "while")->isEnabled());
+        choose(e, "turns", "!Airborne");
+        CHECK(e.rule().when.type == TriggerType::TurnsFalse);
+        CHECK(e.rule().when.turns == "Airborne");
+        CHECK(child<QLabel>(e, "summary")->text().contains("when Airborne turns false"));
+        CHECK(ui::audit(&e).isEmpty());
+
+        auto kept = e.rule();
+        kept.when.turns = "Swimming";
+        RuleEditor gone(kept, {}, sizes);
+        gone.setTriggers(game_triggers());
+        CHECK(gone.rule().when.type == TriggerType::TurnsFalse);
+        CHECK(gone.rule().when.turns == "Swimming");
+        CHECK(child<QComboBox>(gone, "turns")->currentText().contains("no such trigger"));
+    }
+
     TEST_CASE("once, when the run starts, can't wait for a trigger")
     {
         SizedMemory sizes;

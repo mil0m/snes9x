@@ -408,14 +408,15 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
     if (!require_object(ctx, w, path))
         return;
     check_keys(ctx, w, path,
-               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "window", "while", "while_not" });
+               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "turns_true", "turns_false", "window", "while",
+                 "while_not" });
 
     int kinds = 0;
-    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load" })
+    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "at_load", "turns_true", "turns_false" })
         kinds += w.contains(key);
     if (kinds != 1)
     {
-        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, at_load");
+        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, at_load, turns_true, turns_false");
         return;
     }
 
@@ -424,6 +425,15 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
         t.type = TriggerType::AtLoad;
         if (!w["at_load"].is_boolean() || !w["at_load"].get<bool>())
             ctx.fail(path + ".at_load", "expected true");
+    }
+    else if (w.contains("turns_true") || w.contains("turns_false"))
+    {
+        std::string key = w.contains("turns_true") ? "turns_true" : "turns_false";
+        t.type = key == "turns_true" ? TriggerType::TurnsTrue : TriggerType::TurnsFalse;
+        if (w[key].is_string() && !w[key].get<std::string>().empty())
+            t.turns = w[key].get<std::string>();
+        else
+            ctx.fail(path + "." + key, "expected a memory trigger's name");
     }
     else if (w.contains("once_at_frame"))
     {
@@ -464,6 +474,8 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
                     ctx.fail(path + "." + key, "expected a memory trigger's name");
                 else if (t.type == TriggerType::AtLoad)
                     ctx.fail(path + "." + key, "at_load fires before the game runs: it can't wait for a trigger");
+                else if (t.on_turn())
+                    ctx.fail(path + "." + key, "it fires on a trigger already: it can't wait for another");
                 else
                 {
                     t.only_while = w[key].get<std::string>();
@@ -937,10 +949,12 @@ ojson when_json(const Trigger &t)
     case TriggerType::ChancePerFrame: w["chance_per_frame"] = t.chance; break;
     case TriggerType::Hotkey: w["hotkey"] = t.hotkey; break;
     case TriggerType::AtLoad: w["at_load"] = true; break;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse: w[trigger_name(t.type)] = t.turns; break;
     }
     if (t.window)
         w["window"] = ojson::array({ t.window->start, t.window->end });
-    if (!t.only_while.empty() && t.type != TriggerType::AtLoad)
+    if (!t.only_while.empty() && t.type != TriggerType::AtLoad && !t.on_turn())
         w[t.only_while_not ? "while_not" : "while"] = t.only_while;
     return w;
 }

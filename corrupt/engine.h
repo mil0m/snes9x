@@ -46,6 +46,15 @@ enum class CodeWrites : uint8_t
     Drop, // the rules don't fire: a test ahead plays one batch, not what comes after it
 };
 
+// What the engine remembers of the frame before, beside its rules' runtimes: in every snapshot
+// and timeline, so a rollback or a test ahead has it as it was.
+struct FrameMemory
+{
+    // The memory triggers as they were, those anything named then (UX-38). One that isn't here
+    // hasn't turned: the run, or whoever names it, has only just started.
+    std::map<std::string, bool> triggers;
+};
+
 // The run state a rollback restores. Decisions (salts, mutes, intensity) are
 // deliberately not part of it: they are what a crash policy changes.
 struct EngineSnapshot
@@ -56,6 +65,7 @@ struct EngineSnapshot
     std::vector<HeldFiring> held;
     uint64_t land_through = 0;
     std::vector<RuleRuntime::PutBack> left_put_backs;
+    FrameMemory before;
 };
 
 struct EngineTimeline;
@@ -379,8 +389,10 @@ class Engine
     uint64_t frame = 0;
     uint16_t pending_hotkeys = 0;
     MemoryTriggers memory_triggers;
-    // Whether the rule's gate lets it fire this frame: no gate, or its trigger as `now` has it.
-    bool gate_open(const Trigger &when, const std::map<std::string, bool> &now) const;
+    FrameMemory before;
+    // Whether the rule's memory trigger lets it fire this frame: none, or as `now` has it (and
+    // `was`, for one that fires when it turns).
+    static bool gate_open(const Trigger &when, const std::map<std::string, bool> &now, const std::map<std::string, bool> &was);
     HeldInputs held_inputs;
     HeldInputs last_inputs; // the frame before's: a map that starts counts presses from them
     // At the start of a frame, with the triggers as read then (#91).
@@ -442,6 +454,7 @@ struct EngineTimeline
     std::unordered_map<uint64_t, uint8_t> held_bytes;
     uint64_t land_through = 0;
     std::vector<RuleRuntime::PutBack> left_put_backs;
+    FrameMemory before;
     RomExtent rom_extent; // the test's own, from nothing: what it changes never happened
 };
 
