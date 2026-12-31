@@ -106,13 +106,15 @@ class RomPage : public QWidget
     RomPage(CorruptionControl &control, SurvivorSource &survivors, QWidget *parent = nullptr);
     void refresh(const PanelStatus &status);
     SurvivorsPanel *survivors() const { return survivors_panel; }
-    std::function<QString(const QString &title, const QString &start)> askSavePath; // empty: cancelled
+    std::function<QString(const QString &title, const QString &start)> askSavePath;
+    std::function<QString(const QString &title, const QString &start)> askPatchPath; // Export Patch's (#134) // empty: cancelled
 
   private:
     CorruptionControl &control;
     QLabel *changed_label;
     QLabel *learned_label;
     QPushButton *restore_button;
+    QPushButton *patch_button;
     QPushButton *clear_paint_button;
     ui::StatusLine *message;
     SurvivorsPanel *survivors_panel;

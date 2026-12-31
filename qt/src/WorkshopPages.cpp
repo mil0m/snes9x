@@ -488,7 +488,11 @@ RomPage::RomPage(CorruptionControl &control, SurvivorSource &survivors, QWidget 
     clear_paint_button = button(tr("Clear Paint"), this, "eraser");
     clear_paint_button->setObjectName("clear_paint");
     clear_paint_button->setToolTip(tr("Forget the bytes painted in Memory. They stay until the next run starts."));
-    for (auto b : { export_rom, restore_button, clear_paint_button })
+    patch_button = button(tr("Export Patch…"), this, "file-export");
+    patch_button->setObjectName("export_patch");
+    patch_button->setToolTip(tr("Save only what is changed in the ROM, as a small .bps file. Anyone with the same game can use it in "
+                                "their own emulator; there is no game in it, so it can be shared."));
+    for (auto b : { export_rom, patch_button, restore_button, clear_paint_button })
         row->addWidget(b);
     row->addStretch(1);
     layout->addLayout(row);
@@ -499,6 +503,26 @@ RomPage::RomPage(CorruptionControl &control, SurvivorSource &survivors, QWidget 
     askSavePath = [this](const QString &title, const QString &start) {
         return QFileDialog::getSaveFileName(this, title, start, tr("SNES ROM (*.sfc *.smc)"));
     };
+    askPatchPath = [this](const QString &title, const QString &start) {
+        return QFileDialog::getSaveFileName(this, title, start, tr("ROM patch (*.bps)"));
+    };
+    connect(patch_button, &QPushButton::clicked, this, [this] {
+        auto status = this->control.status();
+        if (!status.game_loaded)
+            return;
+        QString name = qs(status.game.title).trimmed().replace(QRegularExpression("[^A-Za-z0-9 _-]"), "_") +
+                       tr(" (corrupted %1)").arg(status.engine.seed) + ".bps";
+        auto path = askPatchPath(tr("Export Patch"), QDir::home().filePath(name));
+        if (path.isEmpty())
+            return;
+        auto err = this->control.exportPatch(path.toStdString());
+        message->setMessage(err.empty() ? tr("Exported %1. To play it: give it the name of your ROM, put it beside it, and open the "
+                                             "ROM in Snes9x or another emulator that reads patches.")
+                                              .arg(ui::shortPath(path))
+                                        : qs(err),
+                            err.empty() ? ui::Tone::Ok : ui::Tone::Error);
+        message->show();
+    });
     connect(restore_button, &QPushButton::clicked, this, [this] { this->control.restoreCleanRom(); });
     connect(clear_paint_button, &QPushButton::clicked, this, [this] { this->control.clearPatches(); });
     connect(export_rom, &QPushButton::clicked, this, [this] {
@@ -594,6 +618,7 @@ void RomPage::refresh(const PanelStatus &status)
     learned_label->setText(learned.join(" "));
     learned_label->setVisible(!learned.isEmpty());
     restore_button->setEnabled(status.rom_changed > 0);
+    patch_button->setEnabled(status.rom_changed > 0);
     clear_paint_button->setEnabled(status.patched > 0);
 }
 

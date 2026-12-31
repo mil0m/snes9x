@@ -206,6 +206,12 @@ struct FakeControl : CorruptionControl
         return {};
     }
 
+    std::string exportPatch(const std::filesystem::path &path) override
+    {
+        call("patch " + path.filename().string());
+        return {};
+    }
+
     std::filesystem::path libraryRoot() override { return root; }
     void setLibraryRoot(const std::filesystem::path &r) override
     {

@@ -204,6 +204,7 @@ class CorruptionSession
     // The ROM. A run always starts from the clean ROM; these act on the current one.
     void restoreCleanRom();
     std::string exportRom(const std::filesystem::path &path); // error or empty; the checksum is fixed
+    std::string exportPatch(const std::filesystem::path &path); // the same as a BPS patch (#134)
 
     // Try, in the rule editor (UX-28): fires the rule once, at once while paused, else between the
     // next two frames. The run doesn't hear of it. Under paint's kind of crash watch; the next try

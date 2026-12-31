@@ -104,6 +104,7 @@ std::string SessionControl::restoreBackup(const std::filesystem::path &path)
 void SessionControl::restoreCleanRom() { session().restoreCleanRom(); }
 void SessionControl::clearPatches() { session().clearPatches(); }
 std::string SessionControl::exportRom(const std::filesystem::path &path) { return session().exportRom(path); }
+std::string SessionControl::exportPatch(const std::filesystem::path &path) { return session().exportPatch(path); }
 
 std::filesystem::path SessionControl::libraryRoot() { return app.config->corruption_library_root; }
 void SessionControl::setLibraryRoot(const std::filesystem::path &root)

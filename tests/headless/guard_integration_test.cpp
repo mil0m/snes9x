@@ -5,6 +5,7 @@
 #include "state_diag.h"
 #include "test_rom.h"
 
+#include "corrupt/bps.h"
 #include "corrupt/byte_effects.h"
 #include "corrupt/button_probe.h"
 #include "corrupt/code_map.h"
@@ -852,6 +853,34 @@ TEST_SUITE("ROM corruption in the real core")
         CHECK(h.memory.read(Target::ROM, 0x7FDE) != image[0x7FDE]); // the live ROM keeps its header
         auto raw = SnesCoreAccess::rom_image(false);
         CHECK(raw[0x7FDE] == h.memory.read(Target::ROM, 0x7FDE));
+    }
+
+    TEST_CASE("Export Patch: the core itself puts the corrupted ROM together from the clean one and the patch (#134)")
+    {
+        namespace fs = std::filesystem;
+        auto name = fs::temp_directory_path() / "s9x-export-patch-test";
+        auto sfc = fs::path(name).replace_extension(".sfc"), bps = fs::path(name).replace_extension(".bps");
+        std::vector<uint8_t> want;
+        {
+            Harness h(testrom::Crash::None, one(poke_rom(kNmiInc, 0xC6, { .type = TriggerType::AtLoad })), PolicyKind::Skip);
+            h.engine.hold_starts(true);
+            h.engine.set_active(false);
+            h.engine.set_active(true);
+            h.run(1);
+            want = SnesCoreAccess::rom_image();
+            auto clean = h.rom.clean();
+            auto patch = bps_patch(clean, want);
+            std::ofstream(sfc, std::ios::binary).write(reinterpret_cast<const char *>(clean.data()), long(clean.size()));
+            std::ofstream(bps, std::ios::binary).write(reinterpret_cast<const char *>(patch.data()), long(patch.size()));
+        }
+        bool loaded = headless::load_rom_file(sfc.string());
+        auto got = SnesCoreAccess::rom_image(false);
+        int patched = Settings.IsPatched;
+        fs::remove(sfc);
+        fs::remove(bps);
+        REQUIRE(loaded);
+        CHECK(patched == 2); // the core's word for "with a BPS patch"
+        CHECK(got == want);
     }
 
     TEST_CASE("blame by execution: only the changed byte the game ran into is reverted")

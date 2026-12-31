@@ -290,6 +290,7 @@ class CorruptionControl
     virtual void restoreCleanRom() = 0;
     virtual void clearPatches() = 0;
     virtual std::string exportRom(const std::filesystem::path &path) = 0;
+    virtual std::string exportPatch(const std::filesystem::path & /*path*/) { return {}; } // only what differs (#134)
 
     // The library.
     virtual std::filesystem::path libraryRoot() = 0;

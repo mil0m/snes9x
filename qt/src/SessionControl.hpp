@@ -59,6 +59,7 @@ class SessionControl : public CorruptionControl
     void restoreCleanRom() override;
     void clearPatches() override;
     std::string exportRom(const std::filesystem::path &path) override;
+    std::string exportPatch(const std::filesystem::path &path) override;
 
     std::filesystem::path libraryRoot() override;
     void setLibraryRoot(const std::filesystem::path &root) override;

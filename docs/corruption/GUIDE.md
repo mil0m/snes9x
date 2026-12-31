@@ -105,7 +105,7 @@ library) or *remote on*. No words means nothing to report.
   what else the recipe keeps (switches, changes, protected functions, pins, paint).
 - **Functions**: turn the game's functions off, name them, change how they work. The busiest come first each time you open the page.
 - **Memory**: the memory viewer, with paint.
-- **ROM**: what changed, what the app has learned, Export ROM…, Restore Clean ROM, Survivors
+- **ROM**: what changed, what the app has learned, Export ROM…, Export Patch…, Restore Clean ROM, Survivors
   and pins (the survivors update by themselves).
 - **Safety**: the crash guard's switches and policy, and the game save backups.
 - **Sharing**: the library folder, who is here, and remote control (the address and key
@@ -147,6 +147,7 @@ There are four ways to undo something. Only one of them undoes everything.
 | One exact ROM change you liked | Workshop, **ROM** page: **Survivors and pins**, **Pin Selected**, then **Save**. See *Survivors and pins*. |
 | Bytes you set by hand | They're kept in the recipe already (*paint*); **Save**. |
 | The corrupted game, to play anywhere | **Export ROM…**: a .sfc file of the ROM as it is right now (pins, paint and whatever the rules changed), for other emulators or a flash cart. |
+| ...for a friend with the same game | **Export Patch…**: a .bps file of only what is changed in the ROM, so no game is sent. They give it the name of their ROM, put it beside it and open the ROM in Snes9x or another emulator that reads patches. |
 
 ## Kept moments
 

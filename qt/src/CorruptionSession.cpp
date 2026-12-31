@@ -1,4 +1,5 @@
 #include "CorruptionSession.hpp"
+#include "corrupt/bps.h"
 #include "corrupt/gif.h"
 #include "corrupt/exact_recipe.h"
 #include "corrupt/instruction_help.h"
@@ -5936,6 +5937,25 @@ std::string CorruptionSession::exportRom(const fs::path &path)
     }
     std::ofstream out(path, std::ios::binary);
     out.write(reinterpret_cast<const char *>(image.data()), std::streamsize(image.size()));
+    if (!out)
+        return "Couldn't write " + path.string();
+    return {};
+}
+
+std::string CorruptionSession::exportPatch(const fs::path &path)
+{
+    std::vector<uint8_t> patch;
+    {
+        std::lock_guard lock(mutex);
+        if (!game_loaded)
+            return "No game loaded";
+        if (!rom.changed())
+            return "The ROM is as it was: there's nothing to patch";
+        patch = bps_patch(rom.clean(), SnesCoreAccess::rom_image(true));
+    }
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char *>(patch.data()), std::streamsize(patch.size()));
+    out.close();
     if (!out)
         return "Couldn't write " + path.string();
     return {};

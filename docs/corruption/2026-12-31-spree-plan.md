@@ -593,6 +593,11 @@ Going on isn't what the words are for, then: any letters do that. They're for re
 
 A new rule for functions, scripts, jump tables or words now starts with the whole ROM: it used to start with 120 KB of it, which had few of them.
 
+## #134 Export Patch
+
+*Export ROM…* writes the whole corrupted game: not a file to send a friend. **Export Patch…** writes only what differs, as BPS: the patch format emulators read, with a checksum of both ROMs, so
+it says so on the wrong one. Only what's in the ROM: rules on RAM, sound or the picture need the recipe. The test has Snes9x's own patcher put the ROM together from the clean one and the patch.
+
 ## Review of #128 to #130
 
 An independent read of the three found nine things, all fixed:

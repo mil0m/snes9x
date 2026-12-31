@@ -294,6 +294,8 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Gotchas: a pin made on another ROM version is skipped and counted.
 
 **Export ROM** - writes the corrupted ROM with a fixed checksum.
+
+**Export Patch** (#134) - only what differs from the clean ROM, as a `.bps` anyone with the same game can use: `corrupt/bps.{h,cpp}`, `CorruptionSession::exportPatch`, the ROM page's button. Tests: `tests/corrupt/bps_test.cpp`; `guard_integration_test.cpp` has the core's own patcher apply one. QA 133.
 - Code: `SnesCoreAccess::rom_image` in `corrupt/core_access.cpp`; the Workshop's ROM page.
 - Tests: `guard_integration_test.cpp` ("Export ROM").
 - Docs: `rom-corruption-plan` Phase 1; QA 20.

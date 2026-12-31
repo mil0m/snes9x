@@ -244,6 +244,17 @@ TEST_SUITE("workshop")
         page.askSavePath = [](const QString &, const QString &) { return QString("/tmp/pocky.sfc"); };
         child<QPushButton>(page, "export_rom")->click();
         CHECK(f.control.calls.back() == "export pocky.sfc");
+        page.askPatchPath = [](const QString &, const QString &start) {
+            CHECK(start.endsWith(".bps"));
+            return QString("/tmp/pocky.bps");
+        };
+        child<QPushButton>(page, "export_patch")->click();
+        CHECK(f.control.calls.back() == "patch pocky.bps");
+        f.control.s.rom_changed = 0;
+        page.refresh(f.control.status());
+        CHECK_FALSE(child<QPushButton>(page, "export_patch")->isEnabled());
+        f.control.s.rom_changed = 120;
+        page.refresh(f.control.status());
         child<QPushButton>(page, "restore_rom")->click();
         CHECK(f.control.calls.back() == "restore clean rom");
         CHECK_FALSE(child<QPushButton>(page, "clear_paint")->isEnabled());

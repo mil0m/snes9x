@@ -2005,3 +2005,12 @@ A game in English with people who talk (Lufia II, Zelda, FF6, Fire Emblem).
    - [ ] It can almost be read.
 6. Pocky & Rocky: add a rule, rom, **Change words of the game's text**.
    - [ ] The rule says the app can read no text in this game.
+
+## 133. Export Patch (#134)
+1. A clean game, Workshop, **ROM** page.
+   - [ ] **Export Patch…** is grey: nothing is changed.
+2. Starter **Wrong words**, corruption on, **Export Patch…**, into the folder of the ROM with the ROM's own name.
+   - [ ] A small .bps file, and the line under the buttons says how to play it.
+3. Corruption off, close the game and open the ROM again.
+   - [ ] It says it's BPS patched, and people talk nonsense from the start.
+4. Take the .bps file away again.
