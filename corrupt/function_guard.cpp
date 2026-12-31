@@ -13,7 +13,8 @@ std::vector<InPlay> functions_in_play(const Recipe &recipe, const std::vector<ui
     for (auto &s : recipe.switches)
         deep.try_emplace(s.entry, false);
     for (auto &c : recipe.changes)
-        deep.try_emplace(c.function, false);
+        if (c.kind != ChangeKind::Data) // no function's
+            deep.try_emplace(c.function, false);
     for (auto &p : recipe.protects)
         deep[p.entry] = deep[p.entry] || p.deep;
     for (auto e : window_off)

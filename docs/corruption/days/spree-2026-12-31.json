@@ -34,6 +34,10 @@
   [
    "15:28",
    "15:28 What could happen here? is done: pictures of what the game could do next. Pick one and it happens."
+  ],
+  [
+   "15:52",
+   "16:05 What If… changes data too now, not only code. A second review of today's code found five bugs, all fixed. And I counted the pictures wrong at first, so the numbers on that card are lower now, and right."
   ]
  ],
  "entries": [
@@ -225,7 +229,7 @@
      "Stand In… on the Functions page. Double-click a picture to put it in."
     ]
    ],
-   "still": 40,
+   "still": 5,
    "body": "## What it does\n\nUntil now you could turn a function off or make it run twice. Now another one can take its place, for everybody who calls it. It's code the game wrote, doing its own work in the wrong spot. So what happens is often something the game really can do, only not now.\n\nOn the **Functions** page, pick one that does something and press **Stand In…**. Double-click a picture to put it in. You can put the game's own back, try 40 others, or keep one in the recipe on a button.\n\n## How it was tested\n\n82 functions on six games, 40 others tried for each:\n\n- **78 of 82** got some that do something of their own, about 10 each.\n- The first of them was then played for 20 seconds without the crash guard. **70 of 78** still moved, against 75 with the function just turned off.\n\nFunctions that aren't running at the moment are the best stand-ins: 32 in 100 do something new, against 21 of those that are. That's why the app tries those first.\n\n## What it can't do\n\nThe picture shows the next 2.5 seconds. Later it can still go wrong, and the crash guard takes it back then. And what you get belongs to where you are in the game: try again in the next room.",
    "ask": "Should Surprise Me and Slow Rot be allowed to do this too? They'd get wilder, and less subtle.",
    "at": "14:52"
@@ -254,10 +258,14 @@
     [
      "whatif-ontop.png",
      "One is in, and these were tried on top of it. The game has moved on to the story."
+    ],
+    [
+     "whatif-data.png",
+     "Goof Troop: each of these is one byte of the game's data changed."
     ]
    ],
    "still": 10,
-   "body": "## What it does\n\nOn the **Functions** page, press **What If…** and play on. The app changes the running code one way at a time and plays the next 2.5 seconds unseen. It only shows a picture when it looks unlike all the others. You get 18 in 6 to 10 seconds, and **Show More** goes on.\n\n**Make It Happen** puts the picked one in the game and in your recipe, and a new page of pictures starts on top of it. **Undo Last** takes it out again.\n\n## How it was tested\n\nOn six games:\n\n- 200 tries give about **40 clearly different pictures**. Trying more in the functions that already gave something new makes that 15% better than pure chance.\n- One picked by chance every four seconds, six on top of each other, without the crash guard: **32 of 36** games still moved. With changes nobody tried first it was 17 of 36.\n\n## What it can't do\n\nThe picture is of the next 2.5 seconds from where you were. When you've moved on, the same change can look different. In a quiet menu there may be nothing to show.",
+   "body": "## What it does\n\nOn the **Functions** page, press **What If…** and play on. The app changes one line of the running code, or one byte of the data the game reads (movement, animations, texts, colours), and plays the next 2.5 seconds unseen. It only shows a picture when it looks unlike all the others. You get 18 in about 10 seconds, and **Show More** goes on.\n\n**Make It Happen** puts the picked one in the game and in your recipe, and a new page of pictures starts on top of it. **Undo Last** takes it out again.\n\n## How it was tested\n\nOn six games:\n\n- 100 tries give about **17 clearly different pictures**. My first count was twice that, but many were the same small sprite looking a bit different. Those count as one now.\n- **Data gives other pictures than code, not more of them**, and it stops the game a third as often. So a third of the tries go to data.\n- One picked by chance every four seconds, six on top of each other, without the crash guard: **52 of 60** games still moved. With changes nobody tried first it was 27 of 60.\n\n## What it can't do\n\nThe picture is of the next 2.5 seconds from where you were. When you've moved on, the same change can look different. In a quiet menu there may be little to show.",
    "ask": "Should this have a button on the small panel too, next to Corrupt, so you don't need the Workshop for it?",
    "at": "15:28"
   }

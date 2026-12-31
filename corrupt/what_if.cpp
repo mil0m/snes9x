@@ -36,8 +36,18 @@ PictureSign sign_of(const Picture &with, const Picture &without)
                 colour = uint16_t(colour << 3 | (sum[i] / n) >> 5);
             out.cells[size_t(cy) * PictureSign::W + size_t(cx)] = uint16_t(colour + 1);
             out.differs++;
+            out.left = std::min(out.left, cx), out.right = std::max(out.right, cx);
+            out.top = std::min(out.top, cy), out.bottom = std::max(out.bottom, cy);
         }
     return out;
+}
+
+bool same_spot(const PictureSign &a, const PictureSign &b)
+{
+    constexpr size_t kSmall = 40; // a character is about 32 blocks
+    constexpr int kNear = 3;
+    return a.differs <= kSmall && b.differs <= kSmall && a.left <= b.right + kNear && b.left <= a.right + kNear && a.top <= b.bottom + kNear &&
+           b.top <= a.bottom + kNear;
 }
 
 double alike(const PictureSign &a, const PictureSign &b)
@@ -54,14 +64,24 @@ bool WhatIfs::take(const FunctionEffect &e)
     if (e.kind != FunctionEffect::Shows || e.lands)
         return false;
     auto sign = sign_of(e.with, e.without);
-    if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return alike(s, sign) > too_alike; }))
+    if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return same_spot(s, sign) || alike(s, sign) > too_alike; }))
         return false;
     seen.push_back(sign);
     return true;
 }
 
+std::vector<uint32_t> data_bytes(std::span<const uint8_t> flags, const std::function<bool(uint32_t)> &used)
+{
+    std::vector<uint32_t> out;
+    for (uint32_t at = 0; at < flags.size(); at++)
+        if ((flags[at] & (codeflag::Data | codeflag::Code | codeflag::Dma)) == codeflag::Data && used(at))
+            out.push_back(at);
+    return out;
+}
+
 void WhatIfPicker::start(const Game &game)
 {
+    data_read.clear(), data_left.clear();
     running.clear();
     left.clear(); // what stands in best, and what is free, is another matter now
     for (auto &f : game.functions)
@@ -80,7 +100,10 @@ WhatIfPicker::Left &WhatIfPicker::choices(const Game &game, const Function &f)
         if (c.value != c.was && c.at + c.value.size() <= game.clean.size() && !tried.count({ c.at, c.value }) && (!game.free || game.free(c)))
             out.of[w.kind].push_back(std::move(w));
     };
-    auto options = change_options(game.bodies.at(f.entry), game.clean, game.flags, game.where);
+    auto body = game.bodies.find(f.entry);
+    if (body == game.bodies.end()) // found anew since start
+        return out;
+    auto options = change_options(body->second, game.clean, game.flags, game.where);
     for (auto &t : line_tries(options))
         add({ WhatIf::Line, make_change(f.entry, options[t.option], t.kind, std::move(t.bytes), game.clean) });
     std::string why;
@@ -93,6 +116,43 @@ WhatIfPicker::Left &WhatIfPicker::choices(const Game &game, const Function &f)
 }
 
 std::optional<WhatIf> WhatIfPicker::next(const Game &game)
+{
+    bool data = !data_left.empty() && double(rng.range(0, 999)) < data_share * 1000;
+    auto out = data ? next_data(game) : next_code(game);
+    return out ? out : data ? next_code(game) : next_data(game);
+}
+
+// What one of the bytes read close by holds, or anything.
+std::optional<WhatIf> WhatIfPicker::next_data(const Game &game)
+{
+    while (!data_left.empty())
+    {
+        size_t i = size_t(rng.range(0, int64_t(data_left.size()) - 1));
+        uint32_t at = data_left[i];
+        data_left[i] = data_left.back();
+        data_left.pop_back();
+        if (at >= game.clean.size() || game.locked.is_hot(Target::ROM, at))
+            continue;
+        uint8_t was = game.clean[at], value = uint8_t(rng.range(0, 255));
+        if (rng.range(0, 1))
+        {
+            auto here = std::lower_bound(data_read.begin(), data_read.end(), at) - data_read.begin();
+            uint32_t near = data_read[size_t(std::clamp<int64_t>(here + rng.range(-16, 16), 0, int64_t(data_read.size()) - 1))];
+            if (near < game.clean.size() && game.clean[near] != was)
+                value = game.clean[near];
+        }
+        if (value == was)
+            value ^= 1;
+        WhatIf idea{ WhatIf::Data, {} };
+        idea.change = { .function = at, .at = at, .kind = ChangeKind::Data, .value = { value }, .was = { was } };
+        if ((game.free && !game.free(idea.change)) || !tried.insert({ at, { value } }).second)
+            continue;
+        return idea;
+    }
+    return std::nullopt;
+}
+
+std::optional<WhatIf> WhatIfPicker::next_code(const Game &game)
 {
     std::vector<uint32_t> known; // the hot ones that run now
     for (uint32_t e : running)
@@ -112,9 +172,9 @@ std::optional<WhatIf> WhatIfPicker::next(const Game &game)
             std::erase(known, entry);
             continue;
         }
-        size_t kind = size_t(rng.range(0, WhatIf::kKinds - 1));
+        size_t kind = size_t(rng.range(0, 1));
         if (l->of[kind].empty())
-            kind = WhatIf::kKinds - 1 - kind;
+            kind = 1 - kind;
         auto idea = std::move(l->of[kind].back());
         l->of[kind].pop_back();
         if (!tried.insert({ idea.change.at, idea.change.value }).second)

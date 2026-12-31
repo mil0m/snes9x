@@ -1140,8 +1140,8 @@ stage in Goof Troop, and gave Zelda a second Link.
 - **Keep in Recipe**: in from the start of each run, or on one of the buttons.
 - **Try Others**: another 40, from where you are now.
 
-**What If…** answers the question for the whole game: *what could happen here?* The app changes the running code one way at a time, plays
-the next seconds unseen, and shows a picture each time something comes of it that looks unlike everything before. A frame marks a small
+**What If…** answers the question for the whole game: *what could happen here?* The app changes the running code one way at a time,
+or one byte of the data the game reads (movement tables, animations, texts, colours), plays the next seconds unseen, and shows a picture each time something comes of it that looks unlike everything before. A frame marks a small
 difference. It stops at 18 pictures, after some seconds; **Show More** goes on, **Look Again** starts over from where you are now. Pick a picture
 and press **Make It Happen** (or double-click it): it goes into the game and your recipe, and new pictures are tried on top of it. So you can build a
 corruption one picture at a time. **Undo Last** takes the last one out again.

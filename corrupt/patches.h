@@ -81,6 +81,7 @@ enum class ChangeKind : uint8_t
     Repeat,   // the whole function runs again at each call (#97), through a stub
     Store,    // a write to memory: not done, a zero instead, or another register (#111)
     StandIn,  // the whole function gives way to another one (#116)
+    Data,     // not code: bytes the game reads (#118); `function` is `at`, they are no function's
 };
 // All of a function, not a line of it.
 constexpr bool whole_function(ChangeKind k) { return k == ChangeKind::Repeat || k == ChangeKind::StandIn; }

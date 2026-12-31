@@ -315,7 +315,7 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     what_if_button = new QPushButton(ui::icon("eye"), tr("What If…"), filter_row);
     what_if_button->setObjectName("what_if");
     what_if_button->setAutoDefault(false);
-    what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code changed and each "
+    what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code or data changed and each "
                                   "unlike the others. Pick one and it happens, then pick what happens on top of it."));
     filter_layout->addWidget(what_if_button);
     rot_button = new QPushButton(tr("Slow Rot"), filter_row);

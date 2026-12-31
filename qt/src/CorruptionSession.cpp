@@ -584,6 +584,8 @@ void CorruptionSession::gameLoaded()
     what_state = { .gallery = what_state.gallery + 1 };
     what_in.clear();
     what_queued.clear();
+    what_seen.clear();
+    what_picker = WhatIfPicker(random_seed());
     forgetBytes(); // (#114)
     effects_asked = false;
     effects_known.clear();
@@ -694,6 +696,8 @@ void CorruptionSession::loadCodeMap(bool same_game)
     auto learned_names = unkept ? names.mine : NameList{};
     code_map_reload = false;
     code_map_root = library_root;
+    if (what_state.looking) // its functions are of the maps before
+        whatIfLooked("Stopped: another library is open now.");
     size_t size = memory.size(Target::ROM);
     CodeMaps maps;
     if (!library_root.empty())
@@ -3809,7 +3813,7 @@ std::string CorruptionSession::whatIf(bool more)
 void CorruptionSession::lookWhatIf(bool more)
 {
     what_probe.stop();
-    if (!more)
+    if (!more || what_recipe != recipe_generation) // the pictures so far are of another recipe
     {
         what_seen.clear();
         what_state.found.clear();
@@ -3856,6 +3860,8 @@ std::string CorruptionSession::whatIfWords(const Change &c)
     };
     if (auto other = stands_in(c, call_log.functions(), rom_where))
         return name(*other) + " instead of " + name(c.function);
+    if (c.kind == ChangeKind::Data)
+        return "data at " + name(c.at) + ", " + change_words(c, rom.clean(), {});
     return "in " + name(c.function) + ", " + change_words(c, rom.clean(), rom_where.cpu_address(c.at));
 }
 
@@ -3868,6 +3874,7 @@ void CorruptionSession::whatIfLooked(const std::string &news)
 
 std::string CorruptionSession::pickWhatIf(size_t i)
 {
+    FrameGate::Outside between(gate); // or this frame's end would start the next look before the change is in
     std::lock_guard lock(mutex);
     if (!game_loaded || i >= what_state.found.size())
         return "that picture isn't there any more";
@@ -3938,12 +3945,23 @@ void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
         what_functions = call_log.functions();
         what_flags = code_map.combined().flags();
         what_rom = romBeneath();
+        auto lay = [&](uint32_t at, const std::vector<uint8_t> &bytes) {
+            if (at < what_rom.size() && bytes.size() <= what_rom.size() - at)
+                std::copy(bytes.begin(), bytes.end(), what_rom.begin() + at);
+        };
+        if (!engine.active()) // a pick starts it, with all of the recipe's own changes
+            for (auto &c : engine.recipe().changes)
+                if (c.start_on && c.gate.empty() && !c.every)
+                    lay(c.stub_at, c.stub), lay(c.at, c.value);
         for (auto &[at, bytes] : what_queued)
-            std::copy(bytes.begin(), bytes.end(), what_rom.begin() + at);
+            lay(at, bytes);
         what_tried.clear();
         WhatIfPicker::Game game{ what_functions, bodies, rom.clean(), what_flags, rom_where, rom.locked_mask(), {} };
         what_picker.start(game);
         what_probe.take_derail = instant.is_enabled() ? takeLandings() : nullptr; // it would take back what lands where no code is
+        what_probe.on_base = [this] {
+            what_picker.read(data_bytes(what_flags, [this](uint32_t at) { return what_probe.rom_used(at); }));
+        };
         what_probe.on_effect = [this, next](FunctionEffect &e) {
             auto &idea = what_tried[what_probe.effects.size() - 1];
             what_state.tried++;
@@ -4819,7 +4837,8 @@ void CorruptionSession::rebuildGuard()
     });
     auto playing = window_off;
     for (auto &c : window_changes)
-        playing.push_back(c.function);
+        if (c.kind != ChangeKind::Data)
+            playing.push_back(c.function);
     in_play = functions_in_play(engine.recipe(), playing);
     auto calls = call_log.combined();
     HotMask mask = guard_mask(in_play, bodies, &calls);

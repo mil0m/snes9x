@@ -108,6 +108,7 @@ const char *change_words(ChangeKind k)
     case ChangeKind::Repeat: return "runs again at each call";
     case ChangeKind::Store: return "a write to memory";
     case ChangeKind::StandIn: return "another function in its place";
+    case ChangeKind::Data: return "data";
     }
     return "a change";
 }
@@ -149,7 +150,8 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         k.kind = KeptItem::Kind::Change;
         k.at = c.at;
         k.what = !c.note.empty() ? c.note : function_label(state, c.function) + " changed";
-        std::vector<std::string> parts{ std::string(change_words(c.kind)) + " in " + function_label(state, c.function) };
+        bool data = c.kind == ChangeKind::Data;
+        std::vector<std::string> parts{ std::string(change_words(c.kind)) + (data ? " at " : " in ") + function_label(state, c.function) };
         if (c.hotkey)
             parts.push_back("button " + std::to_string(c.hotkey));
         if (!c.gate.empty())

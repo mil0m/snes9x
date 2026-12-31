@@ -276,12 +276,47 @@ start from the other end: **show what the game could do from this moment, and le
 | **50%** | 221 | 417 | **713** |
 | 70% | 238 | 407 | 725 |
 
-- That is about 40 clearly different pictures for each 200 tries. Lines and stand-ins give about as many. A function turned off was tried
+- That is about 40 pictures for each 200 tries, by the rule of then (#118 made it stricter). Lines and stand-ins give about as many. A function turned off was tried
   too and added little, so it's left out.
 - **On top of each other** (`--what-if-on-top`, 36 runs, one picked by chance every four seconds, no guard): after six picks **32 of 36** games
   still move, against 17 of 36 with changes from the same picker that nobody tried first. Clean: 36.
 - In the app 18 pictures take 6 to 10 s, while you play.
 - A place with little going on gives little: Lufia's menu gave none twice.
+
+## #118 Data for *What If…*
+
+The gallery only changed code. A game is as much its data: how far a jump goes, which picture comes next in a walk, what a text says.
+Nobody can point at those bytes in a ROM, but the tracer knows which ones the CPU reads, and the first unseen run says which it reads *in the next seconds*.
+
+**Counted wrong first.** By #117's rule data gave 424 pictures where code gave 257. Looking at them showed why: in FE4 and Lufia nearly all were one tiny
+sprite, a bit different each time. A page of those is dull, so small differences in the same spot are one picture now (`same_spot`: at most 40 blocks
+each, about a character, and within 3 blocks of each other). `corrupt-smoke --what-data 140` with that rule, one moment on each of six games:
+
+| 840 tries of | Pictures | Unlike all those of code | Stop or crash |
+|---|---|---|---|
+| Code, as before | 120 | | 139 |
+| Data, any value | 108 | 81 | 54 |
+| Data, a little more or less | 93 | 66 | 32 |
+| Data, what a byte close by holds | 105 | 81 | 41 |
+| Data, zero | 102 | 75 | 47 |
+
+- **Not more, but others, and it breaks a third as often.** In the gallery (`--what-if 100`, three runs) the number stays the same whatever the share: 290
+  pictures with none, 299 with a third, 280 with half, 285 with two thirds. A third of the tries, then, for the variety: about a third of the page is data.
+- That is about 17 pictures for each 100 tries, so a page of 18 takes about 100 tries, 5 to 13 s in the app.
+- The value is by chance, or what a byte read close by holds.
+- Bytes a DMA copies are left out: those are pictures and sound, and there are thousands of them.
+- **On top of each other**, 24 runs of six picks: 20 still move, 10 with untried ones.
+- In a recipe it is a change of the kind `data`, so buttons, timers, triggers and the guard work as for the others.
+
+## Review of #115 to #117
+
+A second pair of eyes again; five findings, all fixed:
+
+- **A pick clicked while a frame ran** could begin the next look before the change was in: the pictures were then tried without it. It waits for the frame now.
+- **Another library chosen during a look** could end the app: the picker asked for a function the new maps don't know.
+- **Put Back in Stand In…** with corruption off took the change out of the recipe and left it in the game.
+- **Show More** after another recipe or game went on with the old pictures.
+- **A look with corruption off** left out the recipe's own changes, which a pick then starts. They are in now.
 
 ## Review of the day's code
 

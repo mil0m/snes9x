@@ -227,6 +227,17 @@ std::string change_words(const Change &c, std::span<const uint8_t> clean_rom, st
 {
     if (c.at >= clean_rom.size() || c.value.size() > clean_rom.size() - c.at)
         return "code";
+    if (c.kind == ChangeKind::Data)
+    {
+        auto hexes = [](const std::vector<uint8_t> &bytes) {
+            std::string out;
+            char two[8];
+            for (auto b : bytes)
+                snprintf(two, sizeof two, out.empty() ? "$%02X" : " %02X", b), out += two;
+            return out;
+        };
+        return hexes(c.was) + " became " + hexes(c.value);
+    }
     auto from = clean_rom.subspan(c.at, std::min<size_t>(4, clean_rom.size() - c.at));
     std::vector<uint8_t> was(from.begin(), from.end()), is = was;
     std::copy_n(c.value.begin(), std::min(c.value.size(), is.size()), is.begin());
@@ -247,13 +258,14 @@ const char *change_kind_name(ChangeKind k)
     case ChangeKind::Repeat: return "repeat";
     case ChangeKind::Store: return "store";
     case ChangeKind::StandIn: return "stand_in";
+    case ChangeKind::Data: return "data";
     }
     return "number";
 }
 
 std::optional<ChangeKind> parse_change_kind(std::string_view name)
 {
-    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store, ChangeKind::StandIn })
+    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store, ChangeKind::StandIn, ChangeKind::Data })
         if (name == change_kind_name(k))
             return k;
     return std::nullopt;

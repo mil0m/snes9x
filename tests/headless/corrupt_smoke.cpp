@@ -5221,6 +5221,7 @@ int run_what_if_on_top(int steps, int runs)
                         tries.push_back(*idea);
                         return { { idea->change.at, idea->change.value } };
                     };
+                    probe.on_base = [&] { picker.read(data_bytes(map.flags(), [&](uint32_t at) { return probe.rom_used(at); })); };
                     probe.on_effect = [&](FunctionEffect &e) {
                         auto &idea = tries[probe.effects.size() - 1];
                         if (seen.take(e))
@@ -5266,7 +5267,7 @@ int run_what_if_on_top(int steps, int runs)
                 moving[size_t(step)][size_t(arm)] += alive;
                 if (arm == 0)
                     printf("  %d.%d %s, %s%s\n", seed, step + 1, shown.c_str(),
-                           !next ? "none" : next->kind == WhatIf::Other ? "another function" : change_words(next->change, clean, where.cpu_address(next->change.at)).c_str(),
+                           !next ? "none" : next->kind == WhatIf::Other ? "another function" : next->kind == WhatIf::Data ? ("data " + change_words(next->change, clean, {})).c_str() : change_words(next->change, clean, where.cpu_address(next->change.at)).c_str(),
                            alive ? "" : "  STOPPED");
                 if (end.cpu_halted || end.emulation_stopped)
                     break;
@@ -5283,8 +5284,129 @@ int run_what_if_on_top(int steps, int runs)
     return 0;
 }
 
+// Data for the gallery (#118): bytes the CPU reads as data in the next seconds, changed three ways, against the gallery's
+// own tries from the same moment. How many go on and show, how many pictures are new, and how many no code try gave.
+int run_what_data(int most)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto functions = calls.functions();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    auto bodies = function_bodies(clean, map.flags(), functions, where);
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    WhatIfs code; // everything the code tries gave
+    const char *names[] = { "code", "random", "nudge", "near", "zero" };
+    for (int arm = 0; arm < 5; arm++)
+    {
+        WhatIfs own, both = code;
+        size_t kinds[5] = {}, fresh = 0, unlike_code = 0;
+        WhatIfPicker picker(1);
+        WhatIfPicker::Game game{ functions, bodies, clean, map.flags(), where, rom.locked_mask(), {} };
+        picker.start(game);
+        Rng rng{ 5 };
+        std::vector<WhatIf> tries;
+        std::vector<uint32_t> data;
+        std::vector<uint32_t> ats;
+        EffectProbe probe;
+        auto more = [&]() -> std::vector<FunctionToTry> {
+            if (ats.size() >= size_t(most))
+                return {};
+            if (arm == 0)
+            {
+                auto idea = picker.next(game);
+                if (!idea)
+                    return {};
+                tries.push_back(*idea);
+                ats.push_back(idea->change.at);
+                return { { idea->change.at, idea->change.value } };
+            }
+            if (data.empty())
+                return {};
+            size_t i = size_t(rng.range(0, int64_t(data.size()) - 1));
+            uint32_t at = data[i];
+            uint8_t v = clean[at];
+            if (arm == 1)
+                v = uint8_t(rng.range(0, 255));
+            else if (arm == 2)
+                v = uint8_t(v + (rng.range(0, 1) ? 1 : -1) * rng.range(1, 4));
+            else if (arm == 3) // what another byte read these seconds holds, close by
+                v = clean[data[size_t(std::clamp<int64_t>(int64_t(i) + rng.range(-16, 16), 0, int64_t(data.size()) - 1))]];
+            else
+                v = 0;
+            data.erase(data.begin() + long(i));
+            if (v == clean[at])
+                v ^= 1;
+            ats.push_back(at);
+            return { { at, { v } } };
+        };
+        size_t read = 0;
+        probe.on_base = [&] {
+            if (arm == 0)
+                return;
+            for (uint32_t at = 0; at < clean.size(); at++)
+                if (map.at(at) & codeflag::Data && !(map.at(at) & (codeflag::Code | codeflag::Dma)) && probe.rom_used(at) && !rom.locked_mask().is_hot(Target::ROM, at))
+                    data.push_back(at);
+            read = data.size();
+            probe.try_next(more());
+        };
+        probe.on_effect = [&](FunctionEffect &e) {
+            size_t i = probe.effects.size() - 1;
+            if (arm == 0 || i > 0) // the first is the stand-in that starts it
+            {
+                kinds[e.kind]++;
+                if (own.take(e))
+                {
+                    fresh++;
+                    if (arm == 0)
+                        picker.was_new(tries[i]);
+                    bool odd = both.take(e);
+                    unlike_code += odd;
+                    if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && odd && arm)
+                    {
+                        char name[60];
+                        snprintf(name, sizeof name, "/%s-%03zu.png", names[arm], fresh);
+                        headless::write_png(dir + std::string(name), e.with);
+                    }
+                }
+            }
+            e.with = e.without = {};
+            probe.try_next(more());
+        };
+        auto began = std::chrono::steady_clock::now();
+        std::vector<FunctionToTry> first = arm ? std::vector<FunctionToTry>{ { 0, { clean[0] } } } : more();
+        if (!probe.start(access, std::move(first), live))
+            return 1;
+        while (!probe.step(access, live, {}, 1000000))
+            ;
+        double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+        if (arm == 0)
+            code = own;
+        printf("whatdata %-6s %4zu tried%s: %3zu show, %3zu sound, %3zu stop or crash; %3zu pictures, %3zu unlike those of code, %.1f s\n", names[arm], ats.size(),
+               arm ? (" of " + std::to_string(read) + " read").c_str() : "", kinds[FunctionEffect::Shows], kinds[FunctionEffect::Sound],
+               kinds[FunctionEffect::Freezes] + kinds[FunctionEffect::Crashes], fresh, unlike_code, took);
+    }
+    return 0;
+}
+
 // What could happen here (#117)? From one moment, [most] things tried as the app's gallery does: how many pictures come
-// of it that look unlike all the others, by how often it goes back to a function that gave something new.
+// of it that look unlike all the others, by the share of tries that go to data (#118).
 // CORRUPT_STEER_PNG=<dir>: the pictures and a recipe of each.
 int run_what_if(int most)
 {
@@ -5311,7 +5433,7 @@ int run_what_if(int most)
     const auto &clean = rom.clean();
     auto bodies = function_bodies(clean, map.flags(), functions, where);
     std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
-    for (double again : { 0.0, 0.3, 0.5, 0.7 })
+    for (double share : { 0.0, 0.33, 0.5, 0.67 })
     {
         WhatIfPicker::Game game{ functions, bodies, clean, map.flags(), where, rom.locked_mask(), {} };
         size_t at_50 = 0, at_100 = 0, all = 0, by[WhatIf::kKinds] = {}, tried = 0;
@@ -5319,7 +5441,7 @@ int run_what_if(int most)
         for (uint64_t seed = 1; seed <= 3; seed++)
         {
             WhatIfPicker picker(seed);
-            picker.again = again;
+            picker.data_share = share;
             picker.start(game);
             WhatIfs found;
             std::vector<WhatIf> tries;
@@ -5331,12 +5453,13 @@ int run_what_if(int most)
                 tries.push_back(*idea);
                 return { { idea->change.at, idea->change.value } };
             };
+            probe.on_base = [&] { picker.read(data_bytes(map.flags(), [&](uint32_t at) { return probe.rom_used(at); })); };
             probe.on_effect = [&](FunctionEffect &e) {
                 size_t i = probe.effects.size() - 1;
                 if (found.take(e))
                 {
                     picker.was_new(tries[i]), by[tries[i].kind]++;
-                    if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && again == 0.5 && seed == 1)
+                    if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && share == 0.33 && seed == 1)
                     {
                         char name[40];
                         snprintf(name, sizeof name, "/what-%03zu", found.size());
@@ -5359,8 +5482,8 @@ int run_what_if(int most)
             took += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
             all += found.size(), tried += tries.size();
         }
-        printf("whatif   back %.1f: %zu tried in 3 runs, new pictures: %3zu after 50, %3zu after 100, %3zu in all (%zu line, %zu other), %.1f s\n", again, tried,
-               at_50, at_100, all, by[0], by[1], took);
+        printf("whatif   data %.2f: %zu tried in 3 runs, new pictures: %3zu after 50, %3zu after 100, %3zu in all (%zu line, %zu other, %zu data), %.1f s\n", share, tried,
+               at_50, at_100, all, by[0], by[1], by[2], took);
     }
     return 0;
 }
@@ -8070,6 +8193,8 @@ int main(int argc, char **argv)
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
     if (argc > 5 && std::string(argv[5]) == "--what-if")
         return run_what_if(argc > 6 ? atoi(argv[6]) : 200);
+    if (argc > 5 && std::string(argv[5]) == "--what-data")
+        return run_what_data(argc > 6 ? atoi(argv[6]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--what-if-on-top")
         return run_what_if_on_top(argc > 6 ? atoi(argv[6]) : 6, argc > 7 ? atoi(argv[7]) : 4);
     if (argc > 5 && std::string(argv[5]) == "--become")

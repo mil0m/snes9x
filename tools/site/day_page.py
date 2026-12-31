@@ -47,6 +47,12 @@ FONTS = ("https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght
          "&family=JetBrains+Mono:wght@500&family=Source+Sans+3:wght@400;600&display=swap")
 
 
+def still_at(entry, clip):
+    """Where the still is taken, never past the clip's end."""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", clip], capture_output=True, text=True).stdout.strip()
+    return str(min(float(entry.get("still", 2)), max(0.0, float(out or 0) - 0.5)))
+
+
 def esc(text):
     return html.escape(str(text), quote=True)
 
@@ -120,7 +126,7 @@ def poster(day, entry):
         rel = f"day/{day}/media/{entry['id']}-card.jpg"
         if os.path.isfile(source):
             os.makedirs(os.path.dirname(os.path.join(SITE, rel)), exist_ok=True)
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(entry.get("still", 2)), "-i", source,
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", still_at(entry, source), "-i", source,
                             "-frames:v", "1", "-q:v", "3", os.path.join(SITE, rel)], check=False)
             if os.path.isfile(os.path.join(SITE, rel)):
                 return rel, False
@@ -134,7 +140,7 @@ def media(day, entry):
     for file, caption in entry.get("videos", []):
         if rel := copied(day, file):
             still = rel.rsplit(".", 1)[0] + "-still.jpg" # some clips begin black
-            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(entry.get("still", 2)), "-i", os.path.join(SITE, rel),
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", still_at(entry, os.path.join(SITE, rel)), "-i", os.path.join(SITE, rel),
                             "-frames:v", "1", "-q:v", "3", os.path.join(SITE, still)], check=False)
             parts.append(f'<figure><video controls loop playsinline preload="none" poster="../../{esc(still)}" src="../../{esc(rel)}"></video><figcaption>{esc(caption)}</figcaption></figure>')
     window = ' class="window-shot"'

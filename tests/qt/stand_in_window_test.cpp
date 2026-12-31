@@ -122,6 +122,13 @@ TEST_SUITE("another function in its place (#116)")
         pictures->setCurrentRow(0);
         child<QPushButton>(w, "use")->click();
         CHECK(child<ui::StatusLine>(w, "message")->text().contains("Corruption is off"));
+        // Back out isn't possible either then, and the recipe keeps it.
+        src.rows[0].stand_in = 0x142;
+        src.rows[0].changes = { other(0x142, 1).change };
+        w.refresh();
+        child<QPushButton>(w, "back")->click();
+        CHECK(child<ui::StatusLine>(w, "message")->text().contains("Corruption is off"));
+        CHECK(src.forgotten_changes.empty());
         src.rows.clear(); // another game
         w.refresh();
         CHECK_FALSE(w.isVisible());

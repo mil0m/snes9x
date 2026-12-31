@@ -295,10 +295,11 @@ void StandInWindow::putBack()
     c.was = source.romClean(c.at, n);
     if (c.value == c.was)
         return;
+    if (auto err = source.applyChange(c, false); !err.empty())
+        return say(err == "corruption is off" ? tr("Corruption is off: press Corrupt first, then put it back.") : tr("It can't be put back: %1.").arg(QString::fromStdString(err)),
+                   int(ui::Tone::Warning));
     if (std::any_of(function.changes.begin(), function.changes.end(), [](const Change &k) { return k.kind == ChangeKind::StandIn; }))
         source.forgetChange(c.at);
-    if (auto err = source.applyChange(c, false); !err.empty())
-        return say(tr("It can't be put back: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
     say(tr("The game's own function is back at the next frame."), int(ui::Tone::Ok));
     refresh();
 }

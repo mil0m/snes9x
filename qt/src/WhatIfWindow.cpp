@@ -51,8 +51,8 @@ WhatIfWindow::WhatIfWindow(FunctionSource &source, QWidget *parent) : QDialog(pa
     resize(820, 780);
     auto layout = new QVBoxLayout(this);
     layout->addWidget(ui::heading(tr("What could happen here?"), this));
-    auto intro = new QLabel(tr("The app changes the game's running code one way at a time and plays the next seconds unseen. Each picture is "
-                               "something else that came of it. Pick one and it happens; the next pictures are tried on top of it."),
+    auto intro = new QLabel(tr("The app changes one line of the game's running code, or one byte of the data it reads, and plays the next seconds "
+                               "unseen. Each picture is something else that came of it. Pick one and it happens; the next pictures are tried on top of it."),
                             this);
     intro->setWordWrap(true);
     ui::setTone(intro, ui::Tone::Secondary);

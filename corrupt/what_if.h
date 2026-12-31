@@ -27,6 +27,7 @@ struct WhatIf
     {
         Line,  // a line of one changed (#108)
         Other, // another one in its place (#116)
+        Data,  // a byte it reads (#118)
         kKinds
     };
     Kind kind = Line;
@@ -40,8 +41,11 @@ struct PictureSign
     static constexpr int W = 64, H = 60;
     std::array<uint16_t, size_t(W) * H> cells{};
     size_t differs = 0; // how many aren't 0
+    int left = W, top = H, right = -1, bottom = -1; // around them
 };
 PictureSign sign_of(const Picture &with, const Picture &without);
+// Two small differences in about the same spot: one little thing, twice, whatever each looks like.
+bool same_spot(const PictureSign &a, const PictureSign &b);
 // Of the blocks different in either, the share that are different in the same way in both, 0..1.
 double alike(const PictureSign &a, const PictureSign &b);
 
@@ -60,8 +64,8 @@ class WhatIfs
     std::vector<PictureSign> seen;
 };
 
-// What to try next: a function that runs now, by chance or one that gave something new before, then a line of it
-// changed, or another in its place. (Itself left out was tried too: that adds little, others often do the same.)
+// What to try next: a byte of data the game reads now, or a function that runs now, by chance or one that gave
+// something new before: a line of it changed, or another in its place. (Itself left out was tried too: that adds little, others often do the same.)
 class WhatIfPicker
 {
   public:
@@ -75,25 +79,38 @@ class WhatIfPicker
         std::function<bool(const Change &)> free; // nothing else is changed there
     };
     double again = 0.5; // the share of tries that go to functions that gave something new
+    double data_share = 1.0 / 3; // that go to data, once read() said what is read
 
     explicit WhatIfPicker(uint64_t seed = 1) : rng(seed) {}
     void start(const Game &game);               // the functions that run now; what was tried and what was new stay
+    // The bytes of data the game read in the seconds tried, in order. Each is tried once.
+    void read(std::vector<uint32_t> bytes) { data_read = std::move(bytes); data_left = data_read; }
     std::optional<WhatIf> next(const Game &game); // one that wasn't tried yet; none left: nothing
-    void was_new(const WhatIf &idea) { hot.insert(idea.change.function); }
+    void was_new(const WhatIf &idea)
+    {
+        if (idea.kind != WhatIf::Data)
+            hot.insert(idea.change.function);
+    }
 
   private:
     struct Left
     {
-        std::array<std::vector<WhatIf>, WhatIf::kKinds> of; // shuffled
+        std::array<std::vector<WhatIf>, 2> of; // Line and Other, shuffled
         bool empty() const { return of[WhatIf::Line].empty() && of[WhatIf::Other].empty(); }
     };
+    std::optional<WhatIf> next_data(const Game &game);
+    std::optional<WhatIf> next_code(const Game &game);
     Left &choices(const Game &game, const Function &f);
 
     Rng rng;
     std::vector<uint32_t> running;
+    std::vector<uint32_t> data_read, data_left;
     std::set<uint32_t> hot;
     std::unordered_map<uint32_t, Left> left; // as each function is first picked
     std::set<std::pair<uint32_t, std::vector<uint8_t>>> tried;
 };
+
+// Of what a run used (EffectProbe::rom_used), the bytes that are only ever read by the CPU: not code, not pictures or sound a DMA copies.
+std::vector<uint32_t> data_bytes(std::span<const uint8_t> flags, const std::function<bool(uint32_t)> &used);
 
 } // namespace corrupt

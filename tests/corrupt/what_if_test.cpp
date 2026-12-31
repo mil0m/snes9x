@@ -1,5 +1,8 @@
 #include "doctest/doctest.h"
 
+#include "corrupt/function_change.h"
+#include "corrupt/function_guard.h"
+#include "corrupt/recipe_json.h"
 #include "corrupt/what_if.h"
 
 #include <map>
@@ -50,6 +53,16 @@ TEST_SUITE("what could happen here (#117)")
         CHECK_FALSE(w.take(shows(screen(0)))); // black, again
         CHECK_FALSE(w.take(shows(screen(40)))); // as it is
         CHECK(w.size() == 4);
+        // One little thing, twice: a sprite that looks different again, next to where it was. Not one elsewhere.
+        WhatIfs small;
+        auto s1 = screen(40), s2 = screen(40), s3 = screen(40);
+        box(s1, 100, 100, 16, 16, 200);
+        box(s2, 108, 104, 16, 16, 0);
+        box(s3, 200, 100, 16, 16, 200);
+        CHECK(small.take(shows(s1)));
+        CHECK_FALSE(small.take(shows(s2)));
+        CHECK(small.take(shows(s3)));
+        CHECK(small.take(shows(p))); // a large one there is something else
         // Only what goes on and shows.
         auto e = shows(screen(255));
         e.kind = FunctionEffect::Freezes;
@@ -112,6 +125,14 @@ TEST_SUITE("what could happen here (#117)")
         for (auto &[entry, n] : per)
             CHECK_MESSAGE((entry == 0x100 || n < per[0x100]), entry);
 
+        // The bodies found anew, without most of them (another library): those are passed over.
+        FunctionBodies fewer{ { 0x100, bodies[0x100] } };
+        WhatIfPicker::Game after{ functions, fewer, rom, flags, where, locked, {} };
+        WhatIfPicker r(7);
+        r.start(game);
+        while (auto w = r.next(after))
+            CHECK(w->change.function == 0x100);
+
         // Until there is nothing left, and none where something else is.
         int more = 0;
         while (p.next(game))
@@ -123,5 +144,72 @@ TEST_SUITE("what could happen here (#117)")
         free = false;
         q.start(game);
         CHECK_FALSE(q.next(game));
+    }
+
+    TEST_CASE("data the game reads is tried too, once each byte, a third of the time (#118)")
+    {
+        std::vector<uint8_t> rom(0x8000), flags(0x8000, 0);
+        for (size_t i = 0; i < rom.size(); i++)
+            rom[i] = uint8_t(i * 7);
+        for (uint32_t at = 0x4000; at < 0x4100; at++)
+            flags[at] = codeflag::Data | codeflag::Touched;
+        flags[0x4001] |= codeflag::Dma;     // copied by a DMA too: a picture
+        flags[0x4002] |= codeflag::Operand; // code too
+        auto read = data_bytes(flags, [](uint32_t at) { return at != 0x4003; });
+        CHECK(read.size() == 0xFD);
+        CHECK(read[0] == 0x4000);
+        CHECK(read[1] == 0x4004);
+
+        RomAddresses where;
+        for (uint32_t c = 0; c < 8; c++)
+            where.chunks.push_back(0x8000 + c * 0x1000);
+        HotMask locked;
+        locked.add(Target::ROM, 0x4000);
+        std::vector<Function> functions(1);
+        functions[0].entry = 0x100, functions[0].now = 60;
+        for (uint32_t at = 0x100; at < 0x300; at += 2)
+            rom[at] = 0xA9, flags[at] = codeflag::Opcode | codeflag::Op8, flags[at + 1] = codeflag::Operand;
+        rom[0x300] = 0x60, flags[0x300] = codeflag::Opcode;
+        FunctionBodies bodies{ { 0x100, function_body(rom, flags, 0x100, where) } };
+        WhatIfPicker::Game game{ functions, bodies, rom, flags, where, locked, [](const Change &c) { return c.at != 0x4004; } };
+        WhatIfPicker p(3);
+        p.start(game);
+        REQUIRE(p.next(game));
+        CHECK(p.next(game)->kind != WhatIf::Data); // not known yet what is read
+        p.read(read);
+        int data = 0;
+        std::set<uint32_t> at;
+        for (int i = 0; i < 300; i++)
+        {
+            auto w = p.next(game);
+            REQUIRE(w);
+            if (w->kind != WhatIf::Data)
+                continue;
+            data++;
+            auto &c = w->change;
+            CHECK(at.insert(c.at).second);
+            CHECK(c.kind == ChangeKind::Data);
+            CHECK((c.at > 0x4004 && c.at < 0x4100));
+            CHECK(c.function == c.at);
+            CHECK(c.was == std::vector<uint8_t>{ rom[c.at] });
+            CHECK(c.value != c.was);
+        }
+        CHECK(data > 70);
+        CHECK(data < 130);
+        int left = 0;
+        while (auto w = p.next(game))
+            left += w->kind == WhatIf::Data;
+        CHECK(data + left == 0xFD - 2);
+
+        // What it's called, in the window and in a file.
+        Change c{ .function = 0x4005, .at = 0x4005, .kind = ChangeKind::Data, .value = { 0x05 }, .was = { rom[0x4005] } };
+        CHECK(change_words(c, rom, {}) == "$23 became $05");
+        Recipe r;
+        r.name = "data";
+        r.changes = { c };
+        auto again = parse_recipe(write_recipe(r), {});
+        REQUIRE(again.recipe);
+        CHECK(again.recipe->changes == r.changes);
+        CHECK(functions_in_play(r, {}).empty()); // no function to guard
     }
 }

@@ -279,7 +279,7 @@ switch on the Safety page, unticked, beats both.
 
 Offsets are in the ROM, a change's bytes are pairs of hex digits, a switch's `return` is `0x60` (RTS) or `0x6B` (RTL), and `was` is what the clean ROM has there (another version of the game: skipped).
 `kind` is `number`, `branch`, `math`, `skip`, `redirect`, `store` (a write to memory, #111), `repeat` (runs again; needs `stub_at` and
-`stub`, #97) or `stand_in` (another function runs instead, #116). Both can have a timer (`every` and `for`, in frames), or follow a trigger: `while` or
+`stub`, #97) `stand_in` (another function runs instead, #116) or `data` (bytes the game reads, #118: `function` is the same as `at`). Both can have a timer (`every` and `for`, in frames), or follow a trigger: `while` or
 `while_not` with its name (#110).
 
 A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-shared-recipe",

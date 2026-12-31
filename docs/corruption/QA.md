@@ -1865,5 +1865,7 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] The pictures stay and new ones come after them.
 5. Pause the game and pick one.
    - [ ] New pictures come while it's paused. Go on: the pick is in.
-6. Save the recipe, load another one.
+6. Pick one that says *data at …* (hover over the pictures).
+   - [ ] It goes in like the others. The Recipe page lists it as *data at* an address, and it can be removed there.
+7. Save the recipe, load another one.
    - [ ] The window says it stopped. *In now* is gone. **Look Again** works.

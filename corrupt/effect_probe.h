@@ -79,6 +79,8 @@ class EffectProbe
     std::span<uint8_t> ram;
     static constexpr uint8_t kNotRead = 0xFF;
     std::vector<uint8_t> first_read; // per byte of it, which `look` of the first run; until it stops
+    // Whether the first run used that byte of the ROM; once it is over, until it stops.
+    bool rom_used(uint32_t at) const { return at < rom_first.size() && rom_first[at] != kNotRead; }
     // The first run is over; one is found out (index: size() - 1). Both may call try_next.
     std::function<void()> on_base;
     std::function<void(FunctionEffect &)> on_effect;
