@@ -20,6 +20,7 @@ class QTableWidget;
 class QTableWidgetItem;
 class ExploreCharts;
 class CauseRunner;
+class FindsWindow;
 class GifRunner;
 class MomentPictures;
 class ExploreRunner;
@@ -156,6 +157,7 @@ class MomentsPage : public QWidget
     GifRunner *gifRunner() const { return gif; }
     MomentPictures *momentPictures() const { return pictures; }
     std::function<QString(const QString &start)> askGifFile; // where a GIF goes; empty: nowhere (#100)
+    std::function<void(bool)> onPlay; // while a window of pictures is open the game plays, though that window is in front
     std::function<QString()> askSentFile; // which one to open (#120); empty: none
     void open(const QString &file); // one a friend sent: into the list, and selected
 
@@ -181,7 +183,9 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button, *recipe_button;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button, *recipe_button, *mix_button;
+    FindsWindow *mix = nullptr;
+    std::filesystem::path mix_path;
     GifRunner *gif;
     MomentPictures *pictures;
     QLabel *strip;

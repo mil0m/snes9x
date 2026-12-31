@@ -1978,3 +1978,15 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] They're still there, and in the folder. What that folder already had is too.
 12. With a friend on the same library:
    - [ ] Their knobs show, with their name for one in grey, and turning one works.
+
+## 131. Mix a kept moment in (#132)
+Any game with rooms (Lufia II, Zelda).
+1. F8 in one room. Go to another, further on.
+2. Workshop, **Moments**, pick the one kept, **Mix Into Now…**.
+   - [ ] Pictures come while the game plays on, some with things from the other room.
+3. Pick one, **Do It Once**.
+   - [ ] It happens in the game, about as in the picture.
+4. **Undo Last**.
+   - [ ] What it went over is back. What the game did with it meanwhile may stay.
+5. F8, then play that moment.
+   - [ ] It does the same again.

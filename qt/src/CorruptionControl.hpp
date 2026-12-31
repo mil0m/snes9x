@@ -12,7 +12,6 @@
 #include "corrupt/cast_hold.h"
 #include "corrupt/cast_rules.h"
 #include "corrupt/effect_probe.h"
-#include "corrupt/selves.h"
 #include "corrupt/picture.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
@@ -179,21 +178,19 @@ struct CastScene
     std::vector<corrupt::CastSpot> spots; // as many as the cast
 };
 
-// What else one of them could be (#130): a picture for each that looks unlike the others.
-struct SelfPicture
+// What was tried, unseen, and looks unlike the others (#130, #132).
+struct FindPicture
 {
-    corrupt::SelfTry idea;
+    std::string caption, words;
     std::shared_ptr<const corrupt::FunctionEffect> effect;
 };
-struct SelvesState
+struct FindsState
 {
     bool looking = false;
-    size_t who = 0;
-    bool you = false;
     size_t tried = 0;
     int gallery = 0;  // counts looks: another one, and `found` started again
     std::string news; // why it stopped, when something is to be said
-    std::vector<std::shared_ptr<const SelfPicture>> found;
+    std::vector<std::shared_ptr<const FindPicture>> found;
     size_t in = 0; // how many of the picked can be taken back
 };
 
@@ -356,8 +353,14 @@ class CorruptionControl
     // into the game, once or, with `keep`, by a rule that holds it there; the last one taken back.
     virtual std::string castSelves(size_t /*who*/, bool /*more*/) { return "No game loaded"; }
     virtual void stopSelves() {}
-    virtual SelvesState selves() { return {}; }
+    virtual FindsState selves() { return {}; }
     virtual std::string castBecome(size_t /*i*/, bool /*keep*/) { return "No game loaded"; }
+    // A kept moment mixed into the running game (#132): pictures of pieces of its work RAM put in here; one goes in, the last comes out.
+    virtual std::string mixMoment(const std::filesystem::path & /*path*/, bool /*more*/) { return "No game loaded"; }
+    virtual void stopMix() {}
+    virtual FindsState mixes() { return {}; }
+    virtual std::string mixIn(size_t /*i*/) { return "No game loaded"; }
+    virtual std::string mixOut() { return "There's nothing to take back"; }
     virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}

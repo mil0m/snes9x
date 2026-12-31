@@ -225,6 +225,13 @@ many small changes add up, as in graphics that rot, there is no one to blame, an
 It judges by the picture at the end, so it can't tell you what changed a sound, and what was
 already corrupted in the game's memory when the moment begins isn't questioned.
 
+### Mix a moment into another
+
+Keep a moment in one room (F8), go to another, and on the **Moments** page pick the first and press **Mix Into Now…** The app sets pieces of the game's
+memory to what they held then, unseen, and shows a picture of each thing that comes of it: walls from the other room, somebody who isn't here, another map
+under the same people. **Do It Once** puts that piece in, **Undo Last** takes it out again. It seldom breaks the game, because every value is one the game
+really had. Two moments of the same room have little to give each other.
+
 ## Exploring a moment
 
 Found a moment you like? On the Moments page, pick it and press **Explore**, then choose how

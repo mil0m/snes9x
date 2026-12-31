@@ -1,7 +1,7 @@
 #include "CastPage.hpp"
 
 #include "CastStage.hpp"
-#include "SelvesWindow.hpp"
+#include "FindsWindow.hpp"
 #include "UiKit.hpp"
 #include "corrupt/chips.h"
 #include "corrupt/memory.h"
@@ -184,9 +184,26 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         if (i < 0)
             return;
         if (!selves)
-            selves = new SelvesWindow(this->control, this);
+        {
+            FindsSource about;
+            about.name = "selves_window";
+            about.title = tr("What Else Could It Be?");
+            about.intro = tr("Beside a character's position the game keeps who it is, what it does and how it's drawn. Each of those numbers is tried as "
+                             "another, unseen: first what the others here have, then a step up or down, then anything. Each picture is something else that came of it.");
+            about.tip = tr("The part of the screen that changed, a moment after one of its numbers did. Double-click one to make it happen.");
+            about.look = [this](bool more) { return this->control.castSelves(selves_who, more); };
+            about.stop = [this] { this->control.stopSelves(); };
+            about.state = [this] { return this->control.selves(); };
+            about.pick = [this](size_t i, bool keep) { return this->control.castBecome(i, keep); };
+            about.undo = [this] { return this->control.castWasBefore(); };
+            about.once_tip = tr("Write that number into the game now. The game goes on from there and may change it again.");
+            about.keep_tip = tr("Add a rule to the recipe that holds the number there, each frame. Starts corrupting if it's off.");
+            about.undo_tip = tr("Put the number back to what it was before the last one, and take its rule out");
+            selves = new FindsWindow(std::move(about), this);
+        }
+        selves_who = size_t(i);
         selves->onPlay = onPlay;
-        selves->look(size_t(i), shown[size_t(i)].you ? tr("you") : tr("character %1").arg(i + 1));
+        selves->look(tr("What else could %1 be?").arg(shown[size_t(i)].you ? tr("you") : tr("character %1").arg(i + 1)));
         selves->show();
         selves->raise();
     });

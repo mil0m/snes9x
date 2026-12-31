@@ -80,7 +80,12 @@ class SessionControl : public CorruptionControl
     void castDrop(double vx, double vy) override;
     std::string castSelves(size_t who, bool more) override;
     void stopSelves() override;
-    SelvesState selves() override;
+    FindsState selves() override;
+    std::string mixMoment(const std::filesystem::path &path, bool more) override;
+    void stopMix() override;
+    FindsState mixes() override;
+    std::string mixIn(size_t i) override;
+    std::string mixOut() override;
     std::string castBecome(size_t i, bool keep) override;
     std::string castWasBefore() override;
     bool findUndo() override;

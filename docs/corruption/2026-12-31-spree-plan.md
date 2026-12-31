@@ -532,6 +532,29 @@ or swap their upper halves or turn pale, FF6's soldiers are gone from their armo
 they are in were tried first. That found the functions (1 to 38 of them), and no more pictures: 132 to 143 in the same tries. Sticking to them altogether was worse in Goof Troop (56 to
 84, by a wider net). Most of what changes somebody is in data and in code that never touches those bytes: what draws, what copies tiles, what says how far a step goes.
 
+## #132 A kept moment, mixed into this one
+
+Random bytes in work RAM are values the game never had there. Another moment of the same game has values it did have, only for another room, another map, somebody else. So: **pieces of a
+kept moment's work RAM, 16 bytes to 16 KB, put into the running game in the same place**, unseen, and a picture of each that gives something new.
+
+- A piece counts only when it differs in a byte the game reads in the next third of a second. Half the tries stay inside or around pieces that already gave something, four times smaller or larger.
+- `$1E00-$1FFF`, where games keep the stack, stays the game's own.
+- What's picked is written once. There's no rule for it: the game goes on from there, and F8 keeps what comes of it.
+
+### How it went
+
+`corrupt-smoke --from-then`: four moments thirty seconds apart in each of six games, 2,226 pieces, against the same bytes in another order and against random ones:
+
+| | Pictures | Broke the game | Played 20 s more: went on | Still different then |
+|---|---|---|---|---|
+| **As they were then** | 290 | **70** | **214 of 216** | 124 |
+| The same, shuffled | 361 | 603 | 199 of 205 | 147 |
+| Random where they differ | 514 | 282 | 237 of 255 | 168 |
+
+Fewer pictures, then, and a quarter of the crashes. What the numbers don't say is what they look like: random bytes give noise and odd colours, these give mixtures. Lufia's shop with the
+town's walls through it, Fire Emblem's lords in front of the wrong country, one lord with another one's face, FF6's river with the sky of the scene before. Two moments of one room have
+little to give each other: Goof Troop gave 35, Pocky & Rocky 4.
+
 ## Review of #128 to #130
 
 An independent read of the three found nine things, all fixed:

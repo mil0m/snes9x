@@ -144,7 +144,12 @@ void SessionControl::castDrag(double dx, double dy) { session().castDrag(dx, dy)
 void SessionControl::castDrop(double vx, double vy) { session().castDrop(vx, vy); }
 std::string SessionControl::castSelves(size_t who, bool more) { return session().castSelves(who, more); }
 void SessionControl::stopSelves() { session().stopSelves(); }
-SelvesState SessionControl::selves() { return session().selves(); }
+FindsState SessionControl::selves() { return session().selves(); }
+std::string SessionControl::mixMoment(const std::filesystem::path &path, bool more) { return session().mixMoment(path, more); }
+void SessionControl::stopMix() { session().stopMix(); }
+FindsState SessionControl::mixes() { return session().mixes(); }
+std::string SessionControl::mixIn(size_t i) { return session().mixIn(i); }
+std::string SessionControl::mixOut() { return session().mixOut(); }
 std::string SessionControl::castBecome(size_t i, bool keep) { return session().castBecome(i, keep); }
 std::string SessionControl::castWasBefore() { return session().castWasBefore(); }
 bool SessionControl::findUndo() { return session().findUndo(); }

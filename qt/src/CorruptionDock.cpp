@@ -397,7 +397,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
         // Keep Game on Top (UX-7): made while it is on, the Workshop is on top too.
         ui::keepOnTop(workshop, app.config->main_window_on_top);
         workshop->sharingPage()->libraryChanged = [this] { refreshRecipes(); };
-        workshop->castPage()->onPlay = [this](bool on) {
+        workshop->castPage()->onPlay = workshop->momentsPage()->onPlay = [this](bool on) {
             if (app.window)
                 app.window->runUnfocused(on);
         };
@@ -1228,6 +1228,10 @@ void CorruptionDock::tour(const QString &dir)
             b->click();
         return b && b->isEnabled();
     };
+    for (int i = 0; i < 4; i++)
+        steps->push_back([] {});
+    steps->push_back([] { CorruptionSession::get().keepMoment(); }); // to mix into the scene to come (#132)
+    steps->push_back([] {});
     steps->push_back([=, this] {
         if (auto file = getenv("SNES9X_UI_TOUR_STATE"))
             app.loadState(std::string(file));
@@ -1294,7 +1298,7 @@ void CorruptionDock::tour(const QString &dir)
         log(QString("selves: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
         if (!w)
             return log("selves: NO WINDOW");
-        if (auto list = w->findChild<QListWidget *>("selves"); list->count())
+        if (auto list = w->findChild<QListWidget *>("finds"); list->count())
             list->setCurrentRow(list->count() / 2);
     });
     steps->push_back([=, this] {
@@ -1335,6 +1339,44 @@ void CorruptionDock::tour(const QString &dir)
         if (auto w = workshop->functionsPage()->findChild<QDialog *>("what_if_window"))
         {
             shot(w, "17o5-does");
+            w->close();
+        }
+        openWorkshop(WorkshopPage::Moments);
+        workshop->refresh();
+    });
+    // A kept moment mixed into this one (#132).
+    steps->push_back([=, this] {
+        shot(workshop, "17o6-workshop-moments");
+        auto mix = workshop->momentsPage()->findChild<QPushButton *>("mix_moment");
+        if (!mix || !mix->isEnabled())
+            return log("mix: NOT THERE");
+        mix->click();
+        looking_since->start();
+        *self_looks = 0;
+    });
+    auto until_mix = std::make_shared<std::function<void()>>();
+    *until_mix = [=, this] {
+        if (CorruptionSession::get().mixes().looking && ++*self_looks < 160)
+            steps->insert(steps->begin(), *until_mix);
+    };
+    steps->push_back(*until_mix);
+    steps->push_back([=, this] {
+        auto w = workshop->momentsPage()->findChild<QDialog *>("mix_window");
+        auto s = CorruptionSession::get().mixes();
+        log(QString("mix: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+        if (auto list = w ? w->findChild<QListWidget *>("finds") : nullptr; list && list->count())
+            list->setCurrentRow(list->count() / 2);
+    });
+    steps->push_back([=, this] {
+        if (auto w = workshop->momentsPage()->findChild<QDialog *>("mix_window"))
+        {
+            shot(w, "17o7-mix");
+            for (auto &issue : ui::audit(w))
+                log("mix audit: " + issue);
+            w->findChild<QPushButton *>("once")->click();
+            size_t in = CorruptionSession::get().mixes().in;
+            w->findChild<QPushButton *>("undo")->click();
+            log(QString("mix: %1 in, then %2").arg(in).arg(CorruptionSession::get().mixes().in));
             w->close();
         }
         openWorkshop(WorkshopPage::Functions);

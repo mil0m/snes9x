@@ -1,3 +1,4 @@
+#include "FindsWindow.hpp"
 #include "WorkshopPages.hpp"
 #include <QDragEnterEvent>
 #include <QMimeData>
@@ -1097,6 +1098,38 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
                                       "hour; the Explored page shows what it finds."));
         row->addWidget(explore_button);
     }
+    mix_button = new QPushButton(ui::icon("stack-2"), tr("Mix Into Now…"), this);
+    mix_button->setObjectName("mix_moment");
+    mix_button->setAutoDefault(false);
+    mix_button->setToolTip(tr("Pictures of the game as it is now with pieces of this moment's memory in it: the map of another room, somebody "
+                              "from there, its colours. Best with a moment from another place. Pick one and it happens."));
+    connect(mix_button, &QPushButton::clicked, this, [this] {
+        auto m = selected();
+        if (!m)
+            return;
+        if (!mix)
+        {
+            FindsSource about;
+            about.name = "mix_window";
+            about.title = tr("Mix a Kept Moment In");
+            about.intro = tr("A piece of the game's memory is set to what it held at the start of the kept moment, unseen: small ones, big ones, where the two differ. "
+                             "Every value is one the game really had, only from another time. Each picture is something else that came of it.");
+            about.tip = tr("The part of the screen that changed, a moment after the piece went in. Double-click one to make it happen.");
+            about.look = [this](bool more) { return this->control.mixMoment(mix_path, more); };
+            about.stop = [this] { this->control.stopMix(); };
+            about.state = [this] { return this->control.mixes(); };
+            about.pick = [this](size_t i, bool) { return this->control.mixIn(i); };
+            about.undo = [this] { return this->control.mixOut(); };
+            about.once_tip = tr("Put that piece into the game now, once. The game goes on from there. Keep This Moment (F8) keeps what comes of it.");
+            about.undo_tip = tr("Put back what the last piece went over. What the game did with it meanwhile stays.");
+            mix = new FindsWindow(std::move(about), this);
+        }
+        mix_path = m->path;
+        mix->onPlay = onPlay;
+        mix->look(tr("“%1” in the game as it is now").arg(QString::fromStdString(m->name)));
+        mix->show();
+        mix->raise();
+    });
     gif_button = new QPushButton(ui::icon("chevron-down"), tr("Save as GIF"), actions_row);
     gif_button->setObjectName("gif_moment");
     gif_button->setAutoDefault(false);
@@ -1115,6 +1148,7 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     open_button->setAutoDefault(false);
     open_button->setToolTip(tr("A GIF made here with Save as GIF, or a .s9xmoment file: the moment in it goes into this game's list and plays "
                                "back exactly. You can also drop the file on this page."));
+    open_row->addWidget(mix_button);
     open_row->addWidget(open_button);
     open_row->addStretch(1);
     layout->addLayout(open_row);
@@ -1454,6 +1488,7 @@ void MomentsPage::showSelected()
     gif_button->setEnabled(m.has_value() && !gif->running());
     if (explore_button)
         explore_button->setEnabled(m.has_value() && !runner->state().running);
+    mix_button->setEnabled(m.has_value() && last.game_loaded);
     rename_button->setEnabled(m.has_value());
     if (!m)
     {
@@ -1529,6 +1564,7 @@ void MomentsPage::reload()
     table->setVisible(!list.empty());
     empty_label->setVisible(list.empty());
     actions_row->setVisible(!list.empty());
+    mix_button->setVisible(!list.empty());
     showSelected();
 }
 

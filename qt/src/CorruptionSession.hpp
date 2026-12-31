@@ -12,6 +12,8 @@
 #include "corrupt/library.h"
 #include "corrupt/live_reset.h"
 #include "corrupt/memory_watch.h"
+#include "corrupt/moment_mix.h"
+#include "corrupt/selves.h"
 #include "corrupt/moment.h"
 #include "corrupt/paint_history.h"
 #include "corrupt/paint_store.h"
@@ -263,7 +265,12 @@ class CorruptionSession
     void castDrop(double vx, double vy);
     std::string castSelves(size_t who, bool more);
     void stopSelves();
-    SelvesState selves();
+    FindsState selves();
+    std::string mixMoment(const std::filesystem::path &path, bool more); // #132
+    void stopMix();
+    FindsState mixes();
+    std::string mixIn(size_t i);
+    std::string mixOut();
     std::string castBecome(size_t i, bool keep);
     std::string castWasBefore();
     bool findUndo();
@@ -541,7 +548,10 @@ class CorruptionSession
     };
     std::optional<Hand> hand, hand_before; // before the frame that ran: it may be played again (#51)
     void handStep(); // right before a frame
-    SelvesState selves_state; // what else one of them could be (#130)
+    FindsState selves_state; // what else one of them could be (#130)
+    size_t selves_who = 0;
+    bool selves_you = false;
+    std::vector<corrupt::SelfTry> selves_found; // with the pictures
     corrupt::EffectProbe selves_probe;
     corrupt::SelvesPicker selves_picker;
     corrupt::WhatIfs selves_seen;
@@ -556,6 +566,18 @@ class CorruptionSession
         bool here = true; // the game didn't jump to another time since: what it was can be put back
     };
     std::vector<Became> became;
+    // A kept moment mixed in (#132).
+    FindsState mix_state;
+    corrupt::EffectProbe mix_probe;
+    corrupt::MixPicker mix_picker;
+    corrupt::WhatIfs mix_seen;
+    std::filesystem::path mix_path;
+    std::vector<uint8_t> mix_from; // the moment's saved state, until its work RAM is read out of it
+    std::vector<uint8_t> mix_then; // that
+    std::vector<corrupt::MixPiece> mix_tried, mix_found, mixed;
+    size_t mix_page = 0;
+    void mixStep(std::chrono::milliseconds time);
+    void mixLooked(const std::string &news);
     void castJumped(); // a state loaded, a rewind, back to normal, a run started
     void selvesStep(std::chrono::milliseconds time);
     void selvesLooked(const std::string &news);

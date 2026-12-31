@@ -5594,6 +5594,181 @@ int run_what_if_on_top(int steps, int runs)
     return 0;
 }
 
+// Pieces of work RAM as they were at another moment of the game, put into this one: does that give more than the same bytes in
+// another order, or any bytes? CORRUPT_STEER_PNG=<dir>: the pictures.
+int run_from_then(int gap, int moments, int most)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    PseudoPlayer p(getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100);
+    std::span<uint8_t> ram(Memory.RAM, memory.size(Target::WRAM));
+    std::vector<std::vector<uint8_t>> states, rams;
+    for (int i = 0, n = 0; n < moments; i++)
+    {
+        p.menus = i < int(lead * menus);
+        access.set_pads(p.next());
+        headless::run_frames(1);
+        if (i + 1 < lead + n * gap)
+            continue;
+        states.push_back(access.save_state());
+        rams.emplace_back(ram.begin(), ram.end());
+        n++;
+        if (auto dir = getenv("CORRUPT_STEER_PNG"))
+        {
+            Picture pic;
+            access.picture(pic, false);
+            headless::write_png(std::string(dir) + "/now" + std::to_string(n) + ".png", pic);
+        }
+    }
+    const char *names[] = { "then", "shuffled", "random" };
+    constexpr size_t kSizes[] = { 16, 64, 256, 1024, 4096 };
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    size_t pictures[3][5] = {}, broke[3][5] = {}, asked[5] = {}, whole[3] = {}, played[3] = {}, lasts[3] = {}, differs[3] = {};
+    for (int now = 0; now < moments; now++)
+    {
+        headless::load_state(states[size_t(now)]);
+        std::set<uint32_t> read;
+        for (auto o : access.reads_ahead(30))
+            read.insert(o);
+        Rng rng{ uint64_t(now) * 31 + 132 };
+        struct Piece
+        {
+            uint32_t at;
+            size_t size, then;
+        };
+        std::vector<Piece> pieces;
+        for (int tries = 0; tries < most * 400 && pieces.size() < size_t(most); tries++)
+        {
+            size_t s = pieces.size() % 5, size = kSizes[s], then = size_t(rng.range(0, moments - 1));
+            uint32_t at = uint32_t(rng.range(0, int64_t(ram.size() / size) - 1) * int64_t(size));
+            auto &a = rams[size_t(now)], &b = rams[then];
+            size_t differ = 0;
+            for (size_t o = at; o < at + size; o++)
+                differ += a[o] != b[o] && read.count(uint32_t(o));
+            if (then == size_t(now) || !differ || (at < 0x2000 && at + size > 0x1F00) || (at >= 0x1E00 && at < 0x2000)) // the stack is no place
+                continue;
+            pieces.push_back({ at, size, then });
+            asked[s]++;
+        }
+        for (int arm = 0; arm < 3; arm++)
+        {
+            headless::load_state(states[size_t(now)]);
+            Rng dice{ uint64_t(now) + 7 };
+            std::vector<FunctionToTry> tries;
+            for (auto &q : pieces)
+            {
+                auto &a = rams[size_t(now)], &b = rams[q.then];
+                std::vector<uint8_t> v(b.begin() + q.at, b.begin() + q.at + long(q.size));
+                if (arm == 1)
+                    for (size_t i = v.size(); i > 1; i--)
+                        std::swap(v[i - 1], v[size_t(dice.range(0, int64_t(i) - 1))]);
+                if (arm == 2)
+                    for (size_t i = 0; i < v.size(); i++)
+                        v[i] = v[i] == a[q.at + i] ? v[i] : uint8_t(dice.range(0, 255));
+                tries.push_back({ .entry = q.at, .bytes = std::move(v), .ram = true, .set = true });
+            }
+            EffectProbe probe;
+            probe.ram = ram;
+            WhatIfs seen;
+            probe.on_effect = [&](FunctionEffect &e) {
+                size_t i = probe.effects.size() - 1, s = i % 5;
+                broke[arm][s] += e.kind == FunctionEffect::Crashes || e.kind == FunctionEffect::Freezes;
+                if (seen.take(e))
+                {
+                    pictures[arm][s]++;
+                    whole[arm] += e.apart > 0.5;
+                    if (auto dir = getenv("CORRUPT_STEER_PNG"))
+                    {
+                        char name[90];
+                        snprintf(name, sizeof name, "/%s-%d-%04zu-%05X.png", names[arm], now + 1, pieces[i].size, pieces[i].at);
+                        headless::write_png(dir + std::string(name), e.with);
+                    }
+                }
+                e.with = e.without = {};
+            };
+            std::vector<size_t> shown;
+            auto keep = probe.on_effect;
+            probe.on_effect = [&](FunctionEffect &e) {
+                size_t before = seen.size();
+                keep(e);
+                if (seen.size() > before)
+                    shown.push_back(probe.effects.size() - 1);
+            };
+            std::vector<uint8_t> rom_now(live.begin(), live.end());
+            if (probe.start(access, tries, rom_now))
+                while (!probe.step(access, live, {}, 1000000))
+                    ;
+            // CORRUPT_THEN_FILM=<which now>: what showed, each from the same instant, for a second and a half.
+            if (auto film = getenv("CORRUPT_THEN_FILM"); film && !arm && atoi(film) == now + 1)
+            {
+                int frame = 0;
+                for (size_t i = 0; i < shown.size() && i < 14; i++)
+                {
+                    auto &t = tries[shown[i]];
+                    headless::load_state(states[size_t(now)]);
+                    std::copy(t.bytes.begin(), t.bytes.end(), ram.begin() + t.entry);
+                    for (uint32_t f = 0; f < 120; f++, frame++)
+                    {
+                        access.set_pads(effect_buttons(f));
+                        headless::run_frames(1);
+                        Picture pic;
+                        access.picture(pic, false);
+                        char name[40];
+                        snprintf(name, sizeof name, "/f%04d.png", frame);
+                        headless::write_png(getenv("CORRUPT_STEER_PNG") + std::string(name), pic);
+                    }
+                }
+                return 0;
+            }
+            // Twenty seconds more with buttons pressed: does it go on, and still look different from the game without it?
+            auto live_on = [&](long which, std::vector<Picture> &pics) {
+                headless::load_state(states[size_t(now)]);
+                uint32_t reboots = access.sample().reboots;
+                PseudoPlayer q(uint32_t(300 + now));
+                q.menus = false;
+                if (which >= 0)
+                    std::copy(tries[size_t(which)].bytes.begin(), tries[size_t(which)].bytes.end(), ram.begin() + tries[size_t(which)].entry);
+                int stood = 0;
+                for (int f = 0; f < 1200; f++)
+                {
+                    access.set_pads(q.next());
+                    headless::run_frames(1);
+                    auto s = access.sample();
+                    if (s.cpu_halted || s.emulation_stopped || s.reboots != reboots)
+                        return false;
+                    if (f % 30 != 29)
+                        continue;
+                    Picture pic;
+                    access.picture(pic, false);
+                    if (pics.empty() || pic.rgb != pics.back().rgb)
+                        stood = f;
+                    pics.push_back(std::move(pic));
+                }
+                return stood > 900;
+            };
+            std::vector<Picture> plain;
+            if (getenv("CORRUPT_THEN_LAST") && live_on(-1, plain))
+                for (size_t i = 0; i < shown.size(); i += std::max<size_t>(1, shown.size() / 10))
+                {
+                    std::vector<Picture> pics;
+                    played[arm]++;
+                    bool on = live_on(long(shown[i]), pics);
+                    lasts[arm] += on;
+                    differs[arm] += on && sign_of(pics.back(), plain.back()).differs >= 3;
+                }
+        }
+    }
+    for (int arm = 0; arm < 3; arm++)
+    {
+        printf("piece  %-9s", names[arm]);
+        size_t all = 0, bad = 0;
+        for (size_t s = 0; s < 5; s++)
+            printf("  %zu B: %zu of %zu, %zu broke", kSizes[s], pictures[arm][s], asked[s], broke[arm][s]), all += pictures[arm][s], bad += broke[arm][s];
+        printf("   all: %zu pictures (%zu most of the screen), %zu broke; of %zu played on %zu last, %zu still differ\n", all, whole[arm], bad, played[arm], lasts[arm], differs[arm]);
+    }
+    return 0;
+}
+
 // Data for the gallery (#118): bytes the CPU reads as data in the next seconds, changed three ways, against the gallery's
 // own tries from the same moment. How many go on and show, how many pictures are new, and how many no code try gave.
 int run_what_data(int most)
@@ -8503,6 +8678,8 @@ int main(int argc, char **argv)
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
     if (argc > 5 && std::string(argv[5]) == "--what-if")
         return run_what_if(argc > 6 ? atoi(argv[6]) : 200);
+    if (argc > 5 && std::string(argv[5]) == "--from-then")
+        return run_from_then(argc > 6 ? atoi(argv[6]) : 1800, argc > 7 ? atoi(argv[7]) : 4, argc > 8 ? atoi(argv[8]) : 100);
     if (argc > 5 && std::string(argv[5]) == "--what-data")
         return run_what_data(argc > 6 ? atoi(argv[6]) : 200);
     if (argc > 5 && std::string(argv[5]) == "--what-if-on-top")
