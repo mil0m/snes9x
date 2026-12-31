@@ -3,6 +3,7 @@
 #include "corrupt/rng.h"
 
 #include <optional>
+#include <string>
 
 using namespace corrupt;
 
@@ -237,4 +238,38 @@ TEST_CASE("bigger pixels, more colours than a GIF has, another size, and two pic
     CHECK(both.h == 14);
     CHECK(both.at(0, 2)[0] == p.at(0, 0)[0]);
     CHECK(both.at(21, 5)[0] == 0);
+}
+
+TEST_CASE("something can travel inside, unseen (#120)")
+{
+    auto file = [](std::string inside) {
+        GifWriter g(16, 8, 2);
+        for (int i = 0; i < 3; i++)
+        {
+            Picture p;
+            p.w = 16, p.h = 8;
+            p.rgb.assign(16 * 8 * 3, uint8_t(40 * i));
+            g.add(p, 40);
+        }
+        g.attach(std::move(inside));
+        return g.finish();
+    };
+    std::string bytes;
+    for (int i = 0; i < 100000; i++)
+        bytes += char(i * 7 >> 3);
+    for (size_t n : { size_t(1), size_t(254), size_t(255), size_t(256), size_t(510), bytes.size() })
+    {
+        auto g = file(bytes.substr(0, n));
+        CHECK(gif_attachment(g) == bytes.substr(0, n));
+        auto shown = read_gif(g); // and it is the same picture
+        REQUIRE(shown);
+        CHECK(shown->frames.size() == read_gif(file(""))->frames.size());
+    }
+    auto g = file(bytes);
+    CHECK_FALSE(gif_attachment(file("")));
+    CHECK_FALSE(gif_attachment(""));
+    CHECK_FALSE(gif_attachment("GIF89a"));
+    CHECK_FALSE(gif_attachment(bytes));
+    for (size_t n = 0; n < g.size(); n += 97) // cut off anywhere: nothing, and nothing read past the end
+        CHECK_FALSE(gif_attachment(std::string_view(g).substr(0, n)));
 }

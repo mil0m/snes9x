@@ -29,10 +29,12 @@
 #include "WhatIfWindow.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
+#include "GifRunner.hpp"
 #include "ExploreRunner.hpp"
 #include "corrupt/rule_text.h"
 
 #include <QElapsedTimer>
+#include <QFileInfo>
 #include <QPlainTextEdit>
 #include <QApplication>
 #include <QLineEdit>
@@ -54,6 +56,7 @@
 #include <QTimer>
 
 #include <functional>
+#include <fstream>
 
 using namespace corrupt;
 
@@ -1566,6 +1569,31 @@ void CorruptionDock::tour(const QString &dir)
                 .arg(int(CorruptionSession::get().status().moment_playing))
                 .arg(CorruptionSession::get().status().moment_at)
                 .arg(CorruptionSession::get().status().moment_seconds));
+        // A GIF of it, then that GIF opened as a friend would, without having the moment (#120).
+        if (auto kept = CorruptionSession::get().moments(); !kept.empty())
+        {
+            auto &page = *workshop->momentsPage();
+            auto file = dir + "/sent.gif";
+            auto error = page.gifRunner()->start(CorruptionSession::get().status().rom_file, kept.front().path, file, false);
+            QElapsedTimer t;
+            t.start();
+            while (page.gifRunner()->running() && t.elapsed() < 30000)
+                QApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 50);
+            log(QString("sent gif: %1 bytes in %2 s %3").arg(QFileInfo(file).size()).arg(t.elapsed() / 1000.0).arg(error));
+            std::ifstream one(kept.front().path, std::ios::binary);
+            std::string was((std::istreambuf_iterator<char>(one)), std::istreambuf_iterator<char>());
+            auto again = CorruptionSession::get().importMoment(file.toStdString());
+            log(QString("sent gif, had it: %1 %2").arg(again.path == kept.front().path ? "the one kept" : "ANOTHER", qs(again.error)));
+            CorruptionSession::get().stopMoment();
+            CorruptionSession::get().deleteMoment(kept.front().path);
+            page.open(file);
+            auto now = CorruptionSession::get().moments();
+            std::ifstream two(now.empty() ? kept.front().path : now.front().path, std::ios::binary);
+            std::string is((std::istreambuf_iterator<char>(two)), std::istreambuf_iterator<char>());
+            log(QString("sent gif, opened: %1 moments, the same %2, plays %3").arg(now.size()).arg(!was.empty() && is == was)
+                    .arg(now.empty() ? "" : qs(CorruptionSession::get().playMoment(now.front().path))));
+            shot(workshop, "17b2-workshop-moment-sent");
+        }
         // Explore that moment (#45): 15 s of the real explorer, in the background.
         CorruptionSession::get().stopMoment();
         auto moments = CorruptionSession::get().moments();

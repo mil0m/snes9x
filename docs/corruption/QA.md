@@ -1869,3 +1869,14 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] It goes in like the others. The Recipe page lists it as *data at* an address, and it can be removed there.
 7. Save the recipe, load another one.
    - [ ] The window says it stopped. *In now* is gone. **Look Again** works.
+
+## 124. The GIF is the moment (#120)
+1. Keep a moment, **Save as GIF**, *The Moment*. Delete the moment (the bin in its row).
+2. Drag the GIF from the Finder onto the Moments page.
+   - [ ] The moment is back in the list and selected. **Play** shows the same as the GIF, and any button takes over.
+3. Drop it again.
+   - [ ] Still one in the list.
+4. **Open One Sent to You…** with any other GIF, then with the first one while another game is loaded.
+   - [ ] A line says why not, both times.
+5. Send the GIF to a friend in the chat you use and get it back from there.
+   - [ ] It still opens. If it doesn't, that chat makes a new file: send it as a file.

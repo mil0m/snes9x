@@ -13,6 +13,9 @@
 #include "fake_control.h"
 #include "fake_functions.h"
 
+#include <QDragEnterEvent>
+#include <QMimeData>
+#include <QUrl>
 #include <QTimer>
 #include <QMenu>
 #include <QApplication>
@@ -1195,6 +1198,54 @@ TEST_CASE("Moments: Save as GIF asks where, makes it in the background and says 
     pick("gif_alone");
     CHECK_FALSE(offered.isEmpty());
     CHECK_FALSE(page.gifRunner()->running());
+}
+
+TEST_CASE("Moments: a GIF a friend sent is opened from its button or dropped on the page (#120)")
+{
+    Fixture f;
+    f.control.running(2);
+    f.control.moment_list = { { "/tmp/library/POCKY/moments/a.s9xmoment", "Mine", "", "mikael", "2026-11-04 21:13:05", "", 14.2, {} } };
+    f.workshop.showPage(WorkshopPage::Moments);
+    f.workshop.refresh();
+    auto &page = *f.workshop.momentsPage();
+    auto message = static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"));
+    auto table = child<QTableWidget>(page, "moments");
+    QString chosen;
+    page.askSentFile = [&] { return chosen; };
+    auto open = child<QPushButton>(page, "open_sent");
+    open->click(); // cancelled
+    CHECK(table->rowCount() == 1);
+    chosen = "/tmp/party.gif";
+    f.control.import_error = "there's no moment in that GIF";
+    open->click();
+    CHECK(message->text() == "party.gif can't be opened: there's no moment in that GIF.");
+    f.control.import_error.clear();
+    open->click();
+    CHECK(table->rowCount() == 2);
+    CHECK(table->currentRow() == 0);
+    CHECK(message->text().contains("Sent"));
+    CHECK(ui::audit(&page).isEmpty());
+
+    auto drop = [&](const QString &file) {
+        QMimeData data;
+        data.setUrls({ QUrl::fromLocalFile(file) });
+        QDragEnterEvent enter(QPoint(5, 5), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        enter.ignore();
+        QApplication::sendEvent(&page, &enter);
+        if (!enter.isAccepted())
+            return false;
+        QDropEvent event(QPointF(5, 5), Qt::CopyAction, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(&page, &event);
+        return true;
+    };
+    CHECK_FALSE(drop("/tmp/holiday.jpg"));
+    CHECK(drop("/tmp/Again.GIF"));
+    CHECK(table->rowCount() == 3);
+
+    // With an empty list too: it may be the first.
+    f.control.moment_list.clear();
+    page.reload();
+    CHECK(open->isVisibleTo(&page));
 }
 
 TEST_CASE("Moments: What Did That? names the change, plays just that and keeps it as a recipe (#98)")

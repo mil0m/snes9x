@@ -1,4 +1,6 @@
 #include "WorkshopPages.hpp"
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QFileInfo>
 #include <QStandardPaths>
 #include <QPixmap>
@@ -988,7 +990,8 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     layout->addWidget(ui::heading(tr("Kept moments"), this));
     auto intro = new QLabel(tr("<b>Keep This Moment</b> in the panel keeps the last 10-20 s: the game from a little "
                                "before, and every button and change since, so it plays back exactly. Everyone's in "
-                               "the library show here; the file is what you share."),
+                               "the library show here. To send one, save it as a GIF: the moment itself is inside, and "
+                               "a friend drops the GIF here to play it."),
                             this);
     intro->setObjectName("moments_intro");
     intro->setWordWrap(true);
@@ -1080,12 +1083,31 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     gif_button->setAutoDefault(false);
     gif_button->setLayoutDirection(Qt::RightToLeft);
     gif_button->setToolTip(tr("Make a moving picture of the moment to send to anyone: they need neither the game nor "
-                              "this app. It has no sound, and is made small enough for chat apps: under 10 MB, nearly always."));
+                              "this app. It has no sound, and is made small enough for chat apps: under 10 MB, nearly always. "
+                              "The moment is inside too, with the name you use here: who has the game and this app can play it."));
     row->addWidget(gif_button);
     row->addStretch(1);
     row->addWidget(rename_button);
     row->addWidget(folder_button);
     layout->addWidget(actions_row);
+    auto open_row = new QHBoxLayout;
+    open_button = new QPushButton(ui::icon("folder-open"), tr("Open One Sent to You…"), this);
+    open_button->setObjectName("open_sent");
+    open_button->setAutoDefault(false);
+    open_button->setToolTip(tr("A GIF made here with Save as GIF, or a .s9xmoment file: the moment in it goes into this game's list and plays "
+                               "back exactly. You can also drop the file on this page."));
+    open_row->addWidget(open_button);
+    open_row->addStretch(1);
+    layout->addLayout(open_row);
+    setAcceptDrops(true);
+    askSentFile = [this] {
+        return QFileDialog::getOpenFileName(this, tr("Open One Sent to You"), QStandardPaths::writableLocation(QStandardPaths::DownloadLocation),
+                                            tr("Kept moments and GIFs of them (*.gif *.s9xmoment)"));
+    };
+    connect(open_button, &QPushButton::clicked, this, [this] {
+        if (auto file = askSentFile(); !file.isEmpty())
+            open(file);
+    });
     // The answer to What Did That? (#98), for the selected moment.
     cause = new CauseRunner(this);
     cause_box = new QWidget(this);
@@ -1256,6 +1278,47 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
         QDesktopServices::openUrl(QUrl::fromLocalFile(qs(dir.string())));
     });
     reload();
+}
+
+namespace
+{
+QString sent_file(const QMimeData *data)
+{
+    for (auto &url : data->urls())
+        if (auto file = url.toLocalFile(); file.endsWith(".gif", Qt::CaseInsensitive) || file.endsWith(".s9xmoment", Qt::CaseInsensitive))
+            return file;
+    return {};
+}
+} // namespace
+
+void MomentsPage::dragEnterEvent(QDragEnterEvent *event)
+{
+    if (!sent_file(event->mimeData()).isEmpty())
+        event->acceptProposedAction();
+}
+
+void MomentsPage::dropEvent(QDropEvent *event)
+{
+    if (auto file = sent_file(event->mimeData()); !file.isEmpty())
+    {
+        event->acceptProposedAction();
+        open(file);
+    }
+}
+
+void MomentsPage::open(const QString &file)
+{
+    auto r = control.importMoment(std::filesystem::path(file.toStdU16String()));
+    message->show();
+    if (!r.error.empty())
+        return message->setMessage(tr("%1 can't be opened: %2.").arg(QFileInfo(file).fileName(), qs(r.error)), ui::Tone::Error);
+    reload();
+    for (size_t i = 0; i < list.size(); i++)
+        if (list[i].path == r.path)
+        {
+            table->selectRow(int(i));
+            message->setMessage(tr("\u201c%1\u201d is in the list. Press Play to see it happen.").arg(qs(list[i].name)), ui::Tone::Ok);
+        }
 }
 
 std::optional<MomentInfo> MomentsPage::selected() const

@@ -5197,6 +5197,15 @@ int run_what_if_on_top(int steps, int runs)
             WhatIfPicker picker{ uint64_t(seed) };
             std::vector<Change> in;
             auto reboots = access.sample().reboots;
+            Moment moment; // the first run, to play in the app
+            moment.name = "Six picks", moment.made_by = "corrupt-smoke", moment.state = start;
+            moment.made_at = "2026-12-31 16:10:00", moment.game.title = Memory.ROMName;
+            for (auto b : Memory.ROMSHA256)
+            {
+                char two[4];
+                snprintf(two, sizeof two, "%02x", b);
+                moment.game.sha256 += two;
+            }
             for (int step = 0; step < steps; step++)
             {
                 std::vector<uint8_t> now(live.begin(), live.end());
@@ -5239,6 +5248,11 @@ int run_what_if_on_top(int steps, int runs)
                 if (next)
                 {
                     in.push_back(next->change);
+                    moment.frames.push_back({});
+                    moment.frames.back().before.clear();
+                    for (size_t i = 0; i < next->change.value.size(); i++)
+                        moment.frames.back().before.push_back({ Target::ROM, next->change.at + uint32_t(i), next->change.value[i] });
+                    moment.frames.back().pads = pads[size_t(step * gap)];
                     for (size_t i = 0; i < next->change.value.size(); i++)
                         rom.write(Target::ROM, next->change.at + uint32_t(i), next->change.value[i]);
                 }
@@ -5247,6 +5261,8 @@ int run_what_if_on_top(int steps, int runs)
                 for (int i = 0; i < gap; i++)
                 {
                     access.set_pads(pads[size_t(step * gap + i)]);
+                    if (i || !next)
+                        moment.frames.push_back({ pads[size_t(step * gap + i)], {}, {} });
                     headless::run_frames(1);
                     if (auto s = access.sample(); s.picture_valid)
                     {
@@ -5272,6 +5288,8 @@ int run_what_if_on_top(int steps, int runs)
                 if (end.cpu_halted || end.emulation_stopped)
                     break;
             }
+            if (film && !arm && seed == first)
+                std::ofstream(film + std::string("/moment.s9xmoment"), std::ios::binary) << encode_moment(moment);
         }
     rom.restore_clean();
     for (int step = 0; step < steps; step++)

@@ -240,6 +240,7 @@ int why(const Moment &m, const fs::path &dir, const std::string &library_root, c
 // own size instead, and then half the pictures too.
 int gif(const Moment &m, const fs::path &file, bool beside, size_t limit)
 {
+    const std::string attached = encode_moment(m);
     std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
     const double ms = Memory.ROMFramesPerSecond == 50 ? 40.0 : 2000.0 / 60.0988;
     S9xCorruptFrameHook = &frame_hook;
@@ -286,6 +287,7 @@ int gif(const Moment &m, const fs::path &file, bool beside, size_t limit)
         GifWriter g(all[0].w, all[0].h, t.scale);
         for (size_t i = 0; i < all.size() && (g.bytes() <= limit || t.step > 1); i += t.step)
             g.add(all[i], ms * double(std::min(t.step, all.size() - i)));
+        g.attach(attached); // who has the app and the game can play it (#120)
         bytes = g.finish();
         if (bytes.size() <= limit)
             break;

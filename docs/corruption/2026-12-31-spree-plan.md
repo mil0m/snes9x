@@ -308,6 +308,29 @@ each, about a character, and within 3 blocks of each other). `corrupt-smoke --wh
 - **On top of each other**, 24 runs of six picks: 20 still move, 10 with untried ones.
 - In a recipe it is a change of the kind `data`, so buttons, timers, triggers and the guard work as for the others.
 
+## #119 The wrong one handed over (measured, not built)
+
+A function is told what to work on in the registers: X says which enemy. So a few instructions before its own (a stub, as in #97) could hand it the
+neighbour's. Eight ways were measured on 107 running functions of six games: X or Y two further or two back, A one more or one less, Y in X's
+place and the other way round.
+
+- **95 of 100 did nothing at all** (45 of 856 showed), and 19 gave a picture unlike the ones before: 2%, where the gallery's lines, stand-ins and
+  data give about 17%.
+- Most functions fetch their numbers from memory themselves. The lines that do so are already changed by #108.
+- One in four functions has no room for a stub in its bank or begins with a branch.
+
+Taken out again.
+
+## #120 The GIF is the moment
+
+People show each other glitches as GIFs (#100). The one who gets it can only look. A kept moment is about 120 KB, a GIF often a megabyte, and the GIF format has
+a place for anything (an application extension, which viewers skip). So the moment goes along in every GIF, and a GIF dropped on the Moments page
+gives the exact playback, with the pad to take over.
+
+- Another game's moment is refused with the game's name, and one you already have is found again instead of doubled.
+- The file is a stranger's: walked block by block, never past its end, at most 64 MB, then read by the moment's own checked reader.
+- It holds a save state and the name of who kept it, as the moment's file does. The tooltip says so. Never the ROM.
+
 ## Review of #115 to #117
 
 A second pair of eyes again; five findings, all fixed:

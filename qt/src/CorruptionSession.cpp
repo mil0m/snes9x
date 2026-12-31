@@ -1,4 +1,5 @@
 #include "CorruptionSession.hpp"
+#include "corrupt/gif.h"
 #include "corrupt/instruction_help.h"
 #include <span>
 #include "corrupt/change_risk.h"
@@ -4451,6 +4452,37 @@ void CorruptionSession::stopMoment()
         player.stop();
         note("Stopped the playback: the game is yours from here");
     }
+}
+
+SaveResult CorruptionSession::importMoment(const fs::path &file)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return { {}, "no game is loaded" };
+    if (library_root.empty())
+        return { {}, "there's no library to put it in" };
+    std::error_code ec;
+    if (auto size = fs::file_size(file, ec); ec || size > (64u << 20))
+        return { {}, ec ? "the file can't be read" : "the file is too large to be one" };
+    std::ifstream in(file, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (bytes.compare(0, 3, "GIF") == 0)
+    {
+        auto inside = gif_attachment(bytes);
+        if (!inside)
+            return { {}, "there's no moment in that GIF. Some chat apps make a new file of a picture: ask for it to be sent as a file" };
+        bytes = std::move(*inside);
+    }
+    std::string error;
+    auto m = decode_moment(bytes, error);
+    if (!m)
+        return { {}, "it isn't a kept moment (" + error + ")" };
+    if (!m->game.sha256.empty() && m->game.sha256 != game.sha256)
+        return { {}, "it was kept on " + (m->game.title.empty() ? std::string("another game") : m->game.title) + ", not on the version of the game that's loaded" };
+    for (auto &have : Library(library_root).list_moments(game))
+        if (have.made_at == m->made_at && have.made_by == m->made_by && std::abs(have.seconds - m->seconds()) < 0.06) // the list has tenths
+            return { have.path, {} }; // sent twice, or your own
+    return Library(library_root).save_moment(game, *m);
 }
 
 std::string CorruptionSession::renameMoment(const fs::path &path, const std::string &name, fs::path &now)

@@ -781,6 +781,12 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-30-spree-plan`; GUIDE "Send it to someone"; QA 107.
 - Gotchas: what flickers every frame shows as steady or not at all (every other frame). *Without the changes* starts from the same saved state, so what was corrupted in RAM before the moment stays.
 
+**The GIF is the moment (#120)** - *Save as GIF* puts the kept moment inside the file, and the Moments page opens such a GIF: a button, or dropped on it.
+- Code: `GifWriter::attach`, `gif_attachment` (an application extension, `S9XMOMENT10`, before the end: viewers skip it). Session `importMoment` (a GIF or a `.s9xmoment`; another game's is refused, one you have is found again); `MomentsPage::open`.
+- Tests: `gif_test.cpp` ("something can travel inside"), `workshop_test.cpp` ("a GIF a friend sent"); the tour deletes its moment and gets the same bytes back from the GIF (`17b2`, `flows.txt`).
+- Docs: `2026-12-31-spree-plan`; GUIDE "Send it to someone"; QA 124.
+- Gotchas: a moment is about 120 KB. Apps that re-encode pictures drop it. It holds a save state and the name of who kept it, never the ROM.
+
 **What did that? (#98)** - names which of a kept moment's changes made its end look as it does, by playing it with fewer and fewer of them. *What Did That?* on the Moments page, with *Play Just That* and *Keep as Recipe*.
 - Code: `corrupt/cause.cpp` (`cause_units`: neighbouring bytes first written together; `only_units`; `reduce`: delta debugging over a yes/no question; `find_cause`: the last 2 s' pictures against the moment's, *the same* within a quarter of the effect, ROM bytes the game never used dropped first and that checked; `cause_lines`, `cause_recipe`, `encode_cause`). `snes9x-explore <rom> <moment> --why DIR` writes `why.json`, `what-did-it.s9xmoment` and `what-did-it.json`. App: `qt/src/CauseRunner.cpp` (its process; answers live until the app closes), `MomentsPage::showCause`, session `keepCause`/`keepFromMoment`.
 - Tests: `tests/corrupt/cause_test.cpp`; `workshop_test.cpp` ("What Did That?"); the UI tour asks about its own moment (`17c2-workshop-moments-cause.png`).

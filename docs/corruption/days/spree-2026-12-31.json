@@ -37,7 +37,15 @@
   ],
   [
    "15:52",
-   "16:05 What If… changes data too now, not only code. A second review of today's code found five bugs, all fixed. And I counted the pictures wrong at first, so the numbers on that card are lower now, and right."
+   "15:54 What If… changes data too now, not only code. A second review of today's code found five bugs, all fixed. And I counted the pictures wrong at first, so the numbers on that card are lower now, and right."
+  ],
+  [
+   "16:08",
+   "15:58 Tried handing functions the wrong enemy number. 95 of 100 tries did nothing, so I took it out again."
+  ],
+  [
+   "16:08",
+   "16:09 A GIF of a kept moment now has the moment itself inside. Two of them are on the card, ready to drop on the app."
   ]
  ],
  "entries": [
@@ -268,6 +276,31 @@
    "body": "## What it does\n\nOn the **Functions** page, press **What If…** and play on. The app changes one line of the running code, or one byte of the data the game reads (movement, animations, texts, colours), and plays the next 2.5 seconds unseen. It only shows a picture when it looks unlike all the others. You get 18 in about 10 seconds, and **Show More** goes on.\n\n**Make It Happen** puts the picked one in the game and in your recipe, and a new page of pictures starts on top of it. **Undo Last** takes it out again.\n\n## How it was tested\n\nOn six games:\n\n- 100 tries give about **17 clearly different pictures**. My first count was twice that, but many were the same small sprite looking a bit different. Those count as one now.\n- **Data gives other pictures than code, not more of them**, and it stops the game a third as often. So a third of the tries go to data.\n- One picked by chance every four seconds, six on top of each other, without the crash guard: **52 of 60** games still moved. With changes nobody tried first it was 27 of 60.\n\n## What it can't do\n\nThe picture is of the next 2.5 seconds from where you were. When you've moved on, the same change can look different. In a quiet menu there may be little to show.",
    "ask": "Should this have a button on the small panel too, next to Corrupt, so you don't need the Workshop for it?",
    "at": "15:28"
+  },
+  {
+   "id": "gif-moment",
+   "kind": "keep",
+   "state": "works",
+   "title": "The GIF is the moment",
+   "say": "Save as GIF now hides the kept moment itself inside the file. Your friend sees a normal GIF. If they have the app and the same game, they drop it on the Moments page and play the exact same thing, and can take over the controller.",
+   "videos": [],
+   "shots": [
+    [
+     "six-picks-pocky.gif",
+     "This GIF has the moment inside. Save it, start Pocky & Rocky (USA), and drop it on the Moments page. It is six What If… picks on top of each other."
+    ],
+    [
+     "six-picks-ff6.gif",
+     "The same with FF6."
+    ],
+    [
+     "gif-opened.png",
+     "The Moments page after a GIF was dropped on it."
+    ]
+   ],
+   "body": "## What it does\n\nA kept moment is only about 120 KB, and a GIF is often a few megabytes. The GIF format has a place for extra data that every viewer skips, so the moment goes along in there.\n\nOn the **Moments** page, drop the GIF or press **Open One Sent to You…**. The moment is in your list and plays back exactly.\n\n## How it was tested\n\n- In the real app: make a GIF, delete the moment, open the GIF. The moment that came back was the same, byte for byte.\n- A GIF from another game is refused, and the line says which game it was. One you already have isn't added twice.\n- Damaged files, cut off in a thousand places, do nothing.\n\n## Good to know\n\nThe file holds a save state and the name you use in the library, never the ROM. Some chat apps rebuild every picture you send, and then the moment is lost. Send it as a file there.",
+   "ask": "Which chat do you and Erik send these in? I can't test from here whether it keeps the file as it is.",
+   "at": "16:08"
   }
  ]
 }

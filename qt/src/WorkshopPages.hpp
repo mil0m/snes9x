@@ -154,6 +154,14 @@ class MomentsPage : public QWidget
     CauseRunner *causeRunner() const { return cause; }
     GifRunner *gifRunner() const { return gif; }
     std::function<QString(const QString &start)> askGifFile; // where a GIF goes; empty: nowhere (#100)
+    std::function<QString()> askSentFile; // which one to open (#120); empty: none
+    void open(const QString &file); // one a friend sent: into the list, and selected
+
+  protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
+  public:
     std::function<bool(const QString &title, const QString &question)> confirm;
 
   private:
@@ -168,7 +176,7 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button;
     GifRunner *gif;
     CauseRunner *cause;
     QWidget *cause_box;

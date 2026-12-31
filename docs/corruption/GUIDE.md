@@ -196,8 +196,11 @@ data, every eighth note is plenty.
 **Save as GIF** on the Moments page makes a moving picture of the kept moment, for people with
 neither the game nor this app. *The Moment* is just that; *Beside It Without the Changes* puts the
 same seconds and buttons without the corruption to its left. No sound. A long moment where the
-whole screen moves comes out smaller, so that it stays under 10 MB. To someone who has the app and
-the game, send the moment's file instead: they can take over the pad.
+whole screen moves comes out smaller, so that it stays under 10 MB. 
+
+**The moment itself is inside the GIF**, unseen. A friend who has the app and the same game drops the GIF on the Moments page, or presses
+**Open One Sent to You…**: it's in their list then, plays back exactly, and they can take over the pad. The name you use in the library goes
+along. Some chat apps make a new file of every picture, and then the moment is gone: send it as a file there.
 
 ### What did that?
 

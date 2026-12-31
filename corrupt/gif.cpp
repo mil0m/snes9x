@@ -161,6 +161,57 @@ std::vector<uint8_t> fitted(const Picture &p, int w, int h)
 }
 } // namespace
 
+constexpr const char *kAttachment = "S9XMOMENT10"; // 8 letters who, 3 which
+
+std::optional<std::string> gif_attachment(std::string_view g)
+{
+    if (g.size() < 13 || (g.substr(0, 6) != "GIF89a" && g.substr(0, 6) != "GIF87a"))
+        return std::nullopt;
+    auto palette = [](uint8_t packed) { return packed & 0x80 ? size_t(3) << ((packed & 7) + 1) : 0; };
+    size_t at = 13 + palette(uint8_t(g[10]));
+    std::optional<std::string> found;
+    // Blocks of up to 255 bytes, each after its length, until an empty one.
+    auto blocks = [&](std::string *into) {
+        while (at < g.size())
+        {
+            size_t n = uint8_t(g[at++]);
+            if (!n)
+                return true;
+            if (n > g.size() - at)
+                return false;
+            if (into)
+                into->append(g.substr(at, n));
+            at += n;
+        }
+        return false;
+    };
+    while (at < g.size())
+    {
+        uint8_t kind = uint8_t(g[at++]);
+        if (kind == 0x3B)
+            return found;
+        if (kind == 0x21 && at < g.size())
+        {
+            bool ours = uint8_t(g[at]) == 0xFF && g.substr(at + 1, 12) == std::string("\x0B") + kAttachment;
+            at++;
+            std::string bytes;
+            if (!blocks(ours ? &bytes : nullptr))
+                return std::nullopt;
+            if (ours)
+                found = bytes.substr(11);
+        }
+        else if (kind == 0x2C && g.size() - at >= 9)
+        {
+            at += 9 + palette(uint8_t(g[at + 8])) + 1; // where and how large, its colours, the size of its codes
+            if (!blocks(nullptr))
+                return std::nullopt;
+        }
+        else
+            return std::nullopt;
+    }
+    return std::nullopt;
+}
+
 GifWriter::GifWriter(int w, int h, int scale) : w(w), h(h), scale(std::max(1, scale))
 {
     out = "GIF89a";
@@ -275,6 +326,17 @@ void GifWriter::write_waiting()
 std::string GifWriter::finish()
 {
     write_waiting();
+    if (!attached.empty()) // an application extension of our own: viewers skip those they don't know
+    {
+        out += std::string("\x21\xFF\x0B") + kAttachment;
+        for (size_t at = 0; at < attached.size(); at += 255)
+        {
+            size_t n = std::min<size_t>(255, attached.size() - at);
+            out += char(n);
+            out.append(attached, at, n);
+        }
+        out += '\0';
+    }
     out += '\x3B';
     return std::move(out);
 }

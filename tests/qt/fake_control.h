@@ -226,6 +226,16 @@ struct FakeControl : CorruptionControl
         return {};
     }
     void stopMoment() override { call("stop moment"); }
+    std::string import_error;
+    corrupt::SaveResult importMoment(const std::filesystem::path &file) override
+    {
+        call("import moment " + file.filename().string());
+        if (!import_error.empty())
+            return { {}, import_error };
+        auto path = root / "POCKY" / "moments" / "sent.s9xmoment";
+        moment_list.insert(moment_list.begin(), { path, "Sent", "", "erbl", "2027-01-01 00:00:00", "", 12.0, {} });
+        return { path, {} };
+    }
     std::string renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now) override
     {
         now = path.parent_path() / (name + ".s9xmoment");

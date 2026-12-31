@@ -93,6 +93,7 @@ class SessionControl : public CorruptionControl
     std::vector<corrupt::MomentInfo> moments() override;
     std::string playMoment(const std::filesystem::path &path) override;
     void stopMoment() override;
+    corrupt::SaveResult importMoment(const std::filesystem::path &file) override;
     std::string renameMoment(const std::filesystem::path &path, const std::string &name, std::filesystem::path &now) override;
     std::string deleteMoment(const std::filesystem::path &path) override;
     std::vector<corrupt::Library::ExplorationEntry> explorations() override;
