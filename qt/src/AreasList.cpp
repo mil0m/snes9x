@@ -271,7 +271,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         sizes.sizes = this->source.sizes();
         RuleEditor editor(rule, this->source.regions(), sizes, this);
         editor.setAreas(this->source.areas());
-        editor.setTriggers(this->source.triggers());
+        editor.setTriggers(this->source.triggers(), this->source.scriptTriggers());
         std::vector<std::pair<uint32_t, QString>> engines;
         for (auto &[site, name] : this->source.scriptChoices())
             engines.push_back({ site, qs(name) });

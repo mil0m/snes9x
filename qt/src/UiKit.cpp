@@ -114,7 +114,7 @@ class ToneKeeper : public QObject
     }
 };
 
-const QStringList kIcons = { "alert-circle", "alert-triangle", "arrow-back-up", "arrow-forward-up", "bolt", "chevron-down", "circle-check", "copy",
+const QStringList kIcons = { "alert-circle", "alert-triangle", "arrow-back-up", "arrow-forward-up", "bolt", "chevron-down", "circle-check", "code", "copy",
                              "device-floppy", "dice-5", "eraser", "file-export", "file-plus", "folder-open",
                              "grid-dots", "help-circle", "history", "info-circle", "pencil", "pin", "pinned-off", "power", "shield", "eye", "adjustments-horizontal", "clock",
                              "player-stop", "player-play", "player-pause", "device-gamepad", "star", "thumb-up", "thumb-down", "compass", "external-link", "plus", "refresh", "restore", "search", "tag", "trash", "zoom-in",

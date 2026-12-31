@@ -118,7 +118,7 @@ class Engine
     bool set_script(const std::string &text);
     const TriggerScript &trigger_script() const { return script; }
     // Its variables, and whether its own triggers are true, as of the frame that ran.
-    const ScriptState &script_state() const { return before.script; }
+    ScriptState script_state() const { return before.script_edit == script_edit ? before.script : script.start(); }
     // The inputs that put everything back (UX-40). No restart; one held right now isn't a press.
     void set_reset_on(std::vector<MapInput> inputs);
     // Which of them was pressed in the frame that ran, in words; empty: none. Once: LiveReset asks,

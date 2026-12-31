@@ -140,13 +140,16 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-- **UX-38 to UX-41: triggers that do more, and a small script** (Erik's session, 2026-12-31).
-  Plan: [trigger scripts](./2026-12-31-trigger-scripts-plan.md). Fire once when a trigger turns true, a
-  trigger on several values, a whole-recipe reset from an input, and a script page in the Workshop (variables,
-  `if`, own triggers). Touches the engine's triggers, the recipe file, the rule editor's When, the Triggers page
-  and the main panel's reset button.
+*(nothing right now)*
 
 ## Done
+
+### UX-38 to UX-41: triggers that do more, and a small script
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a rule can fire once each time a trigger turns true or false (UX-38); a trigger can be true on several
+  values, `$0B, $0F-$13` (UX-39); a trigger, the game pad or a key can reset the whole recipe while it corrupts,
+  **Map** beside the big reset button (UX-40); and the Workshop has a **Script** page, with variables, `if` and
+  triggers of its own (UX-41). Plan: [trigger scripts](./2026-12-31-trigger-scripts-plan.md). QA 99 to 102.
 
 ### UX-37: type an area's size to resize it
 - **Who:** Erik, with Claude (2026-12-31)

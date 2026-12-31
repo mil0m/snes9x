@@ -3311,6 +3311,47 @@ TEST_SUITE("memory triggers and bits (#90)")
         CHECK(Memory.RAM[kTally] == expected);
     }
 
+    TEST_CASE("a script counts what the running game does, and its trigger fires a rule once each time (UX-41)")
+    {
+        // Bit 3 of the frame counter turns true every 16 frames; every third time counts.
+        constexpr uint32_t kTally = 0x1F00;
+        Recipe recipe;
+        recipe.name = "scripted";
+        recipe.seed = 1;
+        recipe.script = "var n = 0\ntrigger Every third\non Bit 3\n    n++\n    if n > 2\n        n = 0\n"
+                        "        fire Every third\n    end\nend\n";
+        Rule rule;
+        rule.name = "tally";
+        rule.range = { Target::WRAM, kTally, kTally };
+        rule.op = { .type = OpType::Add, .min = 1, .max = 1 };
+        rule.when = { .type = TriggerType::TurnsTrue, .turns = "Every third" };
+        recipe.rules.push_back(rule);
+        Harness h(testrom::build(testrom::Crash::None), recipe, PolicyKind::Skip);
+        MemoryTrigger t;
+        t.where = { Target::WRAM, testrom::kFrameCounterAddr, testrom::kFrameCounterAddr };
+        t.bit = 3;
+        h.engine.set_memory_triggers({ { "Bit 3", t } });
+        CHECK(h.engine.missing_triggers().empty());
+        Memory.RAM[kTally] = 0;
+        // Where the engine reads, at the frame hook: how often the bit turned on.
+        static int turned, was;
+        static Harness *harness;
+        turned = 0;
+        was = -1;
+        harness = &h;
+        S9xCorruptFrameHook = [] {
+            int is = (Memory.RAM[testrom::kFrameCounterAddr] >> 3) & 1;
+            turned += was == 0 && is;
+            was = is;
+            harness->engine.on_frame(harness->rom);
+        };
+        headless::run_frames(200);
+        CHECK(turned >= 12);
+        CHECK(Memory.RAM[kTally] == turned / 3);
+        CHECK(h.engine.script_state().values == std::vector<int32_t>{ turned % 3 });
+        CHECK(h.engine.script_state().times == std::vector<uint32_t>{ uint32_t(turned / 3) });
+    }
+
     TEST_CASE("a rule on one bit of the frame counter holds that bit; the game keeps counting in the others")
     {
         Recipe recipe;

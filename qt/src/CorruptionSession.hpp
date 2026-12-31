@@ -245,6 +245,8 @@ class CorruptionSession
     // The game's memory triggers (#90), read from the library again (someone may have added one).
     corrupt::MemoryTriggers triggers();
     // The Triggers page (UX-25), as CorruptionControl has them.
+    ScriptLook lookAtScript(); // UX-41
+    std::optional<corrupt::ScriptError> setScript(const std::string &text);
     std::vector<TriggerLook> lookAtTriggers();
     std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &trigger);
     std::string saveTrigger(const std::string &was, const std::string &name, const corrupt::MemoryTrigger &trigger);

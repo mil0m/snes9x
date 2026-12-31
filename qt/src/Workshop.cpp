@@ -4,6 +4,7 @@
 #include "ExploreRunner.hpp"
 #include "FindPage.hpp"
 #include "RecipeActions.hpp"
+#include "ScriptPage.hpp"
 #include "SoundPage.hpp"
 #include "FunctionsPage.hpp"
 #include "MemoryViewer.hpp"
@@ -146,6 +147,7 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
         { "volume", tr("Sound"), tr("A mixing desk for the game's sound: pitch, echo, voices, and rules from any of them") },
         { "bolt", tr("Triggers"), tr("Names for what the game's memory says (Airborne, Nearly dead), for rules and strengths to follow") },
         { "users", tr("Viewers"), tr("The people watching your stream run the corruption: Twitch chat, votes, who may do what") },
+        { "code", tr("Script"), tr("Count, compare and combine triggers: a small script with variables and triggers of its own") },
     };
     int widest = 0;
     for (auto &e : entries)
@@ -219,6 +221,8 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     stack->addWidget(scrolling(triggers, stack));
     viewers = new ViewersPage(control.viewers());
     stack->addWidget(scrolling(viewers, stack));
+    script = new ScriptPage(control);
+    stack->addWidget(scrollingTall(script, stack));
     text_pages = { recipe, rom, safety, sharing, moments, explored, find, sound, triggers, viewers };
     layout->addWidget(stack, 1);
 
@@ -278,6 +282,7 @@ void Workshop::refresh()
     case WorkshopPage::Sound: sound->refresh(status); break;
     case WorkshopPage::Triggers: triggers->refresh(status); break;
     case WorkshopPage::Viewers: viewers->refresh(); break;
+    case WorkshopPage::Script: script->refresh(status); break;
     case WorkshopPage::Functions:
     case WorkshopPage::Memory: break; // they keep themselves fresh while shown
     }

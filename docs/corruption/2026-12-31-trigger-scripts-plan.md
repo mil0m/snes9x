@@ -85,4 +85,20 @@ is a handful of numbers.
 
 ## How it went
 
-(to come)
+All four built the same day, in this order, each with its tests first.
+
+- **What the engine remembers of the frame before** became one struct, `FrameMemory`: the triggers, the reset's
+  inputs and the script's state. Snapshots, timelines and forks carry it whole, so a rollback, a test ahead and
+  the look at what comes next needed nothing of their own.
+- **The language** is parsed straight into a flat list of steps, and a frame is at most one pass over it. A
+  script at the 64 KB limit, one sum of 32,000 terms, ran a second of play well inside the test's one-second bound. Twenty
+  thousand random mixes of its words either ran or said what was wrong.
+- **On the real core:** a test ROM's bit that turns true every 16 frames fired the rule on every third turn, no
+  more and no less.
+- **On Super Mario World** (Erik's saved moment, *Jumping* as `$0B, $0C`): seven jumps in nine seconds; the
+  script counted all seven, and the rule fired on the third and the sixth. 76 ROM bytes changed, no crash.
+- **Changed from the plan:** *Right Now* also says how often each of the script's triggers turned true. One that is
+  true for a single frame would otherwise never be seen on a page that looks ten times a second.
+- **Not done:** the *Make a Trigger…* window on Find has no *is one of* (edit the trigger on its page); the
+  script can't move a strength directly, only through a trigger in the Strength Map; `corrupt-smoke` doesn't
+  act on `reset_on`. Nobody has played with it by hand yet.

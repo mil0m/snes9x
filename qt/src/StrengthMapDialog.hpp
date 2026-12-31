@@ -51,7 +51,7 @@ class StrengthMapDialog : public QDialog
     void heard(int row, const QString &key); // what listen() called back with
     // The game's memory triggers (#92), for Map to a Trigger. Until it is called, a trigger
     // input isn't said to be missing.
-    void setTriggers(corrupt::MemoryTriggers triggers);
+    void setTriggers(corrupt::MemoryTriggers triggers, std::vector<std::string> scripted = {}); // and the script's own (UX-41)
     void triggerFor(int row, const std::string &name); // Map to a Trigger: that one
 
     // "Keyboard q", "P2: A", "Unassigned"; with_not: "Not held: …" when it counts while up.
@@ -86,6 +86,7 @@ class StrengthMapDialog : public QDialog
     int listening = -1;
     corrupt::Target target;
     corrupt::MemoryTriggers game_triggers;
+    std::vector<std::string> scripted;
     bool triggers_known = false;
 };
 

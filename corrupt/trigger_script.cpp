@@ -738,6 +738,7 @@ ScriptState TriggerScript::start() const
     s.values = program->starts;
     s.on.assign(program->own.size(), 0);
     s.fired.assign(program->own.size(), 0);
+    s.times.assign(program->own.size(), 0);
     s.seen.assign(program->triggers.size(), -1);
     return s;
 }
@@ -747,9 +748,10 @@ void TriggerScript::step(ScriptState &state, const std::map<std::string, bool> &
     const auto &p = *program;
     if (p.blocks.empty())
         return;
-    if (state.values.size() != p.variables.size() || state.on.size() != p.own.size() || state.seen.size() != p.triggers.size())
+    if (state.values.size() != p.variables.size() || state.on.size() != p.own.size() || state.times.size() != p.own.size() || state.seen.size() != p.triggers.size())
         state = start(); // another script's
     auto before = state.seen;
+    auto were = state.on;
     for (size_t i = 0; i < p.triggers.size(); i++)
         if (p.triggers[i].own >= 0)
             state.seen[i] = int8_t(state.on[size_t(p.triggers[i].own)]);
@@ -814,6 +816,8 @@ void TriggerScript::step(ScriptState &state, const std::map<std::string, bool> &
             }
         }
     }
+    for (size_t i = 0; i < p.own.size(); i++)
+        state.times[i] += state.on[i] && !were[i];
 }
 
 std::string rename_in_script(const std::string &text, const std::string &from, const std::string &to)

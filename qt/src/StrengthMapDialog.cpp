@@ -2,6 +2,7 @@
 #include "UiKit.hpp"
 #include "corrupt/revert_log.h"
 
+#include <algorithm>
 #include <QButtonGroup>
 #include <QCheckBox>
 #include <QComboBox>
@@ -383,7 +384,8 @@ QString StrengthMapDialog::tipForNot(const MapInput &input) const
 QString StrengthMapDialog::rowText(const MapInput &input) const
 {
     QString text = inputText(input, false);
-    if (!input.trigger.empty() && triggers_known && !game_triggers.count(input.trigger))
+    if (!input.trigger.empty() && triggers_known && !game_triggers.count(input.trigger) &&
+        std::find(scripted.begin(), scripted.end(), input.trigger) == scripted.end())
         text += " " + tr("(this game has no such trigger)");
     return text;
 }
@@ -411,9 +413,12 @@ void StrengthMapDialog::showInput(int row)
     fitColumns();
 }
 
-void StrengthMapDialog::setTriggers(MemoryTriggers triggers)
+void StrengthMapDialog::setTriggers(MemoryTriggers triggers, std::vector<std::string> from_script)
 {
     game_triggers = std::move(triggers);
+    scripted = std::move(from_script);
+    for (auto &name : scripted)
+        game_triggers.erase(name); // the script's goes before the game's
     triggers_known = true;
     rebuild();
 }
@@ -536,14 +541,19 @@ void StrengthMapDialog::rebuild()
         auto triggers = menu->addMenu(tr("Map to a Trigger"));
         triggers->setToolTipsVisible(true);
         triggers->menuAction()->setObjectName("map_trigger");
+        for (auto &name : scripted)
+        {
+            auto one = triggers->addAction(qs(name), this, [this, i, name] { triggerFor(i, name); });
+            one->setToolTip(tr("Held while the recipe's script has %1 on").arg(qs(name)));
+        }
         for (auto &[name, trigger] : game_triggers)
         {
             auto one = triggers->addAction(qs(name), this, [this, i, name] { triggerFor(i, name); });
             one->setToolTip(tr("Held while %1").arg(qs(describe_memory_trigger(trigger))));
         }
-        triggers->menuAction()->setEnabled(!game_triggers.empty());
+        triggers->menuAction()->setEnabled(!game_triggers.empty() || !scripted.empty());
         triggers->menuAction()->setToolTip(
-            game_triggers.empty()
+            game_triggers.empty() && scripted.empty()
                 ? tr("This game has no triggers yet: make one on the Workshop's Triggers page, or on Find when you don't know the address")
                 : tr("One of the game's triggers: it counts as held while it is true, as the game's memory says"));
         auto none = menu->addAction(tr("Unassign"), this, [this, i] {

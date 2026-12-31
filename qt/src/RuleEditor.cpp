@@ -1686,18 +1686,27 @@ void RuleEditor::fillTriggers(const QString &gate, const QString &turning)
             box->addItem(text, (negated ? "!" : "") + qs(name));
             box->setItemData(box->count() - 1, tip, Qt::ToolTipRole);
         };
+        auto own = [&](const std::string &name) { return std::find(scripted.begin(), scripted.end(), name) != scripted.end(); };
+        for (auto &name : scripted) // first: made for this recipe
+        {
+            QString what = tr("the recipe's script has %1 on").arg(qs(name));
+            add(name, false, yes_tip.arg(what), false);
+            add(name, true, no_tip.arg(what), false);
+        }
         for (auto &[name, t] : triggers)
         {
+            if (own(name))
+                continue; // the script's goes before the game's
             QString what = qs(describe_memory_trigger(t));
             add(name, false, yes_tip.arg(what), false);
             add(name, true, no_tip.arg(what), false);
         }
         bool negated = chosen.startsWith('!');
         std::string name = chosen.mid(negated ? 1 : 0).toStdString();
-        if (!name.empty() && !triggers.count(name))
+        if (!name.empty() && !triggers.count(name) && !own(name))
             add(name, negated,
-                tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page, or "
-                   "pick another."),
+                tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page or in "
+                   "the script, or pick another."),
                 true);
         if (!name.empty())
             select(box, chosen);
@@ -1717,9 +1726,10 @@ void RuleEditor::fillTriggers(const QString &gate, const QString &turning)
     }
 }
 
-void RuleEditor::setTriggers(const MemoryTriggers &list)
+void RuleEditor::setTriggers(const MemoryTriggers &list, const std::vector<std::string> &from_script)
 {
     triggers = list;
+    scripted = from_script;
     fillTriggers(while_combo->currentData().toString(), turns_combo->currentData().toString());
     refresh();
 }

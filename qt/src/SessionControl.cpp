@@ -144,6 +144,8 @@ std::string SessionControl::findMakeTrigger(const std::string &name, uint32_t of
     return session().findMakeTrigger(name, offset, bit, test, value);
 }
 MemoryTriggers SessionControl::triggers() { return session().triggers(); }
+ScriptLook SessionControl::lookAtScript() { return session().lookAtScript(); }
+std::optional<ScriptError> SessionControl::setScript(const std::string &text) { return session().setScript(text); }
 std::vector<TriggerLook> SessionControl::lookAtTriggers() { return session().lookAtTriggers(); }
 std::optional<uint32_t> SessionControl::triggerReads(const MemoryTrigger &trigger) { return session().triggerReads(trigger); }
 std::string SessionControl::saveTrigger(const std::string &was, const std::string &name, const MemoryTrigger &trigger)

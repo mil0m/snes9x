@@ -1564,3 +1564,41 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
    - [ ] It asks, naming the recipes. No leaves it. Clicking away instead of pressing Return leaves it too.
 6. A flag ("bit 3").
    - [ ] Its size doesn't open.
+
+## 99. Once, as a trigger turns true (UX-38)
+Super Mario World with *Jumping* (`$7E0072` is one of `$0B, $0C`) is the example.
+1. A rule on the ROM, **When**: *Once, each time a trigger turns true or false*, *Jumping turns true*. Corrupt, and jump.
+   - [ ] The rule fires once a jump, not for as long as Mario rises. Nothing happens on the ground.
+   - [ ] **Only while** is greyed for such a rule.
+2. *Jumping turns false*.
+   - [ ] It fires as he starts to fall instead.
+
+## 100. A trigger on several values (UX-39)
+1. Triggers page, **+ Trigger**, `$7E0100`, a small number, *the number is one of*, `$0F-$13`. Name it *Loading a level*.
+   - [ ] Leaving the field tidies the list; the line below says whether it's true now.
+   - [ ] Enter a level: it is true while the level loads, and false once you play.
+   - [ ] Nonsense in the list says what's wrong, and **Make Trigger** is off.
+
+## 101. A trigger resets everything (UX-40)
+1. In the panel, **Map** beside **Reset to Normal and Continue Corrupting**, **+ Input**, *Loading a level* (section 100). Corrupt the ROM and the picture, then enter another level.
+   - [ ] Both are clean as the level loads, once, and the rules go on from there.
+   - [ ] The Map button has the game pad icon, and its tooltip names the trigger.
+2. A key as another input.
+   - [ ] Pressing it does the same. Saved and loaded again, both are still there.
+
+## 102. The Script page (UX-41)
+1. Workshop, **Script**, **Examples**, **Every Third Time**.
+   - [ ] It uses the game's jump trigger if there is one, and says *In use*. The sidebar says *in use* too.
+2. Give a rule **When**: *Every third turns true*. Corrupt, and jump a few times with the page beside the game.
+   - [ ] *count* goes 1, 2, 0; *Every third* says how many times. The rule fires on every third jump.
+3. Break a line.
+   - [ ] The line is marked, the message says which and why, and the counting goes on as before.
+   - [ ] Mended, the mark goes and the count starts over.
+4. Type a block by hand.
+   - [ ] Return keeps the depth; `end` and `else` step back. **Insert Trigger** on an empty line makes a block.
+5. Save, load another recipe and come back; share it and import it in another library.
+   - [ ] The script comes along, with the game's triggers it listens to.
+6. Load a recipe from before today.
+   - [ ] The page is empty, and the recipe works as it did.
+7. Light and dark, on the Mac's own style (`TOUR_PLATFORM=cocoa`).
+   - [ ] The text is in a fixed-width font, the words are bold and notes quiet but readable.

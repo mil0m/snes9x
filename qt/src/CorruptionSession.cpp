@@ -515,6 +515,7 @@ std::string CorruptionSession::removeKept(const KeptItem &item)
         return {};
     }
     case KeptItem::Kind::Paint: clearPatches(); return {};
+    case KeptItem::Kind::Script: setScript({}); return {};
     case KeptItem::Kind::Chip: chipBack(Target(item.at)); return {};
     }
     return {};
@@ -1357,7 +1358,7 @@ bool CorruptionSession::blankLocked() const
         return false;
     auto &r = engine.recipe();
     return r.rules.empty() && r.patches.empty() && r.pins.empty() && r.switches.empty() && r.protects.empty() &&
-           r.changes.empty() && r.areas.empty();
+           r.changes.empty() && r.areas.empty() && r.script.empty() && r.reset_on.empty();
 }
 
 void CorruptionSession::newRecipeLocked(const std::string &name)
@@ -1822,6 +1823,8 @@ CorruptionSession::Status CorruptionSession::status()
     s.rom_at_start = rom_at_start(engine.recipe());
     s.reset_at_start = engine.recipe().reset_at_start;
     s.reset_on = engine.recipe().reset_on;
+    s.script = !engine.recipe().script.empty();
+    s.script_triggers = engine.trigger_script().own_triggers();
     s.policy = guard.get_policy();
     s.policy_overridden = policy_override.has_value();
     s.detection_enabled = detection_enabled;
@@ -3195,6 +3198,36 @@ MemoryTriggers CorruptionSession::triggers()
     std::lock_guard lock(mutex);
     loadTriggers();
     return engine.game_triggers();
+}
+
+ScriptLook CorruptionSession::lookAtScript()
+{
+    std::lock_guard lock(mutex);
+    ScriptLook out;
+    if (!has_recipe)
+        return out;
+    out.text = engine.recipe().script;
+    auto &script = engine.trigger_script();
+    auto state = engine.script_state();
+    if (state.values.size() != script.variables().size() || state.on.size() != script.own_triggers().size())
+        state = script.start(); // nothing has run yet
+    for (size_t i = 0; i < script.variables().size(); i++)
+        out.variables.push_back({ script.variables()[i], state.values[i] });
+    for (size_t i = 0; i < script.own_triggers().size(); i++)
+        out.triggers.push_back({ script.own_triggers()[i], state.on[i] != 0, state.times[i] });
+    return out;
+}
+
+std::optional<ScriptError> CorruptionSession::setScript(const std::string &text)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return ScriptError{ 0, "no recipe" };
+    ScriptError error;
+    if (!TriggerScript::parse(text, error))
+        return error;
+    engine.set_script(text);
+    return std::nullopt;
 }
 
 std::vector<TriggerLook> CorruptionSession::lookAtTriggers()

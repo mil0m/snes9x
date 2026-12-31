@@ -79,7 +79,8 @@ class RuleEditor : public QDialog
     // rule on one is where the area is, and moves when it does.
     void setAreas(const std::vector<corrupt::RecipeArea> &areas);
     // The game's memory triggers (#90), offered under When as "Only while".
-    void setTriggers(const corrupt::MemoryTriggers &triggers);
+    // The game's triggers, and those the recipe's script makes (UX-41).
+    void setTriggers(const corrupt::MemoryTriggers &triggers, const std::vector<std::string> &scripted = {});
     // Picks what the rule does, as choosing it in What would (that op's usual settings).
     void setOp(corrupt::OpType op);
     // For a rule made on an area in the Memory page (UX-13): the place is settled, so Where is
@@ -195,6 +196,7 @@ class RuleEditor : public QDialog
     QComboBox *while_combo; // a memory trigger as a gate (#90)
     QComboBox *turns_combo; // the one it fires on when that turns (UX-38)
     corrupt::MemoryTriggers triggers;
+    std::vector<std::string> scripted; // the script's own
     void fillTriggers(const QString &gate, const QString &turning);
 
     QSpinBox *count_spin;

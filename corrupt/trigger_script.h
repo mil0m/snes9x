@@ -46,6 +46,7 @@ struct ScriptState
     std::vector<int32_t> values;  // the variables', in the order they are declared
     std::vector<uint8_t> on;      // its own triggers: true now
     std::vector<uint8_t> fired;   // of those: only for this frame
+    std::vector<uint32_t> times;  // how often each of its own turned true
     std::vector<int8_t> seen;     // every trigger it names, as it saw it last frame; -1: not yet
     bool operator==(const ScriptState &) const = default;
 };

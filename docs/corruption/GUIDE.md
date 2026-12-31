@@ -111,7 +111,7 @@ library) or *remote on*. No words means nothing to report.
 - **Sharing**: the library folder, who is here, and remote control (the address and key
   show once you tick *Allow remote control from a browser*).
 - **Find**: where the game keeps a number or a flag. **Triggers**: names for what its memory says,
-  for rules and strengths to follow.
+  for rules and strengths to follow. **Script**: count and combine those, with triggers of its own.
 
 ## Starting without a reset
 
@@ -615,8 +615,8 @@ while the trigger is true: corruption that follows the play.
 
 1. Find the place on the **Find** page (a flag or a number).
 2. With it selected, **Make a Trigger…**: give it a name and say when it is true. A flag:
-   *the bit is on* or *the bit is off*. A number: *is*, *is above* or *is below* a value.
-   It starts from what the place holds right now.
+   *the bit is on* or *the bit is off*. A number: *is*, *is above*, *is below* or
+   *is one of* (below). It starts from what the place holds right now.
 3. In a rule (**+ Rule**, or edit one), under **When**, pick the trigger in **Only while**:
    *Airborne*, or *Not Airborne* for the other frames.
 
@@ -627,6 +627,9 @@ everyone in the library.
   frames* with *Only while: Airborne* fires every frame Mario is in the air; *Every 30
   frames* about twice a second while he is; *When I press a button* only answers while he is.
 - *Once, when the run starts* can't wait for a trigger: it fires before the game has run.
+- **Once a jump, not every frame in the air:** pick *Once, each time a trigger turns true or false*
+  under **When**, then the trigger: *Jumping turns true*. The rule fires in that one frame. A trigger
+  that is already true as you start doesn't count; it has to turn.
 - The trigger is read as each frame starts, so a rule answers one frame after the game
   changed the flag.
 - A rule can change the very byte its trigger reads (and that can be the fun of it). If a
@@ -646,6 +649,8 @@ should light up until you land. If it doesn't, it reads the wrong place, or the 
   what the place holds right now, so you can check it before you keep it.
 - If a RAM map says a byte is 0 for *no* and several other values for *yes*, use **A small
   number** with *the number is above* 0, not one of its bits.
+- **Several values:** *the number is one of* takes a list, typed as the RAM map writes it: `$0B, $0C`,
+  or a range, `$0F-$13`. A `$` means hex; a plain number is decimal.
 - **Place** can also be one of the game's named areas (one or two bytes). The trigger then follows
   the area if someone moves it.
 - **Edit…** (or a double-click) changes any of it. With a new name, the recipes that use the
@@ -686,6 +691,62 @@ trigger comes from the game's memory, so a kept moment replays it exactly.
 **Map to a Trigger** lists the game's triggers (hover one to see what it reads); it is greyed
 until the game has one. A map from someone else's recipe that names a trigger your game
 doesn't have says *(this game has no such trigger)* and does nothing.
+
+### A trigger that resets everything
+
+**Map**, beside **Reset to Normal and Continue Corrupting** in the panel, lets a trigger, a key or the
+game pad press that button for you: a clean game each time a level loads, say. **+ Input**, then pick what.
+A trigger presses it once, as it turns true (or false, with **Not held**). Paint goes back too, until the
+next **Corrupt**. The game's RAM isn't put back: old values there can crash it. The list belongs to the recipe.
+
+### Scripts: count, compare, combine
+
+For what a rule can't say alone: every third jump, two things at once, on until the next hit. The
+Workshop's **Script** page holds a small script for the recipe. It listens to the game's triggers, keeps
+numbers, and makes triggers of its own:
+
+```
+var jumps = 0
+trigger Three jumps
+
+on Jumping
+    jumps += 1
+    if jumps > 2
+        jumps = 0
+        fire Three jumps
+    end
+end
+```
+
+*Three jumps* can then be picked wherever triggers are: a rule's **When** and **Only while**, a
+**Strength Map**, and what resets everything.
+
+| Write | It means |
+|---|---|
+| `var jumps = 0` | A whole number to keep. It starts over with each run, and when you change the script. |
+| `trigger Three jumps` | A trigger of the script's own. |
+| `on Jumping` … `end` | Runs in the frame *Jumping* turns true. `on not Jumping`: turns false. |
+| `every frame` … `end` | Runs in every frame. `every 60 frames`: about once a second. |
+| `jumps = 5`, `jumps += 1`, `jumps++` | Changes a number. Also `-=`, `*=`, `/=`, `%=` and `--`. |
+| `if jumps > 2` … `else if` … `else` … `end` | `==` `!=` `<` `<=` `>` `>=`, with `and`, `or`, `not` and brackets. |
+| `fire Three jumps` | True for this one frame. |
+| `turn Three jumps on` | True until `turn Three jumps off`. |
+| `# note` | A note to yourself. |
+
+- **A trigger in an `if`** is just its name: `if Jumping`. With a space in the name it needs quotes there:
+  `if "Facing right" and jumps > 1`.
+- **Two things at once:** `every frame`, then `if Jumping and not "Facing right"`, `turn Jump left on`,
+  `else`, `turn Jump left off`, `end`, `end`.
+- It is used as soon as you stop typing. With a mistake in it, the line is marked, the line below says what's
+  wrong, and the last version that worked goes on.
+- **Right Now** shows each variable, and whether each of its triggers is true and how often it turned true.
+- **Examples** adds one that works; **Insert Trigger** saves typing a name.
+- The script runs once a frame, before the rules, so what it fires counts in that same frame. A block
+  that listens to one of the script's *own* triggers runs a frame later.
+- It can't change the game's memory by itself: that is what rules are for. There are no loops, so a script
+  from anyone always finishes.
+- The recipe keeps it: it is saved, shared and replayed with it. The Recipe page lists it as *a script*, and
+  its bin takes it out.
 
 ### Only some bits of a byte
 

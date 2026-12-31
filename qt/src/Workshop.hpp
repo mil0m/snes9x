@@ -21,6 +21,7 @@ class MomentsPage;
 class ExploredPage;
 class FindPage;
 class SoundPage;
+class ScriptPage;
 class TriggersPage;
 class ViewersPage;
 class ExploreRunner;
@@ -51,6 +52,7 @@ class Workshop : public QWidget
     FindPage *findPage() const { return find; }
     SoundPage *soundPage() const { return sound; }
     TriggersPage *triggersPage() const { return triggers; }
+    ScriptPage *scriptPage() const { return script; }
     ViewersPage *viewersPage() const { return viewers; }
     ExploreRunner *exploreRunner() const { return runner; }
 
@@ -95,6 +97,7 @@ class Workshop : public QWidget
     FindPage *find;
     SoundPage *sound;
     TriggersPage *triggers;
+    ScriptPage *script;
     ViewersPage *viewers;
     ExploreRunner *runner;
 };

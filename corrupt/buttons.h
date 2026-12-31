@@ -42,6 +42,7 @@ struct KeptItem
         Protect,
         Pins,
         Paint,
+        Script, // its variables and triggers (UX-41)
         Chip, // the picture or sound settings it starts with (#93); `at` is the Target
     };
     Kind kind = Kind::Switch;

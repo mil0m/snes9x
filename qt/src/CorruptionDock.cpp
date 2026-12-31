@@ -7,6 +7,8 @@
 #include "EmuMainWindow.hpp"
 #include "EmuConfig.hpp"
 #include "FindPage.hpp"
+#include "ScriptPage.hpp"
+#include "StrengthMapDialog.hpp"
 #include "TriggersPage.hpp"
 #include "FunctionsPage.hpp"
 #include "GuideWindow.hpp"
@@ -27,6 +29,7 @@
 #include "ExploreRunner.hpp"
 #include "corrupt/rule_text.h"
 
+#include <QPlainTextEdit>
 #include <QApplication>
 #include <QLineEdit>
 #include <QCheckBox>
@@ -96,6 +99,7 @@ struct SessionMemorySource : MemorySource
     Regions regions() override { return s.regions(); }
     std::vector<uint8_t> ramKinds() override { return s.ramKinds(); }
     MemoryTriggers triggers() override { return s.triggers(); }
+    std::vector<std::string> scriptTriggers() override { return s.status().script_triggers; }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
     std::vector<std::pair<uint32_t, std::string>> stateChoices() override { return s.status().state_choices; }
     RuleTryer *tryer = nullptr;
@@ -359,7 +363,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
 void CorruptionDock::openWorkshopAgain()
 {
     int page = app.config->corruption_workshop_page;
-    openWorkshop(page >= 0 && page <= int(WorkshopPage::Viewers) ? WorkshopPage(page) : WorkshopPage::Recipe);
+    openWorkshop(page >= 0 && page <= int(WorkshopPage::Script) ? WorkshopPage(page) : WorkshopPage::Recipe);
 }
 
 void CorruptionDock::openGuide(const QString &section)
@@ -991,6 +995,49 @@ void CorruptionDock::tour(const QString &dir)
             log(QString("change it: %1").arg(qs(session.saveTrigger("Tour number 2", "Tour number 2", other))));
         }
         log(QString("rules: %1, then %2").arg(before).arg(session.status().rules.size()));
+    });
+    // The Script page (UX-41): an example in use, then with a mistake; its trigger picked in a rule
+    // (UX-38), a trigger on several values (UX-39), and what resets everything (UX-40).
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        MemoryTrigger several = low_trigger(0);
+        several.test = TriggerTest::AnyOf;
+        several.values = { { 11, 12 }, { 15, 19 } };
+        log(QString("trigger on several values: %1").arg(qs(session.saveTrigger({}, "Jumping", several))));
+        openWorkshop(WorkshopPage::Script);
+        workshop->scriptPage()->insertExample(0);
+        log(QString("script triggers: %1").arg(session.status().script_triggers.size()));
+    });
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        workshop->refresh();
+        shot(workshop, "17n-workshop-script");
+        auto text = workshop->scriptPage()->findChild<QPlainTextEdit *>("script_text");
+        auto worked = text->toPlainText();
+        text->setPlainText(QString(worked).replace("count += 1", "cuont += 1"));
+        workshop->scriptPage()->apply();
+        shot(workshop, "17o-workshop-script-mistake");
+        text->setPlainText(worked);
+        workshop->scriptPage()->apply();
+        Rule rule = default_rule();
+        rule.name = "every third jump";
+        rule.when = { .type = TriggerType::TurnsTrue, .turns = "Every third" };
+        SizedMemory sizes;
+        sizes.sizes = session.status().sizes;
+        RuleEditor editor(rule, session.regions(), sizes, this);
+        editor.setTriggers(session.triggers(), session.status().script_triggers);
+        editor.show();
+        editor.adjustSize();
+        shot(&editor, "17p-rule-editor-turns");
+        TriggerDialog values(*control, "Jumping", session.triggers()["Jumping"], this);
+        values.show();
+        shot(&values, "17q-trigger-several-values");
+        StrengthMapDialog resets(std::vector<MapInput>{ { .trigger = "Every third" } }, this);
+        resets.setTriggers(session.triggers(), session.status().script_triggers);
+        resets.show();
+        shot(&resets, "17r-reset-inputs");
+        session.setScript({});
+        session.deleteTrigger("Jumping");
     });
     // Try (UX-28), on the ROM: changed once, and put back when the editor closes.
     steps->push_back([=, this] {

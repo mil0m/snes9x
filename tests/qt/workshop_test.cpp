@@ -79,16 +79,16 @@ struct Fixture
 
 TEST_SUITE("workshop")
 {
-    TEST_CASE("twelve pages in the sidebar; showPage switches to one")
+    TEST_CASE("thirteen pages in the sidebar; showPage switches to one")
     {
         Fixture f;
         auto sidebar = child<QListWidget>(f.workshop, "workshop_pages");
-        REQUIRE(sidebar->count() == 12);
+        REQUIRE(sidebar->count() == 13);
         QStringList names;
         for (int i = 0; i < sidebar->count(); i++)
             names << sidebar->item(i)->text();
         CHECK(names == QStringList{ "Recipe", "Functions", "Memory", "ROM", "Safety", "Sharing", "Moments", "Explored",
-                                    "Find", "Sound", "Triggers", "Viewers" });
+                                    "Find", "Sound", "Triggers", "Viewers", "Script" });
         CHECK(f.workshop.page() == WorkshopPage::Recipe);
         f.workshop.showPage(WorkshopPage::Safety);
         CHECK(f.workshop.page() == WorkshopPage::Safety);

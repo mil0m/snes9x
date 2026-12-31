@@ -1,4 +1,5 @@
 #pragma once
+#include "corrupt/trigger_script.h"
 #include "corrupt/buttons.h"
 #include "corrupt/code_map.h"
 #include "corrupt/engine.h"
@@ -17,6 +18,20 @@
 
 // What the corruption panel and the Workshop (#63) see of the session, and what they can do
 // to it. The app's SessionControl forwards to CorruptionSession; the widget tests use a fake.
+// The recipe's script as it runs (UX-41).
+struct ScriptLook
+{
+    std::string text;
+    std::vector<std::pair<std::string, int32_t>> variables;
+    struct Own
+    {
+        std::string name;
+        bool on = false;
+        uint32_t times = 0; // how often it turned true this run
+    };
+    std::vector<Own> triggers;
+};
+
 struct PanelStatus
 {
     std::vector<corrupt::ButtonSlot> buttons; // the recipe's buttons 1-9, named (#63)
@@ -49,6 +64,8 @@ struct PanelStatus
 
     bool rom_at_start = false;       // the recipe changes the ROM as it starts (UX-34)...
     bool reset_at_start = true;      // ...and resets the game then, to boot from it
+    std::vector<std::string> script_triggers; // the triggers its script makes (UX-41)
+    bool script = false;                      // it has one
     std::vector<corrupt::MapInput> reset_on; // what puts everything back while corrupting (UX-40)
 
     // Crash guard.
@@ -270,6 +287,14 @@ class CorruptionControl
     }
     // The game's memory triggers (#90), for a rule's When. Read from the library again.
     virtual corrupt::MemoryTriggers triggers() { return {}; }
+    // The recipe's script (UX-41): its text, and what its variables and triggers are right now.
+    // Asked ten times a second while its page shows.
+    virtual ScriptLook lookAtScript() { return {}; }
+    // A script with a mistake isn't taken: what's wrong; the one there was goes on.
+    virtual std::optional<corrupt::ScriptError> setScript(const std::string & /*text*/)
+    {
+        return corrupt::ScriptError{ 0, "No game loaded" };
+    }
     // The Triggers page (UX-25). What each of those reads right now, without reading the
     // library again: asked ten times a second.
     virtual std::vector<TriggerLook> lookAtTriggers() { return {}; }

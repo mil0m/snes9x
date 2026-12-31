@@ -166,7 +166,9 @@ classic corruption), plus an optional `window: [start, end]`. Frames count from 
 starting at 1. Also optional (#90, not with `at_load`): `"while": "Airborne"` or
 `"while_not": "Airborne"`, the name of one of the game's memory triggers (below): the rule
 keeps its timing and only fires in frames where the trigger is true (or isn't). A name the
-game's `triggers.json` doesn't have is no error; the rule never fires.
+game's `triggers.json` doesn't have is no error; the rule never fires. Two more timings (UX-38),
+without `while`: `"turns_true": "Jumping"` or `"turns_false": "Jumping"`, once each time the trigger
+turns. One that is already true as the run starts hasn't turned.
 
 **`only_bits`** on a rule (#90): `"0x08"` (1 to 255), the bits of each byte the rule may
 change; whatever the op writes, the other bits stay as the game has them. A rule whose
@@ -206,6 +208,22 @@ Grow while a trigger is true, shrink while it isn't (#91):
 ```json
 "strength_map": [ { "input": { "trigger": "Airborne" }, "change": "add_while_held", "value": 1 },
                   { "input": { "trigger": "Airborne", "not": true }, "change": "subtract_while_held", "value": 0.5 } ]
+```
+
+**What resets the whole recipe, optional** (UX-40): `reset_on`, a list of inputs written as a strength
+map's `input`; each press does what *Reset to Normal and Continue Corrupting* does.
+```json
+"reset_on": [ { "trigger": "Loading a level" }, { "pad": 1, "button": "Select" } ]
+```
+
+**A script, optional** (UX-41): `script`, a list of lines (or one text). The language is in the guide,
+*Scripts: count, compare, combine*. The triggers it makes (`trigger Name`) can be named wherever the
+game's can, and go before one of the game's of the same name. A script with a mistake is an error, with its
+line; so are more than 64 KB, 256 variables or 64 triggers. Numbers are 32-bit and stop at their ends;
+dividing by zero gives 0.
+```json
+"script": [ "var jumps = 0", "trigger Three jumps", "on Jumping", "    jumps += 1",
+            "    if jumps > 2", "        jumps = 0", "        fire Three jumps", "    end", "end" ]
 ```
 
 **Per recipe, optional**: `intensity` (0–1, default 1; the *Strength, all rules* slider, once called Chaos), which multiplies
@@ -280,7 +298,8 @@ edits work too, `notes` are kept):
 A trigger reads one or two bytes (two: low byte first) of any memory: a `[first, last]`
 range, or the name of a named area. `bit` (0–7) makes it one bit of the first byte, read
 as 0 or 1; a named area that is one bit brings its bit. Exactly one of `is`, `above`,
-`below` says when it is true. Names follow the rules of region names.
+`below` and `any_of` says when it is true. `any_of` (UX-39) is a list of values and `[first, last]`
+ranges: `"any_of": [ 11, 12, [ 15, 19 ] ]`. Names follow the rules of region names.
 
 ## Design and plans
 
