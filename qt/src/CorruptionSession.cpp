@@ -249,6 +249,8 @@ void CorruptionSession::betweenFrames()
     }
     effectsForRules();
     bytesForRules();
+    if (rotting.on() && !surprise_state.looking) // its clock runs while something else is being tried
+        rotStep();
     if (cast_asked)
         castStep(std::chrono::milliseconds(9)); // of a frame's 16
     else if (effects_asked)
@@ -261,8 +263,6 @@ void CorruptionSession::betweenFrames()
         tryBytesStep(std::chrono::milliseconds(9));
     else if (bytes_state.looking)
         bytesStep(std::chrono::milliseconds(9));
-    else if (rotting.on())
-        rotStep();
     if (sound_looks > 0)
     {
         auto now = sound_now();
@@ -413,12 +413,13 @@ bool CorruptionSession::stillScreenAnswers()
     return answer.reacted;
 }
 
-void CorruptionSession::aside(const std::function<void()> &play)
+void CorruptionSession::aside(const std::function<void()> &play, bool landings)
 {
     bool tracing = tracer.tracing();
     if (tracing)
         tracer.note_jumps(false);
-    tracer.rest(true);
+    if (!landings)
+        tracer.rest(true);
     probing = true;
     recorder.hold(true);
     play();
@@ -3234,7 +3235,7 @@ bool CorruptionSession::timedStep(std::chrono::milliseconds time, const std::fun
     if (lent)
         tracer.watch_derails(&derails);
     auto began = std::chrono::steady_clock::now();
-    aside([&] { done = step({ code_map.mine().data(), code_map.mine().size() }, effect_frames); });
+    aside([&] { done = step({ code_map.mine().data(), code_map.mine().size() }, effect_frames); }, landings);
     if (lent)
         tracer.watch_derails(nullptr);
     double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - began).count();
@@ -3313,6 +3314,7 @@ void CorruptionSession::forgetBytes()
     byte_effects.clear();
     bytes_state = { .looks = bytes_state.looks + 1 };
     bytes_wait = 0;
+    bytes_searched.reset();
 }
 
 std::string CorruptionSession::findBytes(uint32_t first, uint32_t last)
@@ -3335,6 +3337,7 @@ void CorruptionSession::stopFindingBytes()
         return;
     byte_probe.stop();
     bytes_wait = 5 * 60 * 60;
+    bytes_searched = { 0, UINT32_MAX }; // you said stop: not at once again for another place either
     bytes_state.looks++;
     bytes_state.news.clear();
 }
@@ -3364,14 +3367,15 @@ void CorruptionSession::bytesForRules()
 {
     if (bytes_wait)
         bytes_wait--;
-    if (bytes_wait || bytes_state.looking || !engine.active())
+    if (bytes_state.looking || !engine.active())
         return;
     std::optional<std::pair<uint32_t, uint32_t>> place;
     for (auto &r : engine.recipe().rules)
         if (r.enabled && r.showing)
             place = place ? std::pair{ std::min(place->first, r.range.first), std::max(place->second, r.range.last) }
                           : std::pair{ r.range.first, r.range.last };
-    if (!place)
+    // Again after a while; at once for a place that hasn't been looked at.
+    if (!place || (bytes_wait && bytes_searched && bytes_searched->first <= place->first && place->second <= bytes_searched->second))
         return;
     if (showingNow().empty())
         note("Finding out which bytes of work RAM do something, for the rule that picks from those");
@@ -3390,6 +3394,7 @@ void CorruptionSession::bytesStep(std::chrono::milliseconds time)
     auto end = [&](const char *news) {
         byte_probe.stop();
         bytes_wait = showingNow().empty() ? 20 * 60 : 5 * 60 * 60; // in frames, for bytesForRules
+        bytes_searched = { bytes_first, bytes_last };
         bytes_state.looking = false;
         bytes_state.looks++;
         bytes_state.news = news;
@@ -3513,6 +3518,8 @@ std::string CorruptionSession::surprise()
     surprise_searched = false;
     surprise_state = { .looking = true, .looks = surprise_state.looks };
     surprise_was_on = engine.active();
+    if (surprise_recipe != recipe_generation)
+        rotting.lines.clear(); // another recipe's
     surprise_recipe = recipe_generation;
     return {};
 }
@@ -3564,10 +3571,15 @@ std::string CorruptionSession::mendRot(bool all)
         surpriseLooked({});
     if (all)
         rotting.stop();
+    bool any = false;
     do
-        putBack(*rotting.last());
-    while (all && !rotting.lines.empty());
-    return {};
+    {
+        auto c = *rotting.last();
+        auto &kept = engine.recipe().changes; // one you gave a button, a timer or another value is yours: it stays
+        any |= std::find(kept.begin(), kept.end(), c) != kept.end();
+        putBack(c);
+    } while ((all || !any) && !rotting.lines.empty());
+    return any ? "" : "there's nothing to mend: you've made its lines your own, or taken them out";
 }
 
 // Between frames, when nothing is being tried: whether it's time for the next line.
@@ -3619,7 +3631,7 @@ bool CorruptionSession::putBack(const Change &c)
     auto &kept = engine.recipe().changes;
     if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k == c; }))
         return false; // yours now: another value, a button, a timer
-    bool in = engine.change_in(c, memory);
+    bool now = engine.change_in(c, memory), in = engine.queued_state(c.at, now).value_or(now); // found while paused: on its way
     engine.remove_change(c.at);
     guard_dirty = true;
     if (!in)

@@ -436,6 +436,7 @@ class CorruptionSession
     BytesState bytes_state;
     uint32_t bytes_first = 0, bytes_last = 0;
     int bytes_wait = 0; // frames, before a rule's search starts again
+    std::optional<std::pair<uint32_t, uint32_t>> bytes_searched; // the last one's place, done or stopped
     corrupt::EffectProbe bytes_try;
     corrupt::LineMix line_mix;
     SurpriseState surprise_state;
@@ -494,7 +495,8 @@ class CorruptionSession
     uint64_t tries_made = 0;
     corrupt::RunAhead try_runner;
     corrupt::ButtonProbe button_probe;
-    void aside(const std::function<void()> &play); // lets a probe play frames that never happened
+    // Lets a probe play frames that never happened. `landings`: with the tracer at work, which take_derail needs.
+    void aside(const std::function<void()> &play, bool landings = false);
     bool probing = false; // the frame hook leaves the engine out: only the game plays
     bool stillScreenAnswers();
     void tryPending();

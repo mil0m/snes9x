@@ -61,6 +61,7 @@ except for a few small, null-guarded hooks in the core.
 ./build-mac.sh test       # unit, real-core and offscreen Qt tests, plus the privacy check
 ./build-mac.sh asan       # the same under AddressSanitizer
 ./build-mac.sh qt         # the app: build/qt/snes9x-qt
+./build-mac.sh torture <rom>  # random hits on the core under sanitizers: can a corrupted game break the emulator? (#115)
 tools/make-mac-launcher.sh  # "Snes9x Corruptions.app" in ~/Applications; rebuilds first when HEAD is newer than the build
 tools/site/build.sh          # the docs page into build/site: clips from the real core, UI tour shots (#87)
 build/tests/corrupt-smoke <rom> <recipe.json> <frames> <warmup> [--mode ...]   # see FEATURES.md

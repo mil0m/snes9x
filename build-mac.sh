@@ -7,6 +7,7 @@
 #   ./build-mac.sh libretro   # core        -> libretro/snes9x_libretro.dylib
 #   ./build-mac.sh test       # build + run the corruption engine tests (tests/)
 #   ./build-mac.sh asan       # the same tests under AddressSanitizer (build/tests-asan)
+#   ./build-mac.sh torture <rom> [seeds=1000] [first=0]   # can a corrupted game break the emulator itself? (#115, build/tests-torture)
 #
 # Notes for current Xcode:
 #  - The project pins MACOSX_DEPLOYMENT_TARGET=10.12, which Xcode 26+ rejects; we override to 12.0.
@@ -94,6 +95,18 @@ build_test() {
   return $tests_failed
 }
 
+build_torture() {
+  [ -f "${1:-}" ] || { echo "usage: $0 torture <rom> [seeds] [first]" >&2; exit 2; }
+  local flags="-fsanitize=address,bounds -fno-sanitize-recover=bounds -fno-omit-frame-pointer"
+  cmake -S tests -B build/tests-torture -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_CXX_FLAGS="$flags" \
+    -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,bounds" >/dev/null
+  if ! out=$(cmake --build build/tests-torture --target corrupt-smoke 2>&1); then echo "$out" | grep -v '^\[' >&2; exit 1; fi
+  echo '{"format":1,"name":"none","rules":[]}' > build/tests-torture/none.json
+  ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 nice build/tests-torture/corrupt-smoke "$1" build/tests-torture/none.json 1 60 \
+    --torture "${2:-1000}" "${3:-0}" 2> build/tests-torture/last.txt || {
+    echo "broke at $(grep '^torture' build/tests-torture/last.txt | tail -1):"; grep -m1 -A12 "ERROR: Addr\|runtime error" build/tests-torture/last.txt; exit 1; }
+}
+
 build_asan() {
   local qt_prefix=""
   if command -v brew >/dev/null && brew --prefix qt >/dev/null 2>&1; then qt_prefix="$(brew --prefix qt)"; fi
@@ -116,8 +129,9 @@ case "$target" in
   qt) build_qt ;;
   test) shift; build_test "$@" ;;
   asan) build_asan ;;
+  torture) shift; build_torture "$@" ;;
   app) build_app ;;
   libretro) build_libretro ;;
   all) build_qt; build_app; build_libretro ;;
-  *) echo "usage: $0 [qt|app|libretro|test|asan|all]" >&2; exit 2 ;;
+  *) echo "usage: $0 [qt|app|libretro|test|asan|torture|all]" >&2; exit 2 ;;
 esac

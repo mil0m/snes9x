@@ -714,6 +714,12 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `safety-plan` #57.
 - Gotchas: the map still learns nothing after a landing (no Opcode/Operand/width, no jumps), and the core's data/DMA marks stay off, so a changed byte *read as data* after a landing is still unseen. The slow opcode table's half isn't reached by a test ROM (the core runs it only for an instruction crossing a bank's end).
 
+**Torture test of the core (#115)** - random hits on everything a corrupted game can reach, to find what breaks the emulator itself and not only the game.
+- Code: `run_torture` in `tests/headless/corrupt_smoke.cpp`; `./build-mac.sh torture <rom> [seeds] [first]` builds `build/tests-torture` with address and bounds checks. A crash names its seed: run that one alone with `1 <seed>`.
+- Found: mode 7 with mosaic in double width drew past the picture buffer, and a mosaic set just below the top began above the screen (`tileimpl.h` `DrawTileMosaic`; test in `guard_integration_test.cpp`, "mode 7 with mosaic in double width").
+- Docs: `2026-12-31-spree-plan`.
+- Gotchas: run it after any change to the core's drawing or DMA. It doesn't see writes that go wrong inside the core's own memory.
+
 **Core VBlank freeze fix** - corrupted `INC $2133,X` flipped overscan so V never equalled the VBlank line and `S9xMainLoop` never returned.
 - Code: `cpuexec.cpp` static `VBlankStarted` (VBlank at 225/240, or at the latest 240, once a frame).
 - Tests: `guard_integration_test.cpp` ("a game flipping overscan around VBlank can't freeze the emulator"), `tests/headless/test_rom.cpp` (`build_overscan_flip`, watchdog).

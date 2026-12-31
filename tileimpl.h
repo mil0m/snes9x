@@ -669,6 +669,8 @@ namespace TileImpl {
 				VMosaic = PPU.Mosaic;
 				MosaicStart = ((uint32) GFX.StartY - PPU.MosaicStart) % VMosaic;
 				StartY -= MosaicStart;
+				if (StartY < 0) // the mosaic was set just below the top: nothing would be drawn
+					return;
 			}
 
 			if (PPU.BGMosaic[OP::BG])

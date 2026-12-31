@@ -201,3 +201,35 @@ runs clearly different; bytes the game reads 10; the smooth and jumpy ones (#96)
   block's rows twice as far down as it should, past the end of the picture buffer (`DrawTileMosaic` in `tileimpl.h`: a
   double width pixel doubles its column, and the row was part of the column). Any corruption could do that, before this too. Fixed, with
   a test that compares the picture with the ordinary width one.
+
+## #115 Can a corrupted game break the emulator?
+
+#114 found a byte of Zelda's memory that crashed Snes9x itself. The crash guard can't help there: the app is gone, with everything not
+saved. So look for the rest on purpose.
+
+- `./build-mac.sh torture <rom> [seeds]`: from eight places in a game, everything a corrupted game could reach is hit at random:
+  the picture and DMA registers, HDMA tables that write them in the middle of a picture, video memory, sprites, work RAM, the running code, the
+  CPU's registers, the sound ports. 90 frames each, the state saved and loaded halfway, in a build that stops at the first
+  access outside an array (AddressSanitizer and bounds checks).
+
+### How it went
+
+- **One more**, after 91 seeds: a mosaic set just below the top of the screen made mode 7 begin above it. It only worked out a place outside the
+  array and never read it, so it did no harm; it returns there now, and draws what it did before.
+- **Then 18,000 seeds** on six games without anything. With both fixes taken out it finds the two of them in 91 and 166 seeds.
+- What it can't see: a write that lands in the wrong place but inside the core's own memory.
+
+## Review of the day's code
+
+A second pair of eyes on #110 to #114. Seven real ones, all fixed:
+
+- **The landing watch of #113 did nothing in the app.** The tracer rests while the app tries things (#104), and the watch is fed by the tracer. So
+  Surprise Me and Slow Rot went on picking lines that the instant revert takes back. `corrupt-smoke` never rests the tracer, which is why the
+  numbers looked right. In the tour: 0 landings seen in 28,000 frames before, 2,672 of 30,299 after, and no slower.
+- **Another value for a kept change that follows a trigger** never went in while the trigger was on, and then the old one stayed for good.
+- **A rule with *only bytes that do something*** did nothing for up to five minutes when another part of memory had been searched.
+- **A rot line found while paused** and taken back before you went on landed anyway.
+- **Slow Rot's lines in one recipe** were counted in the next after Surprise Me, and *Take the Last One Back* said it had done something when the line was
+  yours by then.
+- **Slow Rot stood still** while *What Does It Do?* was looking.
+- **A switch and a change at one function's entry**, each following a trigger, disturbed each other.

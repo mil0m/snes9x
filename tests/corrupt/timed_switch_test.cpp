@@ -143,6 +143,45 @@ TEST_SUITE("timed switches")
         CHECK(back.recipe->changes == r.changes);
     }
 
+    TEST_CASE("another value for a change that follows a trigger, and a switch at the same place (#110)")
+    {
+        FakeMemory mem;
+        mem.of(Target::ROM)[0x201] = 1;
+        Engine e;
+        e.set_memory_triggers({ { "Airborne", { .where = { Target::WRAM, 0x20, 0x20 }, .test = TriggerTest::Is, .value = 1 } } });
+        Recipe r;
+        Change c{ .function = 0x1F0, .at = 0x201, .value = { 9 }, .was = { 1 }, .gate = { "Airborne" } };
+        r.changes.push_back(c);
+        e.set_recipe(r);
+        e.set_active(true);
+        std::string seen;
+        auto frame = [&](int air) {
+            mem.of(Target::WRAM)[0x20] = uint8_t(air);
+            e.on_frame(mem);
+            seen += char('0' + rom(mem, 0x201));
+        };
+        frame(0), frame(1);
+        c.value = { 7 };
+        e.add_change(c); // kept from Change It while it's in
+        for (int air : { 1, 1, 0, 1, 0 })
+            frame(air);
+        CHECK(seen == "1977171");
+
+        // Off while another one is true, at the entry the change has too: each is sent only as its own turns.
+        r = {};
+        r.switches.push_back({ .entry = 0x201, .ret = kRts, .was = 1, .gate = { "Airborne" } });
+        r.changes.push_back({ .function = 0x201, .at = 0x201, .value = { 9 }, .was = { 1 }, .gate = { "Airborne", true } });
+        e.set_active(false);
+        mem.of(Target::ROM)[0x201] = 1;
+        e.set_recipe(r);
+        e.set_active(true);
+        frame(1);
+        CHECK(rom(mem, 0x201) == kRts);
+        mem.of(Target::ROM)[0x201] = 1; // the guard put it back
+        frame(1);
+        CHECK(rom(mem, 0x201) == 1);
+    }
+
     TEST_CASE("timers in the recipe: JSON round trip and errors")
     {
         Recipe r;

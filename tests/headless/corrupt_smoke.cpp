@@ -4946,6 +4946,132 @@ int run_effects(int count)
     return 0;
 }
 
+// Another function in its place (#116)? Each function that shows when it's off gets a jump to another one of its
+// kind and bank at its entry, [each] of them picked by chance, 150 frames ahead. Apart: those whose first
+// instructions want the same register widths, and those that don't. Against the function off: is it something else?
+int run_become(int each)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto functions = calls.functions();
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    // The width of A and of X its first instructions want: 8, 16, or 0 when they set it or don't care.
+    auto widths = [&](uint32_t entry) {
+        std::array<int, 2> w{ -1, -1 };
+        for (uint32_t at = entry, n = 0; n < 24 && at < clean.size() && (w[0] < 0 || w[1] < 0); n++)
+        {
+            uint8_t f = map.flags()[at], op = clean[at];
+            if (!(f & codeflag::Opcode))
+                break;
+            bool wide = (f & codeflag::Op16) && !(f & codeflag::Op8);
+            if ((op == 0xC2 || op == 0xE2) && at + 1 < clean.size())
+            {
+                if (clean[at + 1] & 0x20 && w[0] < 0)
+                    w[0] = 0;
+                if (clean[at + 1] & 0x10 && w[1] < 0)
+                    w[1] = 0;
+            }
+            else if (auto by = op_width(op); by != WidthBy::None && w[by == WidthBy::X] < 0 && f & (codeflag::Op8 | codeflag::Op16))
+                w[by == WidthBy::X] = wide ? 16 : 8;
+            auto mode = op_info(op).mode;
+            if (mode == Mode::Relative || op == 0x20 || op == 0x22 || op == 0x4C || op == 0x5C || op == 0x60 || op == 0x6B || op == 0x28 || op == 0x6C || op == 0x7C || op == 0xFC)
+                break;
+            at += uint32_t(op_length(op, !(wide && op_width(op) == WidthBy::M), !(wide && op_width(op) == WidthBy::X)));
+        }
+        return w;
+    };
+    auto fits = [](std::array<int, 2> a, std::array<int, 2> b) {
+        for (int i = 0; i < 2; i++)
+            if (a[size_t(i)] > 0 && b[size_t(i)] > 0 && a[size_t(i)] != b[size_t(i)])
+                return false;
+        return true;
+    };
+    auto showing = showing_here(access, functions);
+    Rng dice(5);
+    std::vector<FunctionToTry> asked;
+    std::vector<int> arm; // 0 off, 1 widths fit, 2 they don't
+    std::vector<size_t> off_of;
+    size_t none = 0;
+    for (uint32_t entry : showing)
+    {
+        auto self = std::find_if(functions.begin(), functions.end(), [&](const Function &f) { return f.entry == entry; });
+        auto here = where.cpu_address(entry);
+        if (self == functions.end() || !here)
+            continue;
+        size_t off = asked.size();
+        asked.push_back({ entry, { return_byte(self->type) } });
+        arm.push_back(0), off_of.push_back(off);
+        std::vector<std::vector<uint8_t>> with[2];
+        auto mine = widths(entry);
+        for (auto &g : functions)
+        {
+            auto there = where.cpu_address(g.entry);
+            if (g.entry == entry || g.type != self->type || !there || (*there >> 16) != (*here >> 16))
+                continue;
+            with[fits(mine, widths(g.entry)) ? 0 : 1].push_back({ 0x4C, uint8_t(*there), uint8_t(*there >> 8) });
+        }
+        none += with[0].empty();
+        for (int k = 0; k < 2; k++)
+            for (int i = 0; i < each && !with[k].empty(); i++)
+            {
+                size_t pick = size_t(dice.range(0, int64_t(with[k].size()) - 1));
+                asked.push_back({ entry, with[k][pick] });
+                arm.push_back(k + 1), off_of.push_back(off);
+                with[k].erase(with[k].begin() + int64_t(pick));
+            }
+    }
+    std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+    EffectProbe probe;
+    if (!probe.start(access, asked, live))
+        return 1;
+    while (!probe.step(access, live, {}, 1000000))
+        ;
+    const char *names[] = { "off", "another, widths fit", "another, widths don't" }, *kinds[] = { "nothing", "shows", "sound", "freezes", "CRASHES" };
+    printf("become   %zu functions show when off; %zu have no other one to become\n", showing.size(), none);
+    for (int a = 0; a < 3; a++)
+    {
+        int n = 0, kind[5] = {}, differs = 0, lands = 0;
+        for (size_t i = 0; i < probe.effects.size(); i++)
+        {
+            if (arm[i] != a)
+                continue;
+            auto &e = probe.effects[i], &off = probe.effects[off_of[i]];
+            n++, kind[e.kind]++, lands += e.lands;
+            bool other = shows_and_goes_on(e) && (e.kind != off.kind || e.apart != off.apart || e.from != off.from);
+            differs += other;
+            auto at = hex(where.cpu_address(e.entry).value_or(0));
+            if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && a == 1 && other && !e.with.empty())
+            {
+                std::string to = std::string(dir) + "/" + at + "-" + std::to_string(i);
+                headless::write_png(to + "-with.png", e.with);
+                headless::write_png(to + "-without.png", e.without);
+            }
+        }
+        printf("become   %-22s %3d:", names[a], n);
+        for (int k = 0; k < 5; k++)
+            printf(" %d %s", kind[k], kinds[k]);
+        printf("; %d show or sound another way than off\n", differs);
+    }
+    return 0;
+}
+
 // Every line of the functions that show (#108): each change the editor offers (a number to a quarter and
 // three times its size, the opposite branch, the other half of a pair, a call skipped), one at a time,
 // 150 frames ahead from one moment. How many show and go on. CORRUPT_STEER_PNG=<dir>: the pictures.
@@ -5394,6 +5520,102 @@ int run_mix(int frames, int seeds, int many)
     printf("mix      clean %d of %d moving; %.0f frames played to choose a set\n", clean_moving, seeds, double(checks) / seeds);
     for (int arm = 0; arm < 4; arm++)
         printf("   %-5s %2d moving, %2d MOVING AND VISIBLE, %2d of those over half the picture; %2d more moving with a small difference\n", names[arm], moving[arm], both[arm], swamped[arm], small[arm]);
+    return 0;
+}
+
+// Does the emulator itself survive (#115)? From places in the game, everything a corrupted game could reach is hit at
+// random: picture and DMA registers, HDMA tables that write them in the middle of a picture, video memory, work RAM,
+// the running code, the CPU's own registers; then 90 frames, and the state saved and loaded back. Meant for a build
+// with -fsanitize=address,bounds: what counts is that nothing is touched outside the core's own memory. Each seed is
+// printed before it runs, so a crash names it; run that one alone with [first].
+int run_torture(int seeds, int first)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    PseudoPlayer walk(100);
+    std::vector<std::vector<uint8_t>> places;
+    for (int i = 0; i < lead; i++)
+    {
+        walk.menus = i < lead / 2;
+        access.set_pads(walk.next());
+        headless::run_frames(1);
+        if (i % (lead / 8) == lead / 8 - 1)
+            places.push_back(headless::save_state());
+    }
+    std::vector<uint8_t> rom(Memory.ROM, Memory.ROM + Memory.CalculatedSize);
+    int halted = 0;
+    for (int seed = first; seed < first + seeds; seed++)
+    {
+        fprintf(stderr, "torture %d\n", seed);
+        std::copy(rom.begin(), rom.end(), Memory.ROM);
+        headless::load_state(places[size_t(seed) % places.size()]);
+        Rng dice(uint64_t(seed) + 1);
+        auto byte = [&] { return uint8_t(dice.range(0, 255)); };
+        auto often = [&](int percent) { return dice.range(0, 99) < percent; };
+        auto registers = [&](int n) {
+            for (int i = 0; i < n; i++)
+                S9xSetPPU(byte(), uint16_t(dice.range(0x2100, 0x2133)));
+        };
+        auto spoil = [&](uint8_t *at, size_t size, int n) {
+            for (int i = 0; i < n; i++)
+                at[size_t(dice.range(0, int64_t(size) - 1))] = byte();
+        };
+        PseudoPlayer pads(uint32_t(seed + 1));
+        for (int f = 0; f < 90; f++)
+        {
+            if (f % 15 == 0)
+            {
+                if (often(60))
+                    registers(int(dice.range(1, 40)));
+                if (often(50))
+                    for (int c = 0; c < 8; c++)
+                        if (often(50))
+                        {
+                            for (int r = 0; r < 11; r++)
+                                S9xSetCPU(byte(), uint16_t(0x4300 + c * 16 + r));
+                            if (often(60)) // a table in work RAM, for a register that draws
+                                S9xSetCPU(0x7E, uint16_t(0x4304 + c * 16)), S9xSetCPU(uint8_t(dice.range(0, 0x33)), uint16_t(0x4301 + c * 16));
+                        }
+                if (often(50))
+                    S9xSetCPU(byte(), 0x420C);
+                if (often(20))
+                    S9xSetCPU(byte(), 0x420B);
+                if (often(40))
+                    spoil(Memory.VRAM, 0x10000, 4000);
+                if (often(40))
+                    for (int i = 0; i < 100; i++)
+                        S9xSetPPU(byte(), 0x2102), S9xSetPPU(byte(), 0x2103), S9xSetPPU(byte(), 0x2104), S9xSetPPU(byte(), 0x2104);
+                if (often(40))
+                    spoil(Memory.RAM, 0x20000, int(dice.range(1, 3000)));
+                if (often(30))
+                    spoil(Memory.ROM, rom.size(), int(dice.range(1, 20000)));
+                if (often(25))
+                    if (CPU.PCBase >= Memory.ROM && CPU.PCBase < Memory.ROM + rom.size()) // the code that runs now
+                        for (int i = 0; i < 8; i++)
+                            Memory.ROM[(size_t(CPU.PCBase - Memory.ROM) + Registers.PCw + size_t(dice.range(0, 400))) % rom.size()] = byte();
+                if (often(15))
+                    Registers.X.W = uint16_t(dice.range(0, 65535)), Registers.Y.W = uint16_t(dice.range(0, 65535)), Registers.S.W = uint16_t(dice.range(0, 65535)),
+                    Registers.D.W = uint16_t(dice.range(0, 65535)), Registers.DB = byte();
+                if (often(15))
+                    S9xSetPCBase(uint32_t(dice.range(0, 0xFFFFFF)));
+                if (often(15))
+                    for (int i = 0; i < 4; i++)
+                        S9xSetPPU(byte(), uint16_t(0x2140 + i));
+            }
+            access.set_pads(pads.next());
+            headless::run_frames(1);
+            if (f % 10 == 9)
+            {
+                Picture p;
+                access.picture(p, f % 20 == 9);
+                access.sample();
+            }
+            if (f == 45)
+                headless::load_state(headless::save_state());
+        }
+        halted += access.sample().cpu_halted;
+    }
+    std::copy(rom.begin(), rom.end(), Memory.ROM);
+    printf("torture  %d seeds from %d done, %d left the game halted\n", seeds, first, halted);
     return 0;
 }
 
@@ -7553,6 +7775,10 @@ int main(int argc, char **argv)
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--writers")
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
+    if (argc > 5 && std::string(argv[5]) == "--become")
+        return run_become(argc > 6 ? atoi(argv[6]) : 4);
+    if (argc > 5 && std::string(argv[5]) == "--torture")
+        return run_torture(argc > 6 ? atoi(argv[6]) : 100, argc > 7 ? atoi(argv[7]) : 0);
     if (argc > 5 && std::string(argv[5]) == "--bytes")
         return run_bytes(frames, argc > 6 ? atoi(argv[6]) : 8, argc > 7 ? atoi(argv[7]) : 1);
     if (argc > 5 && std::string(argv[5]) == "--rot")

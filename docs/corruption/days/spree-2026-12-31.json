@@ -18,6 +18,10 @@
   [
    "13:12",
    "13:12 Slow Rot is in: Surprise Me that keeps going. On the way I found that the crash guard undid one in six of Surprise Me's lines, and fixed that."
+  ],
+  [
+   "14:03",
+   "14:03 What does the memory do? is in: green, blue and red on the Memory page, and rules that pick only bytes that do something. Also fixed a crash in Snes9x itself that any corruption could set off."
   ]
  ],
  "entries": [
@@ -143,6 +147,37 @@
    "body": "## What it does\n\nOn the **Functions** page, next to **Surprise Me**. Pick a pace (10 seconds, 30 seconds or 2 minutes) and play. Each new line is tried unseen first, together with those already in. Lines that would cover the whole picture are left out, because nothing shows after one of those.\n\nWith ten in, the oldest is mended for each new one. So it can go on all evening without piling up. You can take the last one back, stop and keep it as it is, or mend it all. The lines are in your recipe, so a rot you like can be saved.\n\n## How it was tested\n\nTen lines on top of each other, one every 5 seconds, without the crash guard. Four runs on each of six games. How many were still moving at the end:\n\n| Lines | Still moving |\n|---|---|\n| Slow Rot's | 22 of 24 |\n| Picked by chance, from the same functions | 6 of 24 |\n| Picked by chance, from the busiest functions | 15 of 24 |\n\n## A bug I found in Surprise Me\n\nOne in six of the lines it picked was undone by the crash guard almost at once: the game went on fine with them, but they ran for a moment into something that isn't code, and the guard reacts to that. So you often got two changes instead of three. Both buttons leave such lines out now.\n\n## What it can't do\n\nWhere little is going on it often finds nothing. On FE4's map it found a line only 13 times out of 40. It says so and tries again later.",
    "ask": "Is ten lines at once right, or should it pile up further? And should there be a pace for a whole evening, such as one line every 10 minutes?",
    "at": "13:12"
+  },
+  {
+   "id": "bytes",
+   "kind": "ram",
+   "state": "works",
+   "title": "What does the memory do?",
+   "say": "Nearly every byte of the game's memory does nothing when you change it. The app now finds the few hundred that do, unseen while you play, and a rule can pick only those.",
+   "videos": [
+    [
+     "bytes-goof.mp4",
+     "Goof Troop from the same moment, one byte changed every half second. Clean, any byte, and only bytes that do something: the sea turns red and Goofy ends up in another place."
+    ],
+    [
+     "bytes-zelda.mp4",
+     "Zelda, the same three. Nothing happens in the middle. On the right Link becomes something else, and then the furniture does."
+    ]
+   ],
+   "shots": [
+    [
+     "bytes-page.png",
+     "The Memory page: green shows, blue is heard, red stops the game. Everything else is dimmed."
+    ],
+    [
+     "bytes-shown.png",
+     "Show Me… for a byte you picked: without the change, and with it."
+    ]
+   ],
+   "still": 6,
+   "body": "## What it does\n\n- **What Does It Do?** on the Memory page changes bytes ahead of you, just before the game reads them, and looks at what becomes of the game. You play on meanwhile, and the bytes get their colours one after another.\n- **Show Me…** tries the bytes you selected and shows two pictures.\n- **Only bytes that do something** is a new box in the rule editor, for work RAM. The app finds the bytes first, so the rule starts some seconds later.\n\n## How it was tested\n\nOne byte changed four times a second for 5 seconds. 60 runs on five games. How many were clearly different from the untouched game:\n\n| Bytes picked from | Clearly different |\n|---|---|\n| Those that did something | 39 of 60 |\n| The smooth and jumpy ones (what the editor had before) | 17 of 60 |\n| Any the game reads | 10 of 60 |\n| All of work RAM | 0 of 60 |\n\nMost games read 3000 to 6600 bytes in 2.5 seconds, and about 200 of those are worth picking.\n\n## What it can't do\n\nOn FE4's map it's no better than before: 3 of 12, against 3. The answers are also for the place you're in, so in the next room you have to ask again. A rule asks again by itself every five minutes.\n\n## A crash I found on the way\n\nIn Zelda one of the bytes crashed the whole emulator. It turned on three picture settings at once (mode 7, mosaic and double width), and Snes9x then drew past the end of its picture buffer. Any corruption could have done that before today too. It's fixed, with a test.",
+   "ask": "Should the rule ask again more often than every five minutes, for example when the picture has changed completely?",
+   "at": "14:03"
   }
  ]
 }

@@ -640,7 +640,14 @@ void Engine::add_change(const Change &c)
 {
     auto it = std::find_if(current.changes.begin(), current.changes.end(), [&](const Change &o) { return o.at == c.at; });
     if (it != current.changes.end())
+    {
+        // Another value for one that follows a trigger or a timer: the old bytes go out if they're in, or
+        // neither would ever find its own there again. The trigger then sends the new one.
+        if (it->value != c.value && (!it->gate.empty() || it->every))
+            flips.push_back(flip_of(*it, Flip::How::Off, true));
+        before.gated.erase({ c.at, true });
         *it = c;
+    }
     else
         current.changes.push_back(c);
     std::sort(current.changes.begin(), current.changes.end(), [](const Change &a, const Change &b) { return a.at < b.at; });
@@ -1070,14 +1077,14 @@ void Engine::on_frame(MemoryAccess &real)
         timed(flip_of(c), c.every, c.for_frames);
     // Those that follow a trigger (#110): sent as it turns, and once as it's first seen. In between they
     // stay as they are, so what the crash guard put back stays out until the trigger turns again.
-    std::map<uint32_t, bool> gated;
-    auto follow = [&](Flip f, const Gate &gate) {
+    std::map<std::pair<uint32_t, bool>, bool> gated;
+    auto follow = [&](Flip f, const Gate &gate, bool change) {
         if (gate.empty())
             return;
         auto it = triggers_now.find(gate.trigger);
         bool in = it != triggers_now.end() && it->second != gate.opposite; // one the game doesn't have: never
-        auto sent = before.gated.find(f.at);
-        gated[f.at] = in;
+        auto sent = before.gated.find({ f.at, change });
+        gated[{ f.at, change }] = in;
         if (sent != before.gated.end() && sent->second == in)
             return;
         f.how = in ? Flip::How::On : Flip::How::Off;
@@ -1085,9 +1092,9 @@ void Engine::on_frame(MemoryAccess &real)
         flipping.push_back(std::move(f));
     };
     for (auto &s : current.switches)
-        follow({ s.entry, { s.ret }, { s.was } }, s.gate);
+        follow({ s.entry, { s.ret }, { s.was } }, s.gate, false);
     for (auto &c : current.changes)
-        follow(flip_of(c), c.gate);
+        follow(flip_of(c), c.gate, true);
     before.gated = std::move(gated);
 
     bool quiet = quiet_from && frame > *quiet_from;
