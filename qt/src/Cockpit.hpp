@@ -95,6 +95,7 @@ class Cockpit : public QWidget
     QToolButton *reset_map;    // the inputs that press it (UX-40)
     int shown_resets = -1;
     void openResetInputs();
+    QPushButton *left_button; // Keep What You Left (#125)
     QPushButton *keep_button; // Keep This Moment, or Stop Playing while one plays (#47)
     QString shown_keep;
     IntensitySlider *chaos_slider;

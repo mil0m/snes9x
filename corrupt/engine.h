@@ -102,6 +102,9 @@ class Engine
 
     // Turning on (again) restarts the run from frame 0, which is what makes
     // "recipe + seed from activation" replayable.
+    // The crash guard went back from frame `reached` (#124): the ROM stays as it is then but for what the guard
+    // takes out, so a change whose time had come isn't due again. Tests ahead go back too, and don't say so.
+    void went_back(uint64_t reached) { passed = std::max(passed, reached); }
     void forget_put_backs(); // the memory is another moment's now: nothing of a rule's is to come back on
     // Whether the change is in, also in a frame where a rule has its function off for a moment (#105).
     bool change_in(const Change &c, const MemoryAccess &mem) const;
@@ -390,6 +393,7 @@ class Engine
     void restart();
     // A rule's writes that landed: logged, put back when their time is up, and remembered for Revert.
     void landed(uint32_t rule_index, const std::vector<WriteEvent> &events);
+    uint64_t passed = 0; // the furthest frame gone back from in this run; in no snapshot
     std::vector<RuleRuntime::PutBack> left_put_backs; // of rules edited or removed before the time was up
     void leave_put_backs(const RuleRuntime &rt);
     RomExtent rom_extent; // which rule changed each ROM byte (UX-33); not in snapshots, on purpose

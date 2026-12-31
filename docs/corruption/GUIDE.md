@@ -155,6 +155,9 @@ keyboard. It keeps the last 10-20 seconds: the game from a little before, and ev
 you pressed and every byte corruption wrote since. Playing it back shows exactly what you
 saw, on your machine or a friend's. It works with or without corruption on.
 
+Went back to normal, loaded a save or rewound, and only then saw that it was worth keeping? **Keep What You Left** shows in the
+panel for three minutes of play, and keeps the seconds from before you went back.
+
 The game pauses for about half a second while the moment is checked: it plays once, unseen,
 and is compared with the game now. The message line then says *Kept the last 14.2 s: it plays
 back exactly*. If it ever says *it doesn't play back the same*, the moment is kept anyway; tell

@@ -259,6 +259,56 @@ TEST_SUITE("keep a golden moment")
         CHECK(rig.check(*m).exact);
     }
 
+    TEST_CASE("what a cut leaves behind is set aside, and is checked against the game as it was (#125)")
+    {
+        Rig rig;
+        rig.play(900);
+        auto start = rig.game.save_state();
+        rig.play(700);
+        rig.recorded.write(Target::WRAM, 8, 0x5A); // between frames, before the jump: part of it
+        CHECK(rig.rec.set_aside("you went back to normal", &rig.mem));
+        // Back: the clean ROM and another state, then the cut.
+        for (uint32_t i = 0; i < rig.clean.size(); i++)
+            rig.recorded.write(Target::ROM, i, rig.clean[i]);
+        rig.game.load_state(start);
+        rig.rec.cut("you went back to normal");
+        rig.noise = false;
+        rig.play(400);
+        auto &left = rig.rec.left();
+        REQUIRE(left);
+        CHECK(left->why == "you went back to normal");
+        CHECK(left->at == 1600);
+        CHECK(left->moment.frames.size() == 1000);
+        CHECK(left->moment.after.size() == 1);
+        auto now = rig.mem.of(Target::WRAM);
+        CHECK(!rig.check(left->moment).exact); // the game now is another one
+        REQUIRE(left->end);
+        CheckHooks hooks;
+        hooks.as_it_was = &*left->end;
+        CHECK(check_moment(left->moment, rig.player, rig.game, rig.mem, rig.clean, hooks).exact);
+        CHECK(rig.mem.of(Target::WRAM) == now); // and the game goes on where it was
+        CHECK(rig.mem.of(Target::ROM) == rig.clean);
+        (*left->end)[size_t(Target::WRAM)][3] ^= 1;
+        auto c = check_moment(left->moment, rig.player, rig.game, rig.mem, rig.clean, hooks);
+        CHECK(!c.exact);
+        CHECK(c.text.find("from the game as it was") != std::string::npos);
+
+        // Plain play doesn't push it out, nor does a short piece, nor asking when it's cut already.
+        CHECK(!rig.rec.set_aside("the run started", nullptr));
+        CHECK(rig.rec.left()->at == 1600);
+        rig.rec.cut("the run started");
+        CHECK(!rig.rec.set_aside("you rewound", nullptr));
+        rig.noise = true;
+        rig.play(60);
+        CHECK(!rig.rec.set_aside("you rewound", nullptr));
+        rig.play(100);
+        CHECK(rig.rec.set_aside("you rewound", nullptr));
+        CHECK(rig.rec.left()->moment.frames.size() == 160);
+        CHECK(!rig.rec.left()->end);
+        rig.rec.reset(); // another game
+        CHECK(!rig.rec.left());
+    }
+
     TEST_CASE("a run ahead that puts everything back isn't a cut")
     {
         Rig rig;
@@ -488,6 +538,12 @@ TEST_SUITE("keep a golden moment")
             CHECK(back->frames[i].during == m->frames[i].during);
         }
         CHECK(back->after == m->after);
+        CHECK(same_play(*back, *m)); // whatever it's called now
+        auto other = *back;
+        other.name = "another";
+        CHECK(same_play(other, *m));
+        other.frames.back().during.push_back({ Target::ROM, 3, 4 }); // an explorer's next find: same time, same length
+        CHECK(!same_play(other, *m));
         CHECK(rig.check(*back).exact);
 
         CHECK(!decode_moment(bytes.substr(0, bytes.size() - 3), error));

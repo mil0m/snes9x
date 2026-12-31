@@ -219,6 +219,7 @@ struct FakeControl : CorruptionControl
 
     std::vector<corrupt::MomentInfo> moment_list;
     void keepMoment() override { call("keep"); }
+    void keepLeft() override { call("keep left"); }
     std::vector<corrupt::MomentInfo> moments() override { return moment_list; }
     std::string playMoment(const std::filesystem::path &path) override
     {

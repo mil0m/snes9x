@@ -447,6 +447,7 @@ void Engine::restart()
     run_low_risk_taken = false;
     flips.clear();
     frame = 0;
+    passed = 0;
     pending_hotkeys = 0;
     vetoed.clear(); // frames of the previous run
     held_firings.clear();
@@ -1076,7 +1077,7 @@ void Engine::on_frame(MemoryAccess &real)
     for (auto &c : current.changes)
         timed(flip_of(c), c.every, c.for_frames);
     for (auto &c : current.changes)
-        if (c.after && c.start_on && c.gate.empty() && !c.every && frame - 1 == c.after)
+        if (c.after && c.start_on && c.gate.empty() && !c.every && frame - 1 == c.after && c.after >= passed)
             flipping.push_back(flip_of(c, Flip::How::On, true));
     // Those that follow a trigger (#110): sent as it turns, and once as it's first seen. In between they
     // stay as they are, so what the crash guard put back stays out until the trigger turns again.

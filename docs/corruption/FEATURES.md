@@ -787,6 +787,11 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-31-spree-plan`; GUIDE "Send it to someone"; QA 124.
 - Gotchas: a moment is about 120 KB. Apps that re-encode pictures drop it. It holds a save state and the name of who kept it, never the ROM.
 
+**The one that got away (#125)** - what Back to Normal, a new run, a loaded state, a rewind, a reset or a playback cuts off is set aside, if corruption wrote something in it and it's 2 s or longer. The panel's *Keep What You Left* (three minutes of play) keeps it; *Keep This Moment* within 2 s of the jump does too. Checked against the game as it was, when it was still there to copy.
+- Code: `corrupt/moment.*` (`MomentRecorder::set_aside`, `LeftMoment`, `CheckHooks::as_it_was`), `CorruptionSession::leaving/keepLeft/keepThis`, `Cockpit` (`keep_left`)
+- Tests: `tests/corrupt/moment_test.cpp`, `tests/qt/cockpit_test.cpp`; the tour's part 2 leaves one behind and keeps it
+- Plan: `2026-12-31-spree-plan.md`. QA 129
+
 **Kept things do it again (#124)** - *Keep as Recipe* on a kept moment, on an Explorer's candidate and on What Did That?'s answer makes a recipe that changes the same bytes of the ROM at the same times. A rule on the ROM rolls dice over what is known (code, busy functions, jump tables), and more is known each minute.
 - Code: `corrupt/exact_recipe.*` (from the moment's writes: whole lines of code as `ChangeKind::Bytes`, else data; the ROM's rules off; more than 64 bytes there from the start become a painting), `Change::after` (recipe key `after`, frames; not with a timer or a trigger) in `Engine::on_frame`; session `keepMomentAsRecipe`, `keepFromMoment`; button `keep_moment_recipe` on the Moments page.
 - Tests: `tests/corrupt/exact_recipe_test.cpp`; `workshop_test.cpp`; the tour logs *kept as a recipe*.

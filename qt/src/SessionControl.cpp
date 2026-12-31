@@ -162,6 +162,7 @@ std::string SessionControl::deleteTrigger(const std::string &name) { return sess
 std::vector<std::string> SessionControl::triggerUsers(const std::string &name) { return session().triggerUsers(name); }
 
 void SessionControl::keepMoment() { session().keepMoment(); }
+void SessionControl::keepLeft() { session().keepLeft(); }
 std::vector<MomentInfo> SessionControl::moments() { return session().moments(); }
 std::string SessionControl::playMoment(const std::filesystem::path &path) { return session().playMoment(path); }
 void SessionControl::stopMoment() { session().stopMoment(); }

@@ -1919,3 +1919,14 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] It starts where the moment starts, and the same thing happens after about the same time.
 5. The same with **Keep as Recipe** on an Explorer's candidate of the kind *code*.
    - [ ] It does what the candidate's pictures show.
+
+## 129. The one that got away (#125)
+1. Corrupt for some seconds until something shows, then **Back to Normal**.
+   - [ ] **Keep What You Left (… s)** shows in the panel. Its tooltip names the recipe and says that you went back to normal.
+2. Play on for a few seconds, then press it.
+   - [ ] The message says it plays back exactly, and the button goes.
+   - [ ] The Moments page has it, and it plays what you saw before you went back.
+3. Corrupt again, **Back to Normal**, and press F8 at once.
+   - [ ] The same: it keeps what was there before.
+4. Corrupt, then load a saved state, and press **Keep What You Left**.
+   - [ ] It's kept, and the message says that it couldn't be checked.

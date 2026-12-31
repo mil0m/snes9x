@@ -249,6 +249,17 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
     run_row->addWidget(back_button, 0, 1);
     run_row->addWidget(keep_button, 1, 0);
     run_row->addWidget(here_button, 1, 1);
+    // The seconds before Back to Normal, a load or a rewind (#125): there only when there is
+    // something, last in the grid so nothing moves under the mouse.
+    left_button = button(tr("Keep What You Left"), this, "history");
+    left_button->setObjectName("keep_left");
+    left_button->setToolTip(tr("Keeps the seconds from before the last Back to Normal, load or rewind."));
+    left_button->hide();
+    run_row->addWidget(left_button, 3, 0, 1, 2);
+    connect(left_button, &QPushButton::clicked, this, [this] {
+        this->control.keepLeft();
+        refresh();
+    });
     // Normal, but it doesn't stop (UX-33). Each rule has its own in its row.
     reset_button = button(tr("Reset to Normal and Continue Corrupting"), this, "refresh");
     reset_button->setObjectName("reset_and_continue");
@@ -696,6 +707,19 @@ void Cockpit::refresh()
             keep_button->setToolTip(tip);
         }
         keep_button->setEnabled(status.moment_playing || !status.keep_pending);
+        left_button->setVisible(status.game_loaded && status.left_seconds > 0);
+        if (status.left_seconds > 0)
+        {
+            QString secs = QLocale().toString(status.left_seconds, 'f', 0);
+            QString what = status.left_recipe.empty() ? tr("the game") : tr("\u201c%1\u201d").arg(qs(status.left_recipe));
+            left_button->setText(tr("Keep What You Left (%1 s)").arg(secs));
+            left_button->setToolTip(tr("The last %1 s of %2, from before %3. Keeps them on the Workshop's Moments page, as "
+                                       "Keep This Moment would have done then. Offered for three minutes of play, or until "
+                                       "you leave something else behind. Right after going back, Keep This Moment keeps "
+                                       "these too.")
+                                        .arg(secs, what, qs(status.left_why)));
+            left_button->setEnabled(!status.keep_pending);
+        }
     }
     back_button->setEnabled(status.can_go_back || status.engine.active);
     here_button->setEnabled(status.engine.active || status.rom_changed > 0);

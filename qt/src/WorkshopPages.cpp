@@ -1073,8 +1073,9 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     recipe_button->setObjectName("keep_moment_recipe");
     recipe_button->setAutoDefault(false);
     recipe_button->setToolTip(tr("Save a recipe that does this again: it starts where the moment starts, and changes the same "
-                                 "places at the same times while you play. The rules that did it are in it too; those that "
-                                 "roll dice over the ROM are turned off, because they would hit other places now."));
+                                 "places in the ROM at the same times while you play. The rules that did it are in it too; those that "
+                                 "roll dice over the ROM are turned off, because they would hit other places now. Rules on RAM "
+                                 "start over, so what they did in the moment itself isn't repeated."));
     row->addWidget(recipe_button);
     cause_button = new QPushButton(ui::icon("search"), tr("What Did That?"), actions_row);
     cause_button->setObjectName("cause_moment");
@@ -1413,6 +1414,8 @@ void MomentsPage::askPictures()
 
 void MomentsPage::showPictures()
 {
+    if (renaming)
+        return; // an icon set now would put the old name back in the editor; the next look at the list shows it
     // The ones in the list: how each ended.
     const QSize small(64, 56);
     bool any = false;

@@ -87,6 +87,7 @@ class CorruptionSession
     // running game from the UI thread waits for the frame to end.
     FrameGate gate;
     void keepMoment();
+    void keepLeft(); // #125
     std::vector<corrupt::MomentInfo> moments(); // this game's, everyone's, newest first
     std::string playMoment(const std::filesystem::path &path); // error or empty; starts between frames
     void stopMoment();
@@ -535,6 +536,14 @@ class CorruptionSession
     uint64_t keeps_made = 0;
     void keepPending();
     void startPending();
+    // What a jump the player asked for leaves behind (#125).
+    void dressMoment(corrupt::Moment &m);
+    void leaving(const std::string &why, bool still_there);
+    void keepThis(corrupt::Moment &m, const corrupt::Memories *end, bool checkable);
+    bool leftStands() const;
+    bool keep_left = false; // asked for, waiting for the frame to end
+    std::optional<corrupt::Moment> dressed_before; // the recipe before another was opened, and
+    uint64_t dressed_until = 0;                    // the recorder's frame it ran until
     corrupt::RomAddresses rom_where;        // for disassembly in the viewer
     std::vector<uint8_t> code_shown;        // everyone's map, copied between frames while the viewer shows the ROM
     std::vector<uint8_t> code_for_aim;      // everyone's map as aimed rules saw it when this run started

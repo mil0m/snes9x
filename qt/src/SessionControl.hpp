@@ -90,6 +90,7 @@ class SessionControl : public CorruptionControl
     std::vector<std::string> triggerUsers(const std::string &name) override;
 
     void keepMoment() override;
+    void keepLeft() override;
     std::vector<corrupt::MomentInfo> moments() override;
     std::string playMoment(const std::filesystem::path &path) override;
     void stopMoment() override;

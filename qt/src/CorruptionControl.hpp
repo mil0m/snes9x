@@ -120,6 +120,9 @@ struct PanelStatus
 
     // Kept moments (#47).
     double keep_seconds = 0;  // how far back Keep reaches now
+    double left_seconds = 0;  // what the last jump left behind and can still be kept (#125); 0: nothing
+    std::string left_why;     // ...the jump: "you went back to normal"
+    std::string left_recipe;  // ...and the recipe that ran, if any
     bool keep_pending = false; // asked for, waiting for the game to run
     uint64_t keeps = 0;        // moments kept this session
     std::string keep_news;     // what the last Keep did, in full
@@ -272,6 +275,7 @@ class CorruptionControl
     // Kept moments (#47): Keep saves the last 10-20 s to the library (status().keep_news says
     // how it went); Play plays one back, and any button takes over. Errors or empty.
     virtual void keepMoment() = 0;
+    virtual void keepLeft() = 0; // the seconds before the last Back to Normal, load or rewind (#125)
     virtual std::vector<corrupt::MomentInfo> moments() = 0; // this game's, newest first
     virtual std::string playMoment(const std::filesystem::path &path) = 0;
     virtual void stopMoment() = 0;

@@ -400,6 +400,41 @@ Measured with the 252 finds of #121: each one's own run, its recipe, and its rec
 - About eight changes a recipe, 73 at most. The rules stay in the recipe, those on the ROM turned off.
 - It works on any kept moment, so the Moments page has the button too.
 
+## #125 The one that got away
+
+You press Back to Normal and then see that what you had was worth keeping. *Keep This Moment* couldn't reach it: the
+history starts again at every jump.
+
+- **What a jump cuts off is set aside**: Back to Normal, a new run, a loaded state, a rewind, a reset, or a kept moment played. Only when corruption wrote
+  something in it and it's 2 s or longer, so a quick second press or some plain play doesn't push it out. One at a time.
+- **The panel offers it** for three minutes of play: *Keep What You Left (20 s)*. *Keep This Moment* within 2 s of the jump means the same.
+- **It's checked as any other** when the game was still there to copy (Back to Normal, a run's start). After a load or a rewind the game is gone already,
+  and the message says that it couldn't be checked.
+- It has the recipe that ran for most of it, also when you've opened another since.
+
+### How it went
+
+In the tour on Goof Troop: 20 s left behind, kept after Back to Normal, and they play back exactly. A rollback by the crash guard or
+by a crash watch isn't offered: what it threw away ends in a crash.
+
+## Review of #118 to #124
+
+Ten findings, nine of them about what can go wrong with #124's recipes and with files from others. All real, all fixed:
+
+- **A change with a time went in again after every rollback**, so a line that crashes the game would do it 40 times over. The guard says how
+  far the run had got, and what's due before that isn't due again.
+- **The recipe's own changes and switches** kept their old times and settings: one that had long gone in came 20 s late, one the crash
+  guard took out came back. They start as the run had them.
+- **Function flicker** became a recipe where the last functions stayed off for good. That rule stays on now and picks others; the notes say so.
+- **Paint in a function with a timed line** was cleaned away by the function guard.
+- **RAM rules in a moment from the middle of a run** start over, so they hit other places. The button and the notes promised otherwise; they say it now.
+- **Two finds of one exploration** opened as files: the second was taken for the first. What's in them is compared now.
+- **A small file could claim 4 GB.** At most 128 MB.
+- **A run with very many places** was worked out in full before it was refused.
+- **A picture that got ready while you renamed a moment** put the old name back.
+
+After it, the 252 finds do it again as before: 250.
+
 ## Review of #115 to #117
 
 A second pair of eyes again; five findings, all fixed:

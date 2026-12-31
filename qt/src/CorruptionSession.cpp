@@ -149,6 +149,8 @@ void CorruptionSession::betweenFrames()
             endSurprise("Stopped: you went back to normal."); // it would start corrupting by itself
         if (what_state.looking)
             whatIfLooked("Stopped: you went back to normal.");
+        if (!stay_here && control.has_anchor())
+            leaving("you went back to normal", true); // before anything is put back (#125)
         engine.set_active(false);
         rom.restore_clean();
         bool moment = !stay_here && control.has_anchor() && access.load_state(control.anchor());
@@ -200,6 +202,8 @@ void CorruptionSession::betweenFrames()
         std::string shown = "Corruption: caught a bad jump, " + caught->rom_action;
         S9xSetInfoString(shown.c_str());
     }
+    if (engine.waiting())
+        leaving("the run started", true);
     auto started = control.between_frames(engine, access, &rom);
     if (started != RunControl::Started::Nothing)
     {
@@ -382,7 +386,7 @@ void CorruptionSession::betweenFrames()
     }
     testAhead(); // last: it plays the next frame's ROM changes ahead from exactly here
     tryPending(); // and a change asked for in Change It (#78), from the same place
-    if (keep_pending)
+    if (keep_pending || keep_left)
         keepPending(); // a moment kept (#47), checked from here
     startPending();    // and one to play back, from the next frame
 }
@@ -469,6 +473,7 @@ void CorruptionSession::testAhead()
 void CorruptionSession::stateLoaded()
 {
     std::lock_guard lock(mutex);
+    leaving("a saved state was loaded", false);
     recorder.cut("a saved state was loaded");
     live_reset.forget(); // the state may be from before one: it's what the player wanted back
     ahead->cancel(rom); // a test of the moment before; what it held is tested from here
@@ -599,6 +604,8 @@ void CorruptionSession::gameLoaded()
     cast_state = { .looks = cast_state.looks + 1 };
     sound_sets.clear();
     recorder.reset();
+    dressed_before.reset();
+    keep_left = false;
     player.stop();
     play_pending.reset();
     pending_try.reset(); // asked for in the game before, as this is
@@ -986,6 +993,9 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     if (recipe.new_seed)
         recipe.seed = random_seed(); // loaded while corrupting: that is a start too
     bool was_active = engine.active();
+    dressed_before.emplace(); // what ran until now was the other one's (#125)
+    dressMoment(*dressed_before);
+    dressed_until = recorder.frames_begun();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
     live_reset.forget();
@@ -1974,7 +1984,13 @@ CorruptionSession::Status CorruptionSession::status()
     s.rom_name = rom_name;
     s.rom_file = rom_file;
     s.keep_seconds = recorder.frames_to_keep() / 60.0;
-    s.keep_pending = keep_pending;
+    s.keep_pending = keep_pending || keep_left;
+    if (leftStands())
+    {
+        s.left_seconds = recorder.left()->moment.seconds();
+        s.left_why = recorder.left()->why;
+        s.left_recipe = recorder.left()->moment.recipe_name;
+    }
     s.keeps = keeps_made;
     s.keep_news = keep_news;
     s.keep_exact = keep_exact;
@@ -4269,6 +4285,7 @@ std::string short_stamp()
 void CorruptionSession::timeJumped(const std::string &why, bool reset)
 {
     std::lock_guard lock(mutex);
+    leaving(why, false);
     recorder.cut(why);
     player.stop();
     ahead->cancel(rom); // a test of the moment before; what it held is tested from here
@@ -4314,9 +4331,79 @@ void CorruptionSession::keepMoment()
         keepPending(); // the emulation thread is idle: at once, from the frame on screen
 }
 
+void CorruptionSession::keepLeft()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || !leftStands())
+        return;
+    keep_left = true;
+    if (is_paused && is_paused())
+        keepPending();
+}
+
+// It's offered for three minutes of play after the jump: by then it isn't what anyone means.
+bool CorruptionSession::leftStands() const
+{
+    constexpr uint64_t kOffered = 3 * 60 * 60;
+    return recorder.left() && recorder.frames_begun() - recorder.left()->at < kOffered;
+}
+
+void CorruptionSession::leaving(const std::string &why, bool still_there)
+{
+    if (player.playing())
+        return; // a kept moment played back: it's kept already
+    if (!recorder.set_aside(why, still_there ? &memory : nullptr))
+        return;
+    auto &left = *recorder.left();
+    // Another recipe opened since: the moment is the one's that ran for most of it.
+    uint64_t half = left.at - left.moment.frames.size() / 2;
+    if (dressed_before && dressed_until > half)
+    {
+        left.moment.recipe = dressed_before->recipe;
+        left.moment.recipe_name = dressed_before->recipe_name;
+        left.moment.seed = dressed_before->seed;
+        left.moment.triggers = dressed_before->triggers;
+        left.moment.name = dressed_before->name;
+    }
+    else
+        dressMoment(left.moment);
+    left.moment.game = game;
+    left.moment.made_by = user_name();
+    left.moment.made_at = local_time("%Y-%m-%d %H:%M:%S");
+    left.moment.name += ", " + short_stamp();
+}
+
+// The recipe it was made with, and the start of its name.
+void CorruptionSession::dressMoment(Moment &m)
+{
+    m.name = rom_name;
+    if (!has_recipe || blankLocked())
+        return;
+    Recipe played = engine.recipe();
+    played.new_seed = false; // a moment is one run: its dice stay (UX-42)
+    m.recipe = recipeJson(played);
+    m.recipe_name = engine.recipe().name;
+    m.seed = engine.recipe().seed;
+    m.triggers = triggers_of(engine.recipe(), engine.game_triggers()); // for the explorer (UX-26)
+    m.name = m.recipe_name;
+}
+
 void CorruptionSession::keepPending()
 {
-    keep_pending = false;
+    bool behind = std::exchange(keep_left, false);
+    bool now = std::exchange(keep_pending, false);
+    // Keep pressed right after a jump means what was there before it (#125).
+    constexpr uint64_t kJustJumped = 120;
+    if (now && leftStands() && recorder.frames_begun() - recorder.left()->at < kJustJumped)
+        behind = true;
+    if (behind && recorder.left())
+    {
+        LeftMoment left = std::move(*recorder.left());
+        recorder.left().reset();
+        keepThis(left.moment, left.end ? &*left.end : nullptr, left.end.has_value());
+        return;
+    }
     auto m = recorder.take();
     if (!m)
     {
@@ -4328,39 +4415,41 @@ void CorruptionSession::keepPending()
     m->game = game;
     m->made_by = user_name();
     m->made_at = local_time("%Y-%m-%d %H:%M:%S");
-    std::string what = rom_name;
-    if (has_recipe && !blankLocked())
-    {
-        Recipe played = engine.recipe();
-        played.new_seed = false; // a moment is one run: its dice stay (UX-42)
-        m->recipe = recipeJson(played);
-        m->recipe_name = engine.recipe().name;
-        m->seed = engine.recipe().seed;
-        m->triggers = triggers_of(engine.recipe(), engine.game_triggers()); // for the explorer (UX-26)
-        what = m->recipe_name;
-    }
-    m->name = what + ", " + short_stamp();
+    dressMoment(*m);
+    m->name += ", " + short_stamp();
+    keepThis(*m, nullptr, true);
+}
 
-    // Checked before it's kept: played unseen from its keyframe, compared with the game now.
-    CheckHooks hooks;
-    bool tracing = tracer.tracing();
-    if (tracing)
+// `end`: the game as the moment left it, when that isn't now. Not `checkable`: it's gone.
+void CorruptionSession::keepThis(Moment &m, const Memories *end, bool checkable)
+{
+    // Checked before it's kept: played unseen from its keyframe, compared with the game now, or as
+    // it was at the moment's end.
+    MomentCheck check;
+    check.text = "the game had already gone on from somewhere else.";
+    if (checkable)
     {
-        hooks.flags = { code_map.mine().data(), code_map.mine().size() };
-        hooks.begin = [this] { tracer.note_jumps(false); };
-        hooks.end = [this] { tracer.note_jumps(true); };
+        CheckHooks hooks;
+        hooks.as_it_was = end;
+        bool tracing = tracer.tracing();
+        if (tracing)
+        {
+            hooks.flags = { code_map.mine().data(), code_map.mine().size() };
+            hooks.begin = [this] { tracer.note_jumps(false); };
+            hooks.end = [this] { tracer.note_jumps(true); };
+        }
+        checking = true;
+        recorder.hold(true);
+        check = check_moment(m, checker, access, memory, rom.clean(), hooks);
+        checking = false;
+        recorder.hold(false);
+        recorder.accept(access.timeline());
+        ahead->accept(access.timeline()); // keeping a moment mustn't change when a held change lands
+        if (tracing)
+            tracer.take_derail(); // the playback's landings happened already
     }
-    checking = true;
-    recorder.hold(true);
-    auto check = check_moment(*m, checker, access, memory, rom.clean(), hooks);
-    checking = false;
-    recorder.hold(false);
-    recorder.accept(access.timeline());
-    ahead->accept(access.timeline()); // keeping a moment mustn't change when a held change lands
-    if (tracing)
-        tracer.take_derail(); // the playback's landings happened already
 
-    std::string length = seconds_text(m->seconds());
+    std::string length = seconds_text(m.seconds());
     if (library_root.empty())
     {
         keep_exact = false;
@@ -4368,7 +4457,7 @@ void CorruptionSession::keepPending()
         note(keep_news);
         return;
     }
-    auto saved = Library(library_root).save_moment(game, *m);
+    auto saved = Library(library_root).save_moment(game, m);
     if (!saved.error.empty())
     {
         keep_exact = false;
@@ -4378,14 +4467,14 @@ void CorruptionSession::keepPending()
     }
     keeps_made++;
     keep_exact = check.exact;
-    std::string since = m->starts.empty() ? std::string() : " (it starts where " + m->starts + ")";
+    std::string since = m.starts.empty() ? std::string() : " (it starts where " + m.starts + ")";
     if (check.exact)
-        keep_news = "Kept the last " + length + since + " as \u201c" + m->name + "\u201d: it plays back exactly.";
+        keep_news = "Kept the last " + length + since + " as \u201c" + m.name + "\u201d: it plays back exactly.";
     else if (!check.played)
-        keep_news = "Kept the last " + length + since + " as \u201c" + m->name + "\u201d, but it couldn't be checked: " +
+        keep_news = "Kept the last " + length + since + " as \u201c" + m.name + "\u201d, but it couldn't be checked: " +
                     check.text;
     else
-        keep_news = "Kept the last " + length + since + " as \u201c" + m->name + "\u201d, but it doesn't play back the same: " +
+        keep_news = "Kept the last " + length + since + " as \u201c" + m.name + "\u201d, but it doesn't play back the same: " +
                     check.text + " Play it to see how far it holds.";
     note(check.exact ? "Kept the last " + length + ": it plays back exactly" : "Kept the last " + length + ", but it doesn't play back the same",
          keep_news);
@@ -4398,6 +4487,7 @@ void CorruptionSession::startPending()
         return;
     Moment m = std::move(*play_pending);
     play_pending.reset();
+    leaving("a kept moment started playing", true);
     if (surprise_state.looking || rotting.on())
         endSurprise("Stopped: a kept moment started playing.");
     engine.set_active(false); // a playback is what happened then, not the recipe now
@@ -4482,7 +4572,13 @@ SaveResult CorruptionSession::importMoment(const fs::path &file)
         return { {}, "it was kept on " + (m->game.title.empty() ? std::string("another game") : m->game.title) + ", not on the version of the game that's loaded" };
     for (auto &have : Library(library_root).list_moments(game))
         if (have.made_at == m->made_at && have.made_by == m->made_by && std::abs(have.seconds - m->seconds()) < 0.06) // the list has tenths
-            return { have.path, {} }; // sent twice, or your own
+        {
+            // Sent twice, or your own. An explorer's finds are all of one time and length, so look inside.
+            std::ifstream kept(have.path, std::ios::binary);
+            std::string text((std::istreambuf_iterator<char>(kept)), std::istreambuf_iterator<char>()), why;
+            if (auto one = decode_moment(text, why); one && same_play(*one, *m))
+                return { have.path, {} };
+        }
     return Library(library_root).save_moment(game, *m);
 }
 
@@ -4534,7 +4630,9 @@ SaveResult CorruptionSession::keepMomentAsRecipe(const fs::path &path)
         if (auto parsed = parse_recipe(m->recipe, {}); parsed.recipe)
             recipe = std::move(*parsed.recipe);
     recipe.name = m->name;
-    recipe.notes = "From the kept moment \u201c" + m->name + "\u201d. Starts from its start, and changes the same places at the same times.";
+    recipe.notes = "From the kept moment \u201c" + m->name + "\u201d. Starts from its start, and changes the same places in the ROM at the same times.";
+    if (std::any_of(recipe.rules.begin(), recipe.rules.end(), [](const Rule &r) { return r.enabled && r.range.target != Target::ROM; }))
+        recipe.notes += " Its rules on RAM start over from there, so they hit other places than in the moment.";
     return keepFromMoment(path, std::move(recipe));
 }
 
@@ -4571,13 +4669,15 @@ SaveResult CorruptionSession::keepFromMoment(const fs::path &file, Recipe recipe
         return result;
     }
     // The places its rules changed, each at its time: their dice would fall elsewhere now that more is known (#124).
-    auto exact = exact_recipe(recipe, *m, rom.clean(), code_map.combined().flags(), rom_where, bodies, {});
-    if (exact.recipe.changes.size() > 1000)
+    auto exact = exact_recipe(recipe, *m, rom.clean(), code_map.combined().flags(), rom_where, bodies, {}, 1000);
+    if (exact.too_many)
     {
-        result.error = "It changed the ROM in " + std::to_string(exact.recipe.changes.size()) + " places, too many for a recipe";
+        result.error = "It changed the ROM in more than 1000 places, too many for a recipe";
         return result;
     }
     recipe = std::move(exact.recipe);
+    if (exact.rolls)
+        recipe.notes += " The rule that turns functions off and on again picks others, so that part differs.";
     // A free name, so another one kept from the same moment never overwrites this one.
     Library library(library_root);
     recipe.game = game;

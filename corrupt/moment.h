@@ -61,6 +61,20 @@ struct RecorderConfig
     uint32_t keyframe_every = 600; // 10 s
     size_t keyframes = 3;          // kept: 20-30 s of history
     uint32_t lead = 600;           // a moment starts at the newest keyframe at least this far back
+    uint32_t worth = 120;          // what a cut leaves behind is set aside when it's at least this long
+};
+
+// Every memory's bytes at one moment.
+using Memories = std::array<std::vector<uint8_t>, kTargetCount>;
+Memories copy_memories(const MemoryAccess &mem);
+
+// What a cut would have thrown away (#125): the seconds before the player went elsewhere.
+struct LeftMoment
+{
+    Moment moment;
+    std::string why;               // the cut: "you went back to normal"
+    uint64_t at = 0;               // the recorder's frame then
+    std::optional<Memories> end;   // the game then, when it was still there to copy: for the check
 };
 
 // Records while a game runs. Lives on the emulation thread. Every corruption write reaches
@@ -90,6 +104,13 @@ class MomentRecorder
     void accept(uint64_t timeline) { seen = timeline; }
     // The game jumped elsewhere (a save state loaded): history starts again at the next frame.
     void cut(const std::string &why);
+    // Right before a cut the player asked for (#125): the seconds up to here are set aside, if
+    // corruption wrote anything in them and they're long enough. `mem`: the game as it still is,
+    // or null when it's gone already. Something set aside before stays when this isn't worth it.
+    // True: it was set aside.
+    bool set_aside(const std::string &why, const MemoryAccess *mem);
+    std::optional<LeftMoment> &left() { return aside; }
+    const std::optional<LeftMoment> &left() const { return aside; }
     // The frame that just ran is played again from its start (the instant revert, #51): it is
     // recorded again. Its ROM writes stay (save states don't hold the ROM), the rest is undone.
     void redo_frame(uint64_t timeline);
@@ -135,6 +156,7 @@ class MomentRecorder
     bool in_hook = false, held = false;
     std::string cut_why, cut_due_why;
     uint64_t cut_at = 0; // the frame the history starts at because of the last cut
+    std::optional<LeftMoment> aside;
 };
 
 // Writes through `inner` and tells the recorder.
@@ -210,6 +232,7 @@ struct CheckHooks
     // (the sprite overflow flags mid-frame), and the game drew its frames, so drawn is the answer
     // then; in the usual case the check stays as fast as before.
     bool redraw = true;
+    const Memories *as_it_was = nullptr; // compare with these instead of the game now (#125)
 };
 
 // Plays the moment unseen from its keyframe and compares every memory with now; everything is
@@ -221,6 +244,7 @@ MomentCheck check_moment(const Moment &m, MomentPlayer &player, CoreAccess &core
 // The file (.s9xmoment): a JSON header, then the keyframe, the ROM bytes and the frames
 // (packed with zlib where the build has it).
 std::string encode_moment(const Moment &m);
+bool same_play(const Moment &a, const Moment &b); // whatever they are called
 std::optional<Moment> decode_moment(const std::string &bytes, std::string &error);
 
 // What a list shows, read from the file's header alone.

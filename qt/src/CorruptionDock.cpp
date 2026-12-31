@@ -1627,6 +1627,7 @@ void CorruptionDock::tour(const QString &dir)
                                                           qs(moments.front().name), CorruptionSession::get().libraryRoot(),
                                                           "tour", 0.25);
         log(QString("explore started: %1").arg(started.isEmpty() ? QString("yes") : started));
+        CorruptionSession::get().setActive(true); // something to leave behind (#125)
         openWorkshop(WorkshopPage::Explored);
         workshop->refresh();
     });
@@ -1656,6 +1657,18 @@ void CorruptionDock::tour(const QString &dir)
         auto &st = workshop->exploreRunner()->state();
         log(QString("explore done: %1 %2").arg(st.done, st.error));
         openWorkshop(WorkshopPage::Recipe);
+        CorruptionSession::get().backToNormal();
+    });
+    steps->push_back([=, this] {
+        cockpit->refresh();
+        shot(cockpit, "17e-cockpit-keep-what-you-left");
+        auto left = cockpit->findChild<QPushButton *>("keep_left");
+        log(QString("left behind: %1").arg(left && left->isVisible() ? left->text() + " / " + left->toolTip() : "NOTHING"));
+        if (left && left->isVisible())
+            left->click();
+    });
+    steps->push_back([=, this] {
+        log(QString("left behind, kept: %1").arg(qs(CorruptionSession::get().status().keep_news)));
     });
     steps->push_back([=, this] {
         shot(workshop, "18-workshop-recipe-at-the-end");

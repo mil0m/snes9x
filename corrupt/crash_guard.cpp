@@ -139,7 +139,9 @@ void CrashGuard::restore(const Checkpoint &cp, Engine &engine, CoreAccess &core)
     uint64_t frame = cp.frame;
     core.load_state(cp.state);
     core.set_notes_waiting(cp.notes);
+    uint64_t reached = engine.current_frame();
     engine.restore(cp.engine);
+    engine.went_back(reached);
     while (!ring.empty() && ring.back().frame > frame)
         ring.pop_back();
     detector.reset();

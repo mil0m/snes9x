@@ -89,6 +89,79 @@ TEST_SUITE("exact recipe (#124)")
         CHECK(again.recipe->changes == r.changes);
     }
 
+    TEST_CASE("the recipe's own changes and switches start as the run had them")
+    {
+        std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
+        Recipe recipe;
+        auto change = [](uint32_t at, uint32_t after) {
+            return Change{ .function = at, .at = at, .kind = ChangeKind::Data, .value = { 5 }, .was = { 0x11 }, .after = after };
+        };
+        recipe.changes = { change(0x300, 1200), change(0x310, 1200), change(0x320, 0) };
+        recipe.switches = { { .entry = 0x400, .ret = 0x60, .was = 0x11 }, { .entry = 0x410, .ret = 0x60, .was = 0x11 },
+                            { .entry = 0x420, .ret = 0x60, .was = 0x11, .start_off = true } };
+        Moment run;
+        run.rom = { { 0x300, 5 }, { 0x400, 0x60 } }; // kept long after its time: there from the start
+        run.frames.resize(300);
+        run.frames[70].during = { rom(0x310, 5) }; // the run's 1200 is the moment's 70
+        run.frames[80].before = { rom(0x410, 0x60) }; // a switch, pressed
+        auto r = exact_recipe(recipe, run, clean, flags, lorom_addresses(clean.size()), {}, {}).recipe;
+        REQUIRE(r.changes.size() == 4);
+        CHECK(r.changes[0].after == 0);
+        CHECK(r.changes[0].start_on);
+        CHECK(r.changes[1].after == 70);
+        CHECK_FALSE(r.changes[2].start_on); // the crash guard took it out: it doesn't come back
+        CHECK(r.changes[3].at == 0x410); // a switch can't say when, a change can
+        CHECK(r.changes[3].after == 80);
+        REQUIRE(r.switches.size() == 2);
+        CHECK(r.switches[0].start_off);
+        CHECK_FALSE(r.switches[1].start_off);
+    }
+
+    TEST_CASE("a rule that puts functions back on stays on, and what it had off isn't kept off for good")
+    {
+        std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
+        FunctionBodies bodies;
+        bodies[0x500].code = { { 0x500, 1 } };
+        Recipe recipe;
+        Rule flicker;
+        flicker.range = { Target::ROM, 0, 0x7FFF };
+        flicker.op.type = OpType::Kill;
+        flicker.op.put_back = 30;
+        recipe.rules = { flicker };
+        Moment run;
+        run.frames.resize(100);
+        run.frames[90].during = { rom(0x500, 0x60), rom(0x700, 3) };
+        auto out = exact_recipe(recipe, run, clean, flags, lorom_addresses(clean.size()), bodies, {});
+        CHECK(out.rolls);
+        CHECK(out.recipe.rules[0].enabled);
+        REQUIRE(out.recipe.changes.size() == 1);
+        CHECK(out.recipe.changes[0].at == 0x700);
+    }
+
+    TEST_CASE("a line in a function that is painted too stands alone, so the paint isn't cleaned away; it stops at the most")
+    {
+        std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
+        for (uint32_t at : { 0x500u, 0x600u })
+        {
+            clean[at] = 0xA9, clean[at + 1] = 4;
+            flags[at] = codeflag::Opcode | codeflag::Op8, flags[at + 1] = codeflag::Operand | codeflag::Op8;
+        }
+        FunctionBodies bodies;
+        bodies[0x4F0].code = { { 0x500, 2 }, { 0x510, 2 } };
+        bodies[0x5F0].code = { { 0x600, 2 }, { 0x610, 2 } };
+        Recipe recipe;
+        recipe.patches = { { Target::ROM, 0x510, { 7 } } };
+        Moment run;
+        run.frames.resize(100);
+        run.frames[90].during = { rom(0x501, 9), rom(0x601, 9) };
+        auto r = exact_recipe(recipe, run, clean, flags, lorom_addresses(clean.size()), bodies, {}).recipe;
+        REQUIRE(r.changes.size() == 2);
+        CHECK(r.changes[0].function == 0x500);
+        CHECK(r.changes[1].function == 0x5F0);
+        auto few = exact_recipe(recipe, run, clean, flags, lorom_addresses(clean.size()), bodies, {}, 1);
+        CHECK(few.too_many);
+    }
+
     TEST_CASE("a painting there from the start stays one")
     {
         std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
@@ -121,6 +194,26 @@ TEST_SUITE("exact recipe (#124)")
         CHECK(mem.of(Target::ROM)[0x500] == 0x21);
         mem.of(Target::ROM)[0x500] = 0x20; // the crash guard took it out
         for (int f = 0; f < 10; f++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x20);
+        // Gone back to before its time by the guard: it was in, so whether it stays is the guard's to say. A test
+        // ahead goes back too, and the change is still due.
+        e.set_active(false);
+        e.set_active(true);
+        auto start = e.snapshot();
+        for (int f = 0; f < 5; f++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x21);
+        mem.of(Target::ROM)[0x500] = 0x20;
+        e.restore(start);
+        for (int f = 0; f < 5; f++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x21);
+        mem.of(Target::ROM)[0x500] = 0x20;
+        uint64_t reached = e.current_frame();
+        e.restore(start);
+        e.went_back(reached);
+        for (int f = 0; f < 5; f++)
             e.on_frame(mem);
         CHECK(mem.of(Target::ROM)[0x500] == 0x20);
         CHECK_FALSE(parse_recipe(R"({"format":1,"name":"x","changes":[{"function":"0x500","at":"0x500","kind":"data","value":"21","was":"20","after":3,"while":"night"}],"rules":[]})", {}).recipe);

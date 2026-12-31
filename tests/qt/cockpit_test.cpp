@@ -107,6 +107,32 @@ TEST_SUITE("cockpit")
         f.shot("cockpit-no-recipe");
     }
 
+    TEST_CASE("Keep What You Left (#125): there only when a jump left something")
+    {
+        Fixture f;
+        auto &c = *f.cockpit;
+        auto left = child<QPushButton>(c, "keep_left");
+        CHECK(left->isHidden());
+        f.control.s.left_seconds = 14.2;
+        f.control.s.left_why = "you went back to normal";
+        f.control.s.left_recipe = "Melting";
+        c.refresh();
+        CHECK(!left->isHidden());
+        CHECK(left->text() == "Keep What You Left (14 s)");
+        CHECK(left->toolTip().contains(QString::fromUtf8("of \u201cMelting\u201d, from before you went back to normal")));
+        CHECK(ui::audit(&c).isEmpty());
+        f.shot("cockpit-keep-left");
+        left->click();
+        CHECK(f.control.calls.back() == "keep left");
+        f.control.s.keep_pending = true;
+        c.refresh();
+        CHECK(!left->isEnabled());
+        f.control.s.keep_pending = false;
+        f.control.s.left_seconds = 0;
+        c.refresh();
+        CHECK(left->isHidden());
+    }
+
     TEST_CASE("Keep This Moment (#47): with or without corruption; says how far back; Stop Playing while one plays")
     {
         Fixture f;

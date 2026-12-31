@@ -42,6 +42,40 @@ void MomentRecorder::reset()
     cut_why.clear();
     cut_at = 0;
     in_hook = held = false;
+    aside.reset();
+}
+
+Memories copy_memories(const MemoryAccess &mem)
+{
+    Memories all;
+    for (auto t : kAllTargets)
+    {
+        auto &v = all[size_t(t)];
+        v.resize(mem.size(t));
+        const uint8_t *d = mem.data(t);
+        for (size_t i = 0; i < v.size(); i++)
+            v[i] = byte_at(mem, d, t, uint32_t(i));
+    }
+    return all;
+}
+
+bool MomentRecorder::set_aside(const std::string &why, const MemoryAccess *mem)
+{
+    if (held || frames_to_keep() < std::max<uint64_t>(cfg.worth, 1))
+        return false;
+    auto m = take();
+    if (!m)
+        return false;
+    // Plain play isn't worth holding on to, and mustn't push out what was.
+    bool touched = !m->rom.empty() || std::any_of(m->frames.begin(), m->frames.end(), [](const MomentFrame &f) {
+        return !f.before.empty() || !f.during.empty();
+    });
+    if (!touched)
+        return false;
+    aside = LeftMoment{ std::move(*m), why, now, std::nullopt };
+    if (mem)
+        aside->end = copy_memories(*mem);
+    return true;
 }
 
 void MomentRecorder::cut(const std::string &why)
@@ -319,15 +353,8 @@ MomentCheck check_moment(const Moment &m, MomentPlayer &player, CoreAccess &core
         c.text = "It couldn't be checked: the game's state couldn't be saved.";
         return c;
     }
-    std::array<std::vector<uint8_t>, kTargetCount> was;
-    for (auto t : kAllTargets)
-    {
-        auto &v = was[size_t(t)];
-        v.resize(mem.size(t));
-        const uint8_t *d = mem.data(t);
-        for (size_t i = 0; i < v.size(); i++)
-            v[i] = byte_at(mem, d, t, uint32_t(i));
-    }
+    const Memories was = copy_memories(mem);
+    const Memories &want = hooks.as_it_was ? *hooks.as_it_was : was;
     std::vector<uint8_t> flags(hooks.flags.begin(), hooks.flags.end());
     if (hooks.begin)
         hooks.begin();
@@ -350,7 +377,7 @@ MomentCheck check_moment(const Moment &m, MomentPlayer &player, CoreAccess &core
         if (c.played)
             for (auto t : kAllTargets)
             {
-                auto &v = was[size_t(t)];
+                auto &v = want[size_t(t)];
                 const uint8_t *d = mem.data(t);
                 bool same = mem.size(t) == v.size();
                 for (size_t i = 0; same && i < v.size(); i++)
@@ -399,7 +426,7 @@ MomentCheck check_moment(const Moment &m, MomentPlayer &player, CoreAccess &core
         for (size_t i = 0; i < c.differ.size(); i++)
             which += std::string(i == 0 ? "" : i + 1 == c.differ.size() ? " and " : ", ") + target_name(c.differ[i]);
         c.text = "It doesn't play back the same: after " + std::string(secs) + ", " + which +
-                 (c.differ.size() == 1 ? " differs" : " differ") + " from the game now.";
+                 (c.differ.size() == 1 ? " differs" : " differ") + (hooks.as_it_was ? " from the game as it was." : " from the game now.");
     }
     return c;
 }
@@ -505,9 +532,14 @@ std::string pack(const std::string &raw)
 #endif
 }
 
+// A moment is a state and what was written in some seconds, a few MB; a file from a stranger can claim 4 GB.
+constexpr uint32_t kMostUnpacked = 128u << 20;
+
 std::optional<std::string> unpack(const std::string &packed, uint32_t raw_size)
 {
 #ifdef ZLIB
+    if (raw_size > kMostUnpacked)
+        return std::nullopt;
     if (raw_size > uint64_t(packed.size()) * 1032 + 64) // more than zlib can pack that small: damaged
         return std::nullopt;
     std::string out(raw_size, '\0');
@@ -525,6 +557,14 @@ std::optional<std::string> unpack(const std::string &packed, uint32_t raw_size)
 }
 
 } // namespace
+
+bool same_play(const Moment &a, const Moment &b)
+{
+    return a.state == b.state && a.rom == b.rom && a.after == b.after &&
+           std::equal(a.frames.begin(), a.frames.end(), b.frames.begin(), b.frames.end(), [](const MomentFrame &x, const MomentFrame &y) {
+               return x.pads == y.pads && x.before == y.before && x.during == y.during;
+           });
+}
 
 std::string encode_moment(const Moment &m)
 {

@@ -8,13 +8,19 @@ namespace corrupt
 {
 
 ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<const uint8_t> clean, std::span<const uint8_t> flags,
-                         const RomAddresses &where, const FunctionBodies &bodies, const std::function<bool(uint32_t)> &used)
+                         const RomAddresses &where, const FunctionBodies &bodies, const std::function<bool(uint32_t)> &used, size_t most)
 {
     ExactRecipe out;
     out.recipe = recipe;
     for (auto &rule : out.recipe.rules)
         if (rule.range.target == Target::ROM) // off, not gone: the dice of the others go by their place in the list
-            rule.enabled = false;
+        {
+            // One that turns functions off and on again can't be written as changes that go in once.
+            if (rule.enabled && is_function_op(rule.op.type) && rule.op.put_back)
+                out.rolls = true;
+            else
+                rule.enabled = false;
+        }
 
     // Each byte as the run left it, and the frames played before it got there.
     struct Byte
@@ -38,9 +44,10 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
                 if (w.target == Target::ROM)
                     put(w.offset, w.value, f);
 
-    // A change you put in with its button goes in by itself, at the same time.
+    // The recipe's own go in by themselves when they did in the run (its button, or a time counted from
+    // another start), and one that wasn't in at the end stays out: the crash guard, or you, took it out.
     for (auto &c : out.recipe.changes)
-        if (!c.start_on && c.gate.empty() && !c.every && !c.value.empty())
+        if (c.gate.empty() && !c.every && !c.value.empty())
         {
             uint32_t when = 0;
             bool in = true;
@@ -51,22 +58,32 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
                 in &= is == c.value[i];
                 when = std::max(when, it != bytes.end() ? it->second.after : 0);
             }
-            if (in)
-                c.start_on = true, c.after = when;
+            c.start_on = in;
+            c.after = in ? when : 0;
         }
+    std::erase_if(out.recipe.switches, [&](Switch &s) {
+        if (!s.gate.empty() || s.every)
+            return false;
+        auto it = bytes.find(s.entry);
+        bool off = it != bytes.end() && it->second.value == s.ret;
+        s.start_off = off && !it->second.after;
+        return off && !s.start_off; // turned off on the way: a switch has no such time, a change does
+    });
     std::set<uint32_t> own; // what the recipe puts in without its rules is in it already
     for (auto &p : recipe.pins)
         own.insert(p.offset);
     for (auto &p : recipe.patches)
         for (size_t i = 0; p.target == Target::ROM && i < p.bytes.size(); i++)
             own.insert(uint32_t(p.at + i));
-    for (auto &s : recipe.switches)
+    for (auto &s : out.recipe.switches)
         own.insert(s.entry);
     for (auto &c : recipe.changes)
         for (auto [at, n] : { std::pair(c.at, c.value.size()), std::pair(c.stub_at, c.stub.size()) })
             for (size_t i = 0; i < n; i++)
                 own.insert(uint32_t(at + i));
     std::erase_if(bytes, [&](auto &b) { return own.count(b.first) || clean[b.first] == b.second.value; });
+    if (out.rolls) // what that rule had off as the run ended comes back on by itself
+        std::erase_if(bytes, [&](auto &b) { return (b.second.value == 0x60 || b.second.value == 0x6B) && bodies.count(b.first); });
     out.written = bytes.size();
     std::erase_if(bytes, [&](auto &b) {
         bool idle = used && !used(b.first);
@@ -86,14 +103,35 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
             bytes.erase(at), own.insert(at);
     }
 
+    // The function a line is in. The function guard keeps such a function clean but for its changes, so where the
+    // recipe paints in it too, the line stands alone.
+    auto painted_in = [&](const FunctionBody &body) {
+        for (auto &p : out.recipe.patches)
+            for (size_t i = 0; p.target == Target::ROM && i < p.bytes.size(); i++)
+                if (body.contains(uint32_t(p.at + i)))
+                    return true;
+        return false;
+    };
+    std::map<uint32_t, bool> with_paint;
     auto owner = [&](uint32_t at) -> std::optional<uint32_t> {
         for (auto &[entry, body] : bodies)
             if (body.contains(at))
-                return entry;
+            {
+                auto [it, fresh] = with_paint.try_emplace(entry, false);
+                if (fresh)
+                    it->second = painted_in(body);
+                if (!it->second)
+                    return entry;
+            }
         return std::nullopt;
     };
     while (!bytes.empty())
     {
+        if (most && out.recipe.changes.size() >= most)
+        {
+            out.too_many = true;
+            break;
+        }
         auto [first, b] = *bytes.begin();
         Change c;
         c.at = c.function = first;
