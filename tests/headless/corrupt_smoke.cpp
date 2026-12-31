@@ -86,6 +86,7 @@
 #include "corrupt/effect_probe.h"
 #include "corrupt/line_mix.h"
 #include "corrupt/line_tries.h"
+#include "corrupt/stand_in.h"
 #include "showing.h"
 #include "corrupt/function_repeat.h"
 #include "corrupt/change_risk.h"
@@ -5006,7 +5007,7 @@ int run_become(int each)
     auto showing = showing_here(access, functions);
     Rng dice(5);
     std::vector<FunctionToTry> asked;
-    std::vector<int> arm; // 0 off, 1 widths fit, 2 they don't
+    std::vector<int> arm; // 0 off, 1 running here, 2 not running here, 3 running and calls it, 4 another bank, 5 widths don't fit
     std::vector<size_t> off_of;
     size_t none = 0;
     for (uint32_t entry : showing)
@@ -5018,17 +5019,28 @@ int run_become(int each)
         size_t off = asked.size();
         asked.push_back({ entry, { return_byte(self->type) } });
         arm.push_back(0), off_of.push_back(off);
-        std::vector<std::vector<uint8_t>> with[2];
+        std::vector<std::vector<uint8_t>> with[5];
         auto mine = widths(entry);
         for (auto &g : functions)
         {
             auto there = where.cpu_address(g.entry);
-            if (g.entry == entry || g.type != self->type || !there || (*there >> 16) != (*here >> 16))
+            if (g.entry == entry || g.type != self->type || !there)
                 continue;
-            with[fits(mine, widths(g.entry)) ? 0 : 1].push_back({ 0x4C, uint8_t(*there), uint8_t(*there >> 8) });
+            bool near_by = (*there >> 16) == (*here >> 16);
+            if (!near_by && g.type != CallType::Long)
+                continue;
+            auto body = function_body(clean, map.flags(), g.entry, where);
+            bool calls_it = std::any_of(body.code.begin(), body.code.end(), [&](const BodyInstruction &i) {
+                return (clean[i.at] == 0x20 || clean[i.at] == 0x22) && clean[i.at + 1] == uint8_t(*here) && clean[i.at + 2] == uint8_t(*here >> 8);
+            });
+            auto &to = with[!fits(mine, widths(g.entry)) ? 4 : calls_it ? 2 : !near_by ? 3 : g.now ? 0 : 1];
+            if (near_by)
+                to.push_back({ 0x4C, uint8_t(*there), uint8_t(*there >> 8) });
+            else
+                to.push_back({ 0x5C, uint8_t(*there), uint8_t(*there >> 8), uint8_t(*there >> 16) });
         }
         none += with[0].empty();
-        for (int k = 0; k < 2; k++)
+        for (int k = 0; k < 5; k++)
             for (int i = 0; i < each && !with[k].empty(); i++)
             {
                 size_t pick = size_t(dice.range(0, int64_t(with[k].size()) - 1));
@@ -5043,9 +5055,9 @@ int run_become(int each)
         return 1;
     while (!probe.step(access, live, {}, 1000000))
         ;
-    const char *names[] = { "off", "another, widths fit", "another, widths don't" }, *kinds[] = { "nothing", "shows", "sound", "freezes", "CRASHES" };
+    const char *names[] = { "off", "running here", "not running here", "calls it itself", "another bank", "widths don't fit" }, *kinds[] = { "nothing", "shows", "sound", "freezes", "CRASHES" };
     printf("become   %zu functions show when off; %zu have no other one to become\n", showing.size(), none);
-    for (int a = 0; a < 3; a++)
+    for (int a = 0; a < 6; a++)
     {
         int n = 0, kind[5] = {}, differs = 0, lands = 0;
         for (size_t i = 0; i < probe.effects.size(); i++)
@@ -5057,7 +5069,7 @@ int run_become(int each)
             bool other = shows_and_goes_on(e) && (e.kind != off.kind || e.apart != off.apart || e.from != off.from);
             differs += other;
             auto at = hex(where.cpu_address(e.entry).value_or(0));
-            if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && a == 1 && other && !e.with.empty())
+            if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && a >= 1 && other && !e.with.empty())
             {
                 std::string to = std::string(dir) + "/" + at + "-" + std::to_string(i);
                 headless::write_png(to + "-with.png", e.with);
@@ -5069,6 +5081,73 @@ int run_become(int each)
             printf(" %d %s", kind[k], kinds[k]);
         printf("; %d show or sound another way than off\n", differs);
     }
+    // As the app does it: 40 tried for each, and the first of those that do something of their own held for 20 s
+    // while somebody plays, without the guard; against the function off, and the clean run.
+    FunctionBodies bodies = function_bodies(clean, map.flags(), functions, where);
+    auto here = headless::save_state();
+    auto hold = [&](const std::vector<uint8_t> &bytes, uint32_t at) {
+        headless::load_state(here);
+        std::copy(bytes.begin(), bytes.end(), Memory.ROM + at);
+        uint32_t reboots = access.sample().reboots;
+        PseudoPlayer p(4242);
+        p.menus = false;
+        uint64_t picture = 0;
+        int late = 0;
+        for (int i = 0; i < 1200; i++)
+        {
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            auto s = access.sample();
+            if (s.picture_valid)
+                late += i >= 900 && s.picture_hash != picture, picture = s.picture_hash;
+        }
+        auto end = access.sample();
+        std::copy(clean.begin() + at, clean.begin() + at + int64_t(bytes.size()), Memory.ROM + at);
+        return !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+    };
+    int with_some = 0, found = 0, held = 0, off_held = 0, tried = 0;
+    bool plain = hold({ clean[0] }, 0);
+    for (uint32_t entry : showing)
+    {
+        auto self = std::find_if(functions.begin(), functions.end(), [&](const Function &f) { return f.entry == entry; });
+        std::string why;
+        auto choices = stand_ins(*self, functions, bodies, clean, map.flags(), where, rom.locked_mask(), 1, 40, why);
+        if (choices.empty())
+            continue;
+        std::vector<FunctionToTry> all{ { entry, { return_byte(self->type) } } };
+        for (auto &c : choices)
+            all.push_back({ entry, c.change.value });
+        headless::load_state(here);
+        EffectProbe one;
+        if (!one.start(access, all, live))
+            continue;
+        while (!one.step(access, live, {}, 1000000))
+            ;
+        tried++;
+        int good = -1, n = 0;
+        for (size_t i = 1; i < one.effects.size(); i++)
+            if (another_way(one.effects[i], one.effects[0]))
+            {
+                if (const char *dir = getenv("CORRUPT_STEER_PNG"); dir && !one.effects[i].with.empty()) // and a recipe of it
+                {
+                    std::string to = std::string(dir) + "/app-" + hex(where.cpu_address(entry).value_or(0)) + "-" + hex(where.cpu_address(choices[i - 1].other).value_or(0));
+                    headless::write_png(to + ".png", one.effects[i].with);
+                    Recipe r;
+                    r.name = "stand in";
+                    r.changes = { choices[i - 1].change };
+                    std::ofstream(to + ".json") << write_recipe(r);
+                }
+                good = good < 0 ? int(i) - 1 : good, n++;
+            }
+        found += n;
+        if (good < 0)
+            continue;
+        with_some++;
+        held += hold(choices[size_t(good)].change.value, entry);
+        off_held += hold({ return_byte(self->type) }, entry);
+    }
+    printf("become   as in the app: %d of %d functions get some, %.1f each; held 20 s: %d of %d still moving, off %d, clean %s\n", with_some, tried,
+           double(found) / std::max(1, with_some), held, with_some, off_held, plain ? "moving" : "STILL");
     return 0;
 }
 

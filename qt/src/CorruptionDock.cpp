@@ -25,6 +25,7 @@
 #include "SurvivorsPanel.hpp"
 #include "UiKit.hpp"
 #include "SoundPage.hpp"
+#include "StandInWindow.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "ExploreRunner.hpp"
@@ -39,7 +40,9 @@
 #include <QDialog>
 #include <QDir>
 #include <QFile>
+#include <QListWidget>
 #include <QMenu>
+#include <QPointer>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -197,6 +200,7 @@ struct SessionFunctions : FunctionSource
         return s.repeatChange(entry, times, why);
     }
     int runsNow(uint32_t entry) override { return s.runsNow(entry); }
+    std::vector<StandIn> standIns(uint32_t entry, uint64_t seed, size_t most, std::string &why) override { return s.standIns(entry, seed, most, why); }
     std::vector<uint8_t> romNow(uint32_t at, size_t n) override { return s.romBytes(at, n, false); }
     std::vector<uint8_t> romClean(uint32_t at, size_t n) override { return s.romBytes(at, n, true); }
     std::optional<std::vector<uint8_t>> redirectBytes(const ChangeOption &o, uint32_t entry) override
@@ -1380,6 +1384,62 @@ void CorruptionDock::tour(const QString &dir)
     steps->push_back([=, this] {
         auto s = CorruptionSession::get().surprised();
         log(QString("slow rot, back to normal: every %1 s, %2").arg(s.rot).arg(qs(s.news)));
+    });
+    // Another function in its place (#116): for one that shows when it's off, then one of them put in.
+    auto stand_in = std::make_shared<QPointer<StandInWindow>>();
+    auto stand_in_looks = std::make_shared<int>(0);
+    steps->push_back([=, this] {
+        openWorkshop(WorkshopPage::Functions);
+        auto page = workshop->functionsPage();
+        page->refresh();
+        FunctionRow best;
+        for (auto &r : CorruptionSession::get().functions())
+            if (r.effect && shows_and_goes_on(*r.effect) && r.f.type != CallType::Mixed && !r.off && r.changes.empty() &&
+                (!best.effect || r.effect->apart > best.effect->apart))
+                best = r;
+        if (!best.effect)
+            return log("stand in: no function to try");
+        CorruptionSession::get().setActive(true);
+        *stand_in = new StandInWindow(*function_source, best, workshop);
+        (*stand_in)->show();
+        looking_since->start();
+    });
+    auto until_stand_in = std::make_shared<std::function<void()>>();
+    *until_stand_in = [=, this] {
+        if (*stand_in && CorruptionSession::get().triedEach().looking && ++*stand_in_looks < 160)
+            steps->insert(steps->begin(), *until_stand_in);
+    };
+    steps->push_back(*until_stand_in);
+    steps->push_back([=, this] {
+        if (!*stand_in)
+            return;
+        auto w = stand_in->data();
+        w->refresh();
+        auto pictures = w->findChild<QListWidget *>("pictures");
+        log(QString("stand in: %1 pictures after %2 s: %3").arg(pictures->count()).arg(looking_since->elapsed() / 1000.0)
+                .arg(dynamic_cast<ui::StatusLine *>(w->findChild<QWidget *>("news"))->text()));
+        if (pictures->count())
+        {
+            pictures->setCurrentRow(0);
+            w->findChild<QPushButton *>("use")->click();
+        }
+        for (auto &issue : ui::audit(w))
+            log("stand in audit: " + issue);
+    });
+    steps->push_back([=, this] {
+        if (!*stand_in)
+            return;
+        auto w = stand_in->data();
+        w->refresh();
+        shot(w, "17x-stand-in");
+        auto text = [&] { return dynamic_cast<ui::StatusLine *>(w->findChild<QWidget *>("message"))->text(); };
+        QString in = text();
+        auto now = CorruptionSession::get().functions();
+        in += QString(" %1 runs as another.").arg(std::count_if(now.begin(), now.end(), [](auto &r) { return r.stand_in.has_value(); }));
+        w->findChild<QPushButton *>("back")->click();
+        log(QString("stand in: %1 Then: %2").arg(in, text()));
+        w->setAttribute(Qt::WA_DeleteOnClose);
+        w->close();
     });
     // What the bytes do (#114): the first 8 KB, then one of those that show.
     auto bytes_looks = std::make_shared<int>(0);

@@ -219,6 +219,40 @@ saved. So look for the rest on purpose.
 - **Then 18,000 seeds** on six games without anything. With both fixes taken out it finds the two of them in 91 and 166 seeds.
 - What it can't see: a write that lands in the wrong place but inside the core's own memory.
 
+## #116 Another function in its place
+
+A kill switch leaves a function out, #97 runs it twice. The third thing to do with a whole function: **another one of the game's runs instead**.
+It's code the game wrote, doing its own work with whatever this one was handed. *Change It* can already send one call elsewhere (#35); this is
+at the entry, so every caller gets it, jump tables included.
+
+- **How.** The first bytes give way to `JMP other` (called near: 3 bytes, the same bank) or `JML other` (called long: 4 bytes, any
+  bank). The other one returns to whoever called.
+- **Which ones.** Called the same way. The register widths its first instructions want must fit. Not one that calls this function
+  itself: that would go round for ever.
+- **Pictures, not a list of addresses.** Nobody can tell from a name what a stand-in will do, so the app tries 40 of them ahead, unseen
+  (#106's probe), beside the function being off, and shows the ones that do something of their own.
+- **It is a change (#60)** of a new kind, `stand_in`: the guard, the blame, buttons and the recipe work as for the others.
+
+### How it went
+
+`corrupt-smoke --become 8` on six games, for the 82 functions that show when off, 2.5 s each:
+
+| Stand-in | Tried | Went on and showed | Something off doesn't do |
+|---|---|---|---|
+| Not running here now | 552 | 432 | **177 (32%)** |
+| In another bank | 184 | 144 | 47 (26%) |
+| Running here now | 497 | 425 | 105 (21%) |
+| Wants other register widths | 106 | 49 | 10 (9%) |
+| Calls the function itself | 48 | 6 | 4 (8%) |
+
+- The last two are left out. Of every five tried, three aren't running now, one is, one is from another bank.
+- **As the app does it** (40 for each): 78 of the 82 functions get some, about 10 each. The first of them held for 20 s without the guard:
+  70 of 78 still moved, against 75 with the function off.
+- **What comes of it** is the best of the two days: Goof Troop clears the stage and shows the password, Zelda has two Links, FF6 goes into a
+  battle from the opening's dialogue.
+- 40 take 4 s in the app.
+- *What Does Each Line Do?* and this window share one search: whoever asks last has it, and the other says so.
+
 ## Review of the day's code
 
 A second pair of eyes on #110 to #114. Seven real ones, all fixed:

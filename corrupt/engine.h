@@ -267,7 +267,7 @@ class Engine
     // What the flips queued at `at` leave it as after the next frame, starting from `on_now`
     // (its bytes hold `on`): nothing when none is queued there. A paused game holds its flips,
     // and a window reading the ROM would show the old state until it runs (#72).
-    std::optional<bool> queued_state(uint32_t at, bool on_now) const;
+    std::optional<bool> queued_state(uint32_t at, bool on_now, size_t bytes = 1) const; // of a flip that long: a switch's is 1
     void add_switch(const Switch &s);      // one on the same entry is replaced; no restart
     void remove_switch(uint32_t entry);    // no restart
     void add_change(const Change &c);      // one at the same offset is replaced; no restart

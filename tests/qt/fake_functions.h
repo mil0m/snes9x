@@ -146,11 +146,11 @@ struct FakeFunctions : FunctionSource
     std::string tryEach(std::vector<FunctionToTry> p) override
     {
         patches = std::move(p);
-        lines_now = { .looking = true, .of = patches.size(), .looks = lines_now.looks };
+        lines_now = { .looking = true, .of = patches.size(), .looks = lines_now.looks, .ask = lines_now.ask + 1 };
         return {};
     }
     TriesState triedEach() override { return lines_now; }
-    void stopTrying() override { tries_stopped++, lines_now = { .looks = lines_now.looks }; }
+    void stopTrying() override { tries_stopped++, lines_now = { .looks = lines_now.looks, .ask = lines_now.ask }; }
     // The next one's answer.
     void tried(FunctionEffect::Kind kind, double apart = 0)
     {
@@ -164,6 +164,14 @@ struct FakeFunctions : FunctionSource
         lines_now.found.push_back(std::make_shared<const FunctionEffect>(e));
         if (lines_now.found.size() == lines_now.of)
             lines_now.looking = false, lines_now.looks++;
+    }
+    std::vector<StandIn> stand_in_choices; // #116
+    std::vector<uint64_t> stand_in_seeds;
+    std::vector<StandIn> standIns(uint32_t, uint64_t seed, size_t, std::string &why) override
+    {
+        stand_in_seeds.push_back(seed);
+        why = "no other function there is called the same way";
+        return stand_in_choices;
     }
     std::vector<std::pair<uint32_t, int>> skipped; // each skip
     std::string skip(uint32_t entry, int percent) override

@@ -1,6 +1,7 @@
 #include "FunctionsPage.hpp"
 #include "EffectView.hpp"
 #include "FunctionEditor.hpp"
+#include "StandInWindow.hpp"
 #include "UiKit.hpp"
 
 #include <QCheckBox>
@@ -162,6 +163,8 @@ QString in_play(const FunctionRow &r)
     }
     if (r.skips)
         parts << QObject::tr("skips %1%").arg(r.skips);
+    if (r.stand_in)
+        parts << QObject::tr("another one runs instead");
     if (!r.changes.empty())
         parts << (r.changes.size() == 1 ? QObject::tr("1 change") : QObject::tr("%1 changes").arg(r.changes.size()));
     return parts.join(" · "); // protected and guarded have their own column (#72)
@@ -504,7 +507,13 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     hold_button->setToolTip(tr("The game skips the function while you hold this, and has it back when you let go. In the "
                                "table, hold H and press the arrow down to go through them one by one."));
     actions->addWidget(hold_button);
+    stand_in_button = new QPushButton(ui::icon("users"), tr("Stand In…"), details);
+    stand_in_button->setObjectName("stand_in");
+    stand_in_button->setAutoDefault(false);
+    stand_in_button->setToolTip(tr("Let another of the game's functions run in this one's place. The app tries a few dozen unseen and shows "
+                                   "you pictures of what comes of them."));
     actions->addWidget(change_button);
+    actions->addWidget(stand_in_button);
     actions->addWidget(show_button);
     actions->addStretch(1);
     details_layout->addLayout(actions);
@@ -541,6 +550,14 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     connect(deep, &QCheckBox::toggled, this, &FunctionsPage::protectChanged);
     connect(show_button, &QPushButton::clicked, this, &FunctionsPage::showSelected);
     connect(change_button, &QPushButton::clicked, this, &FunctionsPage::changeSelected);
+    connect(stand_in_button, &QPushButton::clicked, this, [this] {
+        int row = selectedRow();
+        if (row < 0)
+            return;
+        auto window = new StandInWindow(this->source, shown[size_t(row)], this);
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        window->show();
+    });
     connect(hold_button, &QPushButton::pressed, this, [this] {
         holding = true;
         auditionSelected();
@@ -1094,6 +1111,7 @@ void FunctionsPage::selectionChanged()
     skip_text->setText(r.skips ? tr("%1% of frames").arg(r.skips) : tr("Never"));
     show_button->setEnabled(!r.runs.empty());
     change_button->setEnabled(r.body_bytes > 0);
+    stand_in_button->setEnabled(r.body_bytes > 0 && can_switch);
     selecting = false;
     gateChanged();
 }

@@ -40,7 +40,8 @@ std::vector<LineTry> line_tries(std::span<const ChangeOption> options)
             break;
         case ChangeKind::Skip:
         case ChangeKind::Redirect: add(ChangeKind::Skip, skip_bytes(o)); break;
-        case ChangeKind::Repeat: break; // all of it, not a line
+        case ChangeKind::Repeat:
+        case ChangeKind::StandIn: break; // all of it, not a line
         }
         if (writes_memory(o))
             add(ChangeKind::Store, no_write_bytes(o));

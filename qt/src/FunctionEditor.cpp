@@ -77,6 +77,7 @@ QString becomes(const ChangeOption &o)
         return QObject::tr("skipped, or a call to another function");
     case ChangeKind::Repeat:
         return QObject::tr("run 2, 3 or 4 times");
+    case ChangeKind::StandIn: break; // has a window of its own
     case ChangeKind::Store:
         return store_partners(o.opcode).empty() ? QObject::tr("not written") : QObject::tr("not written, or something else written");
     }
@@ -507,7 +508,7 @@ void FunctionEditor::showEvent(QShowEvent *event)
 void FunctionEditor::hideEvent(QHideEvent *event)
 {
     timer->stop();
-    if (std::exchange(lines_on, false))
+    if (std::exchange(lines_on, false) && source.triedEach().ask == lines_ask)
         source.stopTrying();
     QDialog::hideEvent(event);
 }
@@ -534,7 +535,7 @@ void FunctionEditor::say(const QString &text, int tone)
 const Change *FunctionEditor::kept(const ChangeOption &o) const
 {
     for (auto &c : function.changes)
-        if (c.at == o.at && (c.kind == ChangeKind::Repeat) == (o.kind == ChangeKind::Repeat))
+        if (c.at == o.at && whole_function(c.kind) == whole_function(o.kind) && (o.kind != ChangeKind::Repeat || c.kind == o.kind))
             return &c;
     return nullptr;
 }
@@ -580,8 +581,7 @@ void FunctionEditor::refresh()
         options.insert(options.begin(), all);
         feeds.insert(feeds.begin(), { Feed::WholeFunction, "everything it does to memory happens again" });
     }
-    repeat_note->setText(tr("The whole function can't run twice: %1.").arg(QString::fromStdString(why_not)));
-    repeat_note->setVisible(!why_not.empty());
+    repeat_why = why_not.empty() ? QString() : tr("The whole function can't run twice: %1.").arg(QString::fromStdString(why_not));
     table->setSortingEnabled(false);
     for (auto &r : source.functions())
         if (r.f.entry == function.f.entry)
@@ -628,6 +628,7 @@ void FunctionEditor::update()
         if (r.f.entry == function.f.entry)
         {
             function.changes = r.changes;
+            function.stand_in = r.stand_in;
             here = true;
         }
     if (!here) // code nobody calls isn't in the list (#112)
@@ -644,6 +645,11 @@ void FunctionEditor::update()
         close();
         return;
     }
+    if (function.stand_in)
+        repeat_note->setText(tr("Another function runs in its place now, so changes in here do nothing until you put it back (Stand In\u2026 on the Functions page)."));
+    repeat_note->setVisible(function.stand_in || !repeat_why.isEmpty());
+    if (!function.stand_in)
+        repeat_note->setText(repeat_why);
     int runs = source.runsNow(function.f.entry);
     uint32_t jump_end = 0; // while it runs again, its first bytes are a jump
     for (auto &o : options)
@@ -663,6 +669,8 @@ void FunctionEditor::update()
             if (runs > 1)
                 parts << tr("runs %1 times").arg(runs);
         }
+        else if (function.stand_in && now != clean)
+            parts << tr("doesn't run now");
         else if (o.at < jump_end)
             parts << tr("moved, still runs");
         else if (now != clean)
@@ -715,6 +723,7 @@ void FunctionEditor::tryLines()
     if (auto err = source.tryEach(std::move(patches)); !err.empty())
         return say(tr("They can't be tried: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
     lines_on = true;
+    lines_ask = source.triedEach().ask;
     lines_taken = 0;
     line_results.clear();
     for (int row = 0; row < table->rowCount(); row++)
@@ -731,6 +740,13 @@ void FunctionEditor::updateLines()
     if (!lines_on)
         return;
     auto t = source.triedEach();
+    if (t.ask != lines_ask) // another window is trying things now: what was found stays
+    {
+        lines_on = false;
+        lines_button->setEnabled(true);
+        lines_button->setText(tr("What Does Each Line Do?"));
+        return;
+    }
     lines_button->setEnabled(!t.looking);
     lines_button->setText(t.looking ? tr("Trying %1 of %2\u2026").arg(std::min(t.found.size() + 1, t.of)).arg(t.of) : tr("What Does Each Line Do?"));
     bool more = lines_taken < t.found.size();
@@ -923,6 +939,7 @@ void FunctionEditor::selectionChanged()
                 write->setCurrentIndex(std::max(0, write->findData(int(k->value[0]))));
         }
         break;
+    case ChangeKind::StandIn: break;
     case ChangeKind::Repeat:
         pages->setCurrentIndex(RepeatPage);
         repeat->setCurrentIndex(std::clamp((k ? repeat_times(*k) : source.runsNow(function.f.entry)) - 2, 0, kMaxRepeats - 2));
@@ -1035,6 +1052,7 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
     Change c;
     switch (o.kind)
     {
+    case ChangeKind::StandIn: break;
     case ChangeKind::Repeat: {
         std::string why_not;
         auto again = source.repeatChange(function.f.entry, repeat->currentData().toInt(), why_not);

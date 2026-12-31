@@ -1437,7 +1437,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 auto kind = j["kind"].is_string() ? parse_change_kind(j["kind"].get<std::string>()) : std::nullopt;
                 if (!kind)
                 {
-                    ctx.fail(path + ".kind", "expected number, branch, math, skip, redirect, repeat or store");
+                    ctx.fail(path + ".kind", "expected number, branch, math, skip, redirect, repeat, store or stand_in");
                     continue;
                 }
                 auto hex_bytes = [&](const char *key, size_t most = 4) -> std::optional<std::vector<uint8_t>> {

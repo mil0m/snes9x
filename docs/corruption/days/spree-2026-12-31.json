@@ -22,6 +22,10 @@
   [
    "14:03",
    "14:03 What does the memory do? is in: green, blue and red on the Memory page, and rules that pick only bytes that do something. Also fixed a crash in Snes9x itself that any corruption could set off."
+  ],
+  [
+   "14:30",
+   "14:30 Read the day's code again and fixed seven things. One matters for the Slow Rot card: leaving out lines the crash guard undoes only worked in my tests, not in the app. It does now."
   ]
  ],
  "entries": [
@@ -178,6 +182,18 @@
    "body": "## What it does\n\n- **What Does It Do?** on the Memory page changes bytes ahead of you, just before the game reads them, and looks at what becomes of the game. You play on meanwhile, and the bytes get their colours one after another.\n- **Show Me…** tries the bytes you selected and shows two pictures.\n- **Only bytes that do something** is a new box in the rule editor, for work RAM. The app finds the bytes first, so the rule starts some seconds later.\n\n## How it was tested\n\nOne byte changed four times a second for 5 seconds. 60 runs on five games. How many were clearly different from the untouched game:\n\n| Bytes picked from | Clearly different |\n|---|---|\n| Those that did something | 39 of 60 |\n| The smooth and jumpy ones (what the editor had before) | 17 of 60 |\n| Any the game reads | 10 of 60 |\n| All of work RAM | 0 of 60 |\n\nMost games read 3000 to 6600 bytes in 2.5 seconds, and about 200 of those are worth picking.\n\n## What it can't do\n\nOn FE4's map it's no better than before: 3 of 12, against 3. The answers are also for the place you're in, so in the next room you have to ask again. A rule asks again by itself every five minutes.\n\n## A crash I found on the way\n\nIn Zelda one of the bytes crashed the whole emulator. It turned on three picture settings at once (mode 7, mosaic and double width), and Snes9x then drew past the end of its picture buffer. Any corruption could have done that before today too. It's fixed, with a test.",
    "ask": "Should the rule ask again more often than every five minutes, for example when the picture has changed completely?",
    "at": "14:03"
+  },
+  {
+   "id": "torture",
+   "kind": "safe",
+   "state": "works",
+   "title": "Can a corrupted game break the emulator?",
+   "say": "One byte of Zelda's memory crashed all of Snes9x, not only the game, and the crash guard can't help with that. So I went looking for the rest on purpose, and fixed what I found.",
+   "videos": [],
+   "shots": [],
+   "body": "## What it does\n\nA new command for us, not a button: `./build-mac.sh torture <rom>`. From eight places in a game it hits everything a corrupted game could reach, at random: picture registers in the middle of a frame, video memory, sprites, work RAM, the running code, the CPU's own registers and the sound ports. It stops at the first access outside an array.\n\n## What it found\n\n| | Found after | What it did |\n|---|---|---|\n| Mode 7, mosaic and double width together | 166 tries on Zelda | Drew past the end of the picture and could crash the app |\n| A mosaic set just below the top of the screen | 91 tries on Goof Troop | Harmless, but it's tidied up |\n\nAfter both fixes: **18,000 tries on six games** without anything.\n\n## What it can't see\n\nA write that lands in the wrong place but still inside the emulator's own memory. The crash guard and saved moments still cover the game itself.",
+   "ask": "Has the app itself ever closed on you while corrupting, and do you remember which game it was?",
+   "at": "14:30"
   }
  ]
 }

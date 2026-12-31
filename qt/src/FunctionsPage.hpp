@@ -114,5 +114,6 @@ class FunctionsPage : public QWidget
     QSlider *skip_slider; // #105
     QLabel *skip_text;
     QPushButton *change_button;
+    QPushButton *stand_in_button; // #116
     ui::StatusLine *message;
 };

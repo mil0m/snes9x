@@ -1834,3 +1834,19 @@ In a place where something is going on, **Workshop**, **Memory**, *wram*.
    - [ ] You see far more happen than with the box off.
 5. The same rule in another game, with nothing found yet.
    - [ ] It starts looking by itself, and the rule comes alive after some seconds.
+
+## 122. Another function in its place (#116)
+In a place where something is going on, **Corrupt**, **Functions**, **What Do They Do?**, and pick one that does something.
+1. **Stand In…**, and play on.
+   - [ ] It counts to 40 in some seconds, and pictures come up one after another.
+   - [ ] The line on top says how many do something, how many did the same as off, and how many broke the game.
+2. Double-click a picture.
+   - [ ] The game does what the picture shows. The picture says *in now*, the table *another one runs instead*.
+3. Pick another one and **Put It In**.
+   - [ ] It takes over without putting the first one back.
+4. **Change It…** on the same function.
+   - [ ] It says another function runs in its place now.
+5. **Put Back**, then **Try Others**.
+   - [ ] The game is itself again. New pictures come.
+6. Keep one on button 4, press 4 a few times.
+   - [ ] In and out. Save, load the recipe: button 4 still does it.

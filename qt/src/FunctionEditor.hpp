@@ -81,6 +81,8 @@ class FunctionEditor : public QDialog
     std::map<uint32_t, std::vector<LineResult>> line_results; // by the line's place
     size_t lines_taken = 0; // answers in line_results
     int lines_seen = 0;     // finished looks when it was asked
+    uint32_t lines_ask = 0; // which asking it was
+    QString repeat_why;     // why it can't run twice, empty: it can
     bool lines_on = false;
     std::vector<double> choices() const; // every field of the line picked, as numbers
     std::vector<double> choices_filled;  // ...as selectionChanged() left them

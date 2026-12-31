@@ -270,6 +270,18 @@ and lands when its test is over, after a third of `test_first` (a third of a sec
 (`2026-12-21-spread-test-plan.md`). A rule's own `test_first` beats this one; the player's
 switch on the Safety page, unticked, beats both.
 
+**What was done to functions** is kept beside the rules, written by the Functions page:
+
+```json
+"switches": [ { "entry": "0x0019EE", "return": "0x60", "was": "0xA9", "hotkey": 3, "start_off": true, "while": "Airborne" } ],
+"changes": [ { "function": "0x0019EE", "at": "0x0019F2", "kind": "number", "value": "6903", "was": "6901", "hotkey": 4, "start_on": true } ]
+```
+
+Offsets are in the ROM, a change's bytes are pairs of hex digits, a switch's `return` is `0x60` (RTS) or `0x6B` (RTL), and `was` is what the clean ROM has there (another version of the game: skipped).
+`kind` is `number`, `branch`, `math`, `skip`, `redirect`, `store` (a write to memory, #111), `repeat` (runs again; needs `stub_at` and
+`stub`, #97) or `stand_in` (another function runs instead, #116). Both can have a timer (`every` and `for`, in frames), or follow a trigger: `while` or
+`while_not` with its name (#110).
+
 A shared recipe (`.s9xrecipe`, from **More > Share…**) is `{"format": "snes9x-shared-recipe",
 "version": 1, "recipe": {…}, "triggers": {…}, "moment": "<base64 save state>"}`. `triggers` holds
 the memory triggers the recipe names, as in the game's `triggers.json`; it and `moment` are left

@@ -397,6 +397,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Docs: `2026-12-31-spree-plan`; GUIDE "What does each byte do?" and "Picking bytes by what the game does with them"; QA 121.
 - Gotchas: answers are for that place in the game, kept until another game is loaded and never shared. A byte the game writes before it reads does nothing, so most of a memory stays uncoloured. With `showing` and nothing known yet, the rule does nothing until the first answers come.
 
+**Another function in its place (#116)** - *Stand In…* on the Functions page: 40 of the game's other functions are tried in this one's place, unseen, and those that do something of their own are shown as pictures to put in.
+- Code: `corrupt/stand_in.{h,cpp}` (`stand_ins` picks and orders them, `entry_widths`, `another_way` tells them from the function being off), `ChangeKind::StandIn` (`"kind": "stand_in"`). Session `standIns`, `FunctionRow::stand_in`, tried through `tryEach` (#108; `TriesState::ask` says whose answers they are). `qt/src/StandInWindow.*`.
+- Tests: `tests/corrupt/stand_in_test.cpp`, `tests/qt/stand_in_window_test.cpp`; the tour's `17x`.
+- Measure: `corrupt-smoke <rom> <recipe> 1 <warmup> --become [each]` (`CORRUPT_STEER_PNG=<dir>`: a picture and a recipe of every one that does something).
+- Docs: `2026-12-31-spree-plan`; GUIDE "Another function in its place"; QA 122.
+- Gotchas: tried from where you are in the game. While one is in, the function's own lines do nothing: *Change It* says so.
+
 **Slow Rot (#113)** - Surprise Me that goes on: one more line every so often, tried on top of those before; with ten in, the oldest is mended for each new one.
 - Code: `corrupt/rot.h` (`Rot`: the time and the lines), `LineMixConfig::most` and `gentle_only`. Session `rot`, `mendRot`, `rotStep`, `putBack`; it finds a line through `surpriseStep`. The menu button on the Functions page (`addRotMenu`).
 - Tests: `tests/corrupt/rot_test.cpp`, `line_mix_test.cpp`; `functions_page_test.cpp` ("Slow Rot"); the tour's `17v2` and `17v3`.

@@ -4,6 +4,7 @@
 #include "corrupt/effect_probe.h"
 #include "corrupt/function_change.h"
 #include "corrupt/patches.h"
+#include "corrupt/stand_in.h"
 #include "corrupt/try_change.h"
 #include "corrupt/write_watch.h"
 #include "TriggerChoices.hpp"
@@ -33,6 +34,7 @@ struct FunctionRow
     std::optional<corrupt::Protect> protect; // the recipe protects it
     std::vector<corrupt::Change> changes;    // the recipe's changes in it (#60)
     std::shared_ptr<const corrupt::FunctionEffect> effect; // what the game did without it (#106), once tried
+    std::optional<uint32_t> stand_in;   // the function that runs in its place now (#116)
     int skips = 0;                      // a rule skips it in this share of the frames, in percent (#105)
 };
 
@@ -61,7 +63,8 @@ struct TriesState
     size_t of = 0;
     int looks = 0;    // counts the ones that finished
     std::string news; // about the last one, when something is to be said
-    std::vector<std::shared_ptr<const corrupt::FunctionEffect>> found; // in the order asked
+    std::vector<std::shared_ptr<const corrupt::FunctionEffect>> found = {}; // in the order asked
+    uint32_t ask = 0; // counts tryEach: another one now, and these answers are somebody else's
 };
 
 // Surprise Me (#109): how far it is, and what it changed.
@@ -138,6 +141,8 @@ struct FunctionSource
     // `why` it can't (empty: nothing to say). And how often it runs now, 1 when nobody changed that.
     virtual std::optional<corrupt::Change> repeatChange(uint32_t /*entry*/, int /*times*/, std::string & /*why*/) { return std::nullopt; }
     virtual int runsNow(uint32_t /*entry*/) { return 1; }
+    // Other functions that could run in its place (#116), another set for another seed. None: `why`.
+    virtual std::vector<corrupt::StandIn> standIns(uint32_t /*entry*/, uint64_t /*seed*/, size_t /*most*/, std::string & /*why*/) { return {}; }
     // The bytes there now, and in the clean ROM.
     virtual std::vector<uint8_t> romNow(uint32_t at, size_t n) = 0;
     virtual std::vector<uint8_t> romClean(uint32_t at, size_t n) = 0;

@@ -2905,6 +2905,10 @@ FunctionRow CorruptionSession::rowOf(const Function &f)
             r.runs = b->runs();
         }
         r.guarded = engine.guarded_mask().is_hot(Target::ROM, f.entry);
+        for (auto &c : allChanges())
+            if (c.kind == ChangeKind::StandIn && c.function == f.entry && engine.change_in(c, memory))
+                if (auto other = stands_in(c, call_log.functions(), rom_where))
+                    r.stand_in = other;
         return r;
     }
 }
@@ -3207,7 +3211,7 @@ std::string CorruptionSession::tryEach(std::vector<FunctionToTry> patches)
     if (patches.empty())
         return "there's nothing to try";
     line_probe.stop();
-    lines_state = { .looking = true, .of = patches.size(), .looks = lines_state.looks };
+    lines_state = { .looking = true, .of = patches.size(), .looks = lines_state.looks, .ask = lines_state.ask + 1 };
     lines_asked = std::move(patches);
     return {};
 }
@@ -3224,7 +3228,7 @@ void CorruptionSession::stopTrying()
     std::lock_guard lock(mutex);
     line_probe.stop();
     lines_asked.clear();
-    lines_state = { .looks = lines_state.looks };
+    lines_state = { .looks = lines_state.looks, .ask = lines_state.ask };
 }
 
 // Plays as many frames as fit in the time, by how long the last ones took.
@@ -3631,7 +3635,7 @@ bool CorruptionSession::putBack(const Change &c)
     auto &kept = engine.recipe().changes;
     if (std::none_of(kept.begin(), kept.end(), [&](const Change &k) { return k == c; }))
         return false; // yours now: another value, a button, a timer
-    bool now = engine.change_in(c, memory), in = engine.queued_state(c.at, now).value_or(now); // found while paused: on its way
+    bool now = engine.change_in(c, memory), in = engine.queued_state(c.at, now, c.value.size()).value_or(now); // found while paused: on its way
     engine.remove_change(c.at);
     guard_dirty = true;
     if (!in)
@@ -3866,13 +3870,15 @@ std::string CorruptionSession::changeInTheWay(const Change &c, bool kept)
 {
     for (auto &o : kept ? engine.recipe().changes : allChanges())
     {
-        if (!changes_overlap(c, o) || (kept ? o.at == c.at && (o.kind == ChangeKind::Repeat) == (c.kind == ChangeKind::Repeat)
+        if (!changes_overlap(c, o) || (kept ? o.at == c.at && whole_function(o.kind) == whole_function(c.kind)
                                                : !engine.change_in(o, memory)))
             continue;
         if (!kept && o.at == c.at && o.value.size() == c.value.size())
             continue; // the very same bytes: one takes the other's place whole
         if (o.kind == ChangeKind::Repeat)
             return "it's in the way of the whole function running again: put that back first";
+        if (o.kind == ChangeKind::StandIn)
+            return "another function runs in its place: put that back first";
         return "another change there is in the way: put that back first";
     }
     return {};
@@ -3929,6 +3935,19 @@ std::optional<Change> CorruptionSession::repeatChange(uint32_t entry, int times,
     }
     why = "its bank has no unused bytes left for it";
     return std::nullopt;
+}
+
+std::vector<StandIn> CorruptionSession::standIns(uint32_t entry, uint64_t seed, size_t most, std::string &why)
+{
+    std::lock_guard lock(mutex);
+    why = "its code isn't known yet: play until it runs";
+    if (!game_loaded || !bodies.count(entry))
+        return {};
+    auto functions = call_log.functions();
+    auto f = std::find_if(functions.begin(), functions.end(), [&](const Function &g) { return g.entry == entry; });
+    if (f == functions.end())
+        return {};
+    return stand_ins(*f, functions, bodies, rom.clean(), code_map.combined().flags(), rom_where, rom.locked_mask(), seed, most, why);
 }
 
 int CorruptionSession::runsNow(uint32_t entry)
@@ -4608,7 +4627,7 @@ void CorruptionSession::rebuildGuard()
     });
     std::erase_if(window_changes, [&](const Change &c) {
         bool on = engine.change_in(c, memory);
-        return !engine.queued_state(c.at, on).value_or(on);
+        return !engine.queued_state(c.at, on, c.value.size()).value_or(on);
     });
     auto playing = window_off;
     for (auto &c : window_changes)

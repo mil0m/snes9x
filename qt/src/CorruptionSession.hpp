@@ -329,6 +329,7 @@ class CorruptionSession
     // The change that makes the function run `times` times at each call (#97), or why it can't.
     std::optional<corrupt::Change> repeatChange(uint32_t entry, int times, std::string &why);
     int runsNow(uint32_t entry); // at each call: 1, or what a repeat change that's on makes it
+    std::vector<corrupt::StandIn> standIns(uint32_t entry, uint64_t seed, size_t most, std::string &why); // #116
     std::vector<uint8_t> romBytes(uint32_t at, size_t n, bool clean);
     std::optional<std::vector<uint8_t>> redirectBytes(const corrupt::ChangeOption &o, uint32_t entry);
     std::string applyChange(const corrupt::Change &c, bool on);

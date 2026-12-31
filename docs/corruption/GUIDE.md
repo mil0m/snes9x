@@ -1129,6 +1129,20 @@ does). Skipping only those is the kindest and the most visible way to corrupt a 
 is here: Skipped beats does it. They're the ones of that place; press *What Do They Do?* again
 somewhere else to add more.
 
+### Another function in its place
+
+**Stand In…** answers a question you can't guess: what if another of the game's functions ran each time this one is called? Pick a
+function on the Functions page, best one that *does something* (see above), and press it. The app tries 40 others while you
+play on, which takes a few seconds, and shows a picture of each that does something of its own. In our tests that cleared the
+stage in Goof Troop, and gave Zelda a second Link.
+- **Put It In**, or a double-click: it runs from the next frame. Pick another one and it takes over.
+- **Put Back**: the game's own again.
+- **Keep in Recipe**: in from the start of each run, or on one of the buttons.
+- **Try Others**: another 40, from where you are now.
+
+A stand-in is about as hard on a game as turning the function off. What you see in the picture is the next 2.5 seconds: later it can go
+wrong, and the crash guard takes it back then.
+
 ## From a value to the code that sets it
 
 You found where the game keeps your lives (**Find**). Press **Who Sets It?** and play on. When a life goes, the
