@@ -114,6 +114,10 @@
   [
    "00:05",
    "00:10 A worn processor (#138): the game's own code, wrong sums. Two Links in a room that isn't there"
+  ],
+  [
+   "00:37",
+   "00:37 One sum at a time: break exactly one of the game's sums. Link walks through the wall. Also a review of the worn processor: eight faults in how a crash is taken back, all fixed"
   ]
  ],
  "entries": [
@@ -846,6 +850,53 @@
    "body": "## How you use it\n\nWorkshop, **Functions**, **Worn CPU…**. It tries lots of them unseen and shows a picture of each. **Use This One**, and you play on with that processor. **Undo Last** goes back.\n\nOr load the starter **Worn processor**, which goes easy: one place in a hundred, others every ten seconds.\n\n## Why it's different\n\nEverything we've built so far changes bytes. This changes what runs them. The game's code is as it was, but `2 + 2` is 5 in line 4,711, every time. So the game gets a fault with a character of its own instead of noise.\n\nIt's nine settings: sums, comparisons, counting and multiplying, how far off, in how many places, and **Wrong places**. That last number is the fun one. Each value is another broken game, so map it to a knob.\n\n## What I measured\n\nSix games, twenty seconds, no crash guard:\n\n| wrong by one | still moving | and look different |\n|---|---|---|\n| 1% of the sums | 69 of 72 | 41 |\n| 5% of the sums | 58 of 72 | 55 |\n| 5% of the comparisons | 67 of 72 | 18 |\n\n## Good to know\n\n- **It can crash.** Then the guard goes back, and other places go wrong instead.\n- With 5% left on for two minutes, Goof Troop and FF6 mostly ended up standing still. That's why the starter is so mild, and why the window lets you look first.\n- I throw away the pictures that are only static. In Goof Troop that was a third of them.",
    "ask": "Should Surprise Me and Slow Rot use this too, or stay with changing lines of code?",
    "at": "00:05"
+  },
+  {
+   "id": "one-sum",
+   "kind": "rom",
+   "state": "works",
+   "title": "One sum at a time",
+   "say": "A game only does arithmetic in about a hundred places at a time. Break exactly one of them, and Link walks through the wall of his house.",
+   "videos": [
+    [
+     "sum-zelda.mp4",
+     "Zelda. One sum, 8 too high. Link walks out through the wall and on into rooms that aren't beside his house"
+    ],
+    [
+     "sum-pocky.mp4",
+     "Pocky & Rocky. One sum, 1 too high, and a gang of umbrella ghosts turns up at the gate"
+    ],
+    [
+     "sum-goof.mp4",
+     "Goof Troop. One count, 1 too high, and the one waving at the top turns into a heap of bits"
+    ]
+   ],
+   "shots": [
+    [
+     "17o4d-one-sum.png",
+     "Goof Troop: 18 pictures in 7 seconds, from 46 tries"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **Functions**, **Worn CPU**, **One Sum at a Time…**. It notes every place where the game adds, compares or counts in the next four seconds. Then it plays those seconds once for each, with only that one wrong, and shows you what came of it.\n\n**Use This One**, play, and pick another on top. Up to eight. **Undo Last** makes the last one right again.\n\n## Why it's my favourite tonight\n\nThe worn processor breaks a few sums at once, and it's wild. I wanted to know how many of them it takes. Mostly one: 77 of 91 looked like a single sum of theirs, alone.\n\nSo this is the same thing with a scalpel. One thing breaks, and everything else goes on as it was.\n\n## What I measured\n\nSix games, every place they ran in three seconds, one and eight off: 1,734 tries.\n\n- 45% of the sums show something when they're one off.\n- **4 tries of 1,734 stopped the game.** Changing lines of code is far rougher.\n- A game has 56 to 212 such places at a time, so it can try all of them.\n\n## Good to know\n\nIf it does crash, the guard goes back and takes the last one you picked out.",
+   "ask": "Should you be able to name a sum (\"walks through walls\") and share the name in the library, the way functions and knobs have names?",
+   "at": "00:37"
+  },
+  {
+   "id": "explorer-worn",
+   "kind": "rom",
+   "state": "works",
+   "title": "The Explorer wears the processor out",
+   "say": "The Explorer now breaks the processor too. For its number of tries, no other fresh kind of change gave as many finds.",
+   "videos": [],
+   "shots": [
+    [
+     "explore-worn.png",
+     "One of its finds in Goof Troop: day turns to night, and the beach to stone"
+    ]
+   ],
+   "body": "## What I measured\n\nSix kept moments, 330 tries in each:\n\n| kind | tries | finds |\n|---|---|---|\n| **worn processor** | 196 | 25 |\n| ROM data | 224 | 17 |\n| code | 235 | 18 |\n| RAM | 236 | 11 |\n| other pictures | 196 | 4 |\n\n- **Other pictures are out again.** They show, but it's the same play in another costume. *Draw Them as Others…* finds those in seconds.\n- The best scores are about as high as before. What you get is another kind of find, not better ones.\n\n## Static is thrown out\n\nWhen I looked at the picture strips, a few finds were only static that twitched a little, so they counted as alive. A find that ends in static isn't kept any more.\n\nYou don't have to do anything: press **Explore** as usual.",
+   "ask": "Should the Explorer try the single wrong sums too? They're gentle, so it would mean more small finds and fewer wild ones.",
+   "at": "00:37"
   }
  ]
 }
