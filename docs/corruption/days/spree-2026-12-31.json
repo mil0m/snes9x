@@ -106,6 +106,14 @@
   [
    "23:02",
    "23:05 Everybody drawn as somebody else (#137) is in, with films from three games"
+  ],
+  [
+   "00:05",
+   "00:05 A second look at the sounds and the pictures found eleven bugs, all fixed. One of them emptied what F8 keeps"
+  ],
+  [
+   "00:05",
+   "00:10 A worn processor (#138): the game's own code, wrong sums. Two Links in a room that isn't there"
   ]
  ],
  "entries": [
@@ -804,6 +812,40 @@
    "body": "## How you use it\n\nWorkshop, **Characters**, **Draw Them as Others…**. It tries distances by itself, unseen, and shows what each looks like. Click one and press **Draw It Like This**.\n\nOr start from the new starter **Picture: somebody else**, which picks another distance now and then. The four numbers are ordinary picture chip settings, so you can put them in any rule.\n\n## How it works\n\nA game keeps its characters as small pictures in the ROM, and copies the next pose to the screen's memory as they move. I add the same distance to every copy. Everybody comes out whole, as whoever is stored that much further on.\n\n## What I measured\n\n360 tries over six games, twenty seconds each. **Every one played on, and the game's own memory was the same to the byte** as without it. The game never notices, so I don't expect crashes or spoiled saves from it. 335 of them looked different.\n\n## Good to know\n\n- Some games store people neatly after each other (FF6, Fire Emblem). Others store loose pieces, and you get collages (Goof Troop).\n- Pictures that were sent when the place loaded stay until the game sends them again. Walk around, or go through a door.",
    "ask": "Should it be able to change only one character and leave the others as they are?",
    "at": "23:02"
+  },
+  {
+   "id": "worn",
+   "kind": "rom",
+   "state": "works",
+   "title": "A worn processor",
+   "say": "Not one byte of the game is changed. The processor running it just gets some of its sums wrong, always in the same places.",
+   "videos": [
+    [
+     "worn-zelda.mp4",
+     "Zelda. 5% of the sums are one too high. Link walks out of the house into rooms that shouldn't be there, and then there are two of him"
+    ],
+    [
+     "worn-zelda2.mp4",
+     "The same game with other places wrong: the room slides out from under him"
+    ],
+    [
+     "worn-goof.mp4",
+     "Goof Troop, one too low in 7%. The sea turns to ice, then to rock"
+    ],
+    [
+     "worn-pocky.mp4",
+     "Pocky & Rocky, one too high in 5%. The world above hasn't been built"
+    ]
+   ],
+   "shots": [
+    [
+     "worn.png",
+     "Worn CPU…: 18 pictures to pick from. Goof Troop is the hard one, it took 26 seconds. Zelda took 6"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **Functions**, **Worn CPU…**. It tries lots of them unseen and shows a picture of each. **Use This One**, and you play on with that processor. **Undo Last** goes back.\n\nOr load the starter **Worn processor**, which goes easy: one place in a hundred, others every ten seconds.\n\n## Why it's different\n\nEverything we've built so far changes bytes. This changes what runs them. The game's code is as it was, but `2 + 2` is 5 in line 4,711, every time. So the game gets a fault with a character of its own instead of noise.\n\nIt's nine settings: sums, comparisons, counting and multiplying, how far off, in how many places, and **Wrong places**. That last number is the fun one. Each value is another broken game, so map it to a knob.\n\n## What I measured\n\nSix games, twenty seconds, no crash guard:\n\n| wrong by one | still moving | and look different |\n|---|---|---|\n| 1% of the sums | 69 of 72 | 41 |\n| 5% of the sums | 58 of 72 | 55 |\n| 5% of the comparisons | 67 of 72 | 18 |\n\n## Good to know\n\n- **It can crash.** Then the guard goes back, and other places go wrong instead.\n- With 5% left on for two minutes, Goof Troop and FF6 mostly ended up standing still. That's why the starter is so mild, and why the window lets you look first.\n- I throw away the pictures that are only static. In Goof Troop that was a third of them.",
+   "ask": "Should Surprise Me and Slow Rot use this too, or stay with changing lines of code?",
+   "at": "00:05"
   }
  ]
 }
