@@ -598,6 +598,18 @@ A new rule for functions, scripts, jump tables or words now starts with the whol
 *Export ROM…* writes the whole corrupted game: not a file to send a friend. **Export Patch…** writes only what differs, as BPS: the patch format emulators read, with a checksum of both ROMs, so
 it says so on the wrong one. Only what's in the ROM: rules on RAM, sound or the picture need the recipe. The test has Snes9x's own patcher put the ROM together from the clean one and the patch.
 
+## #135 The show
+
+The explorer finds more than anybody looks at: a list of rows like `flip branches x1, every 60 frames`, each played with a click, rated with another. So there are no ratings to tune the explorer on yet (#83). So the finds play
+themselves, one after another, in the game, and the one watching says *Good Find* or *Not a Find* as they go by.
+
+- The best first, but not one kind or one moment after the other; what somebody hasn't rated before what they have; what they called no find never again.
+- Three or fewer left: the explorer looks for more, in the kept moment explored least, five minutes at a time. With nothing kept at all, the seconds just played are the first moment. So it starts from nothing.
+- A button on the pad takes over, with the corruption the find had made. *Go On* carries on.
+- All of it was there: a find's run is a kept moment, and those play back exactly. New are only the order (`corrupt/show.*`) and the window.
+
+On the way: the Explored page left a hole between the list and the pictures of the picked one, up to half a page high. Closed.
+
 ## Review of #128 to #130
 
 An independent read of the three found nine things, all fixed:

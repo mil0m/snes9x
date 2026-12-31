@@ -90,6 +90,14 @@
   [
    "21:35",
    "21:35 Words changing places: the app finds a game's text by itself, and every word becomes another, or frog, or cheese."
+  ],
+  [
+   "21:43",
+   "21:43 Export Patch: only the changed bytes, so a friend can play your corruption without anybody sending a ROM."
+  ],
+  [
+   "21:48",
+   "21:48 The show: the explorer's finds play one after another, G and N rate them, any button on the pad takes over."
   ]
  ],
  "entries": [
@@ -685,6 +693,49 @@
    "body": "## How you use it\n\nLoad the starter **Wrong words** or **Frog cheese**, turn corruption on, and talk to somebody. In Frog cheese, edit the rule and type your own words, such as your friends' names.\n\nStrength is how many of the words change.\n\n## How it works\n\nEvery game writes its letters in its own way: `a` is one number in Zelda and another in Lufia. The app tries all of them. Counted from the right one, the ROM reads as English. From any other, it doesn't. Fire Emblem 4 gave 5,103 different words from the right one and 158 from the next best.\n\nA word only gets one of the same length, and nothing else in the text is touched. So the text boxes, the lines and the names keep working.\n\n## Does the game survive?\n\nI changed **every word** in five games and played 90 seconds, five times each: all 25 went on. With random bytes in the same places, 14 of 25 did.\n\n## Good to know\n\n- It needs a game in English whose text isn't packed. It works in Lufia II, Zelda, FF6, Fire Emblem 4 and 5 and Goof Troop. Pocky & Rocky and Japanese games have nothing it can read, and the rule says so.\n- Zelda and FF6 store common letter pairs in a shorter way, so there it's often half words.\n- What is on the screen already stays until it's written again.",
    "ask": "Should a word always become the same other word, so “castle” is “cheese” all through the game? Now it's a new one in every place.",
    "at": "21:35"
+  },
+  {
+   "id": "patch",
+   "kind": "rom",
+   "state": "works",
+   "title": "Export Patch",
+   "say": "Send a friend your corrupted game without sending a ROM.",
+   "videos": [],
+   "shots": [
+    [
+     "patch.png",
+     "The ROM page, with the new button beside Export ROM"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **ROM**, **Export Patch…**. You get a .bps file with only the changed bytes in it.\n\nYour friend gives it the same name as their own ROM, puts it beside it and opens the ROM. Snes9x does the rest, and so do most other emulators. If their ROM is another version, the patch says no instead of making a mess.\n\n## An idea\n\nTurn on **Frog cheese** with your friends' names in it, export the patch, and send that.\n\n## Good to know\n\nOnly what's changed in the ROM is in it. Rules on RAM, sound or the picture need the recipe and this app.\n\nI tested it by letting Snes9x's own patcher build the corrupted ROM from the clean one and the patch. It came out the same, byte for byte.",
+   "ask": "Should Share on the Sharing page offer a patch as well as the recipe?",
+   "at": "21:43"
+  },
+  {
+   "id": "show",
+   "kind": "safe",
+   "state": "works",
+   "title": "The show",
+   "say": "Sit back: the best finds play in the game one after another, and it keeps looking for more.",
+   "videos": [
+    [
+     "show-zelda.mp4",
+     "Zelda, four finds of five seconds each: a green Link in the corner, a pink rabbit, a walk inside the wall…"
+    ],
+    [
+     "show-ff6.mp4",
+     "FF6, four finds: a battle that starts by itself, somebody else in Wedge's place…"
+    ]
+   ],
+   "shots": [
+    [
+     "show.png",
+     "The window, over the running game. This one is from the test run, right at the title screen"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **Explored**, **Watch the Show…**. Then lean back.\n\n- **G**: good find. **N**: not a find, and on to the next.\n- **Press a button on the pad and the game is yours**, still broken the way that find broke it. **Go On** carries on with the show.\n- **Keep as Recipe** if you want to play it yourself later.\n\nNothing kept or explored yet? Play for ten seconds and open it. It uses those seconds, and the first find comes after a minute or two.\n\n## Why\n\nThe explorer finds more than anybody looks at. It's a list you have to click through, one by one, so we have no ratings to learn from yet. Ratings are what would teach it what you two like. Now that's one key while you watch.\n\n## Good to know\n\n- With three or fewer left it looks for more by itself, using one processor core, for as long as the window is open. You can turn that off.\n- The films here were put together from finds the explorer had made earlier today.\n- I also closed a big hole on the Explored page, between the list and its pictures.",
+   "ask": "Should it also show finds from your other games, or only from the one you have open?",
+   "at": "21:48"
   }
  ]
 }

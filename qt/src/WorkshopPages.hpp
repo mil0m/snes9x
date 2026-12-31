@@ -21,6 +21,7 @@ class QTableWidgetItem;
 class ExploreCharts;
 class CauseRunner;
 class FindsWindow;
+class ShowWindow;
 class GifRunner;
 class MomentPictures;
 class ExploreRunner;
@@ -213,6 +214,8 @@ class ExploredPage : public QWidget
     ExploredPage(CorruptionControl &control, ExploreRunner &runner, QWidget *parent = nullptr);
     void refresh(const PanelStatus &status);
     void reload(); // the explorations, read from the library again
+    std::function<void(bool)> onPlay; // while the show is open the game plays, though its window is in front (#135)
+    ShowWindow *openShow();
     std::function<bool(const QString &title, const QString &question)> confirm;
 
   private:
@@ -230,6 +233,8 @@ class ExploredPage : public QWidget
     std::vector<corrupt::Library::ExplorationEntry> list;
     std::filesystem::path picked_dir; // the picked candidate: its exploration and its id
     uint32_t picked_id = 0;
+    ShowWindow *show_window = nullptr; // #135
+    QPushButton *show_button;
     QWidget *running_row;
     QLabel *running_label;
     QPushButton *stop_button;

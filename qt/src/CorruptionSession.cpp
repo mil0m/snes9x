@@ -2036,6 +2036,7 @@ CorruptionSession::Status CorruptionSession::status()
     s.keep_exact = keep_exact;
     s.finding = finder.started();
     s.find_left = finder.left();
+    s.takeovers = takeovers;
     s.moment_playing = player.playing() || play_pending.has_value();
     s.moment_at = player.frame() / 60.0;
     s.moment_seconds = (play_pending ? play_pending->frames.size() : player.frames()) / 60.0;
@@ -4955,6 +4956,7 @@ void CorruptionSession::beforeFrame()
         if (player.taken_over(access))
         {
             player.stop();
+            takeovers++;
             note("You took over: the game is yours from here");
         }
         else if (!player.before_frame(access, rom))

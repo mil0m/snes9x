@@ -890,6 +890,10 @@ TEST_CASE("Explored (#46): an exploration's candidates, best first, with their p
     auto strip = child<QLabel>(page, "candidate_strip");
     CHECK(strip->isVisibleTo(&page));
     CHECK(!strip->pixmap().isNull());
+    f.workshop.resize(1000, 720);
+    for (int i = 0; i < 5; i++) // the list fits itself to its new width, then the page around it
+        QApplication::processEvents();
+    CHECK(strip->y() - table->geometry().bottom() < 40); // right under the list: the room to spare is at the end
     CHECK(child<QLabel>(page, "candidate_details")->text().contains("plays back exactly"));
     CHECK(child<QPushButton>(page, "open_gallery")->isEnabled());
     // What it did (#80).

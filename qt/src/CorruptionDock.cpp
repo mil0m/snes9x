@@ -28,6 +28,7 @@
 #include "StandInWindow.hpp"
 #include "WhatIfWindow.hpp"
 #include "KnobsWindow.hpp"
+#include "ShowWindow.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "GifRunner.hpp"
@@ -398,7 +399,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
         // Keep Game on Top (UX-7): made while it is on, the Workshop is on top too.
         ui::keepOnTop(workshop, app.config->main_window_on_top);
         workshop->sharingPage()->libraryChanged = [this] { refreshRecipes(); };
-        workshop->castPage()->onPlay = workshop->momentsPage()->onPlay = [this](bool on) {
+        workshop->castPage()->onPlay = workshop->momentsPage()->onPlay = workshop->exploredPage()->onPlay = [this](bool on) {
             if (app.window)
                 app.window->runUnfocused(on);
         };
@@ -1864,6 +1865,26 @@ void CorruptionDock::tour(const QString &dir)
         shot(workshop, "17d-workshop-explored");
         auto &st = workshop->exploreRunner()->state();
         log(QString("explore done: %1 %2").arg(st.done, st.error));
+        workshop->exploredPage()->openShow(); // the show (#135), of what that found
+    });
+    auto show_said = [=, this](const char *when) {
+        auto w = workshop->exploredPage()->openShow();
+        auto text = [&](const char *name) { return w->findChild<QLabel *>(name)->text(); };
+        auto s = CorruptionSession::get().status();
+        log(QString("show, %1: %2; %3; playing %4, %5 of %6 s").arg(when, text("show_heading"), text("show_search")).arg(s.moment_playing)
+                .arg(s.moment_at, 0, 'f', 1).arg(s.moment_seconds, 0, 'f', 1));
+        shot(w, QString("17d2-show-%1").arg(when).toUtf8().constData());
+    };
+    steps->push_back([] {});
+    steps->push_back([=] { show_said("first"); });
+    steps->push_back([=, this] { workshop->exploredPage()->openShow()->findChild<QPushButton *>("show_next")->click(); });
+    steps->push_back([] {});
+    steps->push_back([=, this] {
+        show_said("next");
+        workshop->exploredPage()->openShow()->close();
+    });
+    steps->push_back([=, this] {
+        log(QString("show over: playing %1").arg(CorruptionSession::get().status().moment_playing));
         openWorkshop(WorkshopPage::Recipe);
         CorruptionSession::get().backToNormal();
     });

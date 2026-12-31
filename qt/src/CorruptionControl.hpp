@@ -132,6 +132,7 @@ struct PanelStatus
     std::string keep_news;     // what the last Keep did, in full
     bool keep_exact = false;   // ...and whether it plays back exactly
     bool moment_playing = false;
+    uint64_t takeovers = 0; // how often somebody took one over with the pad
     double moment_at = 0, moment_seconds = 0; // played so far, of
     std::string moment_name;
 

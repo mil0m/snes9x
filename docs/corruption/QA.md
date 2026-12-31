@@ -2014,3 +2014,19 @@ A game in English with people who talk (Lufia II, Zelda, FF6, Fire Emblem).
 3. Corruption off, close the game and open the ROM again.
    - [ ] It says it's BPS patched, and people talk nonsense from the start.
 4. Take the .bps file away again.
+
+## 134. The show (#135)
+1. A game with nothing kept and nothing explored. Play for ten seconds. Workshop, **Explored**, **Watch the Show…**.
+   - [ ] It says it kept the last seconds, and that it's looking. You can play on.
+   - [ ] Within two or three minutes the first find plays in the game by itself.
+2. Watch a few.
+   - [ ] One comes after the other without a click, and the game doesn't pause though the window is in front.
+   - [ ] Two of one kind seldom come in a row, unless there's nothing else.
+3. **Good Find** on one, **Not a Find** on another.
+   - [ ] The first plays on, the second goes to the next at once. The Explored page has both ratings.
+4. Press a button on the pad.
+   - [ ] The game is yours, still corrupted. **Go On** goes on with the show.
+5. **Previous**, **Again**, **Keep as Recipe**.
+   - [ ] They do what they say. The recipe is in the list, and Corrupt plays it.
+6. Close the window while one plays and the search runs.
+   - [ ] The game is yours, and the Explored page no longer says it's exploring.

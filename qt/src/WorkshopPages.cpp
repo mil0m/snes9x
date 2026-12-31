@@ -1,4 +1,5 @@
 #include "FindsWindow.hpp"
+#include "ShowWindow.hpp"
 #include "WorkshopPages.hpp"
 #include <QDragEnterEvent>
 #include <QMimeData>
@@ -102,6 +103,7 @@ void fitTable(QTableWidget *table)
     int height = table->horizontalHeader()->sizeHint().height() + 2 * table->frameWidth();
     for (int r = 0; r < table->rowCount(); r++)
         height += table->rowHeight(r);
+    table->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed); // or a layout keeps room for a taller one under it
     table->setFixedHeight(height);
 }
 
@@ -1229,7 +1231,7 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     message->setObjectName("moments_message");
     message->hide();
     layout->addWidget(message);
-    layout->addStretch(0);
+    layout->addStretch(1); // all the room to spare, or the table takes it and the pictures are far below
 
     confirm = [this](const QString &title, const QString &question) {
         return QMessageBox::question(this, title, question) == QMessageBox::Yes;
@@ -1651,6 +1653,16 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
                               "show how well the explorer judges."),
                            this));
 
+    show_button = button(tr("Watch the Show…"), this, "player-play");
+    show_button->setObjectName("watch_show");
+    show_button->setToolTip(tr("Sit back: the finds play in the game one after another, and more are looked for meanwhile. Say which are good as "
+                               "you watch. A button on the pad takes over."));
+    connect(show_button, &QPushButton::clicked, this, [this] { openShow(); });
+    auto show_row = new QHBoxLayout;
+    show_row->addWidget(show_button);
+    show_row->addStretch(1);
+    layout->addLayout(show_row);
+
     running_row = new QWidget(this);
     running_row->setObjectName("explore_running");
     auto rrow = new QHBoxLayout(running_row);
@@ -1782,7 +1794,7 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     layout->addWidget(charts_heading);
     charts = new ExploreCharts(this);
     layout->addWidget(charts);
-    layout->addStretch(0);
+    layout->addStretch(1); // all the room to spare, or the table takes it and the pictures are far below
 
     confirm = [this](const QString &title, const QString &question) {
         return QMessageBox::question(this, title, question) == QMessageBox::Yes;
@@ -1864,6 +1876,19 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     });
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, &ExploredPage::showSelected);
     reload();
+}
+
+ShowWindow *ExploredPage::openShow()
+{
+    if (!show_window)
+        show_window = new ShowWindow(control, runner, this);
+    show_window->onPlay = onPlay;
+    bool was_open = show_window->isVisible();
+    show_window->show();
+    show_window->raise();
+    if (!was_open)
+        show_window->begin();
+    return show_window;
 }
 
 const Library::ExplorationEntry *ExploredPage::exploration() const
@@ -2132,6 +2157,7 @@ void ExploredPage::refresh(const PanelStatus &status)
 {
     std::string game = status.game_loaded ? status.game.sha256 : std::string();
     shown_rom = status.game_loaded ? status.rom_file : decltype(status.rom_file)();
+    show_button->setEnabled(status.game_loaded);
     showRunning();
     more_button->setEnabled(selected() && !shown_rom.empty() && !runner.state().running);
     auto &s = runner.state();

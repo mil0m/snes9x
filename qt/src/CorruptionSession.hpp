@@ -625,6 +625,7 @@ class CorruptionSession
     bool probing = false; // the frame hook leaves the engine out: only the game plays
     bool stillScreenAnswers();
     void tryPending();
+    uint64_t takeovers = 0; // of a moment playing back, with the pad
     corrupt::MomentPlayer player;  // a kept moment playing back (#47)
     corrupt::MomentPlayer checker; // a kept moment checked unseen, as it's kept
     bool checking = false;         // the frame hook plays the checker's writes, nothing else

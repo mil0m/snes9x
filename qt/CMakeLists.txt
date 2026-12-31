@@ -200,6 +200,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/CastPage.cpp
     src/CastStage.cpp
     src/FindsWindow.cpp
+    src/ShowWindow.cpp
     src/EffectView.cpp
     src/WorkshopPages.cpp
     src/ExploreRunner.cpp

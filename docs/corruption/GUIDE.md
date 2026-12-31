@@ -317,6 +317,15 @@ over a bar or a dot for its numbers.
 Explorations live in the library (`explored/` in the game's folder), so a friend sharing it
 sees yours.
 
+**The show.** You needn't go through the list yourself. **Watch the Show…** on the Explored page
+plays the finds in the game one after another, the best first and never one kind twice in a row
+when there's another. Say **Good Find** (G) or **Not a Find** (N) as you watch: the first stays
+on, the second goes to the next at once and never comes back to you. When three or fewer are
+left, the explorer looks for more in one of your kept moments, for as long as the window is
+open. Nothing kept yet? Play for ten seconds and open it: those seconds are the first moment.
+Press a button on the pad and the game is yours, with what that find had done to it; **Go On**
+carries on.
+
 ## The words
 
 | Word | Means |
