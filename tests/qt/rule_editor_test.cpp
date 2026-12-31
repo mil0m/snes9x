@@ -848,11 +848,23 @@ TEST_CASE("work RAM by behaviour: ticks with how many there are in the place, ke
             QApplication::processEvents(); // it fits itself to what it shows
         e.grab().save(QDir(qEnvironmentVariable("CORRUPT_SHOTS_DIR")).filePath("rule-editor-behaviour.png"));
     }
+    // Or by what they do (#114).
+    auto showing = child<QCheckBox>(e, "showing");
+    CHECK(showing->text().contains("none known yet"));
+    std::vector<uint8_t> shows(0x20000, 0);
+    shows[0x100] = shows[0x120] = shows[0x3000] = 1;
+    e.setRamShowing(shows);
+    CHECK(showing->text() == "Only bytes that do something (2)");
+    CHECK_FALSE(e.rule().showing);
+    showing->setChecked(true);
+    CHECK(e.rule().showing);
+    CHECK(ok_enabled(e));
     RuleEditor again(e.rule(), sample_regions(), sizes);
     CHECK(as_json(again.rule()) == as_json(e.rule()));
     choose(e, "op", "fill"); // the whole area: nothing to pick among
     CHECK_FALSE(smooth->isVisible());
     CHECK(e.rule().behaviour == 0);
+    CHECK_FALSE(e.rule().showing);
     choose(e, "op", "random");
     CHECK(smooth->isVisible());
     choose(e, "target", "vram");

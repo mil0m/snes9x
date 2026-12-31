@@ -1,4 +1,5 @@
 #include "MemoryViewer.hpp"
+#include "EffectView.hpp"
 #include "AreasList.hpp"
 #include "UiKit.hpp"
 #include "corrupt/typed_place.h"
@@ -11,6 +12,7 @@
 
 #include <QAction>
 #include <QComboBox>
+#include <QDialog>
 #include <QKeySequence>
 #include <QDir>
 #include <QFileDialog>
@@ -147,6 +149,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     overlay_combo->addItem(tr("Functions: the game's functions, guarded ones stronger (ROM)"), QString("functions"));
     overlay_combo->addItem(tr("Scripts: the commands of the game's scripts, for script changes (ROM)"), QString("scripts"));
     overlay_combo->addItem(tr("States: what picks the routine the game runs, for state jumps (WRAM)"), QString("states"));
+    overlay_combo->addItem(tr("Effect: what changing a byte does (WRAM)"), QString("effect"));
     overlay_combo->addItem(tr("Plain"), QString("none"));
     ui::itemTips(overlay_combo, {
         tr("Bytes the game changes light up and fade: what's alive in this memory right now"),
@@ -164,6 +167,7 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         tr("The game's functions, as the tracer found them; guarded ones are stronger"),
         tr("The commands of the game's scripts, for script swaps and nudges"),
         tr("The bytes of work RAM that say what the game is doing now: its mode, an enemy's behaviour"),
+        tr("What you'd see or hear if a byte were changed, tried unseen: press What Does It Do? to find out"),
         tr("No colours: just the bytes") });
     goto_edit = new QLineEdit(this);
     goto_edit->setObjectName("goto");
@@ -450,6 +454,41 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     auto legend_row = new QHBoxLayout;
     legend_row->addWidget(legend_swatch, 0, Qt::AlignTop);
     legend_row->addWidget(legend_label, 1);
+    // What the bytes do (#114), with its colours.
+    bytes_button = new QPushButton(ui::icon("eye"), tr("What Does It Do?"), this);
+    bytes_button->setObjectName("find_bytes");
+    bytes_button->setAutoDefault(false);
+    bytes_button->setToolTip(tr("Changes each byte the game reads in the next seconds, unseen, and colours what became of the game. Of the selected "
+                                "bytes, or with less than two selected of all. All of work RAM takes some minutes; you play on "
+                                "meanwhile, and the colours fill in. Press again to stop."));
+    try_bytes_button = new QPushButton(tr("Show Me…"), this);
+    try_bytes_button->setObjectName("try_bytes");
+    try_bytes_button->setAutoDefault(false);
+    try_bytes_button->setToolTip(tr("Select one byte, or up to 16 that belong together, to see what changing them does"));
+    try_bytes_button->setEnabled(false);
+    legend_row->addWidget(bytes_button, 0, Qt::AlignTop);
+    legend_row->addWidget(try_bytes_button, 0, Qt::AlignTop);
+    connect(bytes_button, &QPushButton::clicked, this, [this] {
+        if (this->source.bytesFound().looking)
+        {
+            this->source.stopFindingBytes();
+            return updateBytes();
+        }
+        auto sel = pane()->selection();
+        bool some = sel && sel->second > sel->first;
+        uint32_t end = uint32_t(this->source.sizes()[size_t(Target::WRAM)]);
+        if (auto err = this->source.findBytes(some ? sel->first : 0, some ? sel->second : std::max(end, 1u) - 1); !err.empty())
+            say(tr("Can't find out: %1.").arg(QString::fromStdString(err)), true);
+        updateBytes();
+    });
+    connect(try_bytes_button, &QPushButton::clicked, this, [this] {
+        auto sel = pane()->selection();
+        if (!sel)
+            return;
+        if (auto err = this->source.tryBytes(sel->first, sel->second); !err.empty())
+            say(tr("Can't try it: %1.").arg(QString::fromStdString(err)), true);
+        updateBytes();
+    });
     layout->addLayout(legend_row);
     layout->addLayout(bottom);
 
@@ -803,6 +842,16 @@ void MemoryViewer::hovered(std::optional<uint32_t> offset)
         else if (at.site_tables)
             text += tr(" · jumps through a table of routines: %1 entries known (Jumps shows them)").arg(at.site_entries);
     }
+    if (*offset < snap.effects.size())
+        switch (auto &e = snap.effects[*offset]; e.does)
+        {
+        case ByteDoes::Unknown: break;
+        case ByteDoes::Nothing: text += tr(" · changed: nothing"); break;
+        case ByteDoes::Sound: text += tr(" · changed: sounds different"); break;
+        case ByteDoes::Shows: text += tr(" · changed: %1% of the picture differs").arg(std::max(1, e.apart * 100 / 255)); break;
+        case ByteDoes::Stops: text += tr(" · changed: the picture stands still"); break;
+        case ByteDoes::Crashes: text += tr(" · changed: crashes"); break;
+        }
     // What the game picks by it (work RAM only, #28).
     if (snap.target == Target::WRAM)
         for (auto &at : states_at(snap.state_variables, *offset))
@@ -964,6 +1013,7 @@ MemoryPane::Overlay MemoryViewer::overlayNamed(const QString &o)
            : o == "functions" ? MemoryPane::Overlay::Functions
            : o == "scripts" ? MemoryPane::Overlay::Scripts
            : o == "states"  ? MemoryPane::Overlay::States
+           : o == "effect"  ? MemoryPane::Overlay::Effect
            : o == "none"    ? MemoryPane::Overlay::None
                             : MemoryPane::Overlay::Activity;
 }
@@ -979,7 +1029,7 @@ void MemoryViewer::filterOverlays()
         QString o = overlay_combo->itemData(i).toString();
         bool rom_only = o == "code" || o == "data" || o == "dma" || o == "changes" || o == "jumps" || o == "live" ||
                         o == "functions" || o == "scripts";
-        bool wram_only = o == "reads" || o == "writes" || o == "states";
+        bool wram_only = o == "reads" || o == "writes" || o == "states" || o == "effect";
         bool fits = rom_only ? t == "rom" : !wram_only || t == "wram";
         if (view)
             view->setRowHidden(i, !fits);
@@ -1030,15 +1080,60 @@ void MemoryViewer::showLegend()
                                           "arguments lighter, other commands seen run in between")
                    : o == "states"   ? tr("state variables: bytes that pick which of its routines the game runs. Jump to "
                                           "another state changes these")
+                   : o == "effect"   ? tr("green: changing it shows, stronger when more of the picture differs; blue: only sounds; red: stops or "
+                                          "crashes the game. Tried unseen, where you were then")
                                      : tr("no colours: just the bytes");
     auto overlay = overlayNamed(o);
     QString base = mode() == "pixels" ? tr(" Under it, each dot's grey is the byte's value.")
                    : mode() == "tiles" ? tr(" Under it, the bytes drawn as the game's graphics.")
                                        : QString();
-    legend_swatch->setText(swatch(MemoryPane::overlayColor(overlay)));
+    legend_swatch->setText(o == "effect" ? swatch(MemoryPane::effectColor(ByteDoes::Shows)) + swatch(MemoryPane::effectColor(ByteDoes::Sound)) +
+                                               swatch(MemoryPane::effectColor(ByteDoes::Crashes))
+                                         : swatch(MemoryPane::overlayColor(overlay)));
     legend_swatch->setVisible(o != "none");
+    bytes_button->setVisible(o == "effect");
+    try_bytes_button->setVisible(o == "effect");
     legend_label->setText(text + "." + base);
     clear_hits_button->setVisible(o == "hits");
+}
+
+// The search's button says how far it is; what a search or a try ended with is said once.
+void MemoryViewer::updateBytes()
+{
+    if (overlay_combo->currentData() != "effect")
+        return;
+    auto s = source.bytesFound();
+    auto n = [](size_t v) { return QLocale().toString(qulonglong(v)); };
+    QString text = !s.looking ? tr("What Does It Do?") : s.of ? tr("Stop (%1 of %2)").arg(n(s.settled), n(s.of)) : tr("Stop");
+    if (bytes_button->text() != text)
+        bytes_button->setText(text);
+    auto sel = pane()->selection();
+    size_t many = sel ? sel->second - sel->first + 1 : 0;
+    try_bytes_button->setEnabled(many >= 1 && many <= 16 && !s.trying);
+    try_bytes_button->setToolTip(many >= 1 && many <= 16 ? tr("Changes the selected bytes once, unseen, and shows the game a moment later beside what it "
+                                                              "would have been")
+                                                         : tr("Select one byte, or up to 16 that belong together, to see what changing them does"));
+    if (s.looks != std::exchange(bytes_seen, s.looks) && !s.news.empty())
+        say(QString::fromStdString(s.news), true);
+    if (s.tried && s.tried != shown_try)
+    {
+        shown_try = s.tried;
+        if (!tried_window)
+        {
+            tried_window = new QDialog(this);
+            tried_window->setObjectName("tried_window");
+            auto box = new QVBoxLayout(tried_window);
+            tried_view = new EffectView("byte", tr("Changed"), tr("The same moment with the byte changed just before the game read it"), tried_window);
+            box->addWidget(tried_view);
+        }
+        auto hexa_of = [](uint32_t o) { return QString::fromStdString(hex_address(o, Target::WRAM)); };
+        QString place = s.tried_first == s.tried_last ? hexa_of(s.tried_first) : tr("%1 to %2").arg(hexa_of(s.tried_first), hexa_of(s.tried_last));
+        tried_window->setWindowTitle(tr("What %1 does").arg(place));
+        tried_view->setEffect(s.tried);
+        tried_window->adjustSize();
+        tried_window->show();
+        tried_window->raise();
+    }
 }
 
 void MemoryViewer::refresh()
@@ -1066,6 +1161,7 @@ void MemoryViewer::refreshView()
         tiles->setCgram(source.palette()); // live, so palette corruption shows at once
     refreshMap();
     refreshPaint();
+    updateBytes();
     if (pending_select && !snap.bytes.empty())
     {
         pane()->select(pending_select->first, pending_select->second);

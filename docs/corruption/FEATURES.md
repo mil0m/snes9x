@@ -390,6 +390,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Gotchas: a line can show something and go on, and still land where no code is; the instant revert puts it back at once (one in six, `CORRUPT_MIX_LANDS=1` with `--mix` counts). So `EffectProbe::take_derail` watches as it does, `FunctionEffect::lands` says so, and `LineMix` leaves them out.
 - Docs: `2026-12-30-spree-plan`; GUIDE "Changing how a function works"; QA 115.
 
+**What does the memory do? (#114)** - bytes of work RAM are changed ahead, unseen, just before the game reads them; the Memory page colours what became of the game, and a rule can pick only those that did something.
+- Code: `corrupt/byte_effects.{h,cpp}` (`ByteProbe`: sixteen at a time, by when they're first read, halved where something happens; `ByteEffect::worth_it`), on `EffectProbe` (`FunctionToTry::ram`, `first_read`, `try_next`). `Rule::showing` (`"showing": true`, wram only), `Engine::set_ram_showing`. Session `findBytes`, `tryBytes`, `bytesStep`; `qt/src/BytesState.hpp`. Memory page: *Colour by* Effect, buttons `find_bytes` and `try_bytes`; rule editor `showing`.
+- Tests: `tests/corrupt/byte_effects_test.cpp`; `guard_integration_test.cpp` (the text box ROM); `memory_viewer_test.cpp`, `rule_editor_test.cpp`; the tour's `17w` to `17w3`.
+- Measure: `corrupt-smoke <rom> <recipe> <tried one at a time> <warmup> --bytes [runs] [bytes at a time]` (`CORRUPT_BYTES_FILM=<dir>` keeps the pictures of clean, any byte and those that did something; `CORRUPT_BYTES_EVERY` frames between pokes).
+- Docs: `2026-12-31-spree-plan`; GUIDE "What does each byte do?" and "Picking bytes by what the game does with them"; QA 121.
+- Gotchas: answers are for that place in the game, kept until another game is loaded and never shared. A byte the game writes before it reads does nothing, so most of a memory stays uncoloured. With `showing` and nothing known yet, the rule does nothing until the first answers come.
+
 **Slow Rot (#113)** - Surprise Me that goes on: one more line every so often, tried on top of those before; with ten in, the oldest is mended for each new one.
 - Code: `corrupt/rot.h` (`Rot`: the time and the lines), `LineMixConfig::most` and `gentle_only`. Session `rot`, `mendRot`, `rotStep`, `putBack`; it finds a line through `surpriseStep`. The menu button on the Functions page (`addRotMenu`).
 - Tests: `tests/corrupt/rot_test.cpp`, `line_mix_test.cpp`; `functions_page_test.cpp` ("Slow Rot"); the tour's `17v2` and `17v3`.

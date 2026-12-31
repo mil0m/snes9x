@@ -47,6 +47,7 @@ class SnesCoreAccess : public CoreAccess
     void begin_unseen() override;
     void run_unseen_frame(bool draw = false) override;
     void end_unseen() override;
+    bool count_ram_reads(std::span<uint32_t> counts) override;
     bool watch_rom_use(std::span<uint8_t> marks) override; // with the tracer's own wrappers, which stop recording meanwhile
     std::vector<Note> notes_waiting() override;
     void set_notes_waiting(std::vector<Note> notes) override;

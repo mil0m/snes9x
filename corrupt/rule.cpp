@@ -384,6 +384,13 @@ std::optional<std::string> validate_rule(const Rule &rule, const MemoryAccess &m
         if (is_area_op(rule.op.type) || is_state_op(rule.op.type))
             return std::string("behaviour doesn't go with ") + op_name(rule.op.type);
     }
+    if (rule.showing)
+    {
+        if (rule.range.target != Target::WRAM)
+            return "showing works on the wram target only";
+        if (is_area_op(rule.op.type) || is_state_op(rule.op.type))
+            return std::string("showing doesn't go with ") + op_name(rule.op.type);
+    }
     if (auto err = validate_trigger(rule.when))
         return "when: " + *err;
     if (rule.op.type == OpType::Echo && rule.when.type == TriggerType::AtLoad)

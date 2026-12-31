@@ -187,7 +187,8 @@ the rule fires; left out: as the recipe says), and for `rom` rules, aiming by th
 `arith`, `logic`, `shift`, `compare`, `load`, `store`, `transfer`, `branch`, `jump`,
 `return`, `stack`, `flags`, `width`, `block`, `misc`). For `wram` rules, `behaviour` (#96): a
 list of `still`, `flag`, `counter`, `smooth`, `jumpy`; the rule picks only bytes the game was
-seen treating so in the last 5 to 10 seconds. Not with the whole-area ops or `state_jump`.
+seen treating so in the last 5 to 10 seconds. Not with the whole-area ops or `state_jump`. Also for `wram` rules,
+`showing` (#114): `true` picks only bytes that did something when the app changed them, unseen, and let the game go on.
 
 **Strength map, per rule, optional** (UX-19): `strength_map`, a list of inputs that move the
 rule's `intensity` while corrupting, each `{"input": ..., "change": ..., "value": ...}`.

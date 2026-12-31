@@ -164,3 +164,40 @@ Surprise Me and Slow Rot leave such lines out unless the instant revert is off. 
   where the camera ends up elsewhere.
 - About 1 s to find a line. Where little runs, often none: 27 of 40 times on FE4's map.
 - Landings: 289 of the 1634 lines that show something and go on. Watching for them changes no other answer.
+
+## #114 What does the memory do?
+
+A rule on all of work RAM almost never does anything: most of its 131,072 bytes are unused, or written before they
+are read. #96 watches how bytes move; that says little about what happens when one is changed. So ask the game,
+as #106 does for functions.
+
+- **One byte gets another value just before the game reads it, once,** and the next 2.5 s are played unseen against
+  nothing changed. Only bytes that are read in that time: 3000 to 6600 in the games measured.
+- **Sixteen at a time**, those first read at about the same time; only where something happened are they halved, down
+  to one. Nine in ten do nothing.
+- **A colour on the Memory page**, *Effect*: what shows, what is heard, what stops or crashes the game. It
+  fills in while you play on. A byte you select can be tried by itself, with the two pictures.
+- **A rule can pick only bytes that did something and let the game go on** (`"showing": true`), like Function
+  roulette's *that show*. Nothing known yet: it is found out first.
+- Not kept in the library: what a byte does belongs to a place in the game.
+
+First measurement (300 bytes a game, six games, one byte poked every quarter of a second for 5 s, 72 runs an arm): any byte 0
+runs clearly different; bytes the game reads 10; the smooth and jumpy ones (#96) 20; those that did something 38, with 58 still moving.
+
+### How it went
+
+- **In the app** a stretch of 8 KB (about 1600 bytes that are read) takes 66 to 81 s while you play, all of work RAM a few
+  minutes. 194 to 255 of those bytes were worth picking.
+- **The whole search** on six games: 2836 to 6632 bytes read in 2.5 s, 1200 to 1900 tries, 60 to 94 s with nothing else going on.
+  FE4 took 4531 tries and 259 s.
+- **Against one byte at a time**, 1500 bytes: 16 missed, none wrongly added; FE4 98 of 100 the same. A byte is missed when
+  another in its sixteen hides it, such as one that crashes the game first and is found instead.
+- **What it's worth**: poked every quarter of a second for 5 s, 60 runs on five games. Clearly different: 39 for bytes that did
+  something, 17 for the smooth and jumpy ones, 10 for any the game reads, 0 for any byte. FE4: 3 of 12 against 3. There a map waits for you,
+  and little of what it reads gets drawn.
+- **Built and taken out**: when the left half of a sixteen does nothing, taking for granted that the right half did it. Two
+  bytes can do something only together, so it gave 11 and 12 wrong answers on two games, and saved no tries.
+- **It crashed the emulator.** On Zelda one byte turned on mode 7, mosaic and double width at once, and the core drew each
+  block's rows twice as far down as it should, past the end of the picture buffer (`DrawTileMosaic` in `tileimpl.h`: a
+  double width pixel doubles its column, and the row was part of the column). Any corruption could do that, before this too. Fixed, with
+  a test that compares the picture with the ordinary width one.

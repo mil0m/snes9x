@@ -606,7 +606,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
     size_t errors_before = ctx.errors.size();
     check_keys(ctx, r, path, { "name", "target", "range", "rect", "shape", "only_bits", "area", "op", "when", "count", "pick", "enabled", "intensity",
                                "strength_map", "strength_reset", "avoid_hot", "test_first", "salt", "role", "classes", "except", "within", "risk",
-                               "behaviour" });
+                               "behaviour", "showing" });
 
     Rule rule;
     rule.name = r.contains("name") && r["name"].is_string() ? r["name"].get<std::string>() : "rule " + std::to_string(index + 1);
@@ -705,6 +705,14 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
             }
         if (!fine)
             ctx.fail(path + ".behaviour", "expected a list of still, flag, counter, smooth, jumpy");
+    }
+
+    if (r.contains("showing"))
+    {
+        if (r["showing"].is_boolean())
+            rule.showing = r["showing"].get<bool>();
+        else
+            ctx.fail(path + ".showing", "expected true or false");
     }
 
     if (r.contains("role"))
@@ -1936,6 +1944,8 @@ std::string write_recipe(const Recipe &recipe)
                     names.push_back(ram_kind_name(RamKind(i)));
             j["behaviour"] = names;
         }
+        if (r.showing)
+            j["showing"] = true;
         if (r.aim.role != Role::Any)
             j["role"] = role_name(r.aim.role);
         if (r.aim.in_busy_functions)

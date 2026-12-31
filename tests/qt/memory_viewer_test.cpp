@@ -12,6 +12,8 @@
 #include <QAction>
 #include <QApplication>
 #include <QComboBox>
+#include <QLocale>
+#include <QDialog>
 #include <QDir>
 #include <QLabel>
 #include <QLineEdit>
@@ -71,6 +73,7 @@ struct FakeSource : MemorySource
             s.reads[0x2000] = 3.0f;
             s.writes[0x2000] = 0.5f;
             s.reads[0x2001] = 1234.0f;
+            s.effects = effects;
         }
         if (s.target == Target::ROM)
         {
@@ -107,6 +110,24 @@ struct FakeSource : MemorySource
         }
         return s;
     }
+    BytesState bytes_now; // #114
+    std::vector<ByteEffect> effects;
+    std::vector<std::pair<uint32_t, uint32_t>> bytes_asked, bytes_tried;
+    std::string findBytes(uint32_t first, uint32_t last) override
+    {
+        bytes_asked.push_back({ first, last });
+        bytes_now.looking = true;
+        bytes_now.settled = bytes_now.of = 0;
+        return {};
+    }
+    void stopFindingBytes() override { bytes_now.looking = false, bytes_now.looks++; }
+    std::string tryBytes(uint32_t first, uint32_t last) override
+    {
+        bytes_tried.push_back({ first, last });
+        bytes_now.trying = true;
+        return {};
+    }
+    BytesState bytesFound() override { return bytes_now; }
     std::vector<CopyRun> findCopies(Target of) override
     {
         copies_asked.push_back(of);
@@ -1340,6 +1361,81 @@ TEST_SUITE("the memory map")
         CHECK(child<QPushButton>(v, "clear_hits")->isVisible());
     }
 
+    TEST_CASE("what the bytes do: found, coloured, said, and shown for a few (#114)")
+    {
+        FakeSource src;
+        src.effects.assign(0x20000, {});
+        src.effects[0x100] = { ByteDoes::Shows, 25 };
+        src.effects[0x101] = { ByteDoes::Sound, 0 };
+        src.effects[0x102] = { ByteDoes::Crashes, 0 };
+        src.effects[0x103] = { ByteDoes::Nothing, 0 };
+        MemoryViewer v(src);
+        v.resize(1000, 800);
+        v.show();
+        choose(v, "target", "wram");
+        auto find = child<QPushButton>(v, "find_bytes"), show = child<QPushButton>(v, "try_bytes");
+        CHECK_FALSE(find->isVisible());
+        choose(v, "overlay", "effect");
+        CHECK(find->isVisible());
+        find->click();
+        REQUIRE(src.bytes_asked.size() == 1);
+        CHECK(src.bytes_asked[0] == std::pair<uint32_t, uint32_t>{ 0, 0x1FFFF });
+        src.bytes_now.settled = 1200, src.bytes_now.of = 5282;
+        v.refresh();
+        CHECK(find->text() == QString("Stop (%1 of %2)").arg(QLocale().toString(1200), QLocale().toString(5282)));
+        find->click();
+        CHECK_FALSE(src.bytes_now.looking);
+        CHECK(find->text() == "What Does It Do?");
+        // The selected ones.
+        CHECK_FALSE(show->isEnabled());
+        v.showRange(Target::WRAM, 0x100, 0x10F);
+        v.refresh();
+        find->click();
+        CHECK(src.bytes_asked.back() == std::pair<uint32_t, uint32_t>{ 0x100, 0x10F });
+        CHECK(show->isEnabled());
+        show->click();
+        CHECK(src.bytes_tried == std::vector<std::pair<uint32_t, uint32_t>>{ { 0x100, 0x10F } });
+        CHECK_FALSE(show->isEnabled());
+        auto found = std::make_shared<FunctionEffect>();
+        found->kind = FunctionEffect::Shows;
+        found->apart = 0.1;
+        found->with = found->without = { 64, 64, std::vector<uint8_t>(64 * 64 * 3, 90) };
+        std::fill_n(found->with.rgb.begin(), 3000, uint8_t(255));
+        src.bytes_now = { .looks = 3, .tried = found, .tried_first = 0x100, .tried_last = 0x10F };
+        v.refresh();
+        auto window = child<QDialog>(v, "tried_window");
+        CHECK(window->isVisible());
+        CHECK(window->windowTitle().contains("0x00100 to 0x0010F"));
+        CHECK(ui::audit(window).isEmpty());
+        window->close();
+        v.refresh();
+        CHECK_FALSE(window->isVisible()); // once
+        v.showRange(Target::WRAM, 0x200, 0x2FF);
+        v.refresh();
+        CHECK_FALSE(show->isEnabled());
+        CHECK(show->toolTip().contains("up to 16"));
+        CHECK(ui::audit(&v).isEmpty());
+        // Three colours.
+        MemorySnapshot snap;
+        snap.effects = src.effects;
+        struct Pane : MemoryPane
+        {
+            using MemoryPane::overlayColorAt;
+            using MemoryPane::overlayLevel;
+            using MemoryPane::OverlayScale;
+        };
+        auto colour = [&](size_t o) { return Pane::overlayColorAt(snap, MemoryPane::Overlay::Effect, o); };
+        auto level = [&](size_t o) { return Pane::overlayLevel(snap, MemoryPane::Overlay::Effect, o, Pane::OverlayScale{}); };
+        CHECK(colour(0x100) != colour(0x101));
+        CHECK(colour(0x100) != colour(0x102));
+        CHECK(level(0x100) > 0.6f);
+        CHECK(level(0x103) > 0.0f);
+        CHECK(level(0x103) < 0.1f);
+        CHECK(level(0x104) == 0.0f);
+        if (qEnvironmentVariableIsSet("CORRUPT_SHOTS_DIR"))
+            v.grab().save(QDir(qEnvironmentVariable("CORRUPT_SHOTS_DIR")).filePath("memory-effect.png"));
+    }
+
     TEST_CASE("the keyboard can't step onto a highlight the memory doesn't have (UX-10)")
     {
         FakeSource src;
@@ -1362,7 +1458,7 @@ TEST_SUITE("the memory map")
         };
         choose(v, "target", "wram");
         choose(v, "overlay", "activity");
-        CHECK(walk(Qt::Key_Down) == QStringList{ "activity", "hits", "danger", "crashes", "reads", "writes", "states", "none" });
+        CHECK(walk(Qt::Key_Down) == QStringList{ "activity", "hits", "danger", "crashes", "reads", "writes", "states", "effect", "none" });
         CHECK_FALSE(item("code")->isEnabled());
         CHECK(item("code")->toolTip().contains("only the rom"));
         CHECK(item("code")->toolTip().contains("instructions")); // and still what it is

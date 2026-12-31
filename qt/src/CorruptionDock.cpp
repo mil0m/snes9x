@@ -102,6 +102,11 @@ struct SessionMemorySource : MemorySource
     std::array<size_t, kTargetCount> sizes() override { return s.status().sizes; }
     Regions regions() override { return s.regions(); }
     std::vector<uint8_t> ramKinds() override { return s.ramKinds(); }
+    std::vector<uint8_t> ramShowing() override { return s.ramShowing(); }
+    std::string findBytes(uint32_t first, uint32_t last) override { return s.findBytes(first, last); }
+    void stopFindingBytes() override { s.stopFindingBytes(); }
+    std::string tryBytes(uint32_t first, uint32_t last) override { return s.tryBytes(first, last); }
+    BytesState bytesFound() override { return s.bytesFound(); }
     MemoryTriggers triggers() override { return s.triggers(); }
     std::vector<std::string> scriptTriggers() override { return s.status().script_triggers; }
     std::vector<std::pair<uint32_t, std::string>> scriptChoices() override { return s.status().script_choices; }
@@ -1375,6 +1380,60 @@ void CorruptionDock::tour(const QString &dir)
     steps->push_back([=, this] {
         auto s = CorruptionSession::get().surprised();
         log(QString("slow rot, back to normal: every %1 s, %2").arg(s.rot).arg(qs(s.news)));
+    });
+    // What the bytes do (#114): the first 8 KB, then one of those that show.
+    auto bytes_looks = std::make_shared<int>(0);
+    steps->push_back([=, this] {
+        openWorkshop(WorkshopPage::Memory);
+        auto viewer = workshop->memoryPage();
+        viewer->showRange(Target::WRAM, 0, 0x1FFF, "effect");
+        log(QString("bytes: start %1").arg(qs(CorruptionSession::get().findBytes(0, 0x1FFF))));
+        looking_since->start();
+    });
+    auto until_bytes = std::make_shared<std::function<void()>>();
+    *until_bytes = [=, this] {
+        auto s = CorruptionSession::get().bytesFound();
+        if (++*bytes_looks == 12)
+        {
+            workshop->memoryPage()->refresh();
+            shot(workshop, "17w-workshop-memory-effect-looking");
+        }
+        if (s.looking && *bytes_looks < 160)
+            steps->insert(steps->begin(), *until_bytes);
+    };
+    steps->push_back(*until_bytes);
+    steps->push_back([=, this] {
+        auto &session = CorruptionSession::get();
+        auto s = session.bytesFound();
+        auto shows = session.ramShowing();
+        log(QString("bytes: %1 of %2 after %3 s, %4 may be picked, %5").arg(s.settled).arg(s.of).arg(looking_since->elapsed() / 1000)
+                .arg(std::count(shows.begin(), shows.end(), 1)).arg(qs(s.news)));
+        auto viewer = workshop->memoryPage();
+        viewer->showRange(Target::WRAM, 0, 0, "effect");
+        for (int i = 0; i < 2; i++)
+            if (auto in = viewer->findChild<QPushButton *>("zoom_in"))
+                in->click();
+        viewer->refresh();
+        shot(workshop, "17w2-workshop-memory-effect");
+        auto one = std::find(shows.begin(), shows.end(), 1);
+        if (one == shows.end())
+            return;
+        auto at = uint32_t(one - shows.begin());
+        viewer->showRange(Target::WRAM, at, at, "effect");
+        log(QString("bytes: try $%1 %2").arg(at, 0, 16).arg(qs(session.tryBytes(at, at))));
+    });
+    steps->push_back([] {});
+    steps->push_back([=, this] {
+        auto viewer = workshop->memoryPage();
+        viewer->refresh();
+        if (auto w = viewer->findChild<QDialog *>("tried_window"); w && w->isVisible())
+        {
+            shot(w, "17w3-byte-shown");
+            w->close();
+        }
+        else
+            log("bytes: nothing shown yet");
+        openWorkshop(WorkshopPage::Functions);
     });
     part(2);
     steps->push_back([=, this] {

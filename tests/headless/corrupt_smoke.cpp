@@ -79,6 +79,7 @@
 #include "corrupt/code_map.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
+#include "corrupt/byte_effects.h"
 #include "corrupt/calls.h"
 #include "corrupt/function_guard.h"
 #include "corrupt/function_change.h"
@@ -5396,6 +5397,241 @@ int run_mix(int frames, int seeds, int many)
     return 0;
 }
 
+// What do the bytes do (#114)? One byte of work RAM the game is about to read gets another value, once, and the
+// next 2.5 s are played against nothing changed: like What Do They Do? for functions. Then whether that is worth
+// aiming by: some bytes poked every quarter of a second while somebody plays on from here, and from 30 s later:
+// those that did something and went on (good), any the game read (read), those #96 calls smooth or jumpy
+// (moving), any (any).
+int run_bytes(int most, int runs, int each)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    RamBehaviour behaviour;
+    PseudoPlayer walk(100);
+    std::span<uint8_t> ram(Memory.RAM, sizeof(Memory.RAM));
+    auto play_on = [&](int n, bool in_menus) {
+        for (int i = 0; i < n; i++)
+        {
+            walk.menus = in_menus && i < int(n * menus);
+            access.set_pads(walk.next());
+            behaviour.look(ram);
+            behaviour.wrote(ram);
+            headless::run_frames(1);
+        }
+    };
+    play_on(lead, true);
+    auto here = headless::save_state();
+    constexpr int kWindow = 150, kLook = 10;
+    // The run with nothing changed: a state, the picture and the bytes read by then, every ten frames.
+    std::vector<std::vector<uint8_t>> stops;
+    std::vector<Picture> plain;
+    std::vector<uint32_t> reads(ram.size(), 0);
+    std::vector<int> first(ram.size(), -1);
+    access.begin_unseen();
+    for (int f = 0; f < kWindow; f++)
+    {
+        if (f % kLook == 0)
+            stops.push_back(headless::save_state());
+        S9xWramReads = reads.data();
+        access.set_pads(effect_buttons(uint32_t(f)));
+        access.run_unseen_frame(f % kLook == kLook - 1);
+        S9xWramReads = nullptr;
+        if (f % kLook != kLook - 1)
+            continue;
+        access.picture(plain.emplace_back(), false);
+        for (size_t o = 0; o < reads.size(); o++)
+            if (reads[o] && first[o] < 0)
+                first[o] = f / kLook;
+    }
+    std::vector<uint32_t> read;
+    for (uint32_t o = 0; o < ram.size(); o++)
+        if (first[o] >= 0)
+            read.push_back(o);
+    Rng rng(7);
+    auto tries = read;
+    for (size_t i = tries.size(); i > 1; i--)
+        std::swap(tries[i - 1], tries[size_t(rng.range(0, int64_t(i) - 1))]);
+    tries.resize(std::min(tries.size(), size_t(most)));
+    std::map<std::string, int> kinds;
+    std::vector<uint32_t> good, bad;
+    auto began = std::chrono::steady_clock::now();
+    int played = 0;
+    for (uint32_t o : tries)
+    {
+        headless::load_state(stops[size_t(first[o])]);
+        uint32_t reboots = access.sample().reboots;
+        ram[o] ^= byte_flip(o);
+        double apart = 0;
+        bool dead = false;
+        std::vector<uint64_t> looks;
+        for (int f = first[o] * kLook; f < kWindow && !dead; f++, played++)
+        {
+            bool look = f % kLook == kLook - 1;
+            access.set_pads(effect_buttons(uint32_t(f)));
+            access.run_unseen_frame(look);
+            auto s = access.sample();
+            dead = s.cpu_halted || s.emulation_stopped || s.reboots != reboots;
+            if (!look || dead)
+                continue;
+            looks.push_back(s.picture_hash);
+            Picture p;
+            access.picture(p, false);
+            apart = std::max(apart, differing_share(p, plain[size_t(f / kLook)]));
+        }
+        bool still = looks.size() >= 4 && std::all_of(looks.end() - 4, looks.end(), [&](uint64_t h) { return h == looks.back(); });
+        std::string kind = dead ? "crashes" : still && apart > 0 ? "stands still" : apart > 0.5 ? "covers" : apart > 0.0005 ? "shows" : "nothing";
+        kinds[kind]++;
+        if (kind == "shows")
+            good.push_back(o);
+        else if (kind != "nothing")
+            bad.push_back(o);
+    }
+    access.end_unseen();
+    double took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+    // As the app does it: many at a time. The same answers?
+    headless::load_state(here);
+    ByteProbe probe;
+    probe.together = size_t(getenv("CORRUPT_BYTES_TOGETHER") ? atoi(getenv("CORRUPT_BYTES_TOGETHER")) : 16);
+    std::vector<ByteEffect> effects;
+    auto began_all = std::chrono::steady_clock::now();
+    if (!probe.start(access, ram, { Memory.ROM, Memory.CalculatedSize }, 0, uint32_t(ram.size() - 1)))
+        return 1;
+    while (!probe.step(access, { Memory.ROM, Memory.CalculatedSize }, {}, 1000, effects))
+        ;
+    double all_took = std::chrono::duration<double>(std::chrono::steady_clock::now() - began_all).count();
+    std::map<ByteDoes, int> does;
+    size_t worth = 0;
+    for (auto &e : effects)
+        does[e.does]++, worth += e.worth_it();
+    printf("bytes    all %zu of %zu in %.1f s, %zu tries: %d nothing, %d sound, %d show, %d stop, %d crash; %zu worth it\n", probe.settled(), probe.of(), all_took, probe.tries(),
+           does[ByteDoes::Nothing], does[ByteDoes::Sound], does[ByteDoes::Shows], does[ByteDoes::Stops], does[ByteDoes::Crashes], worth);
+    int same = 0, missed = 0, extra = 0;
+    std::set<uint32_t> something(good.begin(), good.end());
+    something.insert(bad.begin(), bad.end());
+    for (uint32_t o : tries)
+    {
+        bool a = something.count(o) != 0, b = effects[o].does > ByteDoes::Sound;
+        same += a == b, missed += a && !b, extra += b && !a;
+    }
+    printf("bytes    against one at a time: %d the same, %d only alone, %d only in the search\n", same, missed, extra);
+    good.clear();
+    for (uint32_t o = 0; o < effects.size(); o++)
+        if (effects[o].worth_it())
+            good.push_back(o);
+    printf("bytes    %zu read in 2.5 s; %zu tried in %.1f s, %.0f frames each:", read.size(), tries.size(), took, double(played) / double(tries.size()));
+    for (auto &[k, n] : kinds)
+        printf(" %d %s", n, k.c_str());
+    printf("\n");
+    std::vector<uint32_t> moving;
+    auto of_kind = behaviour.kinds();
+    for (uint32_t o = 0; o < of_kind.size(); o++)
+        if (auto k = RamKind(of_kind[o]); k == RamKind::Smooth || k == RamKind::Jumpy)
+            moving.push_back(o);
+    // CORRUPT_BYTES_FILM=<dir>: 8 s from here as pictures, a run for each seed: clean, any byte poked, those that did something.
+    if (const char *film = getenv("CORRUPT_BYTES_FILM"))
+    {
+        int every = getenv("CORRUPT_BYTES_EVERY") ? atoi(getenv("CORRUPT_BYTES_EVERY")) : 30;
+        for (int run = 0; run < 3 * runs; run++)
+        {
+            int arm = run % 3, seed = run / 3 + 1;
+            if (arm == 2 && good.empty())
+                continue;
+            headless::load_state(here);
+            PseudoPlayer p(uint64_t(4000 + seed));
+            p.menus = false;
+            Rng dice(uint64_t(seed) * 31 + 1);
+            for (int i = 0; i < 480; i++)
+            {
+                if (arm && i >= 60 && i % every == 0)
+                    for (int k = 0; k < each; k++)
+                    {
+                        uint32_t o = arm == 1 ? uint32_t(dice.range(0, int64_t(ram.size()) - 1)) : good[size_t(dice.range(0, int64_t(good.size()) - 1))];
+                        ram[o] ^= uint8_t(dice.range(1, 255));
+                    }
+                access.set_pads(p.next());
+                headless::run_frames(1);
+                char name[40];
+                snprintf(name, sizeof name, "/%d-%s/%04d.png", seed, arm == 0 ? "clean" : arm == 1 ? "any" : "good", i + 1);
+                Picture pic;
+                access.picture(pic, false);
+                headless::write_png(film + std::string(name), pic);
+            }
+        }
+        return 0;
+    }
+    // How they hold up: here, and 30 s on.
+    headless::load_state(here);
+    play_on(1800, false);
+    auto later = headless::save_state();
+    const char *names[] = { "good", "read", "moving", "any" };
+    for (int place = 0; place < 2; place++)
+    {
+        int alive[4] = {}, seen[4] = {}, both[4] = {}, clean = 0;
+        double sum[4] = {};
+        for (int seed = 1; seed <= runs; seed++)
+        {
+            std::vector<Pads> pads;
+            PseudoPlayer p(uint64_t(4000 + seed));
+            p.menus = false;
+            for (int i = 0; i < 600; i++)
+                pads.push_back(p.next());
+            std::vector<Picture> normal;
+            for (int arm = -1; arm < 4; arm++)
+            {
+                headless::load_state(place ? later : here);
+                Rng dice(uint64_t(seed) * 31 + uint64_t(arm + 1));
+                const auto *from = arm == 0 ? &good : arm == 1 ? &read : &moving;
+                if (arm >= 0 && arm < 3 && from->empty())
+                    continue;
+                uint32_t reboots = access.sample().reboots;
+                uint64_t picture = 0;
+                int late = 0;
+                double apart = 0;
+                size_t look = 0;
+                for (int i = 0; i < 600; i++)
+                {
+                    if (arm >= 0 && i % 15 == 0 && i < 300)
+                        for (int k = 0; k < each; k++)
+                        {
+                            uint32_t o = arm == 3 ? uint32_t(dice.range(0, int64_t(ram.size()) - 1)) : (*from)[size_t(dice.range(0, int64_t(from->size()) - 1))];
+                            ram[o] ^= uint8_t(dice.range(1, 255));
+                        }
+                    access.set_pads(pads[size_t(i)]);
+                    headless::run_frames(1);
+                    auto s = access.sample();
+                    if (s.picture_valid)
+                    {
+                        late += i >= 300 && s.picture_hash != picture;
+                        picture = s.picture_hash;
+                    }
+                    if (i % 10 != 9)
+                        continue;
+                    Picture pic;
+                    access.picture(pic, false);
+                    if (arm < 0)
+                        normal.push_back(std::move(pic));
+                    else
+                        apart += differing_share(pic, normal[look++]) / 60;
+                }
+                auto end = access.sample();
+                bool ok = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots && late >= 3;
+                if (arm < 0)
+                {
+                    clean += ok;
+                    continue;
+                }
+                alive[arm] += ok, seen[arm] += apart > 0.02, both[arm] += ok && apart > 0.02;
+                sum[arm] += ok ? apart : 0;
+            }
+        }
+        printf("bytes    %s, clean %d of %d moving;", place ? "30 s later" : "from here ", clean, runs);
+        for (int arm = 0; arm < 4; arm++)
+            printf("  %s %d moving, %d and different (%.0f%%)", names[arm], alive[arm], both[arm], 100 * sum[arm] / std::max(1, alive[arm]));
+        printf("\n");
+    }
+    return 0;
+}
+
 // Slow Rot (#113): one more line changed every `gap` frames, the old ones staying, unguarded, while somebody
 // plays. How many of the runs still move after each, and how far the picture is from the clean game's:
 // each line found as the app does it, on top of those before (rot); any line of the functions that show
@@ -7317,6 +7553,8 @@ int main(int argc, char **argv)
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
     if (argc > 5 && std::string(argv[5]) == "--writers")
         return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
+    if (argc > 5 && std::string(argv[5]) == "--bytes")
+        return run_bytes(frames, argc > 6 ? atoi(argv[6]) : 8, argc > 7 ? atoi(argv[7]) : 1);
     if (argc > 5 && std::string(argv[5]) == "--rot")
         return run_rot(frames, argc > 6 ? atoi(argv[6]) : 12, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--mix")

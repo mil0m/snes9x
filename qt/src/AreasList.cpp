@@ -281,6 +281,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
             states.push_back({ site, qs(name) });
         editor.setStateJumps(states);
         editor.setRamKinds(this->source.ramKinds());
+        editor.setRamShowing(this->source.ramShowing());
         if (op)
             editor.setOp(*op);
         editor.setCompact(compact);

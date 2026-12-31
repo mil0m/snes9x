@@ -75,6 +75,8 @@ class RuleEditor : public QDialog
     void setStateJumps(const std::vector<std::pair<uint32_t, QString>> &jumps);
     // What the game does with each byte of work RAM (#96), a RamKind each; empty: not known yet.
     void setRamKinds(std::vector<uint8_t> kinds);
+    // Which bytes do something when they're changed (#114), 1 each; empty: none known yet.
+    void setRamShowing(std::vector<uint8_t> showing);
 
     // The recipe's own areas (UX-14), offered under Where beside the game's named areas. A
     // rule on one is where the area is, and moves when it does.
@@ -226,7 +228,8 @@ class RuleEditor : public QDialog
     QWidget *ram_box; // the aim for work RAM (#96)
     std::vector<std::pair<corrupt::RamKind, QCheckBox *>> kind_checks;
     QLabel *kinds_none;
-    std::vector<uint8_t> ram_kinds;
+    std::vector<uint8_t> ram_kinds, ram_showing;
+    QCheckBox *showing_check;
     void countKinds(const corrupt::Region &place);
     class QFormLayout *where_form;
     class QFormLayout *how_form = nullptr;

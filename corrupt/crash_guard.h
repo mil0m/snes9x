@@ -46,6 +46,9 @@ struct CoreAccess
     // gets its byte there set. Empty: back to how it was. False: this game's ROM is also read by a chip that
     // can't be watched, or this core can't tell; nothing is marked then.
     virtual bool watch_rom_use(std::span<uint8_t> /*marks*/) { return false; }
+    // While `counts` (one per byte of work RAM) isn't empty, each read of a byte by the game or DMA counts there.
+    // Only during unseen frames, and until they end. False: this core can't tell.
+    virtual bool count_ram_reads(std::span<uint32_t> /*counts*/) { return false; }
     // The notes started since the engine last took them (#99): of the frames nobody sees between
     // begin and end. No state holds them, so a test spread over frames carries its own.
     virtual std::vector<Note> notes_waiting() { return {}; }

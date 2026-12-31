@@ -1252,6 +1252,12 @@ void RuleEditor::buildForm()
     kind(RamKind::Smooth, tr("Bytes that move in small steps, by 8 at most: positions, speeds, fading"));
     kind(RamKind::Jumpy, tr("Bytes that change in any other way: pointers, lists, scratch space the game computes in"));
     column(ram_box)->addLayout(kind_grid);
+    showing_check = new QCheckBox(ram_box);
+    showing_check->setObjectName("showing");
+    showing_check->setToolTip(tr("Only bytes that did something you can see or hear when they were changed, unseen, and that the game went on with. "
+                                 "The Memory page's Effect colours show them. When none are known, the search for them starts as the "
+                                 "rule first runs: it takes a minute or more, and the rule waits for the first ones."));
+    column(ram_box)->addWidget(showing_check);
     kinds_none = hint_label(tr("The game hasn't been watched long enough: let it play for 5 seconds. Until then the rule "
                                "waits."),
                             ram_box);
@@ -1788,6 +1794,7 @@ void RuleEditor::load(const Rule &r)
 
     for (auto [k, check] : kind_checks)
         check->setChecked(r.behaviour & kind_bit(k));
+    showing_check->setChecked(r.showing);
     select(role_combo, role_name(r.aim.role));
     in_functions->setChecked(r.aim.in_busy_functions);
     low_risk->setChecked(r.aim.low_risk);
@@ -2221,6 +2228,7 @@ RuleEditor::Built RuleEditor::build() const
         for (auto [k, check] : kind_checks)
             if (check->isChecked())
                 r.behaviour |= kind_bit(k);
+    r.showing = r.range.target == Target::WRAM && !is_area_op(op.type) && !is_state_op(op.type) && showing_check->isChecked();
 
     // The aim, for ROM rules only; code ops always aim at opcodes.
     r.aim = {};
@@ -2364,6 +2372,12 @@ void RuleEditor::setRamKinds(std::vector<uint8_t> kinds)
     refresh();
 }
 
+void RuleEditor::setRamShowing(std::vector<uint8_t> showing)
+{
+    ram_showing = std::move(showing);
+    refresh();
+}
+
 void RuleEditor::countKinds(const Region &place)
 {
     std::array<size_t, kRamKinds> many{};
@@ -2376,6 +2390,11 @@ void RuleEditor::countKinds(const Region &place)
         check->setText(ram_kinds.empty() ? names[int(k)]
                                          : tr("%1 (%2)").arg(names[int(k)], QLocale().toString(qulonglong(many[size_t(k)]))));
     kinds_none->setVisible(ram_kinds.empty());
+    size_t show = 0;
+    for (size_t o = place.first; o <= place.last && o < ram_showing.size(); o++)
+        show += ram_showing[o] && (plain || place.contains(uint32_t(o)));
+    showing_check->setText(ram_showing.empty() ? tr("Only bytes that do something (none known yet)")
+                                               : tr("Only bytes that do something (%1)").arg(QLocale().toString(qulonglong(show))));
 }
 
 void RuleEditor::refresh()

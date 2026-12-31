@@ -447,6 +447,33 @@ TEST_CASE("mode 7 with mosaic in double width: the same picture, and nothing pas
         }
 }
 
+TEST_CASE("what each byte of work RAM does, from the real core (#114)")
+{
+    Harness h(testrom::build_text_box(), harmless_noise(), PolicyKind::Skip);
+    h.run(30);
+    SnesCoreAccess access;
+    std::span<uint8_t> ram(Memory.RAM, sizeof(Memory.RAM)), rom(Memory.ROM, Memory.CalculatedSize);
+    std::vector<uint8_t> before(ram.begin(), ram.end());
+    std::vector<ByteEffect> effects;
+    ByteProbe probe;
+    REQUIRE(probe.start(access, ram, rom, 0, uint32_t(ram.size() - 1)));
+    int steps = 0;
+    while (!probe.step(access, rom, {}, 40, effects))
+    {
+        REQUIRE(++steps < 10000);
+        CHECK(std::equal(before.begin(), before.end(), ram.begin()));
+        CHECK_FALSE(SnesCoreAccess::unseen());
+    }
+    CHECK(probe.of() >= 3);
+    CHECK(probe.of() < 40);
+    CHECK(effects[0x13].does == ByteDoes::Shows); // the page: the whole backdrop's colour
+    CHECK(effects[0x13].apart == 255);
+    CHECK(effects[testrom::kFrameCounterAddr].does == ByteDoes::Nothing); // read, and nothing depends on it
+    CHECK(effects[0x5000].does == ByteDoes::Unknown);
+    CHECK(std::equal(before.begin(), before.end(), ram.begin()));
+    CHECK_FALSE(access.count_ram_reads({})); // only for unseen frames
+}
+
 TEST_CASE("a crash that keeps happening: gives up, corruption off, game alive")
 {
     // Re-rolling can't help when the only value crashes.

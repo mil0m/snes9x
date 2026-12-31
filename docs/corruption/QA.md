@@ -1819,3 +1819,18 @@ In a place where something is going on, **Functions**, **Slow Rot**.
    - [ ] It says it stopped, and it stays stopped.
 7. Surprise Me, a few times.
    - [ ] All three lines stay in: the guard doesn't put one back in the first seconds.
+
+## 121. What does the memory do? (#114)
+In a place where something is going on, **Workshop**, **Memory**, *wram*.
+1. Select 2000 bytes or so near the start, **What Does It Do?**, and play on.
+   - [ ] The button counts, and the game runs as smoothly as before.
+   - [ ] Dots turn green, blue or red. Hover one: it says what happened.
+2. Press the button while it counts.
+   - [ ] It stops, and the colours stay.
+3. Select one green byte, **Show Me…**.
+   - [ ] Two pictures, and you can see what differs.
+4. Add a rule on wram with *Only bytes that do something*, and press play.
+   - [ ] The number beside it fits what the page coloured.
+   - [ ] You see far more happen than with the box off.
+5. The same rule in another game, with nothing found yet.
+   - [ ] It starts looking by itself, and the rule comes alive after some seconds.

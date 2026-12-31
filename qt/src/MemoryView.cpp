@@ -87,16 +87,17 @@ float MemoryView::level(size_t offset) const
     return overlayLevel(snap, overlay, offset, scale);
 }
 
-QColor MemoryView::heatColor(float t) const
+QColor MemoryView::heatColor(float t, size_t offset) const
 {
     QColor base = palette().color(QPalette::Base);
-    return mix(base, overlayColor(overlay), overlayOpacity(t));
+    return mix(base, overlayColorAt(snap, overlay, offset), overlayOpacity(overlay, t));
 }
 
 void MemoryView::rebuildOverview()
 {
     QRect strip = overviewRect();
     overview.assign(size_t(std::max(0, strip.height())), 0.0f);
+    overview_at.assign(overview.size(), 0);
     if (snap.bytes.empty() || overview.empty())
         return;
     size_t per = std::max<size_t>(1, (snap.bytes.size() + overview.size() - 1) / overview.size());
@@ -104,7 +105,8 @@ void MemoryView::rebuildOverview()
     {
         float best = 0.0f;
         for (size_t i = y * per; i < std::min(snap.bytes.size(), (y + 1) * per); i++)
-            best = std::max(best, level(i));
+            if (float l = level(i); l > best)
+                best = l, overview_at[y] = i;
         overview[y] = best;
     }
 }
@@ -278,7 +280,7 @@ void MemoryView::paintEvent(QPaintEvent *)
             if (selected)
                 p.fillRect(cell, highlight);
             else if (t > 0.0f)
-                p.fillRect(cell.adjusted(1, 1, -1, -1), heatColor(t));
+                p.fillRect(cell.adjusted(1, 1, -1, -1), heatColor(t, offset));
             p.setPen(selected ? palette().color(QPalette::HighlightedText) : text);
             p.drawText(cell, Qt::AlignCenter, QString("%1").arg(snap.bytes[offset], 2, 16, QChar('0')).toUpper());
         }
@@ -291,7 +293,7 @@ void MemoryView::paintEvent(QPaintEvent *)
     p.drawLine(strip.topLeft(), strip.bottomLeft());
     for (int y = 0; y < int(overview.size()); y++)
         if (overview[size_t(y)] > 0.0f)
-            p.fillRect(QRect(strip.x() + 3, strip.y() + y, strip.width() - 4, 1), heatColor(overview[size_t(y)]));
+            p.fillRect(QRect(strip.x() + 3, strip.y() + y, strip.width() - 4, 1), heatColor(overview[size_t(y)], overview_at[size_t(y)]));
     if (rowCount() > 0)
     {
         int top = strip.height() * first_row / rowCount();

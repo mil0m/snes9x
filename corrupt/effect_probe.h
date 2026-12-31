@@ -21,6 +21,8 @@ struct FunctionToTry
     uint32_t entry = 0;                // where it starts in the ROM
     std::vector<uint8_t> bytes{ 0x60 }; // written there: the return that skips it, or a line of it changed (#108)
     std::vector<std::pair<uint32_t, std::vector<uint8_t>>> also; // more places, at the same time (#109)
+    // In work RAM instead (#114): the bytes are flipped by these bits, once, just before the first of them is read.
+    bool ram = false;
 };
 
 struct FunctionEffect
@@ -73,6 +75,14 @@ class EffectProbe
     size_t unused = 0;   // of the effects: their bytes weren't used in the time, so nothing was played
     // The instant revert's watch (#51), taken after each frame; none: `lands` is never set.
     std::function<std::optional<DerailWatch::Note>()> take_derail;
+    // Work RAM, for tries that are in it; set before start. The first run then notes which bytes are read and when.
+    std::span<uint8_t> ram;
+    static constexpr uint8_t kNotRead = 0xFF;
+    std::vector<uint8_t> first_read; // per byte of it, which `look` of the first run; until it stops
+    // The first run is over; one is found out (index: size() - 1). Both may call try_next.
+    std::function<void()> on_base;
+    std::function<void(FunctionEffect &)> on_effect;
+    void try_next(std::vector<FunctionToTry> these); // before those still waiting
     bool all_frames = false; // for measuring: play every one from the start, used or not
 
   private:
@@ -107,7 +117,8 @@ class EffectProbe
     std::vector<Picture> clean; // of the run with everything on
     Run base, now;
     FunctionEffect found; // the one being tried
-    bool started = false, have_base = false, watching = false, begun = false;
+    std::vector<uint32_t> ram_reads;
+    bool started = false, have_base = false, watching = false, begun = false, poked = false;
 };
 
 // The buttons pressed for you in frame `f`: walk each way, jump, act.

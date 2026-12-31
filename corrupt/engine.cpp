@@ -437,6 +437,7 @@ void Engine::restart()
     state_aims.clear();
     ram_aims.clear();
     run_kinds.clear();
+    run_showing.clear();
     run_states.clear();
     kills.clear();
     run_functions.clear();
@@ -1362,7 +1363,7 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
         aimed_now = { nullptr, {}, &found->second };
         return &aimed_now;
     }
-    if (rule.behaviour)
+    if (rule.behaviour || rule.showing)
     {
         // Later only, never back: a test ahead takes the list the game itself then uses, and a
         // rollback keeps the one it had.
@@ -1370,17 +1371,22 @@ const AimedBytes *Engine::aim_for(uint32_t index, MemoryAccess &mem)
         auto found = ram_aims.find(ids[index]);
         if (found == ram_aims.end() || part > found->second.taken)
         {
-            if (ram_kinds && (run_kinds.empty() || part != run_kinds_taken))
+            if (rule.behaviour && ram_kinds && (run_kinds.empty() || part != run_kinds_taken))
             {
                 run_kinds = ram_kinds();
                 run_kinds_taken = part;
             }
-            if (!run_kinds.empty()) // not known yet: try again next time
+            if (rule.showing && ram_showing && (run_showing.empty() || part != run_showing_taken))
+            {
+                run_showing = ram_showing();
+                run_showing_taken = part;
+            }
+            if ((!rule.behaviour || !run_kinds.empty()) && (!rule.showing || !run_showing.empty())) // not known yet: try again next time
             {
                 RamAim aim;
                 aim.taken = part;
-                for (size_t o = rule.range.first; o <= rule.range.last && o < run_kinds.size(); o++)
-                    if (rule.behaviour >> run_kinds[o] & 1)
+                for (size_t o = rule.range.first; o <= rule.range.last && o < std::max(run_kinds.size(), run_showing.size()); o++)
+                    if ((!rule.behaviour || (rule.behaviour >> run_kinds[o] & 1)) && (!rule.showing || run_showing[o]))
                         aim.bytes.push_back(uint32_t(o));
                 keep_inside(rule, aim.bytes, [](uint32_t o) { return o; });
                 found = ram_aims.insert_or_assign(ids[index], std::move(aim)).first;

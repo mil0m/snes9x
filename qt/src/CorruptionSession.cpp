@@ -248,6 +248,7 @@ void CorruptionSession::betweenFrames()
                 recorded.write(Target::SOUND, at, set.second);
     }
     effectsForRules();
+    bytesForRules();
     if (cast_asked)
         castStep(std::chrono::milliseconds(9)); // of a frame's 16
     else if (effects_asked)
@@ -256,6 +257,10 @@ void CorruptionSession::betweenFrames()
         linesStep(std::chrono::milliseconds(9));
     else if (surprise_state.looking)
         surpriseStep(std::chrono::milliseconds(9));
+    else if (bytes_state.trying)
+        tryBytesStep(std::chrono::milliseconds(9));
+    else if (bytes_state.looking)
+        bytesStep(std::chrono::milliseconds(9));
     else if (rotting.on())
         rotStep();
     if (sound_looks > 0)
@@ -569,6 +574,7 @@ void CorruptionSession::gameLoaded()
     surprise_state = { .looks = surprise_state.looks + 1 };
     surprise_changes.clear();
     rotting = {};
+    forgetBytes(); // (#114)
     effects_asked = false;
     effects_known.clear();
     effects_wait = 0;
@@ -633,6 +639,7 @@ void CorruptionSession::gameLoaded()
     engine.set_state_variables([this] { return state_log.variables(); }, &RomTracer::state_in_play); // state jumps (#33)
     engine.set_ram_kinds([this] { return ram_watch.kinds(); }); // rules aimed by behaviour (#96)
     engine.set_functions([this] { return call_log.functions(); }); // what kill ops pick from (#34)
+    engine.set_ram_showing([this] { return showingNow(); }); // or by what they do (#114)
     engine.set_showing([this] {                                    // or only those that show something (#107)
         std::vector<uint32_t> entries;
         // Not the first few of a look that goes on: the rule would keep to those.
@@ -1041,6 +1048,7 @@ MemorySnapshot CorruptionSession::memorySnapshot()
     {
         snap.state_variables = state_log.variables();
         snap.states = state_shown;
+        snap.effects = byte_effects;
         snap.rom_where = rom_where; // for where their jumps are
     }
     if (snap.target == Target::ROM)
@@ -3161,7 +3169,7 @@ std::string CorruptionSession::findEffectsLocked()
 // As in castState: between frames never comes while the game is paused.
 void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
 {
-    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking) || !is_paused || !is_paused() || !on_emulation)
+    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
         return;
     effects_posted = true;
     lock.unlock();
@@ -3175,6 +3183,10 @@ void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
             linesStep(std::chrono::milliseconds(80));
         else if (surprise_state.looking)
             surpriseStep(std::chrono::milliseconds(80));
+        else if (bytes_state.trying)
+            tryBytesStep(std::chrono::milliseconds(80));
+        else if (bytes_state.looking)
+            bytesStep(std::chrono::milliseconds(80));
     });
     lock.lock();
 }
@@ -3277,6 +3289,155 @@ void CorruptionSession::linesStep(std::chrono::milliseconds time)
         end(lines_state.found.size() < lines_state.of ? "The game goes wrong by itself in the next seconds, so nothing can be told. "
                                                         "Try again in another place."
                                                       : "");
+}
+
+std::vector<uint8_t> CorruptionSession::showingNow() const
+{
+    std::vector<uint8_t> out(byte_effects.size());
+    bool any = false;
+    for (size_t o = 0; o < out.size(); o++)
+        any |= (out[o] = byte_effects[o].worth_it());
+    return any ? out : std::vector<uint8_t>{};
+}
+
+std::vector<uint8_t> CorruptionSession::ramShowing()
+{
+    std::lock_guard lock(mutex);
+    return showingNow();
+}
+
+void CorruptionSession::forgetBytes()
+{
+    byte_probe.stop();
+    bytes_try.stop();
+    byte_effects.clear();
+    bytes_state = { .looks = bytes_state.looks + 1 };
+    bytes_wait = 0;
+}
+
+std::string CorruptionSession::findBytes(uint32_t first, uint32_t last)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    byte_probe.stop();
+    bytes_first = first, bytes_last = last;
+    bytes_state.looking = true;
+    bytes_state.settled = bytes_state.of = 0;
+    bytes_state.news.clear();
+    return {};
+}
+
+void CorruptionSession::stopFindingBytes()
+{
+    std::lock_guard lock(mutex);
+    if (!std::exchange(bytes_state.looking, false))
+        return;
+    byte_probe.stop();
+    bytes_wait = 5 * 60 * 60;
+    bytes_state.looks++;
+    bytes_state.news.clear();
+}
+
+std::string CorruptionSession::tryBytes(uint32_t first, uint32_t last)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    bytes_try.stop();
+    bytes_state.trying = true;
+    bytes_state.tried = nullptr;
+    bytes_state.tried_first = first, bytes_state.tried_last = last;
+    return {};
+}
+
+BytesState CorruptionSession::bytesFound()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    return bytes_state;
+}
+
+// A rule that only picks bytes that do something: found out when none are known, and again now and then, since
+// the game has moved on to other places.
+void CorruptionSession::bytesForRules()
+{
+    if (bytes_wait)
+        bytes_wait--;
+    if (bytes_wait || bytes_state.looking || !engine.active())
+        return;
+    std::optional<std::pair<uint32_t, uint32_t>> place;
+    for (auto &r : engine.recipe().rules)
+        if (r.enabled && r.showing)
+            place = place ? std::pair{ std::min(place->first, r.range.first), std::max(place->second, r.range.last) }
+                          : std::pair{ r.range.first, r.range.last };
+    if (!place)
+        return;
+    if (showingNow().empty())
+        note("Finding out which bytes of work RAM do something, for the rule that picks from those");
+    byte_probe.stop();
+    std::tie(bytes_first, bytes_last) = *place;
+    bytes_state.looking = true;
+    bytes_state.settled = bytes_state.of = 0;
+    bytes_state.news.clear();
+}
+
+void CorruptionSession::bytesStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    auto end = [&](const char *news) {
+        byte_probe.stop();
+        bytes_wait = showingNow().empty() ? 20 * 60 : 5 * 60 * 60; // in frames, for bytesForRules
+        bytes_state.looking = false;
+        bytes_state.looks++;
+        bytes_state.news = news;
+    };
+    if (!byte_probe.looking())
+    {
+        if (!byte_probe.start(access, { Memory.RAM, memory.size(Target::WRAM) }, romBeneath(), bytes_first, bytes_last))
+            end("The game's state couldn't be saved just now. Try again.");
+        return;
+    }
+    bool done = timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return byte_probe.step(access, bytes, flags, frames, byte_effects); });
+    bytes_state.settled = byte_probe.settled();
+    bytes_state.of = byte_probe.of();
+    if (done)
+        end(!bytes_state.of                          ? "The game reads none of these in the next seconds. Try more of the memory, or another place in the game."
+            : bytes_state.settled < bytes_state.of ? "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place."
+                                                   : "");
+}
+
+void CorruptionSession::tryBytesStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    auto end = [&](std::shared_ptr<const FunctionEffect> found, const char *news) {
+        bytes_try.stop();
+        bytes_state.trying = false;
+        bytes_state.tried = std::move(found);
+        bytes_state.looks++;
+        bytes_state.news = news;
+    };
+    if (!bytes_try.looking())
+    {
+        FunctionToTry t{ bytes_state.tried_first, {}, {}, true };
+        for (uint32_t o = bytes_state.tried_first; o <= bytes_state.tried_last; o++)
+            t.bytes.push_back(byte_flip(o));
+        bytes_try.ram = { Memory.RAM, memory.size(Target::WRAM) };
+        bytes_try.all_frames = true;
+        if (!bytes_try.start(access, { t }, romBeneath()) || !bytes_try.of())
+            end(nullptr, "It couldn't be tried just now. Try again.");
+        return;
+    }
+    if (!probeStep(bytes_try, time))
+        return;
+    if (bytes_try.effects.empty())
+        return end(nullptr, "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place.");
+    if (bytes_try.unused)
+        return end(nullptr, "The game doesn't read it in the next 2.5 seconds, so changing it does nothing here.");
+    end(std::make_shared<const FunctionEffect>(std::move(bytes_try.effects[0])), "");
 }
 
 void CorruptionSession::effectsForRules()

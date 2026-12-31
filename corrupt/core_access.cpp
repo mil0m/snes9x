@@ -671,6 +671,14 @@ std::span<const uint8_t> SnesCoreAccess::sprite_table() { return { PPU.OAMData, 
 std::vector<Note> SnesCoreAccess::notes_waiting() { return waiting_notes(); }
 void SnesCoreAccess::set_notes_waiting(std::vector<Note> notes) { waiting_notes() = std::move(notes); }
 
+bool SnesCoreAccess::count_ram_reads(std::span<uint32_t> counts)
+{
+    if (!unseen_now || (!counts.empty() && counts.size() != sizeof(Memory.RAM)))
+        return false;
+    S9xWramReads = counts.empty() ? nullptr : counts.data();
+    return true;
+}
+
 bool SnesCoreAccess::watch_rom_use(std::span<uint8_t> marks)
 {
     using namespace rom_trace;

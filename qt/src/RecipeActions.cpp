@@ -82,6 +82,7 @@ RecipeActions::RecipeActions(CorruptionControl &control, QWidget *parent, std::v
             states.push_back({ site, QString::fromStdString(name) });
         dialog.setStateJumps(states);
         dialog.setRamKinds(this->control.ramKinds());
+        dialog.setRamShowing(this->control.ramShowing());
         dialog.setTryer(tryer);
         dialog.setWindowTitle(title);
         if (dialog.exec() != QDialog::Accepted)

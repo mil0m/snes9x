@@ -49,7 +49,7 @@ class MemoryView : public QAbstractScrollArea, public MemoryPane
     void updateScrollBar();
     void rebuildOverview();
     float level(size_t offset) const; // 0..1 for the current overlay
-    QColor heatColor(float level) const;
+    QColor heatColor(float level, size_t offset) const; // the offset it's the level of
     void setSelectionTo(uint32_t anchor, uint32_t end);
 
     corrupt::MemorySnapshot snap;
@@ -58,6 +58,7 @@ class MemoryView : public QAbstractScrollArea, public MemoryPane
     std::optional<uint32_t> cursor;
     bool dragging = false;
     std::vector<float> overview; // one level per pixel row of the strip
+    std::vector<size_t> overview_at; // the strongest byte of each
     OverlayScale scale;
     int row_height = 16;
     int cell_width = 24;

@@ -31,6 +31,7 @@ class MemoryPane
         Functions, // the functions' code (#58): guarded stronger, an entry that's off strongest
         Scripts,   // the script engines' commands (#43): usable strong, arguments lighter
         States,    // work RAM's state variables (#28)
+        Effect,    // what changing each byte does (#114): shows, is heard, or stops the game
         None,
     };
 
@@ -51,7 +52,20 @@ class MemoryPane
                : overlay == Overlay::Functions ? QColor(60, 190, 120)
                : overlay == Overlay::Scripts ? QColor(185, 125, 55)
                : overlay == Overlay::States  ? QColor(170, 85, 215)
+               : overlay == Overlay::Effect  ? QColor(50, 200, 90)
                                             : QColor(235, 110, 40);
+    }
+
+    // Effect has three: what stops the game isn't more of what shows.
+    static QColor effectColor(corrupt::ByteDoes does)
+    {
+        return does == corrupt::ByteDoes::Sound ? QColor(60, 140, 245)
+               : does >= corrupt::ByteDoes::Stops ? QColor(225, 40, 40)
+                                                  : overlayColor(Overlay::Effect);
+    }
+    static QColor overlayColorAt(const corrupt::MemorySnapshot &snap, Overlay overlay, size_t offset)
+    {
+        return overlay == Overlay::Effect && offset < snap.effects.size() ? effectColor(snap.effects[offset].does) : overlayColor(overlay);
     }
 
     // How much of a byte's own look a mark of that level (0..1) covers: half at most, so the byte
@@ -60,6 +74,12 @@ class MemoryPane
     static float overlayOpacity(float level)
     {
         return 0.15f * std::min(1.0f, level * 8.0f) + 0.35f * level;
+    }
+
+    // What a byte does is seldom one of many: over the noise of the bytes' values it takes more to be seen.
+    static float overlayOpacity(Overlay overlay, float level)
+    {
+        return overlay == Overlay::Effect && level > 0.1f ? 0.55f + 0.35f * level : overlayOpacity(level);
     }
 
     virtual ~MemoryPane() = default;
@@ -160,6 +180,13 @@ class MemoryPane
         }
         case Overlay::States:
             return offset < snap.states.size() && snap.states[offset] ? 1.0f : 0.0f;
+        case Overlay::Effect: {
+            auto e = offset < snap.effects.size() ? snap.effects[offset] : corrupt::ByteEffect{};
+            return e.does == corrupt::ByteDoes::Unknown   ? 0.0f
+                   : e.does == corrupt::ByteDoes::Nothing ? 0.04f // it was asked
+                   : e.does == corrupt::ByteDoes::Shows   ? 0.6f + 0.4f * std::min(1.0f, float(e.apart) / 64.0f)
+                                                          : 1.0f;
+        }
         case Overlay::None:
             return 0.0f;
         }

@@ -1,5 +1,6 @@
 #pragma once
 #include "CorruptionControl.hpp"
+#include "BytesState.hpp"
 #include "FrameGate.hpp"
 #include "corrupt/button_probe.h"
 #include "corrupt/core_access.h"
@@ -23,6 +24,7 @@
 #include "corrupt/test_ahead.h"
 #include "corrupt/cast_probe.h"
 #include "corrupt/effect_probe.h"
+#include "corrupt/byte_effects.h"
 #include "corrupt/line_mix.h"
 #include "corrupt/rot.h"
 #include "corrupt/line_tries.h"
@@ -289,6 +291,12 @@ class CorruptionSession
     std::string flipFunction(uint32_t entry);
     // What the game does with each byte of work RAM (#96), a RamKind each; empty until it's known.
     std::vector<uint8_t> ramKinds();
+    // What changing bytes of work RAM does (#114), as MemorySource says.
+    std::vector<uint8_t> ramShowing();
+    std::string findBytes(uint32_t first, uint32_t last);
+    void stopFindingBytes();
+    std::string tryBytes(uint32_t first, uint32_t last);
+    BytesState bytesFound();
     // Function audition (#95): that function is off until another is asked for, or none. Only what
     // was on is turned off, and only that is put back. Error or empty.
     std::string holdFunctionOff(std::optional<uint32_t> entry);
@@ -418,6 +426,17 @@ class CorruptionSession
     bool putBack(const corrupt::Change &c);        // out of the recipe, the game's own code back. True: from the next frame
     void rotStep();
     corrupt::Rot rotting; // Slow Rot (#113)
+    void bytesForRules();
+    void bytesStep(std::chrono::milliseconds time);
+    void tryBytesStep(std::chrono::milliseconds time);
+    void forgetBytes();
+    std::vector<uint8_t> showingNow() const;
+    corrupt::ByteProbe byte_probe;
+    std::vector<corrupt::ByteEffect> byte_effects; // per byte of work RAM; empty until one is known
+    BytesState bytes_state;
+    uint32_t bytes_first = 0, bytes_last = 0;
+    int bytes_wait = 0; // frames, before a rule's search starts again
+    corrupt::EffectProbe bytes_try;
     corrupt::LineMix line_mix;
     SurpriseState surprise_state;
     std::vector<corrupt::Change> surprise_changes; // the last ones, for the next to take their place

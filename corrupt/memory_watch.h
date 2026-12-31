@@ -1,5 +1,6 @@
 #pragma once
 #include "function_guard.h"
+#include "byte_effects.h"
 #include "code_map.h"
 #include "jump_tables.h"
 #include "script_engines.h"
@@ -52,6 +53,7 @@ struct MemorySnapshot
     // WRAM only: the state variables found so far (#28), and 1 per byte of one.
     std::vector<StateVariable> state_variables;
     std::vector<uint8_t> states;
+    std::vector<ByteEffect> effects; // WRAM only: what each byte does when it's changed (#114); empty: nobody asked
     // ROM only: what the game runs and reads right now, 255 this frame fading to 0 (RomHeat).
     std::vector<uint8_t> live;
     // ROM only: the functions' bodies (#58), a funcmark per byte, and the functions for hover.

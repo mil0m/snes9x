@@ -346,6 +346,8 @@ std::string describe_rule(const Rule &rule)
             aim += (!i ? "only " : i + 1 == kinds.size() ? " or " : ", ") + kinds[i];
         aim += " bytes";
     }
+    if (rule.showing)
+        aim += rule.behaviour ? " that show" : "only bytes that show";
     return describe_range(rule) + ": " + describe_op(rule) + ", " + describe_trigger(rule.when) +
            (aim.empty() ? "" : ", " + aim) + (rule.avoid_hot ? ", avoiding danger" : "") +
            (!rule.test_first ? "" : *rule.test_first ? ", always tested first" : ", never tested first");

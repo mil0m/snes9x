@@ -2,6 +2,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "BytesState.hpp"
 #include "MemoryPane.hpp"
 
 #include "corrupt/memory_map.h"
@@ -11,6 +12,7 @@
 #include "corrupt/recipe_json.h"
 
 #include <array>
+#include <memory>
 #include <functional>
 #include <string>
 #include <vector>
@@ -24,6 +26,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QDialog;
 class QPushButton;
 class QSpinBox;
 class QStackedWidget;
@@ -47,6 +50,13 @@ struct MemorySource
     virtual std::vector<std::pair<uint32_t, std::string>> scriptChoices() { return {}; } // the script engines found (#44)
     virtual std::vector<std::pair<uint32_t, std::string>> stateChoices() { return {}; }  // the jumps state variables pick for (#33)
     virtual std::vector<uint8_t> ramKinds() { return {}; } // each byte's RamKind (#96); empty: not known yet
+    // Changes every byte of work RAM from first to last that the game reads, unseen, and colours what became of it
+    // (#114); or those few together, once, with the pictures. Error or empty.
+    virtual std::string findBytes(uint32_t /*first*/, uint32_t /*last*/) { return "there's no game here"; }
+    virtual void stopFindingBytes() {}
+    virtual std::string tryBytes(uint32_t /*first*/, uint32_t /*last*/) { return "there's no game here"; }
+    virtual BytesState bytesFound() { return {}; }
+    virtual std::vector<uint8_t> ramShowing() { return {}; } // 1 for each a rule that wants to be seen may pick; empty: none known
     virtual RuleTryer *ruleTryer() { return nullptr; }          // for the rule editor's Try (UX-28)
     virtual std::string addRule(const corrupt::Rule &rule) = 0; // error or empty
     // Sets those bytes to `value` now and keeps them in the recipe as patches. Error or empty.
@@ -199,6 +209,14 @@ class MemoryViewer : public QWidget
     QLabel *hover_label;
     QLabel *legend_label = nullptr;
     QPushButton *clear_hits_button = nullptr;
+    void updateBytes(); // the search (#114)
+    void showTried();
+    QPushButton *bytes_button = nullptr, *try_bytes_button = nullptr;
+    int bytes_seen = -1;
+    QString bytes_news;
+    std::shared_ptr<const corrupt::FunctionEffect> shown_try;
+    QDialog *tried_window = nullptr;
+    class EffectView *tried_view = nullptr;
     QWidget *copies_box = nullptr;
     QLabel *selection_label;
     QPushButton *select_all_button;

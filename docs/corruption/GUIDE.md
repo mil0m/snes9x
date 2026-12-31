@@ -469,6 +469,12 @@ changed the picture in about twice as many frames as any byte, and the crash gua
 8 to 10 times as often. *Counter* changed the picture the most and seldom crashed a game, but
 could leave it stuck.
 
+**Only bytes that do something**, under those boxes, goes by what happened instead: the rule picks only bytes that did something
+when they were changed and let the game go on. The app finds them first, while you play, so the rule does nothing for the first
+seconds. In tests on five games, with one byte changed four times a second, the game was clearly different in 39 runs
+of 60. With the smooth and jumpy ones it was 17, and with any byte none. The answers are for the place you're in. While the rule is
+on the app asks again every five minutes; if you've moved on, press **What Does It Do?** on the Memory page.
+
 ## When the game crashes
 
 With **Catch crashes and go back a few seconds** ticked, the app keeps a save point every
@@ -549,6 +555,7 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
   - **Danger** and **Crashes**: where corruption crashed the game.
   - **Reads** and **Writes** (wram): how often the game itself uses each byte. A byte it reads
     all the time but rarely writes is where corruption sticks.
+  - **Effect** (wram): what happened when each byte was changed. See *What does each byte do?* below.
   - **Code**, **Data**, **DMA** (graphics copied to the screen) and **Changes** (rom): see
     *Corrupting the ROM* below.
 - **What's where** lists the parts of the memory (the sprite table, each background's
@@ -564,6 +571,21 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
   another memory is shown too, and the line under the bytes shows both forms. Addresses in the ROM have to be offsets.
 - **Find Copies in WRAM** (wram, oam, cgram) shows where the game keeps its own copies of
   the sprite table and palette (see Tips).
+
+### What does each byte do?
+
+Nearly all of work RAM does nothing when you change it. **What Does It Do?** on the Memory page (wram) finds the bytes that
+do. It changes them ahead of you, unseen, a few at a time, and looks at what becomes of the game in the next 2.5 seconds. You
+play on meanwhile. The bytes get a colour one after another:
+- **Green**: it shows in the picture.
+- **Blue**: you can't see it, but it's heard.
+- **Red**: the game stops or crashes.
+
+All of work RAM takes some minutes. Select a part first and only that is tried. The button stops it, and what was found stays.
+
+Select 1 to 16 bytes and press **Show Me…** for two pictures: the game as it would have been, and with those bytes changed.
+
+The answers are for the place in the game where you asked. In another room other bytes matter, so ask again there.
 
 ### Areas: pick the place on the picture
 

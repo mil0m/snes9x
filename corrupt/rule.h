@@ -55,6 +55,7 @@ struct Rule
     std::optional<bool> test_first;
     Aim aim;                // ROM only: pick bytes by their role in the code map
     RamKindSet behaviour = 0; // work RAM only: pick bytes by what the game does with them (#96)
+    bool showing = false;   // work RAM only: pick bytes that do something when they're changed, and can be (#114)
     uint64_t salt = 0;      // mixed into this rule's seed; re-rolling one rule changes it
     // Inputs that move `intensity` while corrupting (UX-19); empty: none.
     std::vector<StrengthMapEntry> strength_map;
@@ -91,7 +92,7 @@ struct RuleRuntime
 inline bool needs_aim(const Rule &rule)
 {
     return rule.aim.active() || is_code_op(rule.op.type) || is_jump_op(rule.op.type) || is_function_op(rule.op.type) ||
-           is_script_op(rule.op.type) || is_state_op(rule.op.type) || rule.behaviour;
+           is_script_op(rule.op.type) || is_state_op(rule.op.type) || rule.behaviour || rule.showing;
 }
 
 // For a rule that needs aim: the ROM offsets it may pick (worked out once per run), and

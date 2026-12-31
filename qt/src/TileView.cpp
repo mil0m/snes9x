@@ -345,7 +345,6 @@ void TileView::paintEvent(QPaintEvent *)
         return;
     QImage image(cols * 8, rows * 8, QImage::Format_RGB32);
     image.fill(background);
-    QRgb hot = overlayColor(overlay).rgb();
     QRgb highlight = palette().color(QPalette::Highlight).rgb();
     auto sel = selection();
     uint32_t span = tileSpan();
@@ -357,9 +356,12 @@ void TileView::paintEvent(QPaintEvent *)
                 continue;
             size_t start = size_t(tile) * span;
             float level = 0.0f;
+            size_t strongest = start;
             if (overlay != Overlay::None)
                 for (size_t i = start; i < std::min(snap.bytes.size(), start + span); i++)
-                    level = std::max(level, overlayLevel(snap, overlay, i, scale));
+                    if (float l = overlayLevel(snap, overlay, i, scale); l > level)
+                        level = l, strongest = i;
+            QRgb hot = overlayColorAt(snap, overlay, strongest).rgb();
             bool selected = sel && start >= sel->first && start <= sel->second;
             auto pixels = decode_tile(snap.bytes, start, format_);
             for (int y = 0; y < 8; y++)
@@ -369,7 +371,7 @@ void TileView::paintEvent(QPaintEvent *)
                 {
                     QRgb px = colour(pixels[size_t(y * 8 + x)]);
                     if (level > 0.0f)
-                        px = blend(px, hot, overlayOpacity(level));
+                        px = blend(px, hot, overlayOpacity(overlay, level));
                     if (selected)
                         px = blend(px, highlight, 0.3f);
                     line[x] = px;

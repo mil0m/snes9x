@@ -638,7 +638,6 @@ void PixelView::paintEvent(QPaintEvent *)
         return;
     QImage image(cols, rows, QImage::Format_RGB32);
     QRgb empty = background.rgb();
-    QRgb hot = overlayColor(overlay).rgb();
     QRgb highlight = palette().color(QPalette::Highlight).rgb();
     auto sel = selection();
     std::vector<int> draft_rows; // a tick beside them: at 1x a drafted byte is a single pixel
@@ -661,8 +660,10 @@ void PixelView::paintEvent(QPaintEvent *)
             {
                 // The byte's value, black to white (UX-30), and the mark over it.
                 colour = rgb(byte_grey(snap.bytes[offset]));
+                if (overlay == Overlay::Effect) // few dots matter: the rest steps back
+                    colour = blend(colour, qRgb(0, 0, 0), 0.65f);
                 if (float t = overlayLevel(snap, overlay, offset, scale); t > 0.0f)
-                    colour = blend(colour, hot, overlayOpacity(t));
+                    colour = blend(colour, overlayColorAt(snap, overlay, offset).rgb(), overlayOpacity(overlay, t));
             }
             if (sel && offset >= sel->first && offset <= sel->second && (!rect_sel || rect_sel->contains(uint32_t(offset))))
                 colour = blend(colour, highlight, 0.45f);

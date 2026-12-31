@@ -24,12 +24,17 @@ bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std:
     if (!core.save_state_into(origin) || origin.empty())
         return false;
     origin_rom.assign(rom.begin(), rom.end());
-    std::erase_if(asked, [&](const FunctionToTry &f) { 
+    std::erase_if(asked, [&](const FunctionToTry &f) {
+        if (f.ram)
+            return f.entry >= ram.size() || f.bytes.size() > ram.size() - f.entry ||
+                   std::any_of(f.also.begin(), f.also.end(), [&](auto &a) { return a.first >= ram.size() || a.second.size() > ram.size() - a.first; });
         auto fits = [&](uint32_t at, size_t n) { return at < rom.size() && n <= rom.size() - at; };
         return !fits(f.entry, f.bytes.size()) || !std::all_of(f.also.begin(), f.also.end(), [&](auto &a) { return fits(a.first, a.second.size()); });
     });
     functions = std::move(asked);
     first_used.assign(functions.size(), kNever);
+    first_read.assign(ram.size(), kNotRead);
+    ram_reads.assign(ram.size(), 0);
     started = true;
     now = {};
     return true;
@@ -38,7 +43,7 @@ bool EffectProbe::start(CoreAccess &core, std::vector<FunctionToTry> asked, std:
 void EffectProbe::stop()
 {
     origin.clear(), origin_rom.clear(), functions.clear(), clean.clear(), effects.clear();
-    stops.clear(), marks.clear(), first_used.clear();
+    stops.clear(), marks.clear(), first_used.clear(), first_read.clear(), ram_reads.clear();
     base = now = {};
     found = {};
     started = have_base = watching = begun = false;
@@ -46,11 +51,24 @@ void EffectProbe::stop()
     unused = 0;
 }
 
+void EffectProbe::try_next(std::vector<FunctionToTry> these)
+{
+    if (these.empty())
+        return;
+    functions.insert(functions.begin() + long(effects.size()), these.begin(), these.end());
+    first_used.insert(first_used.begin() + long(effects.size()), these.size(), kNever);
+}
+
 void EffectProbe::see_used()
 {
+    for (size_t o = 0; o < ram_reads.size(); o++)
+        if (ram_reads[o] && first_read[o] == kNotRead)
+            first_read[o] = uint8_t(stops.size() - 1);
+    if (marks.empty())
+        return;
     for (size_t i = 0; i < functions.size(); i++)
     {
-        if (first_used[i] != kNever)
+        if (first_used[i] != kNever || functions[i].ram)
             continue;
         auto used = [&](uint32_t at, size_t n) { return std::any_of(marks.begin() + at, marks.begin() + long(at + n), [](uint8_t m) { return m != 0; }); };
         auto &f = functions[i];
@@ -63,13 +81,26 @@ bool EffectProbe::begin(const FunctionToTry &f)
 {
     found = { .entry = f.entry };
     now = {};
-    begun = true;
-    if (marks.empty())
+    begun = true, poked = false;
+    uint32_t stop = kNever;
+    if (f.ram)
+    {
+        auto see = [&](uint32_t at, size_t n) {
+            for (size_t o = at; o < at + n; o++)
+                if (first_read[o] != kNotRead)
+                    stop = std::min<uint32_t>(stop, first_read[o]);
+        };
+        see(f.entry, f.bytes.size());
+        for (auto &[at, bytes] : f.also)
+            see(at, bytes.size());
+    }
+    else if (marks.empty())
     {
         now.state = origin;
         return true;
     }
-    uint32_t stop = first_used[effects.size()];
+    else
+        stop = first_used[effects.size()];
     if (stop == kNever)
         return false;
     now.state = stops[stop].state;
@@ -142,6 +173,8 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             effects.push_back(std::move(found)); // Nothing
             unused++;
             begun = false;
+            if (on_effect)
+                on_effect(effects.back());
             done = effects.size() == functions.size();
             continue;
         }
@@ -153,14 +186,26 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
         core.load_state(now.state);
         if (!f && !marks.empty() && !(watching = core.watch_rom_use(marks)))
             marks.clear();
+        bool counting = !f && !ram.empty() && core.count_ram_reads(ram_reads);
         uint32_t reboots = core.sample().reboots; // the running game's count goes on between two steps
-        if (f)
+        if (f && f->ram && !std::exchange(poked, true))
+        {
+            auto flip = [&](uint32_t at, const std::vector<uint8_t> &bits) {
+                for (size_t i = 0; i < bits.size(); i++)
+                    ram[at + i] ^= bits[i];
+            };
+            flip(f->entry, f->bytes);
+            for (auto &[at, bytes] : f->also)
+                flip(at, bytes);
+        }
+        bool in_rom = f && !f->ram;
+        if (in_rom)
         {
             std::copy(f->bytes.begin(), f->bytes.end(), rom.begin() + f->entry);
             for (auto &[at, bytes] : f->also)
                 std::copy(bytes.begin(), bytes.end(), rom.begin() + at);
         }
-        if (f && take_derail)
+        if (in_rom && take_derail)
         {
             mark(*f, true);
             take_derail(); // one from before
@@ -168,7 +213,7 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
         core.set_notes_waiting({});
         while (left && now.frame < cfg.frames && !now.crashed)
         {
-            if (watching && now.frame % cfg.look == 0)
+            if ((watching || counting) && now.frame % cfg.look == 0)
             {
                 stops.emplace_back().notes = now.notes.size();
                 core.save_state_into(stops.back().state);
@@ -180,11 +225,11 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             auto notes = core.notes_waiting(); // each frame: the list holds only so many
             now.notes.insert(now.notes.end(), notes.begin(), notes.end());
             core.set_notes_waiting({});
-            if (f && take_derail)
+            if (in_rom && take_derail)
                 if (auto note = take_derail())
                     found.lands |= std::any_of(note->culprits.begin(), note->culprits.end(), [&](uint32_t c) { return is_in(*f, c); });
             auto s = core.sample();
-            if (watching && (look || now.frame == cfg.frames))
+            if ((watching || counting) && (look || now.frame == cfg.frames))
                 see_used();
             if (s.cpu_halted || s.emulation_stopped || s.reboots != reboots)
             {
@@ -215,9 +260,9 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
                 }
             }
         }
-        if (f && take_derail)
+        if (in_rom && take_derail)
             mark(*f, false);
-        if (f)
+        if (in_rom)
         {
             std::copy_n(origin_rom.begin() + f->entry, f->bytes.size(), rom.begin() + f->entry);
             for (auto &[at, bytes] : f->also)
@@ -225,6 +270,8 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
         }
         if (std::exchange(watching, false))
             core.watch_rom_use({});
+        if (counting)
+            core.count_ram_reads({});
         if (now.frame < cfg.frames && !now.crashed)
         {
             core.save_state_into(now.state);
@@ -235,11 +282,15 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             finish(found);
             effects.push_back(std::move(found));
             begun = false;
+            if (on_effect)
+                on_effect(effects.back());
         }
         else
         {
             base = std::move(now);
             have_base = true;
+            if (on_base && !base.crashed)
+                on_base();
         }
         now = {};
         // When it goes wrong with everything on, no answer means anything.
