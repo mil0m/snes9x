@@ -111,7 +111,7 @@ class TriggerDialog : public QDialog
     corrupt::MemoryTriggers taken;
     corrupt::Regions regions;
     QFormLayout *form;
-    QLineEdit *name, *address;
+    QLineEdit *name, *address, *values; // `values`: a list, for “is one of” (UX-39)
     QComboBox *memory, *place, *kind_combo, *bit, *flag, *test;
     QSpinBox *value;
     QWidget *number_row;

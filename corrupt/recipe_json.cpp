@@ -1890,7 +1890,7 @@ TriggersResult parse_triggers(std::string_view json_text, const Regions &regions
         size_t before = ctx.errors.size();
         if (!require_object(ctx, entry, path))
             continue;
-        check_keys(ctx, entry, path, { "target", "range", "bit", "is", "above", "below", "notes" });
+        check_keys(ctx, entry, path, { "target", "range", "bit", "is", "above", "below", "any_of", "notes" });
         if (auto err = validate_region_name(name))
             ctx.fail(path, "its name: " + *err);
         MemoryTrigger t;
@@ -1921,8 +1921,27 @@ TriggersResult parse_triggers(std::string_view json_text, const Regions &regions
                 if (auto v = get_int_in(ctx, entry[trigger_test_name(test)], path + "." + trigger_test_name(test), 0, 0xFFFF))
                     t.value = uint32_t(*v);
             }
+        if (entry.contains("any_of"))
+        {
+            tests++;
+            t.test = TriggerTest::AnyOf;
+            std::string at = path + ".any_of";
+            auto &list = entry["any_of"];
+            if (!list.is_array() || list.empty() || list.size() > kMaxListedValues)
+                ctx.fail(at, "expected a list of values, such as [ 11, 12, [ 15, 19 ] ]");
+            else
+                for (auto &v : list)
+                {
+                    bool range = v.is_array() && v.size() == 2;
+                    auto first = get_int_in(ctx, range ? v[0] : v, at, 0, 0xFFFF);
+                    auto last = range ? get_int_in(ctx, v[1], at, 0, 0xFFFF) : first;
+                    if (first && last)
+                        t.values.emplace_back(uint32_t(*first), uint32_t(*last));
+                }
+            t.values = tidy(std::move(t.values));
+        }
         if (tests != 1)
-            ctx.fail(path, "needs exactly one of is, above, below");
+            ctx.fail(path, "needs exactly one of is, above, below, any_of");
         if (ctx.errors.size() != before)
             continue;
         if (auto err = validate_memory_trigger(t, nominal))
@@ -1952,7 +1971,15 @@ std::string write_triggers(const MemoryTriggers &triggers, const std::map<std::s
             j["range"] = range_json(t.where);
         if (t.bit >= 0)
             j["bit"] = t.bit;
-        j[trigger_test_name(t.test)] = t.value;
+        if (t.test == TriggerTest::AnyOf)
+        {
+            auto list = ojson::array();
+            for (auto &[first, last] : t.values)
+                list.push_back(first == last ? ojson(first) : ojson::array({ first, last }));
+            j["any_of"] = list;
+        }
+        else
+            j[trigger_test_name(t.test)] = t.value;
         if (auto it = notes.find(name); it != notes.end() && !it->second.empty())
             j["notes"] = it->second;
         all[name] = j;

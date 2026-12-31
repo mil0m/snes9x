@@ -321,6 +321,45 @@ TEST_SUITE("triggers page (UX-25)")
         CHECK(d.ok->isEnabled());
     }
 
+    TEST_CASE("the window: one of several values (UX-39)")
+    {
+        Dialog d;
+        d.name->setText("Jumping");
+        d.address->setText("$7E0072");
+        auto kind = child<QComboBox>(d.dialog, "trigger_kind");
+        auto test = child<QComboBox>(d.dialog, "trigger_test");
+        auto value = child<QSpinBox>(d.dialog, "trigger_value");
+        auto values = child<QLineEdit>(d.dialog, "trigger_values");
+        kind->setCurrentIndex(1); // a byte
+        CHECK(values->isHidden());
+        test->setCurrentIndex(test->findData(int(TriggerTest::AnyOf)));
+        CHECK(value->isHidden());
+        CHECK_FALSE(values->isHidden());
+        CHECK_FALSE(d.ok->isEnabled());
+        CHECK(d.now->text().contains("List the values"));
+        values->setText("#$0C, 11, $0F-$13");
+        CHECK(d.ok->isEnabled());
+        CHECK(d.made() == "Jumping: wram 0x00072 is one of $0B, $0C, $0F-$13");
+        emit values->editingFinished();
+        CHECK(values->text() == "$0B, $0C, $0F-$13");
+        d.control.ram[0x72] = 0x10;
+        d.dialog.look();
+        CHECK(d.now->text() == "Right now it holds $10, so the trigger is true.");
+        values->setText("$100"); // more than a byte holds
+        CHECK_FALSE(d.ok->isEnabled());
+        CHECK(ui::audit(&d.dialog).isEmpty());
+
+        TriggerDialog again(d.control, "Jumping", [] {
+            MemoryTrigger t;
+            t.where = { Target::WRAM, 0x72, 0x72 };
+            t.test = TriggerTest::AnyOf;
+            t.values = { { 11, 12 } };
+            return t;
+        }());
+        CHECK(child<QLineEdit>(again, "trigger_values")->text() == "$0B-$0C");
+        CHECK(describe_memory_trigger(again.asked().trigger) == "wram 0x00072 is one of $0B-$0C");
+    }
+
     TEST_CASE("the window: a named area as the place")
     {
         Dialog d("Nearly dead");

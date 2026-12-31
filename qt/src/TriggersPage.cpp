@@ -86,6 +86,7 @@ QString while_text(const MemoryTrigger &t)
     case TriggerTest::Is: return QObject::tr("it is %1").arg(number(t.value));
     case TriggerTest::Above: return QObject::tr("it is above %1").arg(number(t.value));
     case TriggerTest::Below: return QObject::tr("it is below %1").arg(number(t.value));
+    case TriggerTest::AnyOf: return QObject::tr("it is one of %1").arg(qs(values_text(t.values)));
     }
     return {};
 }
@@ -506,8 +507,10 @@ TriggerDialog::TriggerDialog(CorruptionControl &control, const std::string &was,
     test->addItem(tr("the number is"), int(TriggerTest::Is));
     test->addItem(tr("the number is above"), int(TriggerTest::Above));
     test->addItem(tr("the number is below"), int(TriggerTest::Below));
+    test->addItem(tr("the number is one of"), int(TriggerTest::AnyOf));
     ui::itemTips(test, { tr("True in every frame it holds exactly this"), tr("True in every frame it holds more than this"),
-                         tr("True in every frame it holds less than this") });
+                         tr("True in every frame it holds less than this"),
+                         tr("True in every frame it holds any of several values: a state that has more than one number") });
     test->setToolTip(tr("How the number is compared with the value beside it"));
     test->setAccessibleName(tr("How the number is compared"));
     test->setCurrentIndex(start.bit >= 0 ? 0 : test->findData(int(start.test)));
@@ -517,8 +520,16 @@ TriggerDialog::TriggerDialog(CorruptionControl &control, const std::string &was,
     value->setValue(int(start.value));
     value->setToolTip(tr("The value it is compared with"));
     value->setAccessibleName(tr("The value it is compared with"));
+    values = new QLineEdit(qs(values_text(start.values)), number_row);
+    values->setObjectName("trigger_values");
+    values->setPlaceholderText("$0B, $0F-$13");
+    values->setValidator(new QRegularExpressionValidator(QRegularExpression(R"([0-9A-Fa-fxX#$,\s-]*)"), values));
+    values->setToolTip(tr("The values that count, with commas between them; a dash is a range, both ends included: "
+                          "$0B, $0F-$13. $ or 0x is hex, as RAM maps write it; a plain number is decimal."));
+    values->setAccessibleName(tr("The values that count"));
     row->addWidget(test, 1);
     row->addWidget(value);
+    row->addWidget(values, 1);
     form->addRow(tr("True while"), number_row);
     layout->addLayout(form);
 
@@ -551,10 +562,15 @@ TriggerDialog::TriggerDialog(CorruptionControl &control, const std::string &was,
         if (auto at = typed_address(address->text().toStdString(), target()))
             address->setText(qs(hex_address(*at, target())));
     });
-    for (auto field : { name, address })
+    connect(values, &QLineEdit::editingFinished, this, [this] {
+        if (auto list = typed_values(values->text().toStdString()))
+            values->setText(qs(values_text(*list)));
+    });
+    for (auto field : { name, address, values })
         connect(field, &QLineEdit::textChanged, this, [this] { look(); });
-    for (auto combo : { bit, flag, test })
+    for (auto combo : { bit, flag })
         connect(combo, &QComboBox::currentIndexChanged, this, [this] { look(); });
+    connect(test, &QComboBox::currentIndexChanged, this, [this] { showKind(); });
     connect(value, &QSpinBox::valueChanged, this, [this] { look(); });
     areaPicked();
     auto timer = new QTimer(this);
@@ -628,6 +644,9 @@ void TriggerDialog::showKind()
     form->setRowVisible(bit, is_flag);
     form->setRowVisible(flag, is_flag);
     form->setRowVisible(number_row, !is_flag);
+    bool list = TriggerTest(test->currentData().toInt()) == TriggerTest::AnyOf;
+    value->setVisible(!list);
+    values->setVisible(list);
     if (!is_flag)
         value->setMaximum(kind() == kBig ? 65535 : 255);
     look();
@@ -644,6 +663,8 @@ QString TriggerDialog::wrong() const
         if (!typed_address(address->text().toStdString(), target()))
             return tr("That isn't an address in %1.").arg(targetLabel(target()));
     }
+    if (t.trigger.test == TriggerTest::AnyOf && t.trigger.values.empty())
+        return tr("List the values that count, such as $0B, $0F-$13.");
     SizedMemory sizes;
     sizes.sizes = control.status().sizes;
     if (auto err = validate_memory_trigger(t.trigger, sizes))
@@ -682,7 +703,10 @@ TriggersPage::Asked TriggerDialog::asked() const
     {
         t.bit = -1;
         t.test = TriggerTest(test->currentData().toInt());
-        t.value = uint32_t(value->value());
+        if (t.test == TriggerTest::AnyOf)
+            t.values = typed_values(values->text().toStdString()).value_or(ValueList{});
+        else
+            t.value = uint32_t(value->value());
     }
     return out;
 }
@@ -697,9 +721,10 @@ void TriggerDialog::look()
     QString text;
     if (reads)
     {
-        bool on = t.test == TriggerTest::Is ? *reads == t.value : t.test == TriggerTest::Above ? *reads > t.value : *reads < t.value;
+        bool on = test_holds(t, *reads);
         text = (t.bit >= 0 ? (*reads ? tr("Right now the bit is on") : tr("Right now the bit is off"))
-                           : tr("Right now it holds %1").arg(number(*reads))) +
+                           : t.test == TriggerTest::AnyOf ? tr("Right now it holds %1").arg(qs(values_text({ { *reads, *reads } })))
+                                                              : tr("Right now it holds %1").arg(number(*reads))) +
                (on ? tr(", so the trigger is true.") : tr(", so the trigger is not true."));
     }
     if (!problem.isEmpty())

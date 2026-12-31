@@ -197,6 +197,78 @@ TEST_SUITE("memory triggers (#90)")
         CHECK(!parse_triggers("{}", {}).errors.empty());
     }
 
+    TEST_CASE("one of several values: a list with ranges, true for any of them (UX-39)")
+    {
+        FakeMemory mem;
+        MemoryTrigger t;
+        t.where = { Target::WRAM, 0x72, 0x72 };
+        t.test = TriggerTest::AnyOf;
+        CHECK(validate_memory_trigger(t, mem)); // nothing listed
+        t.values = { { 0x0B, 0x0B }, { 0x0F, 0x13 } };
+        CHECK(!validate_memory_trigger(t, mem));
+        for (int v = 0; v < 256; v++)
+        {
+            mem.of(Target::WRAM)[0x72] = uint8_t(v);
+            CHECK(trigger_true(t, mem) == (v == 0x0B || (v >= 0x0F && v <= 0x13)));
+        }
+        CHECK(describe_memory_trigger(t) == "wram 0x00072 is one of $0B, $0F-$13");
+        auto other = t;
+        other.values = { { 0x13, 0x0F }, { 0x0B, 0x0B } };
+        CHECK(same_condition(t, other)); // in another order
+        other.values.pop_back();
+        CHECK(!same_condition(t, other));
+        t.values.push_back({ 0x100, 0x100 }); // past a byte
+        CHECK(validate_memory_trigger(t, mem));
+        t.values = { { 1, 1 } };
+        t.bit = 3;
+        CHECK(validate_memory_trigger(t, mem));
+    }
+
+    TEST_CASE("a list of values as people type it (UX-39)")
+    {
+        auto as = [](const char *text) {
+            auto v = typed_values(text);
+            return v ? values_text(*v) : std::string("no");
+        };
+        CHECK(as("$0B, $0C") == "$0B, $0C");
+        CHECK(as("#$0B #$0F-#$13") == "$0B, $0F-$13"); // a RAM map's way
+        CHECK(as(" 11,12 , 15 - 19 ") == "$0B, $0C, $0F-$13");
+        CHECK(as("0x13-0x0F,11,11") == "$0B, $0F-$13");
+        CHECK(as("$1234") == "$1234");
+        CHECK(as("0B") == "no"); // hex without saying so
+        CHECK(as("") == "no");
+        CHECK(as("  ,") == "no");
+        CHECK(as("5-") == "no");
+        CHECK(as("$") == "no");
+        CHECK(as("70000") == "no");
+        CHECK(as("5;6") == "no");
+    }
+
+    TEST_CASE("triggers.json: a list of values, and what is wrong with one (UX-39)")
+    {
+        MemoryTrigger t;
+        t.where = { Target::WRAM, 0x100, 0x100 };
+        t.test = TriggerTest::AnyOf;
+        t.values = { { 11, 11 }, { 15, 19 } };
+        auto text = write_triggers({ { "Loading", t } });
+        auto back = parse_triggers(text, {});
+        CHECK(back.errors.empty());
+        REQUIRE(back.triggers.count("Loading"));
+        CHECK(same_condition(back.triggers["Loading"], t));
+        CHECK(write_triggers(back.triggers) == text);
+        auto bad = [](const std::string &list) {
+            auto r = parse_triggers(R"({"triggers":{"A":{"target":"wram","range":["0x10","0x10"],)" + list + "}}}", {});
+            return r.triggers.empty() && !r.errors.empty();
+        };
+        CHECK(!bad("\"any_of\": [1, 2]"));
+        CHECK(bad("\"any_of\": []"));
+        CHECK(bad("\"any_of\": 3"));
+        CHECK(bad("\"any_of\": [\"x\"]"));
+        CHECK(bad("\"any_of\": [[1, 2, 3]]"));
+        CHECK(bad("\"any_of\": [300]"));
+        CHECK(bad("\"any_of\": [1], \"is\": 1"));
+    }
+
     TEST_CASE("the library keeps a game's triggers beside its areas")
     {
         TempDir tmp;
