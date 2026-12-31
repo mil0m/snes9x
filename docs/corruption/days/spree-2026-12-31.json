@@ -102,6 +102,10 @@
   [
    "22:24",
    "22:24 the jump sounds like the door: a game's own sounds change places. And a review of the last five pieces found eight faults, all fixed"
+  ],
+  [
+   "23:02",
+   "23:05 Everybody drawn as somebody else (#137) is in, with films from three games"
   ]
  ],
  "entries": [
@@ -766,6 +770,40 @@
    "body": "## How you use it\n\nWorkshop, **Sound**, further down: **Which sound plays for which**. Play for a minute so the list fills, then press **Mix Up**. Or pick what plays for each one yourself. The line of the sound that plays right now is bold, so jump and see which one it is.\n\nThe recipe keeps it, and so do kept moments.\n\n## How it works\n\nA game asks its sound chip for sounds by number. We hand the chip another number, one the game has used itself. When the chip says the number back, the game gets its own, so it never notices.\n\n## Does it break the game?\n\nNo. 48 mixes on six games, two minutes each: every one went on to exactly the same last picture as without.\n\n## Good to know\n\n- I can't hear. I compared what comes out with the clean run, and it's different in 29 to 74% of the time on Goof Troop, Pocky, Zelda and Fire Emblem. **Whether it's funny is yours to say.**\n- Some mixes stop the music, because a tune's number went to a sound effect. Press Mix Up again.\n- In the seconds I tried, FF6 and Lufia II sounded the same: the app had learned only a few of their sounds.",
    "ask": "Should sounds that turn up later join the mix by themselves? Now they play as they are until you press Mix Up again.",
    "at": "22:24"
+  },
+  {
+   "id": "looks",
+   "kind": "rom",
+   "state": "works",
+   "title": "Everybody drawn as somebody else",
+   "say": "The game sends the next person's pictures instead. Same pose, same place, somebody else. Nothing else in the game changes.",
+   "videos": [
+    [
+     "looks-ff6.mp4",
+     "FF6. The three in the machines become other people as soon as the game sends new pictures of them"
+    ],
+    [
+     "looks-ff6b.mp4",
+     "The same scene, twice as far on: three others"
+    ],
+    [
+     "looks-fe4.mp4",
+     "Fire Emblem. The soldiers are other units, and names are pictures too, so they change. The water breaks up near the end"
+    ],
+    [
+     "looks-goof.mp4",
+     "Goof Troop, where the pictures lie differently: Max in bits, with somebody else's hat"
+    ]
+   ],
+   "shots": [
+    [
+     "looks.png",
+     "Goof Troop, 18 pictures in under three seconds. Pick one and it's in the game"
+    ]
+   ],
+   "body": "## How you use it\n\nWorkshop, **Characters**, **Draw Them as Others…**. It tries distances by itself, unseen, and shows what each looks like. Click one and press **Draw It Like This**.\n\nOr start from the new starter **Picture: somebody else**, which picks another distance now and then. The four numbers are ordinary picture chip settings, so you can put them in any rule.\n\n## How it works\n\nA game keeps its characters as small pictures in the ROM, and copies the next pose to the screen's memory as they move. I add the same distance to every copy. Everybody comes out whole, as whoever is stored that much further on.\n\n## What I measured\n\n360 tries over six games, twenty seconds each. **Every one played on, and the game's own memory was the same to the byte** as without it. The game never notices, so I don't expect crashes or spoiled saves from it. 335 of them looked different.\n\n## Good to know\n\n- Some games store people neatly after each other (FF6, Fire Emblem). Others store loose pieces, and you get collages (Goof Troop).\n- Pictures that were sent when the place loaded stay until the game sends them again. Walk around, or go through a door.",
+   "ask": "Should it be able to change only one character and leave the others as they are?",
+   "at": "23:02"
   }
  ]
 }
