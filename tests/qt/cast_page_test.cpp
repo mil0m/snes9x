@@ -1,11 +1,16 @@
 #include "doctest/doctest.h"
 #include "CastPage.hpp"
+#include "CastStage.hpp"
 #include "UiKit.hpp"
 #include "fake_control.h"
 
 #include <QDir>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QApplication>
+#include <QElapsedTimer>
+#include <QKeyEvent>
+#include <QMouseEvent>
 
 using namespace corrupt;
 
@@ -17,6 +22,20 @@ W *child(QWidget &w, const char *name)
     auto c = w.findChild<W *>(name);
     REQUIRE_MESSAGE(c, name);
     return c;
+}
+
+void mouse(QWidget *w, QEvent::Type type, QPoint at)
+{
+    bool move = type == QEvent::MouseMove, up = type == QEvent::MouseButtonRelease;
+    QMouseEvent e(type, QPointF(at), w->mapToGlobal(QPointF(at)), move ? Qt::NoButton : Qt::LeftButton, up ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+    QApplication::sendEvent(w, &e);
+}
+void wait(int ms)
+{
+    QElapsedTimer t;
+    t.start();
+    while (t.elapsed() < ms)
+        QApplication::processEvents(QEventLoop::AllEvents, 5);
 }
 
 CastLook someone(uint32_t x, uint32_t y, bool you, int sprites, uint8_t colour)
@@ -48,6 +67,21 @@ struct CastControl : FakeControl
     {
         call("cast do " + std::to_string(who) + " " + std::to_string(int(what)));
         return {};
+    }
+    CastScene scene;
+    CastScene castScene() override { return scene; }
+    std::string grab_error;
+    std::string castGrab(size_t who) override
+    {
+        call("grab " + std::to_string(who));
+        return grab_error;
+    }
+    double dx = 0, dy = 0, vx = 0, vy = 0;
+    void castDrag(double x, double y) override { dx = x, dy = y; }
+    void castDrop(double x, double y) override
+    {
+        call("drop");
+        vx = x, vy = y;
     }
     void found(std::vector<CastLook> cast, const std::string &news = {})
     {
@@ -113,6 +147,66 @@ TEST_SUITE("cast page (#104)")
         child<QPushButton>(page, "cast_show")->click();
         CHECK(at == std::pair<uint32_t, uint32_t>{ 0x111, 0x111 });
         CHECK(ui::audit(&page).isEmpty());
+    }
+
+    TEST_CASE("one is picked up in the picture, dragged and thrown (#129)")
+    {
+        CastControl control;
+        CastPage page(control);
+        bool plays = false;
+        page.onPlay = [&](bool on) { plays = on; };
+        auto stage = dynamic_cast<CastStage *>(child<QWidget>(page, "cast_stage"));
+        REQUIRE(stage);
+        CHECK(stage->isHidden()); // nobody yet
+        control.scene.screen.w = 256, control.scene.screen.h = 224;
+        control.scene.screen.rgb.assign(256 * 224 * 3, 90);
+        control.scene.spots = { { 40, 50, 56, 74, true }, { 150, 100, 166, 124, true } };
+        control.found({ someone(0x111, 0x114, true, 4, 200), someone(0x211, 0x214, false, 3, 90) });
+        page.resize(900, 620);
+        static_cast<QWidget &>(page).show();
+        page.refresh(control.status());
+        QApplication::processEvents();
+        REQUIRE_FALSE(stage->isHidden());
+        CHECK(ui::audit(&page).isEmpty());
+        auto at = stage->boxOf(0).center().toPoint();
+        double scale = stage->boxOf(0).width() / 16;
+        mouse(stage, QEvent::MouseButtonPress, at);
+        CHECK(control.calls.back() == "grab 0");
+        CHECK(stage->held() == 0);
+        CHECK(child<QTableWidget>(page, "cast")->currentRow() == 0); // picked in the list too
+        mouse(stage, QEvent::MouseMove, at + QPoint(int(20 * scale), int(10 * scale)));
+        CHECK(control.dx == doctest::Approx(20).epsilon(0.1));
+        CHECK(control.dy == doctest::Approx(10).epsilon(0.1));
+        wait(50);
+        CHECK(plays);
+        if (auto dir = getenv("CORRUPT_SHOTS_DIR"))
+            page.grab().save(QString("%1/cast-stage.png").arg(dir));
+        wait(20);
+        mouse(stage, QEvent::MouseMove, at + QPoint(int(40 * scale), int(10 * scale)));
+        mouse(stage, QEvent::MouseButtonRelease, at + QPoint(int(40 * scale), int(10 * scale)));
+        CHECK(control.calls.back() == "drop");
+        CHECK(control.vx > 0);
+        CHECK(stage->held() == -1);
+        // Held still before letting go: put down, not thrown.
+        mouse(stage, QEvent::MouseButtonPress, at);
+        mouse(stage, QEvent::MouseMove, at + QPoint(30, 0));
+        wait(180);
+        mouse(stage, QEvent::MouseButtonRelease, at + QPoint(30, 0));
+        CHECK(control.vx == 0);
+        // The arrow keys move the one picked; empty ground is nobody; one that can't be taken isn't.
+        size_t calls = control.calls.size();
+        QKeyEvent left(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
+        QApplication::sendEvent(stage, &left);
+        CHECK(control.dx == -8);
+        CHECK(control.calls.size() == calls + 2);
+        mouse(stage, QEvent::MouseButtonPress, stage->boxOf(0).topLeft().toPoint() - QPoint(12, 12));
+        CHECK(stage->held() == -1);
+        control.grab_error = "A kept moment is playing";
+        mouse(stage, QEvent::MouseButtonPress, at);
+        CHECK(stage->held() == -1);
+        CHECK(static_cast<ui::StatusLine *>(child<QWidget>(page, "cast_message"))->text().contains("playing"));
+        page.hide();
+        CHECK_FALSE(plays);
     }
 
     TEST_CASE("it isn't known which one is you, or nobody was found: said, and nothing that needs you")

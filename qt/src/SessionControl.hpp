@@ -74,6 +74,10 @@ class SessionControl : public CorruptionControl
     CastState castState() override;
     std::string castLook() override;
     std::string castDo(size_t who, corrupt::CastDo what) override;
+    CastScene castScene() override;
+    std::string castGrab(size_t who) override;
+    void castDrag(double dx, double dy) override;
+    void castDrop(double vx, double vy) override;
     bool findUndo() override;
     void findStop() override;
     std::string findSet(uint32_t offset, int bit, uint32_t value) override;

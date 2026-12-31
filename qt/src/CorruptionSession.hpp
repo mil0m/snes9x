@@ -257,6 +257,10 @@ class CorruptionSession
     CastState castState();
     std::string castLook();
     std::string castDo(size_t who, corrupt::CastDo what);
+    CastScene castScene();
+    std::string castGrab(size_t who);
+    void castDrag(double dx, double dy);
+    void castDrop(double vx, double vy);
     bool findUndo();
     void findStop();
     std::string findSet(uint32_t offset, int bit, uint32_t value);
@@ -500,6 +504,19 @@ class CorruptionSession
     corrupt::Picture cast_picture;
     std::array<int, 4> cast_sizes{};
     CastState cast_state;
+    std::vector<uint8_t> cast_ram; // work RAM and the backgrounds' scroll as it began to look: where they stood then
+    std::array<uint16_t, 8> cast_scroll{};
+    struct Hand // one of them held (#129)
+    {
+        size_t who = 0;
+        std::vector<corrupt::HeldPlace> from;
+        double dx = 0, dy = 0;
+        bool let_go = false; // written once more, then it flies
+        bool flying = false;
+        corrupt::Flight flight;
+    };
+    std::optional<Hand> hand;
+    void handStep(); // right before a frame
     std::vector<corrupt::CastMember> cast;
     std::string steer_news;
     bool steer_failed = false;

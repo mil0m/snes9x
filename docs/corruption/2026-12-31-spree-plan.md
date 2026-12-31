@@ -474,6 +474,27 @@ then a minute of someone pressing buttons, 20 times a game. Beside them eight ot
   different**. A speed is never turned to about nothing: standing still is no surprise. Pressed again, those go back and others are turned; what you turned yourself stays.
 - Measure: `SNES9X_KNOBS_LAST=<a search's output>` with `--knobs`, `SNES9X_KNOBS_MANY`, `SNES9X_KNOBS_SURPRISE=1` for the button's own way.
 
+## #129 Taken in hand
+
+*Characters* (#104) knows where the game keeps each of them. That's enough to pick one up:
+
+- **The page shows the game's screen as it runs, with a box around everyone found.** Drag one: its places are written each frame, right before it, with where it was taken plus how far
+  the hand went. Nothing the game does moves it meanwhile. Let go in a movement and it flies on, from wherever the game has it, a little slower each frame.
+- Every place of a direction kept the same way goes along, not only the best one: some games have two.
+- Where a box goes is worked out from the position itself, since a game hands out its sprites anew each frame. Some games keep places on the screen, some in the world; so it's tried
+  with the way each background scrolled and without, and whichever has sprites there counts.
+- The writes are recorded like Paint's, so a kept moment has them. No rule is made: *Holds Still* is there for that.
+- The game plays while the mouse is over the picture, though the Workshop is in front.
+
+### How it went
+
+Held half a second a little way off, in eight scenes a game: of 247 sprites, 212 stood exactly where the hand was (Goof Troop 38 of 45, FF6 52 of 54, Zelda 104 of 104, FE4 8 of 9). Lufia's
+35 were one pixel off for the most part. Most stay where they're put down; in FF6 and Lufia somebody walking goes on from there or snaps back to the path. Nothing crashed. Pocky & Rocky
+had nobody to be found in the scenes tried: nothing in them was a sprite the search could move.
+
+- A place of one byte ends at 255, so nobody can be carried out of the part of the room it counts in.
+- It isn't only people. FE4's towns are sprites too: the whole map of them came along.
+
 ## Review of #125 to #127
 
 Twelve findings by a second pair of eyes, all fixed:

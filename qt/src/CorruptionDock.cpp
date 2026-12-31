@@ -396,6 +396,10 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
         // Keep Game on Top (UX-7): made while it is on, the Workshop is on top too.
         ui::keepOnTop(workshop, app.config->main_window_on_top);
         workshop->sharingPage()->libraryChanged = [this] { refreshRecipes(); };
+        workshop->castPage()->onPlay = [this](bool on) {
+            if (app.window)
+                app.window->runUnfocused(on);
+        };
         workshop->sharingPage()->lookForRecipes = [this] { refreshRecipes(); };
         // As big as it was last time, never smaller than its pages need.
         auto &config = *app.config;
@@ -1242,6 +1246,33 @@ void CorruptionDock::tour(const QString &dir)
         log(QString("characters: %1 rules more").arg(CorruptionSession::get().status().rules.size() - rules));
         while (CorruptionSession::get().status().rules.size() > rules)
             CorruptionSession::get().removeRule(CorruptionSession::get().status().rules.size() - 1);
+    });
+    // One of them in hand (#129): held elsewhere, then thrown.
+    auto hand_from = std::make_shared<CastScene>();
+    auto who_held = std::make_shared<size_t>(0);
+    auto hand_says = [=, this](const char *when) {
+        auto now = CorruptionSession::get().castScene();
+        if (*who_held < now.spots.size() && *who_held < hand_from->spots.size())
+            log(QString("hand: %1, %2 across and %3 down from where it stood%4").arg(when).arg(now.spots[*who_held].left - hand_from->spots[*who_held].left)
+                    .arg(now.spots[*who_held].top - hand_from->spots[*who_held].top).arg(now.spots[*who_held].shown ? "" : ", NOT THERE"));
+    };
+    steps->push_back([=, this] {
+        auto cast = CorruptionSession::get().castState().cast;
+        while (*who_held < cast.size() && (cast[*who_held].you || cast[*who_held].x.empty() || cast[*who_held].y.empty()))
+            ++*who_held;
+        *hand_from = CorruptionSession::get().castScene();
+        log(QString("hand: takes %1 of %2 %3").arg(*who_held + 1).arg(cast.size()).arg(qs(CorruptionSession::get().castGrab(*who_held))));
+        CorruptionSession::get().castDrag(48, 40);
+    });
+    steps->push_back([=, this] {
+        hand_says("held");
+        shot(workshop, "17o2-workshop-characters-held");
+        for (auto &issue : ui::audit(workshop->castPage()))
+            log("characters audit: " + issue);
+        CorruptionSession::get().castDrop(3, -1);
+    });
+    steps->push_back([=, this] {
+        hand_says("thrown");
         openWorkshop(WorkshopPage::Functions);
     });
     // A rule that picks from the functions that show finds them out by itself (#107).

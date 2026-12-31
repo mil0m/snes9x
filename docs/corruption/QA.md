@@ -1696,6 +1696,17 @@ Goof Troop, first beach (or any scene with people in it). Workshop, **Characters
 5. Go to another room.
    - [ ] The rules act on whoever is kept there now, or nobody. Looking again gives the new people.
 
+6. Drag the man in the hat around in the picture (#129).
+   - [ ] He follows the mouse, in the picture and in the game window, and the game plays on meanwhile.
+   - [ ] Let go in a movement: he flies on a little. Hold still first and he's just put down.
+   - [ ] Move the mouse out of the picture: the game pauses again, if it does that when it isn't in front.
+7. Drag yourself through a wall, then walk.
+   - [ ] You walk on from there. The box follows you.
+8. Click the picture and press an arrow key.
+   - [ ] The one picked moves a little that way.
+9. F8, then play the moment back.
+   - [ ] It does all of it again.
+
 ## 111. Skipped beats (#105)
 FF6's opening (or any game with text), then **Functions** in the Workshop, corruption on.
 1. Pick a busy function and pull **Skip** to 50%.

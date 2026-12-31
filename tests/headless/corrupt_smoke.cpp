@@ -108,6 +108,7 @@
 #include "corrupt/core_sound.h"
 #include "corrupt/picture_chip.h"
 #include "corrupt/cast_probe.h"
+#include "corrupt/cast_hold.h"
 #include "corrupt/steer_probe.h"
 #include "corrupt/value_search.h"
 #include "corrupt/recipe_json.h"
@@ -4856,6 +4857,80 @@ int run_cast(int frames, int tries)
             for (auto &m : c.y)
                 printf(" $%05X%s", m.offset, (std::string(m.width == 2 ? "w" : "") + (m.sure ? "" : "?")).c_str());
             printf("\n");
+        }
+        for (auto &c : r.cast)
+        {
+            // CORRUPT_HOLD_FILM=<dir>, CORRUPT_HOLD_WHO=<moment>:<place in the list>: carried around in a ring and thrown, a picture a frame.
+            if (auto dir = getenv("CORRUPT_HOLD_FILM"))
+            {
+                int moment = 1, who = 1;
+                if (auto w = getenv("CORRUPT_HOLD_WHO"))
+                    sscanf(w, "%d:%d", &moment, &who);
+                if (n + 1 != moment || &c != &r.cast[size_t(who - 1)])
+                    continue;
+                auto at = access.save_state();
+                std::span<const uint8_t> bytes{ Memory.RAM, memory.size(Target::WRAM) };
+                auto from = take_hold(c, bytes);
+                double way = c.left < 128 ? 1 : -1, down = c.top < 112 ? 1 : -1;
+                Flight flight{ 6 * way, 0 };
+                for (int f = 0; f < 260; f++)
+                {
+                    double turn = std::min(1.0, std::max(0, f - 30) / 150.0), round = turn * 6.2831853;
+                    if (f >= 30 && f < 180)
+                        for (auto [o, v] : moved_bytes(from, way * 45 * (1 - std::cos(round)), down * 45 * std::sin(round / 2)))
+                            Memory.RAM[o] = v;
+                    else if (f >= 180 && !flight.over())
+                    {
+                        for (auto [o, v] : moved_bytes(take_hold(c, bytes), flight.vx, flight.vy))
+                            Memory.RAM[o] = v;
+                        flight.next();
+                    }
+                    headless::run_frames(1);
+                    Picture pic;
+                    access.picture(pic, false);
+                    char name[40];
+                    snprintf(name, sizeof name, "/%04d.png", f);
+                    headless::write_png(dir + std::string(name), pic);
+                }
+                headless::load_state(at);
+                return 0;
+            }
+            // Taken in hand (#129): held where it is, and held elsewhere, for half a second; let go; a second on.
+            auto here = access.save_state();
+            auto run = [&](double dx, double dy, SpriteSpots &held, SpriteSpots &later, bool &broke) {
+                headless::load_state(here);
+                uint32_t reboots = access.sample().reboots;
+                auto from = take_hold(c, { Memory.RAM, memory.size(Target::WRAM) });
+                for (int f = 0; f < 90; f++)
+                {
+                    if (f < 30)
+                        for (auto [at, v] : moved_bytes(from, dx, dy))
+                            Memory.RAM[at] = v;
+                    headless::run_frames(1);
+                    if (f == 29)
+                        held = read_sprites(SnesCoreAccess::sprite_table());
+                }
+                later = read_sprites(SnesCoreAccess::sprite_table());
+                auto s = access.sample();
+                broke = s.cpu_halted || s.reboots != reboots;
+            };
+            double dx = c.x.empty() ? 0 : c.left < 128 ? 24 : -24, dy = c.y.empty() ? 0 : c.top < 112 ? 16 : -16;
+            SpriteSpots a, b, a2, b2;
+            bool broke = false, broke0 = false;
+            run(0, 0, a, a2, broke0), run(dx, dy, b, b2, broke);
+            auto along = [&](const SpriteSpots &p, const SpriteSpots &q, bool any) {
+                size_t n = 0;
+                for (auto i : c.sprites)
+                    if (p[i].shown() && (any ? q[i].x != p[i].x || q[i].y != p[i].y : q[i].x - p[i].x == int(dx) && q[i].y - p[i].y == int(dy)))
+                        n++;
+                return n;
+            };
+            printf("hold     %2zu sprites: %2zu of them exactly where the hand is; a second after: %2zu there still, %2zu somewhere else than untouched%s\n", c.sprites.size(),
+                   along(a, b, false), along(a2, b2, false), along(a2, b2, true), broke && !broke0 ? "  BROKE" : "");
+            if (getenv("CORRUPT_HOLD_VERBOSE"))
+                for (auto i : c.sprites)
+                    printf("           %d: asked %+.0f,%+.0f: held %d,%d -> %d,%d; later %d,%d -> %d,%d\n", i, dx, dy, a[i].x, a[i].y, b[i].x, b[i].y, a2[i].x, a2[i].y, b2[i].x, b2[i].y);
+            headless::load_state(here);
         }
     }
     return 0;

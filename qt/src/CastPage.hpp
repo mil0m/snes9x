@@ -6,6 +6,7 @@
 
 #include "CorruptionControl.hpp"
 
+class CastStage;
 class QLabel;
 class QPushButton;
 class QTableWidget;
@@ -25,6 +26,7 @@ class CastPage : public QWidget
     void refresh(const PanelStatus &status);
 
     std::function<void(uint32_t first, uint32_t last)> onShowInMemory;
+    std::function<void(bool)> onPlay; // the mouse is in the picture: the game plays though its window isn't in front
     std::function<void(const corrupt::Rule &)> makeRule; // Follow It…: opens the rule editor on it
 
   private:
@@ -35,6 +37,12 @@ class CastPage : public QWidget
     int selected() const;
 
     CorruptionControl &control;
+    void scene(); // the picture, as it is now
+    void showEvent(QShowEvent *event) override;
+    void hideEvent(QHideEvent *event) override;
+
+    CastStage *stage;
+    QTimer *film; // the picture, while somebody is in it
     QTimer *timer; // while it looks, and only then
     QPushButton *look_button;
     ui::StatusLine *count_line, *message;

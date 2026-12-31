@@ -9,6 +9,7 @@
 #include "corrupt/recipe_json.h"
 #include "corrupt/save_backup.h"
 #include "corrupt/sound_chip.h"
+#include "corrupt/cast_hold.h"
 #include "corrupt/cast_rules.h"
 #include "corrupt/picture.h"
 #include "corrupt/steer_probe.h"
@@ -168,6 +169,13 @@ struct CastState
     std::vector<CastLook> cast;
 };
 
+// The screen as it is, and where on it each of them stands (#129). In the screen's pixels, 256 across.
+struct CastScene
+{
+    corrupt::Picture screen;
+    std::vector<corrupt::CastSpot> spots; // as many as the cast
+};
+
 // One of the game's memory triggers and what it reads now (UX-25).
 struct TriggerLook
 {
@@ -317,6 +325,12 @@ class CorruptionControl
     virtual CastState castState() { return {}; }
     virtual std::string castLook() { return "No game loaded"; }
     virtual std::string castDo(size_t /*who*/, corrupt::CastDo) { return "No game loaded"; }
+    // Taking one in hand (#129): the scene to pick from; held from here on; so many pixels from where it was taken; let go,
+    // in a movement of so many pixels a frame.
+    virtual CastScene castScene() { return {}; }
+    virtual std::string castGrab(size_t /*who*/) { return "No game loaded"; }
+    virtual void castDrag(double /*dx*/, double /*dy*/) {}
+    virtual void castDrop(double /*vx*/, double /*vy*/) {}
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}
     // Writes a value to a place once, to check it is the right one. Nothing is kept. `bit`: of

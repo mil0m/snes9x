@@ -451,7 +451,10 @@ The Workshop's **Characters** page finds everybody on the screen. Press **Who Is
 moves the game's numbers a little, one after the other, unseen, and sees whose sprites come
 along. A few seconds later there is a list with their pictures, and which one is you.
 
-Pick one and press what it should do:
+**Pick somebody up.** The picture is the game as it runs, with a box around everyone found. Drag one of them somewhere else: into the sea, onto a roof, through a
+wall. Let go in a movement and they fly on. The arrow keys move the one picked. It works on you too, and what you did is in a moment you keep (F8).
+
+Or pick one and press what it should do:
 
 - **Steps With You** goes where you go, step for step, from where it stands.
 - **Mirrors You** does the same with left and right swapped.

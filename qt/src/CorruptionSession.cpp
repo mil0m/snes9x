@@ -602,6 +602,7 @@ void CorruptionSession::gameLoaded()
     cast_asked = false;
     cast.clear();
     cast_state = { .looks = cast_state.looks + 1 };
+    hand.reset();
     sound_sets.clear();
     recorder.reset();
     dressed.clear();
@@ -2267,6 +2268,9 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
     if (!cast_probe.looking())
     {
         cast_sizes = SnesCoreAccess::sprite_sizes();
+        cast_ram.assign(ram.begin(), ram.end());
+        cast_scroll = SnesCoreAccess::scrolls();
+        hand.reset();
         aside([&] {
             std::vector<uint8_t> before(flags.begin(), flags.end());
             auto reads = access.reads_ahead(3);
@@ -2353,6 +2357,77 @@ std::string CorruptionSession::castDo(size_t who, CastDo what)
     rules_generation++;
     note("Added " + std::to_string(rules.size()) + (rules.size() == 1 ? " rule: " : " rules: ") + rules.front().name);
     return {};
+}
+
+CastScene CorruptionSession::castScene()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    CastScene out;
+    if (!game_loaded || !access.picture(out.screen, false))
+        return out;
+    std::span<const uint8_t> ram{ Memory.RAM, memory.size(Target::WRAM) };
+    auto sprites = read_sprites(SnesCoreAccess::sprite_table());
+    auto scroll = SnesCoreAccess::scrolls();
+    for (auto &c : cast)
+    {
+        auto spot = spot_of(c, position_of(c, cast_ram), position_of(c, ram), cast_scroll, scroll, sprites);
+        spot.right += cast_sizes[2], spot.bottom += cast_sizes[3]; // of the last sprites' corners
+        out.spots.push_back(spot);
+    }
+    return out;
+}
+
+std::string CorruptionSession::castGrab(size_t who)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    if (who >= cast.size())
+        return "Look again: they are gone from the list";
+    if (player.playing())
+        return "A kept moment is playing";
+    hand.emplace();
+    hand->who = who;
+    hand->from = take_hold(cast[who], { Memory.RAM, memory.size(Target::WRAM) });
+    return {};
+}
+
+void CorruptionSession::castDrag(double dx, double dy)
+{
+    std::lock_guard lock(mutex);
+    if (hand && !hand->let_go)
+        hand->dx = dx, hand->dy = dy;
+}
+
+void CorruptionSession::castDrop(double vx, double vy)
+{
+    std::lock_guard lock(mutex);
+    if (!hand || hand->let_go)
+        return;
+    double fast = std::hypot(vx, vy), most = fast > kFastest ? kFastest / fast : 1;
+    hand->flight = { vx * most, vy * most };
+    hand->let_go = true;
+}
+
+void CorruptionSession::handStep()
+{
+    if (!hand)
+        return;
+    if (player.playing() || hand->who >= cast.size())
+        return hand.reset();
+    if (hand->flying) // on from wherever the game has it: its walls and its own steps count again
+    {
+        hand->from = take_hold(cast[hand->who], { Memory.RAM, memory.size(Target::WRAM) });
+        hand->dx = hand->flight.vx, hand->dy = hand->flight.vy;
+        hand->flight.next();
+    }
+    for (auto [at, value] : moved_bytes(hand->from, hand->dx, hand->dy))
+        recorded.write(Target::WRAM, at, value);
+    hand->flying |= hand->let_go;
+    if (hand->flying && hand->flight.over())
+        hand.reset();
 }
 
 bool CorruptionSession::findUndo()
@@ -4439,6 +4514,7 @@ void CorruptionSession::beforeFrame()
             note("The kept moment is over: the game is yours from here");
         }
     }
+    handStep();
     recorder.before_frame(access, memory, rom.clean(), access.timeline());
 }
 

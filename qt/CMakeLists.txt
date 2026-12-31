@@ -198,6 +198,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/TriggerChoices.cpp
     src/TriggersPage.cpp
     src/CastPage.cpp
+    src/CastStage.cpp
     src/EffectView.cpp
     src/WorkshopPages.cpp
     src/ExploreRunner.cpp

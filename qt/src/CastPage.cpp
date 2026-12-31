@@ -1,5 +1,6 @@
 #include "CastPage.hpp"
 
+#include "CastStage.hpp"
 #include "UiKit.hpp"
 #include "corrupt/chips.h"
 #include "corrupt/memory.h"
@@ -71,7 +72,8 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     layout->addWidget(ui::heading(tr("Characters"), this));
     auto intro = new QLabel(tr("Who is on the screen right now, and where the game keeps each of them. The app moves the "
                                "game's numbers a little, one after the other, unseen, and sees whose sprites come along. "
-                               "Then make somebody copy you, freeze or shiver: that adds ordinary rules to the recipe."),
+                               "Then pick somebody up and put them down elsewhere, or make them copy you, freeze or shiver: "
+                               "that adds ordinary rules to the recipe."),
                             this);
     intro->setObjectName("cast_intro");
     intro->setWordWrap(true);
@@ -101,10 +103,10 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
 
     table = new QTableWidget(0, kColumns, this);
     table->setObjectName("cast");
-    table->setHorizontalHeaderLabels({ tr("Picture"), tr("Who"), tr("Kept in work RAM at") });
+    table->setHorizontalHeaderLabels({ tr("Picture"), tr("Who"), tr("Kept at") });
     table->horizontalHeaderItem(kPicture)->setToolTip(tr("Cut out of the screen when it was looked at, with what stood behind"));
     table->horizontalHeaderItem(kWho)->setToolTip(tr("You, or a number, and how many sprites it is drawn with"));
-    table->horizontalHeaderItem(kPlaces)->setToolTip(tr("Where its position is: across, and down. Two bytes: finer than a pixel. "
+    table->horizontalHeaderItem(kPlaces)->setToolTip(tr("Where in work RAM its position is: across, and down. Two bytes: finer than a pixel. "
                                                         "Less sure: it could only be moved one way, as if against a wall"));
     table->verticalHeader()->setVisible(false);
     table->verticalHeader()->setDefaultSectionSize(kFace + 8);
@@ -120,7 +122,27 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     table->setAccessibleName(tr("The characters found"));
     table->setToolTip(tr("The characters found. Pick one, then what it should do."));
     table->setMinimumHeight(3 * (kFace + 8) + 30);
-    layout->addWidget(table, 1);
+    auto both = new QHBoxLayout;
+    stage = new CastStage(this);
+    stage->hide(); // until somebody is found
+    both->addWidget(stage, 3);
+    both->addWidget(table, 2);
+    layout->addLayout(both, 1);
+    film = new QTimer(this);
+    film->setInterval(33);
+    connect(film, &QTimer::timeout, this, &CastPage::scene);
+    stage->onSelect = [this](int who) { table->selectRow(who); };
+    stage->onGrab = [this](int who) {
+        auto err = this->control.castGrab(size_t(who));
+        say(err);
+        return err.empty();
+    };
+    stage->onDrag = [this](double dx, double dy) { this->control.castDrag(dx, dy); };
+    stage->onDrop = [this](double vx, double vy) { this->control.castDrop(vx, vy); };
+    stage->onInside = [this](bool in) {
+        if (onPlay)
+            onPlay(in);
+    };
 
     auto do_row = new QHBoxLayout;
     auto add = [&](const QString &text, const QString &tip, const char *object, CastDo what, const QString &done) {
@@ -165,7 +187,10 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         show(this->control.castState());
     });
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this,
-            [this] { show(this->control.castState()); });
+            [this] {
+                stage->setSelected(selected());
+                show(this->control.castState());
+            });
     connect(memory_button, &QPushButton::clicked, this, [this] {
         int i = selected();
         if (i < 0 || !onShowInMemory)
@@ -252,6 +277,35 @@ void CastPage::fill(const CastState &state)
             first = int(i);
     if (first >= 0)
         table->selectRow(first);
+    stage->setSelected(selected());
+    stage->setVisible(!shown.empty());
+    scene();
+}
+
+void CastPage::scene()
+{
+    std::vector<QString> names;
+    for (size_t i = 0; i < shown.size(); i++)
+        names.push_back(shown[i].you ? tr("You") : tr("Character %1").arg(i + 1));
+    bool on = isVisible() && !shown.empty() && game_loaded;
+    if (on != film->isActive())
+        on ? film->start() : film->stop();
+    if (on && onPlay && (stage->underMouse() || stage->held() >= 0))
+        onPlay(true); // a press put this window in front, which pauses the game
+    if (on)
+        stage->setScene(control.castScene(), names);
+}
+
+void CastPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    scene();
+}
+
+void CastPage::hideEvent(QHideEvent *event)
+{
+    film->stop();
+    QWidget::hideEvent(event);
 }
 
 void CastPage::show(const CastState &state)

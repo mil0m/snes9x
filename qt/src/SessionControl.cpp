@@ -138,6 +138,10 @@ std::string SessionControl::findSteered(SteerAxis axis, int width) { return sess
 CastState SessionControl::castState() { return session().castState(); }
 std::string SessionControl::castLook() { return session().castLook(); }
 std::string SessionControl::castDo(size_t who, CastDo what) { return session().castDo(who, what); }
+CastScene SessionControl::castScene() { return session().castScene(); }
+std::string SessionControl::castGrab(size_t who) { return session().castGrab(who); }
+void SessionControl::castDrag(double dx, double dy) { session().castDrag(dx, dy); }
+void SessionControl::castDrop(double vx, double vy) { session().castDrop(vx, vy); }
 bool SessionControl::findUndo() { return session().findUndo(); }
 void SessionControl::findStop() { session().findStop(); }
 std::string SessionControl::findSet(uint32_t offset, int bit, uint32_t value) { return session().findSet(offset, bit, value); }

@@ -70,6 +70,10 @@
   [
    "19:05",
    "19:05 Surprise Me for knobs: 59 of 60 tries still going after a minute. And twelve review findings on today's last three pieces, all fixed"
+  ],
+  [
+   "19:17",
+   "19:17 You can pick up characters with the mouse now, drag them anywhere and throw them"
   ]
  ],
  "entries": [
@@ -503,6 +507,40 @@
    "body": "## Do knobs really bend a game instead of breaking it?\n\nI turned eight at once, at random, and let someone press buttons for a minute. Twenty times on each of three games:\n\n| Still going after a minute | of 60 |\n|---|---|\n| The game untouched | 60 |\n| **Eight knobs turned** | **58** |\n| Eight other numbers, turned as far | 21 |\n| Eight other numbers, any value | 22 |\n\nSome of that is because a knob was already tried for a few seconds when it was found.\n\nBut half of those sets hardly showed, since most knobs only say where a small piece is drawn. So the button always takes a **speed** too. That way 59 of 60 went on, and 46 looked clearly different.\n\n## How you use it\n\nKnobs window, **Surprise Me**. Press again: those go back and eight others are turned. What you turned yourself stays.\n\n## Good to know\n\nA turned knob is a change in your recipe, so it can have a button or follow a trigger, like *twice as fast while B is held*. Turning it again now keeps that.",
    "ask": "Is eight at once right, or would you like more and wilder?",
    "at": "19:05"
+  },
+  {
+   "id": "hand",
+   "kind": "ram",
+   "state": "works",
+   "title": "Pick them up",
+   "say": "Grab a character with the mouse, drag them anywhere, and throw them. The game plays on.",
+   "videos": [
+    [
+     "hand-ff6.mp4",
+     "FF6: a soldier lifted out of the river, carried over the cliff and thrown"
+    ],
+    [
+     "hand-goof.mp4",
+     "Goof Troop: the man in the hat, carried through the palm trees"
+    ],
+    [
+     "hand-you.mp4",
+     "It works on yourself too: Goofy, without walking"
+    ],
+    [
+     "hand-fe4.mp4",
+     "Fire Emblem 4: the towns turned out to be one character. The whole map of them comes along"
+    ]
+   ],
+   "shots": [
+    [
+     "hand.png",
+     "The Characters page: the game as it runs, with a box around everyone the app found"
+    ]
+   ],
+   "body": "## How you use it\n\n1. Workshop, **Characters**, **Who Is Here?**\n2. The picture is the game itself, live. **Drag** somebody.\n3. Let go in a movement and they fly on. The arrow keys work too.\n\nThrough walls, into the sea, into the sky. Press F8 and what you did is in the kept moment.\n\n## How it works\n\nThe app already knew where the game keeps each character's position. Now it writes those numbers every frame, following your mouse, so the game can't move them while you hold them.\n\nI held everyone it found in eight scenes of five games. **212 of 247 sprites stood exactly where the hand was**, and most of the rest one pixel off. Nothing crashed. Most stay where you put them; somebody who was walking may go back to their path.\n\n## Good to know\n\nIt finds characters by moving their sprites, so it depends on the scene. In the Pocky & Rocky scenes I tried it found nobody.",
+   "ask": "Should you also be able to pin somebody where you drop them, with one key, so it becomes a rule in the recipe?",
+   "at": "19:17"
   }
  ]
 }
