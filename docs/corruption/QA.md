@@ -1762,3 +1762,20 @@ Load a game, play to a place with something going on. **Functions**, corruption 
    - [ ] That line and its button are still there.
 8. **What Does Each Line Do?**, and type a number for a line while it runs.
    - [ ] Your number is still there when it ends.
+
+## 116. Follow a trigger (#110)
+A game with a memory trigger (or make one: **Find**, *A flag*, search for something you can turn on and off, **New Trigger**).
+1. **Functions**, tick a function off that shows, choose the trigger under **Follows**, **Keep in Recipe**, Corrupt.
+   - [ ] It's off while the trigger is true and on when it isn't. The Timer row can't be used beside it.
+2. While the trigger is true, turn the function on by its button in the panel.
+   - [ ] It stays on until the trigger has gone away and come back.
+3. **Change It**: change a number, **Follows**, *while not*, **Keep in Recipe**. Save, load.
+   - [ ] The line changes only while the trigger is false, also after loading.
+4. Rename the trigger.
+   - [ ] The recipe follows the new name.
+
+## 117. Lid closed (Mac)
+1. Play over the remote page with the lid closed (`lid-sleep.sh --do-not-sleep-on-lid-close` first).
+   - [ ] Full speed, not slow motion.
+2. Lid open: **Surprise Me** in a place you've been.
+   - [ ] A few seconds.

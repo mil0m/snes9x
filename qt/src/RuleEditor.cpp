@@ -1,4 +1,5 @@
 #include "RuleEditor.hpp"
+#include "TriggerChoices.hpp"
 #include "RuleTryer.hpp"
 #include "corrupt/rule_trial.h"
 #include "UiKit.hpp"
@@ -1832,48 +1833,19 @@ void RuleEditor::selectBits(uint8_t bits)
 // saying so. Data: the name, "!" before it for not.
 void RuleEditor::fillTriggers(const QString &gate, const QString &turning)
 {
-    auto fill = [this](QComboBox *box, const QString &chosen, const QString &yes, const QString &no, const QString &yes_tip,
-                       const QString &no_tip) {
-        auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
-            QString text = (negated ? no : yes).arg(qs(name));
-            if (missing)
-                text = tr("%1 (this game has no such trigger)").arg(text);
-            box->addItem(text, (negated ? "!" : "") + qs(name));
-            box->setItemData(box->count() - 1, tip, Qt::ToolTipRole);
-        };
-        auto own = [&](const std::string &name) { return std::find(scripted.begin(), scripted.end(), name) != scripted.end(); };
-        for (auto &name : scripted) // first: made for this recipe
-        {
-            QString what = tr("the recipe's script has %1 on").arg(qs(name));
-            add(name, false, yes_tip.arg(what), false);
-            add(name, true, no_tip.arg(what), false);
-        }
-        for (auto &[name, t] : triggers)
-        {
-            if (own(name))
-                continue; // the script's goes before the game's
-            QString what = qs(describe_memory_trigger(t));
-            add(name, false, yes_tip.arg(what), false);
-            add(name, true, no_tip.arg(what), false);
-        }
-        bool negated = chosen.startsWith('!');
-        std::string name = chosen.mid(negated ? 1 : 0).toStdString();
-        if (!name.empty() && !triggers.count(name) && !own(name))
-            add(name, negated,
-                tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page or in "
-                   "the script, or pick another."),
-                true);
-        if (!name.empty())
-            select(box, chosen);
-    };
+    TriggerList list{ triggers, scripted };
+    auto missing = tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page or in "
+                      "the script, or pick another.");
     QSignalBlocker quiet(while_combo), still(turns_combo);
     while_combo->clear();
     while_combo->addItem(tr("Always (no trigger)"), QString());
     while_combo->setItemData(0, tr("The rule fires on its own timing, whatever the game is doing"), Qt::ToolTipRole);
-    fill(while_combo, gate, "%1", tr("Not %1"), tr("Only in frames where %1"), tr("Only in frames where it is not so that %1"));
+    ui::addTriggers(while_combo, list, gate,
+                    { "%1", tr("Not %1"), tr("Only in frames where %1"), tr("Only in frames where it is not so that %1"), missing });
     turns_combo->clear();
-    fill(turns_combo, turning, tr("%1 turns true"), tr("%1 turns false"), tr("Fires in the first frame where %1"),
-         tr("Fires in the first frame where it is no longer so that %1"));
+    ui::addTriggers(turns_combo, list, turning,
+                    { tr("%1 turns true"), tr("%1 turns false"), tr("Fires in the first frame where %1"),
+                      tr("Fires in the first frame where it is no longer so that %1"), missing });
     if (!turns_combo->count())
     {
         turns_combo->addItem(tr("This game has no triggers yet"), QString());

@@ -5006,6 +5006,24 @@ int run_lines(int most)
     while (!probe.step(access, live, {}, 1000000))
         ;
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count();
+    printf("lines    %u frames, %zu lines never ran\n", probe.played, probe.unused);
+    if (getenv("CORRUPT_LINES_CHECK")) // the same, every one played from the start
+    {
+        t = std::chrono::steady_clock::now();
+        EffectProbe slow;
+        slow.all_frames = true;
+        slow.start(access, asked, live);
+        while (!slow.step(access, live, {}, 1000000))
+            ;
+        size_t differ = 0;
+        for (size_t i = 0; i < slow.effects.size(); i++)
+        {
+            auto &a = slow.effects[i], &b = probe.effects[i];
+            differ += a.kind != b.kind || a.apart != b.apart || a.from != b.from || a.sound != b.sound || a.with.rgb != b.with.rgb;
+        }
+        printf("check    %u frames, %.0f ms from the start; %zu ANSWERS DIFFER\n", slow.played,
+               std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(), differ);
+    }
     std::map<std::string, std::array<int, 5>> by;
     for (size_t i = 0; i < probe.effects.size(); i++)
     {
@@ -6255,6 +6273,8 @@ int run_picture(int frames, int seeds, const char *dir)
 // lead again. lead.png is the scene's first frame. Prints how far each seed is from clean and
 // whether it still moves at the end, so a lively one can be picked. CORRUPT_CLIP_ONLY=<n> plays
 // only seed n. CORRUPT_CLIP_SOUND=1 writes what is heard beside each folder, as a .wav.
+// CORRUPT_CLIP_BUTTONS=1 also lists the work RAM bits that follow a button of the clean run, for a
+// memory trigger; CORRUPT_CLIP_TRIGGERS=<triggers.json> gives the recipe its triggers.
 int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds)
 {
     namespace fs = std::filesystem;
@@ -6335,6 +6355,9 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
             pads.push_back(p.next());
     }
     const bool sound = env("CORRUPT_CLIP_SOUND", 0) != 0;
+    // Which work RAM bit is a button? One that followed it through the clean run, at most three frames late, all but 2% of it.
+    const bool buttons = env("CORRUPT_CLIP_BUTTONS", 0) != 0;
+    std::vector<std::vector<uint8_t>> ram;
     using Sounds = std::vector<std::vector<int16_t>>; // one per frame
     auto play = [&](std::vector<Picture> &got, Sounds &heard) {
         if (boots)
@@ -6344,6 +6367,8 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         {
             access.set_pads(pads[size_t(i)]);
             headless::run_frames(1);
+            if (buttons && ram.size() < size_t(total))
+                ram.emplace_back(Memory.RAM, Memory.RAM + 0x2000);
             Picture pic;
             access.picture(pic, false);
             got.push_back(std::move(pic));
@@ -6384,6 +6409,31 @@ int run_clip(const Recipe &recipe, int frames, const std::string &dir, int seeds
         }
         play(clean, clean_heard);
         S9xCorruptFrameHook = nullptr;
+    }
+    static const char *const names[] = { "", "", "", "", "R", "L", "X", "A", "Right", "Left", "Down", "Up", "Start", "Select", "Y", "B" };
+    for (int b = 4; b < 16 && buttons; b++)
+        for (uint32_t at = 0; at < 0x2000; at++)
+            for (int bit = 0; bit < 8; bit++)
+            {
+                size_t wrong = 0, down = 0;
+                for (size_t i = 3; i < ram.size() && wrong * 50 <= ram.size(); i++)
+                {
+                    bool now = pads[i][0] >> b & 1, is = ram[i][at] >> bit & 1;
+                    down += now;
+                    wrong += is != now && is != (pads[i - 1][0] >> b & 1) && is != (pads[i - 2][0] >> b & 1) && is != (pads[i - 3][0] >> b & 1);
+                }
+                if (wrong * 50 <= ram.size() && down > 20 && down + 20 < ram.size())
+                    printf("%-6s is $7E%04X bit %d (mask 0x%02X)\n", names[b], at, bit, 1 << bit);
+            }
+    if (const char *path = getenv("CORRUPT_CLIP_TRIGGERS")) // memory triggers the recipe follows (#90, #110)
+    {
+        std::ifstream in(path);
+        std::stringstream text;
+        text << in.rdbuf();
+        auto parsed = parse_triggers(text.str(), {});
+        for (auto &e : parsed.errors)
+            fprintf(stderr, "triggers: %s\n", e.c_str());
+        engine.set_memory_triggers(parsed.triggers);
     }
     auto variables = find_state_variables(states);
     engine.set_state_variables([&] { return variables; }, &RomTracer::state_in_play);

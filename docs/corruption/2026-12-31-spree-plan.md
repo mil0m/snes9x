@@ -1,0 +1,72 @@
+# The last day of the year: the spree of 31 December (#110 and on)
+
+**Status (2026-12-31):** on the branch `spree-2026-12-31`, which starts from `spree-2026-12-30`
+(#97 to #109, not merged) with `master` as of UX-42 merged in. Each piece has a card on the day
+page (`docs/corruption/days/spree-2026-12-31.json`). A section here per piece: the choices first,
+*How it went* after.
+
+## #110 Kill switches and changes that follow a trigger
+
+Rules can wait for something in the game's memory since #90 (*Only while*). The two things that
+touch the game's code most precisely couldn't: a kill switch (#34) and a changed line (#60) knew a
+button and a timer. Now either can follow a memory trigger: *while Mario is in the air*, gravity
+is another number.
+
+- **It turns, it doesn't hold.** The switch goes off when the trigger comes true and on when it stops
+  being true. In between, a button press or a click stands until the trigger turns again, as with the
+  timer. The first frame a trigger is seen sets it either way.
+- **`while` or `while_not`**, one trigger, not together with a timer: two clocks for one switch
+  can't be explained in a sentence.
+- **After the crash guard puts a change back**, the change stays out until the trigger turns again,
+  not at the next frame.
+- **The same list of triggers** as in the rule window (`TriggerList`), with *New trigger...* in it.
+- A trigger the game doesn't have is never true, for `while` and `while_not` alike: the code stays as it was.
+
+### How it went
+
+- Works on a real game with a trigger found by the app's own means: in Pocky & Rocky bit 1 of
+  `$7E0009` is *left*, and with the one number at ROM `$0183D2` changed while it is on, the enemies'
+  faces are gone while you walk left and there when you stop. Of 480 frames 43 differ
+  from the clean run, all while walking; every frame after is the clean run's to the pixel.
+- What lasts, lasts: in Goof Troop two numbers that damage the tiles as they're copied (`$000457`,
+  `$000A12`) leave the scene broken after you stop walking. The switch puts back the code, not what
+  the code did.
+- `corrupt-smoke --clip` takes `CORRUPT_CLIP_TRIGGERS`, and with `CORRUPT_CLIP_BUTTONS=1` lists which
+  bits of work RAM are the buttons. All eight walk and attack buttons were found at once in Pocky & Rocky,
+  Zelda and Goof Troop.
+
+## Trying lines without playing what can't matter
+
+*What Does Each Line Do?* (#108) and *Surprise Me* (#109) play 150 frames for every value they try.
+A line the game doesn't run in those frames can't do anything, and until a line is first used
+its run is the clean run.
+
+- The clean run marks each ROM byte that is run, read or copied (`CoreAccess::watch_rom_use`, the
+  tracer's own marks on another table), and keeps a state every 10 frames.
+- A try whose bytes are never marked is *Nothing*, unplayed. Any other starts at the last kept state
+  before the first use.
+- Not for games with a chip that reads the ROM past the marks (SuperFX, SA-1, S-DD1, SPC7110, C4):
+  those play it all, as before.
+
+### How it went
+
+- `CORRUPT_LINES_CHECK=1` with `--lines` plays every try both ways. Six games: **no answer differed**;
+  5 to 35% fewer frames. Less than hoped: most tried lines come from functions known to run, and run in
+  the first frames.
+
+## Full speed with the lid closed
+
+Yesterday's *Surprise Me* took 18 to 67 seconds, and the work itself is two or three. The rest was
+the Mac: **with the lid closed macOS lets ordinary sleeps run 5 to 7 times over** (16 ms became
+about 120), so the app ran at about 14 frames a second. That is also how it ran for anyone playing
+through the remote page with the lid down.
+
+- Not `nice`, not App Nap, not the sound: each was tried and changed nothing.
+- `std_chrono_throttle` now asks a small thread with a real-time deadline to wake it on macOS. That
+  thread's sleeps are on time (14.0 ms asked, 14.0 ms slept, lid closed). It does nothing but wait and wake.
+
+### How it went
+
+- *Surprise Me* in the app, Goof Troop, lid closed: 2.5 to 3.5 s.
+- The UI tour, which waits for the app all the way, now runs as three independent parts side by side
+  (`TOUR_PARTS`): 5 minutes became 45 seconds, 78 pictures either way.

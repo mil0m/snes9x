@@ -57,6 +57,8 @@ struct FrameMemory
     std::map<std::string, bool> triggers;
     // Recipe::reset_on (UX-40): bit j, input j counted as down; unset before the run's first frame.
     std::optional<uint32_t> reset_held;
+    // Which way each switch and change that follows a trigger was last sent (#110), by its place.
+    std::map<uint32_t, bool> gated;
     ScriptState script;       // the recipe's script's (UX-41)...
     uint64_t script_edit = 0; // ...as of this edit of it; another now, and it starts over
     std::string reset_asked; // the input just pressed, in words, until take_reset()

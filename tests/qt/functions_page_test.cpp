@@ -241,6 +241,40 @@ TEST_CASE("the selected function: your name is saved, Protect guards it, Show in
     }
 }
 
+TEST_CASE("a switch that follows a trigger is off while it's true, with no start or timer of its own (#110)")
+{
+    FakeFunctions src;
+    src.list.game["Airborne"].where = { Target::WRAM, 0x10, 0x10 };
+    src.list.scripted = { "Every third" };
+    src.rows[1].kept = Switch{ .entry = src.rows[1].f.entry, .start_off = true, .gate = { "Gone" } };
+    FunctionsPage d(src);
+    d.show();
+    auto table = child<QTableWidget>(d, "functions");
+    auto gate = child<QComboBox>(d, "gate");
+    table->selectRow(0);
+    CHECK(gate->count() == 5);
+    CHECK(gate->itemText(1) == "Off while Every third");
+    CHECK(gate->itemText(4) == "Off while not Airborne");
+    child<QCheckBox>(d, "timer")->setChecked(true);
+    child<QCheckBox>(d, "start_off")->setChecked(true);
+    gate->setCurrentIndex(4);
+    CHECK_FALSE(child<QCheckBox>(d, "timer")->isEnabled());
+    CHECK_FALSE(child<QCheckBox>(d, "start_off")->isEnabled());
+    child<QPushButton>(d, "keep")->click();
+    REQUIRE(src.kept.size() == 1);
+    CHECK(src.kept[0].gate == Gate{ "Airborne", true });
+    CHECK(src.kept[0].every == 0);
+    CHECK_FALSE(src.kept[0].start_off);
+
+    table->selectRow(1); // one the game doesn't have stays listed, saying so
+    CHECK(gate->currentText().contains("Off while Gone"));
+    CHECK(gate->currentText().contains("no such trigger"));
+    CHECK(ui::audit(&d).isEmpty());
+    table->selectRow(2);
+    CHECK(gate->currentIndex() == 0);
+    CHECK(child<QCheckBox>(d, "timer")->isEnabled());
+}
+
 TEST_CASE("a switch kept with a timer: off for a while, every so often")
 {
     FakeFunctions src;

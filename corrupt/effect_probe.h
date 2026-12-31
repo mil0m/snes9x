@@ -65,7 +65,9 @@ class EffectProbe
     size_t of() const { return functions.size(); }
 
     std::vector<FunctionEffect> effects; // in the order asked, as they are found
-    uint32_t played = 0;
+    uint32_t played = 0; // frames
+    size_t unused = 0;   // of the effects: their bytes weren't used in the time, so nothing was played
+    bool all_frames = false; // for measuring: play every one from the start, used or not
 
   private:
     struct Run
@@ -78,6 +80,20 @@ class EffectProbe
         uint32_t crashed_at = 0;
     };
     void finish(FunctionEffect &e);
+    void see_used();                      // which of the functions' bytes the run with everything on has used by now
+    bool begin(const FunctionToTry &f);   // false: its bytes are never used, so there's nothing to play
+
+    // The run with everything on, every `look` frames: until a function's bytes are first used, the run
+    // without it is that one, so it starts there.
+    struct Stop
+    {
+        std::vector<uint8_t> state;
+        size_t notes = 0;
+    };
+    static constexpr uint32_t kNever = UINT32_MAX;
+    std::vector<Stop> stops;
+    std::vector<uint8_t> marks;       // of the ROM's bytes; empty when the core can't tell
+    std::vector<uint32_t> first_used; // per function: the stop before its first use
 
     EffectConfig cfg;
     std::vector<uint8_t> origin, origin_rom;
@@ -85,7 +101,7 @@ class EffectProbe
     std::vector<Picture> clean; // of the run with everything on
     Run base, now;
     FunctionEffect found; // the one being tried
-    bool started = false, have_base = false;
+    bool started = false, have_base = false, watching = false, begun = false;
 };
 
 // The buttons pressed for you in frame `f`: walk each way, jump, act.

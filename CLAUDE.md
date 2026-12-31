@@ -64,7 +64,7 @@ except for a few small, null-guarded hooks in the core.
 tools/make-mac-launcher.sh  # "Snes9x Corruptions.app" in ~/Applications; rebuilds first when HEAD is newer than the build
 tools/site/build.sh          # the docs page into build/site: clips from the real core, UI tour shots (#87)
 build/tests/corrupt-smoke <rom> <recipe.json> <frames> <warmup> [--mode ...]   # see FEATURES.md
-tests/qt/ui_tour.sh <out dir> <rom>          # screenshots of every window, offscreen
+tests/qt/ui_tour.sh <out dir> <rom>          # screenshots of every window, offscreen, three parts at once (45 s)
 TOUR_LIBRARY=<dir> tests/qt/ui_tour.sh ...  # the same with a copy of a real library (real data)
 tests/remote/remote_e2e.sh <out dir> <rom>   # the remote page in a headless browser
 build/tests/game-dossier <rom> <library game folder> --out f.md   # what the tracer knows, as Markdown (#42)

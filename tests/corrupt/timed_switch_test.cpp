@@ -81,6 +81,68 @@ TEST_SUITE("timed switches")
         CHECK(rom(mem, 0x100) == 0x42);
     }
 
+    TEST_CASE("switches and changes that follow a trigger: in while it's true, out as it turns, also after a rollback (#110)")
+    {
+        FakeMemory mem;
+        auto &bytes = mem.of(Target::ROM);
+        bytes[0x100] = 0xA5;
+        bytes[0x201] = 0x01;
+        Engine e;
+        e.set_memory_triggers({ { "Airborne", { .where = { Target::WRAM, 0x20, 0x20 }, .test = TriggerTest::Is, .value = 1 } } });
+        Recipe r;
+        r.switches.push_back({ .entry = 0x100, .ret = kRts, .was = 0xA5, .start_off = true, .gate = { "Airborne" } });
+        r.changes.push_back({ .function = 0x1F0, .at = 0x201, .value = { 9 }, .was = { 1 }, .gate = { "Airborne", true } });
+        r.changes.push_back({ .function = 0x1F0, .at = 0x210, .value = { 9 }, .was = { 0 }, .gate = { "Not one of this game's" } });
+        e.set_recipe(r);
+        CHECK(e.missing_triggers() == std::vector<std::string>{ "Not one of this game's" });
+        e.set_active(true);
+        std::string off, changed;
+        auto frame = [&](int air) {
+            mem.of(Target::WRAM)[0x20] = uint8_t(air);
+            e.on_frame(mem);
+            off += rom(mem, 0x100) == kRts ? 'x' : '.';
+            changed += rom(mem, 0x201) == 9 ? 'x' : '.';
+        };
+        for (int air : { 0, 0, 1, 1, 0, 1 })
+            frame(air);
+        CHECK(off == "..xx.x");
+        CHECK(changed == "xx..x.");
+        CHECK(rom(mem, 0x210) == 0);
+
+        // The crash guard put it back: out until the trigger turns true again.
+        bytes[0x100] = 0xA5;
+        for (int air : { 1, 1, 0, 1 })
+            frame(air);
+        CHECK(off.substr(6) == "...x");
+
+        // A rollback to before the turn: it turns again.
+        frame(0);
+        auto snap = e.snapshot();
+        frame(1);
+        e.restore(snap);
+        bytes[0x100] = 0xA5;
+        frame(1);
+        CHECK(rom(mem, 0x100) == kRts);
+
+        // A run that starts in the air starts with it off.
+        e.set_active(false);
+        bytes[0x100] = 0xA5;
+        e.set_active(true);
+        frame(1);
+        CHECK(rom(mem, 0x100) == kRts);
+
+        // The script's own triggers too, and a rename reaches them.
+        rename_trigger_in(r, "Airborne", "In the air");
+        CHECK(r.switches[0].gate.trigger == "In the air");
+        CHECK(r.changes[0].gate.trigger == "In the air");
+        CHECK(uses_trigger(r, "In the air"));
+        CHECK_FALSE(uses_trigger(r, "Airborne"));
+        auto back = parse_recipe(write_recipe(r), {});
+        REQUIRE(back.errors.empty());
+        CHECK(back.recipe->switches[0].gate == r.switches[0].gate);
+        CHECK(back.recipe->changes == r.changes);
+    }
+
     TEST_CASE("timers in the recipe: JSON round trip and errors")
     {
         Recipe r;
@@ -99,7 +161,10 @@ TEST_SUITE("timed switches")
 
         for (auto bad : { R"("switches": [{"entry": "0x1", "return": "0x60", "was": "0x22", "every": 10}])",
                           R"("switches": [{"entry": "0x1", "return": "0x60", "was": "0x22", "every": 10, "for": 10}])",
-                          R"("changes": [{"function": "0x1", "at": "0x2", "kind": "math", "value": "E9", "was": "69", "every": 1, "for": 1}])" })
+                          R"("changes": [{"function": "0x1", "at": "0x2", "kind": "math", "value": "E9", "was": "69", "every": 1, "for": 1}])",
+                          R"("switches": [{"entry": "0x1", "return": "0x60", "was": "0x22", "while": "a", "while_not": "b"}])",
+                          R"("switches": [{"entry": "0x1", "return": "0x60", "was": "0x22", "while": ""}])",
+                          R"("switches": [{"entry": "0x1", "return": "0x60", "was": "0x22", "every": 10, "for": 5, "while": "a"}])" })
         {
             auto p = parse_recipe(std::string(R"({"format": 1, "name": "x", "rules": [], )") + bad + "}", {});
             CAPTURE(bad);

@@ -292,7 +292,7 @@ class CorruptionSession
     // was on is turned off, and only that is put back. Error or empty.
     std::string holdFunctionOff(std::optional<uint32_t> entry);
     std::string keepSwitch(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
-                           uint32_t for_frames = 0);
+                           uint32_t for_frames = 0, const corrupt::Gate &gate = {});
     void forgetSwitch(uint32_t entry);
     std::string findEffects(); // what each function does (#106)
     EffectsState effects();

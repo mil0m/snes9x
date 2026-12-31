@@ -90,6 +90,8 @@ class FunctionsPage : public QWidget
     QCheckBox *protect;
     QCheckBox *deep;
     QComboBox *hotkey;
+    QComboBox *gate; // the trigger the switch follows (#110)
+    void gateChanged();
     QCheckBox *start_off;
     QCheckBox *timer_check;
     QDoubleSpinBox *timer_for;

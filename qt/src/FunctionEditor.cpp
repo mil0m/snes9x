@@ -383,6 +383,16 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     timer_row->addWidget(new QLabel(tr("every"), editor));
     timer_row->addWidget(timer_every);
     timer_row->addStretch(1);
+    // Following the game (#110): on while one of its triggers is true.
+    gate = new QComboBox(editor);
+    gate->setObjectName("gate");
+    gate->setAccessibleName(tr("The trigger the change follows"));
+    gate->setToolTip(tr("When kept in the recipe: the change is on while something in the game is so, and the game's own code "
+                        "is back when it isn't. Make such triggers on the Triggers page, or in the Script."));
+    gate->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    gate->setMinimumContentsLength(18);
+    connect(gate, &QComboBox::currentIndexChanged, this, &FunctionEditor::gateChanged);
+    timer_row->addWidget(gate);
     editor_layout->addLayout(timer_row);
 
     auto apply_row = new QHBoxLayout;
@@ -624,7 +634,7 @@ void FunctionEditor::update()
             parts << tr("now %1").arg(text_of(o, now));
         if (auto *k = kept(o))
             parts << (k->hotkey ? tr("kept, button %1").arg(k->hotkey) : tr("kept")) +
-                         (k->start_on ? tr(", starts on") : QString()) +
+                         (!k->gate.empty() ? tr(", on while %1").arg(ui::gateText(k->gate)) : k->start_on ? tr(", starts on") : QString()) +
                          (k->every ? tr(", on %1 s every %2 s").arg(k->for_frames / 60.0).arg(k->every / 60.0) : QString());
         if (auto *it = table->item(row, Now); it && it->text() != parts.join(" · "))
             it->setText(parts.join(" · "));
@@ -908,6 +918,17 @@ void FunctionEditor::selectionChanged()
     showLine(o);
     hotkey->setCurrentIndex(k ? k->hotkey : 0);
     start_on->setChecked(!k || k->start_on);
+    {
+        QSignalBlocker quiet(gate);
+        gate->clear();
+        gate->addItem(tr("Follows no trigger"), QString());
+        gate->setItemData(0, tr("Only you, its button, Starts on and the timer turn it on"), Qt::ToolTipRole);
+        ui::addTriggers(gate, source.triggers(), k ? ui::gateKey(k->gate) : QString(),
+                        { tr("On while %1"), tr("On while not %1"), tr("On in frames where %1"),
+                          tr("On in frames where it is not so that %1"),
+                          tr("The change follows a trigger this game doesn't have: it never comes on. Make it on the Triggers "
+                             "page or in the script, or pick another.") });
+    }
     timer_check->setChecked(k && k->every);
     if (k && k->every)
     {
@@ -915,7 +936,16 @@ void FunctionEditor::selectionChanged()
         timer_every->setValue(k->every / 60.0);
     }
     forget_button->setEnabled(k != nullptr);
+    gateChanged();
     choices_filled = choices();
+}
+
+// A change that follows a trigger has no start and no timer of its own.
+void FunctionEditor::gateChanged()
+{
+    bool own = ui::gateOf(gate).empty();
+    for (QWidget *w : std::initializer_list<QWidget *>{ start_on, timer_check, timer_for, timer_every })
+        w->setEnabled(own);
 }
 
 void FunctionEditor::showLine(const ChangeOption &o)
@@ -929,7 +959,8 @@ std::vector<double> FunctionEditor::choices() const
 {
     return { double(selectedRow() < 0 ? -1 : options[size_t(selectedRow())].at), double(number->value()), double(swap_math->isChecked()),
              double(branch->currentIndex()), double(call->currentIndex()), double(repeat->currentIndex()), double(hotkey->currentIndex()),
-             double(start_on->isChecked()), double(timer_check->isChecked()), timer_for->value(), timer_every->value() };
+             double(start_on->isChecked()), double(timer_check->isChecked()), timer_for->value(), timer_every->value(),
+             double(gate->currentIndex()) };
 }
 
 std::optional<Change> FunctionEditor::wanted(QString &why) const
@@ -1007,8 +1038,9 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
         return std::nullopt;
     }
     c.hotkey = hotkey->currentIndex();
-    c.start_on = start_on->isChecked();
-    if (timer_check->isChecked())
+    c.gate = ui::gateOf(gate);
+    c.start_on = !c.gate.empty() || start_on->isChecked();
+    if (c.gate.empty() && timer_check->isChecked())
     {
         c.every = uint32_t(std::lround(timer_every->value() * 60));
         c.for_frames = uint32_t(std::lround(timer_for->value() * 60));

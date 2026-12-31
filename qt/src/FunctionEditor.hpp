@@ -86,6 +86,8 @@ class FunctionEditor : public QDialog
     void showLine(const corrupt::ChangeOption &o);
     QWidget *editor;
     QStackedWidget *pages;
+    QComboBox *gate; // the trigger the change follows (#110)
+    void gateChanged();
     QSpinBox *number;
     QCheckBox *swap_math; // a number's instruction can also swap (ADC # -> SBC #)
     QComboBox *branch;

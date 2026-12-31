@@ -190,6 +190,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/FindPage.cpp
     src/SoundPage.cpp
     src/ScriptPage.cpp
+    src/TriggerChoices.cpp
     src/TriggersPage.cpp
     src/CastPage.cpp
     src/EffectView.cpp

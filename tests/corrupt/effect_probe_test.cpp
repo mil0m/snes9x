@@ -14,6 +14,9 @@ constexpr uint8_t kOn = 0xA5, kReturn = 0x60;
 // note every eighth frame, 3 does nothing, 4 keeps the frame going, 5 reboots the console when it's missing.
 struct Toy : CoreAccess
 {
+    std::span<uint8_t> marks; // what watch_rom_use was given
+    bool can_watch = false;
+    int seen = 0; // unseen frames played
     std::vector<uint8_t> rom = std::vector<uint8_t>(0x100, 0xEA);
     struct State
     {
@@ -44,8 +47,24 @@ struct Toy : CoreAccess
         std::memcpy(static_cast<void *>(&s), from.data(), sizeof s);
         return true;
     }
+    bool watch_rom_use(std::span<uint8_t> m) override
+    {
+        marks = can_watch ? m : std::span<uint8_t>{};
+        return can_watch || m.empty();
+    }
+    void mark(int f)
+    {
+        if (!marks.empty())
+            marks[size_t(f) * 16] = 1;
+    }
     void frame()
     {
+        for (int f : { 1, 4, 5 })
+            mark(f);
+        if (now[0])
+            mark(0);
+        if ((s.frame + 1) % 8 == 0)
+            mark(2);
         if (!on(4))
             return;
         s.frame++;
@@ -79,7 +98,7 @@ struct Toy : CoreAccess
     }
     void begin_unseen() override { unseen = true, notes.clear(); }
     void end_unseen() override { unseen = false; }
-    void run_unseen_frame(bool) override { frame(); }
+    void run_unseen_frame(bool) override { frame(), seen++; }
     std::vector<Note> notes_waiting() override { return notes; }
     void set_notes_waiting(std::vector<Note> n) override { notes = std::move(n); }
     Pads pads() override { return now; }
@@ -155,6 +174,48 @@ TEST_SUITE("effect probe")
         CHECK(probe.effects[0].entry == 15);
         CHECK(probe.effects[0].kind == FunctionEffect::Shows);
         CHECK(probe.effects[1].kind == FunctionEffect::Nothing);
+    }
+
+    TEST_CASE("bytes the game doesn't use are skipped, others start where they are first used; the answers are the same")
+    {
+        for (uint32_t slice : { 1000000u, 7u, 1u })
+        {
+            Toy plain, watched;
+            watched.can_watch = true;
+            EffectProbe a, b;
+            // 3 is never run; 0x35 neither.
+            auto ask = all();
+            ask.push_back({ 0x35, { 1, 2 } });
+            ask.push_back({ 0x36, { 1 }, { { 16, { kReturn } } } }); // not here, but at its second place
+            REQUIRE(a.start(plain, ask, plain.rom));
+            REQUIRE(b.start(watched, ask, watched.rom));
+            auto rom = watched.rom;
+            while (!a.step(plain, plain.rom, {}, slice))
+                ;
+            while (!b.step(watched, watched.rom, {}, slice))
+            {
+                CHECK(watched.marks.empty()); // the game that plays on isn't watched
+                CHECK(watched.rom == rom);
+            }
+            CHECK(watched.marks.empty());
+            CHECK(a.unused == 0);
+            CHECK(b.unused == 2);
+            CHECK(b.played < a.played);
+            CHECK(watched.seen < plain.seen);
+            REQUIRE(a.effects.size() == ask.size());
+            REQUIRE(b.effects.size() == ask.size());
+            for (size_t i = 0; i < ask.size(); i++)
+            {
+                CAPTURE(i);
+                CHECK(a.effects[i].entry == b.effects[i].entry);
+                CHECK(a.effects[i].kind == b.effects[i].kind);
+                CHECK(a.effects[i].apart == b.effects[i].apart);
+                CHECK(a.effects[i].from == b.effects[i].from);
+                CHECK(a.effects[i].sound == b.effects[i].sound);
+                CHECK(a.effects[i].with.rgb == b.effects[i].with.rgb);
+                CHECK(a.effects[i].without.rgb == b.effects[i].without.rgb);
+            }
+        }
     }
 
     TEST_CASE("the game and its ROM go on changing between two steps; the answers stay the same")

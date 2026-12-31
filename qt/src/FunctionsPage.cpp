@@ -152,7 +152,9 @@ QString in_play(const FunctionRow &r)
     if (r.kept)
     {
         parts << (r.kept->hotkey ? QObject::tr("button %1").arg(r.kept->hotkey) : QObject::tr("switch in the recipe"));
-        if (r.kept->start_off)
+        if (!r.kept->gate.empty())
+            parts << QObject::tr("off while %1").arg(ui::gateText(r.kept->gate));
+        else if (r.kept->start_off)
             parts << QObject::tr("starts off");
         if (r.kept->every)
             parts << QObject::tr("off %1 s every %2 s").arg(r.kept->for_frames / 60.0).arg(r.kept->every / 60.0);
@@ -445,6 +447,17 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     timer_layout->addWidget(timer_every);
     timer_layout->addStretch(1);
     form->addRow(tr("Timer"), timer_row);
+
+    // Following the game (#110): off while one of its triggers is true.
+    gate = new QComboBox(details);
+    gate->setObjectName("gate");
+    gate->setAccessibleName(tr("The trigger the switch follows"));
+    gate->setToolTip(tr("Kept with the switch: the function is off while something in the game is so, and on again when it "
+                        "isn't. In the air, nearly dead: make such triggers on the Triggers page, or in the Script."));
+    gate->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    gate->setMinimumContentsLength(18);
+    form->addRow(tr("Follows"), gate);
+    connect(gate, &QComboBox::currentIndexChanged, this, &FunctionsPage::gateChanged);
 
     // Skipped beats (#105): off in some frames only.
     auto skip_row = new QWidget(details);
@@ -975,6 +988,17 @@ void FunctionsPage::selectionChanged()
     forget_button->setEnabled(r.kept.has_value());
     hotkey->setCurrentIndex(r.kept ? r.kept->hotkey : 0);
     start_off->setChecked(r.kept && r.kept->start_off);
+    {
+        QSignalBlocker quiet(gate);
+        gate->clear();
+        gate->addItem(tr("No trigger"), QString());
+        gate->setItemData(0, tr("Only you, the button, Starts off and the timer turn it off"), Qt::ToolTipRole);
+        ui::addTriggers(gate, source.triggers(), r.kept ? ui::gateKey(r.kept->gate) : QString(),
+                        { tr("Off while %1"), tr("Off while not %1"), tr("Off in frames where %1"),
+                          tr("Off in frames where it is not so that %1"),
+                          tr("The switch follows a trigger this game doesn't have: it stays on. Make it on the Triggers page "
+                             "or in the script, or pick another.") });
+    }
     timer_check->setChecked(r.kept && r.kept->every);
     if (r.kept && r.kept->every)
     {
@@ -987,6 +1011,15 @@ void FunctionsPage::selectionChanged()
     show_button->setEnabled(!r.runs.empty());
     change_button->setEnabled(r.body_bytes > 0);
     selecting = false;
+    gateChanged();
+}
+
+// A switch that follows a trigger has no start and no timer of its own.
+void FunctionsPage::gateChanged()
+{
+    bool own = ui::gateOf(gate).empty();
+    for (QWidget *w : std::initializer_list<QWidget *>{ start_off, timer_check, timer_for, timer_every })
+        w->setEnabled(own);
 }
 
 void FunctionsPage::applyFilter()
@@ -1076,7 +1109,8 @@ void FunctionsPage::keepSelected()
     if (note.empty())
         note = r.label;
     uint32_t every = 0, for_frames = 0;
-    if (timer_check->isChecked())
+    auto follows = ui::gateOf(gate);
+    if (follows.empty() && timer_check->isChecked())
     {
         every = uint32_t(std::lround(timer_every->value() * 60));
         for_frames = uint32_t(std::lround(timer_for->value() * 60));
@@ -1086,11 +1120,12 @@ void FunctionsPage::keepSelected()
             return;
         }
     }
-    auto err = source.keep(r.f.entry, hotkey->currentIndex(), start_off->isChecked(), note, every, for_frames);
+    auto err = source.keep(r.f.entry, hotkey->currentIndex(), follows.empty() && start_off->isChecked(), note, every, for_frames, follows);
     if (!err.empty())
         say(tr("Couldn't keep it: %1").arg(QString::fromStdString(err)), int(ui::Tone::Error));
     else
-        say(hotkey->currentIndex()
+        say(!follows.empty() ? tr("Kept in the recipe: off while %1, from the next frame. Save the recipe to keep it.").arg(ui::gateText(follows))
+            : hotkey->currentIndex()
                 ? tr("Kept in the recipe on button %1. Save the recipe to keep it.").arg(hotkey->currentIndex())
                 : tr("Kept in the recipe. Save the recipe to keep it."),
             int(ui::Tone::Ok));

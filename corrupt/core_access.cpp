@@ -638,6 +638,59 @@ std::span<const uint8_t> SnesCoreAccess::sprite_table() { return { PPU.OAMData, 
 std::vector<Note> SnesCoreAccess::notes_waiting() { return waiting_notes(); }
 void SnesCoreAccess::set_notes_waiting(std::vector<Note> notes) { waiting_notes() = std::move(notes); }
 
+bool SnesCoreAccess::watch_rom_use(std::span<uint8_t> marks)
+{
+    using namespace rom_trace;
+    static struct
+    {
+        bool on = false, was_installed = false;
+        uint8 *flags = nullptr, *core_flags = nullptr;
+        JumpLog *jumps = nullptr;
+        CallLog *calls = nullptr;
+        ScriptLog *scripts = nullptr;
+        StateLog *states = nullptr;
+        TableLog *tables_read = nullptr;
+        DerailWatch *derails = nullptr;
+        uint32 rom_reads[16], rom_read_count, ram_reads[32], ram_read_count;
+        uint16 ram_values[32];
+    } kept;
+    if (kept.on)
+    {
+        kept.on = false;
+        if (!kept.was_installed)
+            unwrap();
+        flags = kept.flags, S9xRomFlags = kept.core_flags;
+        jumps = kept.jumps, calls = kept.calls, scripts = kept.scripts, states = kept.states;
+        tables_read = kept.tables_read, derails = kept.derails;
+        std::copy(std::begin(kept.rom_reads), std::end(kept.rom_reads), S9xRomReads);
+        std::copy(std::begin(kept.ram_reads), std::end(kept.ram_reads), S9xWramRecent);
+        std::copy(std::begin(kept.ram_values), std::end(kept.ram_values), S9xWramRecentValue);
+        S9xRomReadCount = kept.rom_read_count, S9xWramRecentCount = kept.ram_read_count;
+        S9xRomFetchFrom = S9xRomFetchTo = 0;
+    }
+    if (marks.empty())
+        return true;
+    // These chips read the ROM themselves, past what the core marks.
+    if (!Memory.ROM || marks.size() != Memory.CalculatedSize || Settings.SuperFX || Settings.SA1 || Settings.SDD1 ||
+        Settings.SPC7110 || Settings.C4)
+        return false;
+    kept.on = true;
+    kept.was_installed = installed;
+    kept.flags = flags, kept.core_flags = S9xRomFlags;
+    kept.jumps = std::exchange(jumps, nullptr), kept.calls = std::exchange(calls, nullptr);
+    kept.scripts = std::exchange(scripts, nullptr), kept.states = std::exchange(states, nullptr);
+    kept.tables_read = std::exchange(tables_read, nullptr), kept.derails = std::exchange(derails, nullptr);
+    std::copy(S9xRomReads, S9xRomReads + 16, kept.rom_reads);
+    std::copy(S9xWramRecent, S9xWramRecent + 32, kept.ram_reads);
+    std::copy(S9xWramRecentValue, S9xWramRecentValue + 32, kept.ram_values);
+    kept.rom_read_count = S9xRomReadCount, kept.ram_read_count = S9xWramRecentCount;
+    flags = S9xRomFlags = marks.data();
+    S9xRomFetchFrom = S9xRomFetchTo = 0;
+    if (!installed)
+        wrap();
+    return true;
+}
+
 void SnesCoreAccess::end_unseen()
 {
     if (!unseen_now)

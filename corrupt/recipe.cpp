@@ -31,6 +31,10 @@ bool uses(const Recipe &recipe, const TriggerScript &script, const std::string &
     for (auto &input : recipe.reset_on)
         if (input.trigger == name)
             return true;
+    auto follows = [&](auto &s) { return s.gate.trigger == name; };
+    if (std::any_of(recipe.switches.begin(), recipe.switches.end(), follows) ||
+        std::any_of(recipe.changes.begin(), recipe.changes.end(), follows))
+        return true;
     auto &asked = script.game_triggers();
     return std::find(asked.begin(), asked.end(), name) != asked.end();
 }
@@ -64,6 +68,12 @@ void rename_trigger_in(Recipe &recipe, const std::string &from, const std::strin
     for (auto &input : recipe.reset_on)
         if (input.trigger == from)
             input.trigger = to;
+    for (auto &s : recipe.switches)
+        if (s.gate.trigger == from)
+            s.gate.trigger = to;
+    for (auto &c : recipe.changes)
+        if (c.gate.trigger == from)
+            c.gate.trigger = to;
 }
 
 MemoryTriggers triggers_of(const Recipe &recipe, const MemoryTriggers &all)

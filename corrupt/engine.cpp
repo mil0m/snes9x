@@ -656,7 +656,7 @@ Engine::PinsApplied Engine::apply_changes(MemoryAccess &mem)
     size_t size = mem.size(Target::ROM);
     for (auto &c : current.changes)
     {
-        if (!c.start_on || c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > size)
+        if (!c.start_on || !c.gate.empty() || c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > size)
             continue;
         bool locked_byte = false, is_value = true, is_was = true;
         for (size_t i = 0; i < c.value.size(); i++)
@@ -723,7 +723,7 @@ Engine::PinsApplied Engine::apply_switches(MemoryAccess &mem)
     size_t size = mem.size(Target::ROM);
     for (auto &s : current.switches)
     {
-        if (!s.start_off || s.entry >= size || locked.is_hot(Target::ROM, s.entry))
+        if (!s.start_off || !s.gate.empty() || s.entry >= size || locked.is_hot(Target::ROM, s.entry))
             continue;
         uint8_t now = mem.read(Target::ROM, s.entry);
         if (now == s.ret)
@@ -1067,6 +1067,27 @@ void Engine::on_frame(MemoryAccess &real)
         timed({ s.entry, { s.ret }, { s.was } }, s.every, s.for_frames);
     for (auto &c : current.changes)
         timed(flip_of(c), c.every, c.for_frames);
+    // Those that follow a trigger (#110): sent as it turns, and once as it's first seen. In between they
+    // stay as they are, so what the crash guard put back stays out until the trigger turns again.
+    std::map<uint32_t, bool> gated;
+    auto follow = [&](Flip f, const Gate &gate) {
+        if (gate.empty())
+            return;
+        auto it = triggers_now.find(gate.trigger);
+        bool in = it != triggers_now.end() && it->second != gate.opposite; // one the game doesn't have: never
+        auto sent = before.gated.find(f.at);
+        gated[f.at] = in;
+        if (sent != before.gated.end() && sent->second == in)
+            return;
+        f.how = in ? Flip::How::On : Flip::How::Off;
+        f.ours_only = true;
+        flipping.push_back(std::move(f));
+    };
+    for (auto &s : current.switches)
+        follow({ s.entry, { s.ret }, { s.was } }, s.gate);
+    for (auto &c : current.changes)
+        follow(flip_of(c), c.gate);
+    before.gated = std::move(gated);
 
     bool quiet = quiet_from && frame > *quiet_from;
     bool vetoes_now = quiet || std::any_of(vetoed.begin(), vetoed.end(), [&](const Veto &v) { return v.frame == frame; });
@@ -1581,6 +1602,10 @@ std::vector<std::string> Engine::named_triggers() const
     }
     for (auto &input : current.reset_on)
         add(input.trigger);
+    for (auto &s : current.switches)
+        add(s.gate.trigger);
+    for (auto &c : current.changes)
+        add(c.gate.trigger);
     return out;
 }
 

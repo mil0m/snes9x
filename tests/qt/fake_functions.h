@@ -20,6 +20,7 @@ struct FakeFunctions : FunctionSource
         bool start_off;
         std::string note;
         uint32_t every = 0, for_frames = 0;
+        Gate gate;
     };
     std::vector<Kept> kept;
     std::vector<std::pair<uint32_t, std::string>> named;
@@ -85,10 +86,12 @@ struct FakeFunctions : FunctionSource
         return {};
     }
     bool paused() override { return is_paused; }
+    TriggerList list; // #110
+    TriggerList triggers() override { return list; }
     std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every,
-                     uint32_t for_frames) override
+                     uint32_t for_frames, const Gate &gate) override
     {
-        kept.push_back({ entry, hotkey, start_off, note, every, for_frames });
+        kept.push_back({ entry, hotkey, start_off, note, every, for_frames, gate });
         return {};
     }
     EffectsState looking; // #106

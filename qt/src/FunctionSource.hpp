@@ -5,6 +5,7 @@
 #include "corrupt/function_change.h"
 #include "corrupt/patches.h"
 #include "corrupt/try_change.h"
+#include "TriggerChoices.hpp"
 
 #include <cstdint>
 #include <utility>
@@ -82,9 +83,11 @@ struct FunctionSource
     virtual std::string holdOff(std::optional<uint32_t> /*entry*/) { return "it can't be turned off here"; }
     virtual bool paused() { return false; } // the game stands still: nothing to see
     // Into the recipe as a switch (replacing one on the same entry); error or empty.
-    // A timer (#61): off for `for_frames` of every `every` frames (0, 0: none).
+    // A timer (#61): off for `for_frames` of every `every` frames (0, 0: none). Or off while a trigger is true (#110).
     virtual std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every = 0,
-                             uint32_t for_frames = 0) = 0;
+                             uint32_t for_frames = 0, const corrupt::Gate &gate = {}) = 0;
+    // What a switch or a change can follow (#110).
+    virtual TriggerList triggers() { return {}; }
     // Plays the next seconds unseen once for each function that runs now, with that one off, a bit
     // between every two frames (#106). The answers come in the rows. Error or empty.
     virtual std::string findEffects() { return "it can't be found out here"; }

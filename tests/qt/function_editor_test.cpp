@@ -261,6 +261,29 @@ TEST_CASE("Change It with nothing to change says so; nothing in it is unnamed fo
     CHECK(issues.isEmpty());
 }
 
+TEST_CASE("a change that follows a trigger (#110)")
+{
+    Editing e;
+    e.src.list.game["Airborne"].where = { Target::WRAM, 0x10, 0x10 };
+    e.lines()->selectRow(3);
+    e.lines()->selectRow(2);
+    auto gate = child<QComboBox>(*e.editor, "gate");
+    REQUIRE(gate->count() == 3);
+    child<QCheckBox>(*e.editor, "timer")->setChecked(true);
+    gate->setCurrentIndex(1);
+    CHECK_FALSE(child<QCheckBox>(*e.editor, "start_on")->isEnabled());
+    child<QPushButton>(*e.editor, "keep")->click();
+    REQUIRE(e.src.kept_changes.size() == 1);
+    CHECK(e.src.kept_changes[0].gate == Gate{ "Airborne" });
+    CHECK(e.src.kept_changes[0].every == 0);
+    QApplication::processEvents();
+    CHECK(e.lines()->item(2, 5)->text().contains("on while Airborne"));
+    e.lines()->selectRow(3);
+    CHECK(gate->currentIndex() == 0);
+    e.lines()->selectRow(2);
+    CHECK(gate->currentIndex() == 1);
+}
+
 TEST_CASE("a change kept with a timer; a timer longer than its cycle is refused")
 {
     Editing e;

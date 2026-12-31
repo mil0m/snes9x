@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,10 @@ struct CoreAccess
     virtual void begin_unseen() {}
     virtual void run_unseen_frame(bool /*draw*/ = false) {}
     virtual void end_unseen() {}
+    // While `marks` (one byte per ROM byte) isn't empty, every ROM byte the CPU runs or reads, or DMA copies,
+    // gets its byte there set. Empty: back to how it was. False: this game's ROM is also read by a chip that
+    // can't be watched, or this core can't tell; nothing is marked then.
+    virtual bool watch_rom_use(std::span<uint8_t> /*marks*/) { return false; }
     // The notes started since the engine last took them (#99): of the frames nobody sees between
     // begin and end. No state holds them, so a test spread over frames carries its own.
     virtual std::vector<Note> notes_waiting() { return {}; }

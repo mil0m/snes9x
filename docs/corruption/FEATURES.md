@@ -385,6 +385,7 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 **Surprise Me (#109)** - a button on the Functions page that finds three lines of the running code that do something when changed and that the game survives together, and changes them.
 - Code: `corrupt/line_mix.{h,cpp}` (`LineMix`: lines alone until enough do something, then sets of three for 10 s; `LineMixConfig`), `FunctionToTry::also` in the probe. Session `surprise`, `surpriseStep`, `linesThatMayShow`, `endSurprise`; the changes are ordinary recipe changes, `surprise_changes` remembers which to take back for the next.
 - Tests: `tests/corrupt/line_mix_test.cpp`; `functions_page_test.cpp` ("Surprise Me"); the tour's `17u` and `17v`.
+- Speed: `EffectProbe` plays only the tries whose bytes the game uses in those frames, from just before the first use (`CoreAccess::watch_rom_use`; `CORRUPT_LINES_CHECK=1` with `--lines` plays them all as well and counts answers that differ: 0). `common/video/std_chrono_throttle.cpp` keeps the app at full speed with the Mac's lid closed, when macOS stretches ordinary sleeps. Both: `2026-12-31-spree-plan`.
 - Measure: `corrupt-smoke <rom> <recipe> <frames> <warmup> --mix [sets] [lines]` (`CORRUPT_MIX_OUT=<dir>` keeps the chosen sets as recipes).
 - Docs: `2026-12-30-spree-plan`; GUIDE "Changing how a function works"; QA 115.
 - Gotchas: it plays ahead from where you are, so a menu gives menu surprises. The random order isn't from the recipe's seed: the recipe keeps the changes, not the choice.
@@ -468,6 +469,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Code: `Switch::every/for_frames`, `Change::every/for_frames` (`"every"`, `"for"`, in frames), timer flips at the start of `on_frame` from `(frame - 1) % every`; `Op::put_back` (`"put_back"`, frames) with `RuleRuntime::put_backs` (in the snapshot, so rollbacks keep them; not logged as writes); the kill list taken again every 300 frames while it has fewer than 64. App: the Functions window's *Timer* row, Change It…'s *Kept with a timer*, the rule editor's *Back on after*.
 - Tests: `tests/corrupt/timed_switch_test.cpp`; `guard_integration_test.cpp` ("a switch on a timer").
 - Docs: `function-changes-plan`; GUIDE; QA 36.
+
+**Following a trigger (#110)** - a kill switch or a changed line that turns with a memory trigger (#90): on while it is true, or while it isn't.
+- Code: `Gate` on `Switch` and `Change` (`corrupt/patches.h`; `"while"` / `"while_not"` in the recipe, not beside a timer), `follow` in `Engine::on_frame` with `FrameMemory::gated` (what was last sent, so rollbacks keep it). App: `qt/src/TriggerChoices.{hpp,cpp}` (`TriggerList`, shared with the rule editor), *Follows* on the Functions page and in Change It.
+- Tests: `tests/corrupt/timed_switch_test.cpp`; `functions_page_test.cpp`, `function_editor_test.cpp`; the tour's `17q` and `17t`.
+- Measure: `CORRUPT_CLIP_TRIGGERS=<triggers.json> corrupt-smoke ... --clip <dir>`; `CORRUPT_CLIP_BUTTONS=1` lists the work RAM bits that are the buttons.
+- Docs: `2026-12-31-spree-plan`; GUIDE "Turning the game's functions off"; QA 116.
+- Gotchas: it acts when the trigger turns, so a click in between stands until the next turn. It puts the code back, not what the code did.
 
 ### Script engines (#43)
 
@@ -793,6 +801,7 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - `build-mac.sh test [args]` builds and runs `corrupt-tests` (args pass to doctest), `corrupt-headless-tests` and `corrupt-qt-tests` (offscreen; PNGs in `build/tests/shots`). It reports crashing test binaries.
 - `build-mac.sh asan` runs the same suites under AddressSanitizer (`build/tests-asan`).
 - `tests/qt/ui_tour.sh <out> [rom] [--dark] [--scale N]` screenshots every window using the app's `SNES9X_UI_TOUR=<dir>`, with a scratch config and a ROM copy. `TOUR_PLATFORM=cocoa SNES9X_COLOR_SCHEME=light|dark` gives the real Mac look (windows show for about 30 s).
+  It runs as three parts side by side, about 45 s (`TOUR_PARTS="3"` for one; a new step goes in one of the `part(n)` blocks in `CorruptionDock.cpp`, and may not count on another part's).
 - `tests/qt/ui_tour_matrix.sh <out> [--mac]` runs the tour in Fusion light/dark at scale 1 and 2 (and Mac light/dark); `audit.txt` lists anything a screen reader would miss, and any control without a tooltip.
 - `tests/remote/remote_e2e.sh <out> <rom>` runs the real app offscreen with remote control on and a headless Chromium (via `~/scripts/kh-browser.mjs` or `BROWSER_HELPER`) at phone width, light and dark.
 - `tools/privacy_check.sh [--staged]`, `tools/install-hooks.sh` as above.

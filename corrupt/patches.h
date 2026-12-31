@@ -33,6 +33,16 @@ struct Pin
 
 // Merges (offset, value) pairs in; a byte set again takes the new value. Keeps the list
 // sorted by target and offset, with runs that never overlap or touch.
+// The game's trigger (or the script's) something follows (#110): in while it is true, out while it
+// isn't, each time it turns. `opposite`: the other way round. No name: nothing.
+struct Gate
+{
+    std::string trigger;
+    bool opposite = false;
+    bool empty() const { return trigger.empty(); }
+    bool operator==(const Gate &) const = default;
+};
+
 // A kill switch (#34): a function's entry, the return that skips it (RTS for a function
 // called near, RTL for one called long) and the clean byte it replaces. Its state is the ROM
 // byte itself: off while the entry holds the return. With a hotkey (1-9) a press flips it;
@@ -49,6 +59,7 @@ struct Switch
     // start (so a run replays the same). 0: no timer.
     uint32_t every = 0;
     uint32_t for_frames = 0;
+    Gate gate; // off while a trigger is true; then start_off says nothing, and there's no timer
 };
 inline bool switch_off(const Switch &s, const MemoryAccess &mem)
 {
@@ -85,6 +96,7 @@ struct Change
     std::vector<uint8_t> stub;
     uint32_t every = 0;      // a timer (#61): on for `for_frames` out of every `every` frames
     uint32_t for_frames = 0;
+    Gate gate;               // on while a trigger is true; then start_on says nothing, and there's no timer
 
     bool operator==(const Change &) const = default;
 };

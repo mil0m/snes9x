@@ -132,7 +132,9 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         std::vector<std::string> parts;
         if (sw.hotkey)
             parts.push_back("button " + std::to_string(sw.hotkey));
-        if (sw.start_off)
+        if (!sw.gate.empty())
+            parts.push_back(std::string("off while ") + (sw.gate.opposite ? "not " : "") + sw.gate.trigger);
+        else if (sw.start_off)
             parts.push_back("starts off");
         if (sw.every && sw.for_frames)
             parts.push_back("off " + seconds(sw.for_frames) + " of every " + seconds(sw.every));
@@ -148,7 +150,10 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         std::vector<std::string> parts{ std::string(change_words(c.kind)) + " in " + function_label(state, c.function) };
         if (c.hotkey)
             parts.push_back("button " + std::to_string(c.hotkey));
-        parts.push_back(c.start_on ? "starts changed" : "starts as it was");
+        if (!c.gate.empty())
+            parts.push_back(std::string("changed while ") + (c.gate.opposite ? "not " : "") + c.gate.trigger);
+        else
+            parts.push_back(c.start_on ? "starts changed" : "starts as it was");
         if (c.every && c.for_frames)
             parts.push_back("on " + seconds(c.for_frames) + " of every " + seconds(c.every));
         k.details = join(parts);

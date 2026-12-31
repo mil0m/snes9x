@@ -1075,6 +1075,11 @@ library (*calls.<you>.json*), like the code map, so it carries over.
 **On a timer.** Tick **Timer** before **Keep in Recipe**: *off for 2 s every 10 s* turns it
 off and on by itself, counted from the start of the run. Short times make it flicker.
 
+**Following the game.** Choose a memory trigger under **Follows** instead and the game turns it off
+and on for you: *off while Airborne*, *off while not in a menu*. The triggers are the ones the rules use
+(**Find a Bit** on the Find page makes them). Your own click or button still works in between,
+until the trigger turns again. What the game did meanwhile stays done.
+
 **What Do They Do?** A list of addresses says little. Go somewhere with something going on and
 press the button above the table: the app plays the next seconds of the game unseen, once for each
 of the 64 busiest functions, with that one off, and presses some buttons for you. Ten seconds or
@@ -1122,7 +1127,8 @@ that kind of change does to the game:
 
 **Apply** changes it at the next frame (corruption on); **Put Back** undoes it. **Keep in
 Recipe** keeps it, on a button that toggles it if you like, starting on or not, and with a
-timer (*on for 1 s every 4 s*). Nothing else corrupts a function while you change it (its
+timer (*on for 1 s every 4 s*) or following a memory trigger (*on while Airborne*: another
+gravity only in the air). Nothing else corrupts a function while you change it (its
 code is guarded). If a change breaks the game, the crash guard goes back to before the game
 first ran your change (as far as its last 30 seconds reach) and puts it back: going back
 only a moment would keep what the change already did to the game's memory.
@@ -1160,7 +1166,7 @@ seconds: go to a fight to find out what the fighting code does.
 that do something you can see or hear, checks unseen that the game goes on with all three for ten seconds, and changes
 them. The message says which ones, and they are in your recipe like any change you made yourself: save it, or open
 **Change It** to take one out. Press it again and three others take their place, unless you gave one a
-button or a timer. It takes from twenty seconds to a minute, longer the first time in a new place; you play on meanwhile.
+button, a timer or a trigger. It takes a few seconds, longer the first time in a new place; you play on meanwhile.
 Turning corruption off ends the search. In tests 93 of 96 surprises kept the game moving for 20 seconds without the crash
 guard's help. Go where the action is first: in a menu you get a surprise about menus.
 

@@ -2940,7 +2940,7 @@ std::string CorruptionSession::holdFunctionOff(std::optional<uint32_t> entry)
 }
 
 std::string CorruptionSession::keepSwitch(uint32_t entry, int hotkey, bool start_off, const std::string &note_text,
-                                          uint32_t every, uint32_t for_frames)
+                                          uint32_t every, uint32_t for_frames, const Gate &gate)
 {
     std::lock_guard lock(mutex);
     if (!game_loaded)
@@ -2962,7 +2962,8 @@ std::string CorruptionSession::keepSwitch(uint32_t entry, int hotkey, bool start
             s.hotkey = std::clamp(hotkey, 0, 9);
             s.start_off = start_off;
             s.note = note_text;
-            if (every > 1 && for_frames && for_frames < every)
+            s.gate = gate;
+            if (gate.empty() && every > 1 && for_frames && for_frames < every)
             {
                 s.every = every;
                 s.for_frames = for_frames;
@@ -3460,6 +3461,7 @@ std::optional<Change> CorruptionSession::repeatChange(uint32_t entry, int times,
             Change again = c; // the stub it has already
             again.hotkey = 0;
             again.every = again.for_frames = 0;
+            again.gate = {};
             return again;
         }
         taken.push_back({ c.stub_at, uint32_t(c.stub_at + c.stub.size() - 1) });

@@ -173,10 +173,11 @@ struct SessionFunctions : FunctionSource
     std::string holdOff(std::optional<uint32_t> entry) override { return s.holdFunctionOff(entry); }
     bool paused() override { return s.is_paused && s.is_paused(); }
     std::string keep(uint32_t entry, int hotkey, bool start_off, const std::string &note, uint32_t every,
-                     uint32_t for_frames) override
+                     uint32_t for_frames, const Gate &gate) override
     {
-        return s.keepSwitch(entry, hotkey, start_off, note, every, for_frames);
+        return s.keepSwitch(entry, hotkey, start_off, note, every, for_frames, gate);
     }
+    TriggerList triggers() override { return { s.triggers(), s.status().script_triggers }; }
     std::string findEffects() override { return s.findEffects(); }
     EffectsState effects() override { return s.effects(); }
     std::string skip(uint32_t entry, int percent) override { return s.skipFunction(entry, percent); }
@@ -431,8 +432,13 @@ void CorruptionDock::tour(const QString &dir)
         auto step = steps->front();
         steps->erase(steps->begin());
         step();
-        QTimer::singleShot(1500, *next);
+        QTimer::singleShot(500, *next); // some thirty frames
     };
+    // In three parts that need nothing of each other, so ui_tour.sh plays them side by side:
+    // SNES9X_UI_TOUR_PART=1, 2 or 3; without it all of them, in order.
+    auto parts = std::make_shared<std::vector<std::pair<size_t, int>>>();
+    auto part = [=](int n) { parts->push_back({ steps->size(), n }); };
+    part(1);
     steps->push_back([=, this] {
         setVisible(true);
         shot(window(), "01-window");
@@ -841,7 +847,7 @@ void CorruptionDock::tour(const QString &dir)
                 lines->selectRow(0);
             QApplication::processEvents();
             shot(editor, "14-function-editor");
-            if (QFile audit(dir + "/audit-editor.txt"); audit.open(QIODevice::WriteOnly | QIODevice::Text))
+            if (QFile audit(dir + "/audit-editor.txt"); audit.open(QIODevice::Append | QIODevice::Text))
                 for (auto &issue : ui::audit(editor))
                     audit.write(QString("change it: %1\n").arg(issue).toUtf8());
         }
@@ -917,8 +923,9 @@ void CorruptionDock::tour(const QString &dir)
         if (auto b = workshop->findPage()->findChild<QPushButton *>(name); b && b->isEnabled())
             b->click();
     };
+    steps->push_back([=, this] { shot(workshop, "17-workshop-sharing"); });
+    part(2);
     steps->push_back([=, this] {
-        shot(workshop, "17-workshop-sharing");
         openWorkshop(WorkshopPage::Find);
         find_click("find_start");
     });
@@ -1138,6 +1145,7 @@ void CorruptionDock::tour(const QString &dir)
         CorruptionSession::get().setRuleEnabled(0, true);
         crowd->setViewers({});
     });
+    part(3);
     // Who is on the screen (#104). With SNES9X_UI_TOUR_STATE, a saved state to look at: a title
     // screen has nobody.
     auto cast_click = [=, this](const char *name) {
@@ -1205,7 +1213,7 @@ void CorruptionDock::tour(const QString &dir)
             look->click();
     });
     steps->push_back([=, this] { shot(workshop, "17p-workshop-effects-looking"); });
-    for (int i = 0; i < 18; i++) // the tour runs at a quarter of the speed
+    for (int i = 0; i < 18; i++) // 9 s: it takes two to five
         steps->push_back([] {});
     steps->push_back([=, this] {
         auto page = workshop->functionsPage();
@@ -1292,6 +1300,7 @@ void CorruptionDock::tour(const QString &dir)
         workshop->functionsPage()->updateRows();
         shot(workshop, "17v-workshop-surprise");
     });
+    part(2);
     steps->push_back([=, this] {
         if (QFile out(dir + "/keep.txt"); out.open(QIODevice::WriteOnly | QIODevice::Text))
             out.write(qs(CorruptionSession::get().status().keep_news).toUtf8());
@@ -1367,12 +1376,15 @@ void CorruptionDock::tour(const QString &dir)
         shot(cockpit, "21-cockpit-at-the-end");
         // What a screen reader would miss, window by window (empty when all is well).
         QFile audit(dir + "/audit.txt");
-        if (audit.open(QIODevice::WriteOnly | QIODevice::Text))
+        if (audit.open(QIODevice::Append | QIODevice::Text))
             for (auto [name, w] : std::initializer_list<std::pair<const char *, QWidget *>>{
                      { "cockpit", cockpit }, { "workshop", workshop } })
                 if (w)
                     for (auto &issue : ui::audit(w))
                         audit.write(QString("%1: %2\n").arg(name, issue).toUtf8());
+    });
+    part(3);
+    steps->push_back([=] {
         // Surprise Me as it is right after a game loads: nothing in the recipe, corruption off (#109).
         auto &session = CorruptionSession::get();
         session.backToNormal();
@@ -1423,7 +1435,23 @@ void CorruptionDock::tour(const QString &dir)
         auto &session = CorruptionSession::get();
         auto s = session.surprised();
         log(QString("surprise, then back to normal: looking=%1 corrupting=%2 %3").arg(int(s.looking)).arg(int(session.status().engine.active)).arg(qs(s.news)));
-        QFile done(dir + "/done");
+    });
+    if (int only = qgetenv("SNES9X_UI_TOUR_PART").toInt())
+    {
+        std::vector<std::function<void()>> mine;
+        if (only != 1) // the first part's begins as the app does, these with the panel open and a recipe running
+        {
+            mine.push_back([this] { setVisible(true); });
+            mine.push_back([=] { load(":/corruption-examples/low-wram-roulette.json"); });
+        }
+        for (size_t i = 0; i < parts->size(); i++)
+            if ((*parts)[i].second == only)
+                mine.insert(mine.end(), steps->begin() + long((*parts)[i].first),
+                            i + 1 < parts->size() ? steps->begin() + long((*parts)[i + 1].first) : steps->end());
+        *steps = std::move(mine);
+    }
+    steps->push_back([=] {
+        QFile done(dir + "/done" + qgetenv("SNES9X_UI_TOUR_PART"));
         done.open(QIODevice::WriteOnly);
     });
     (*next)();

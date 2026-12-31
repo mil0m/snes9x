@@ -500,6 +500,7 @@ session's part is checked by reading only: it has no fake.
 - **Change It** kept what you were typing only until *What Does Each Line Do?* ended. It stays now.
 - The tour also gives one of a surprise's lines a button and presses again: the line stays, the other two go. But that
   line left the game so odd that nothing else showed, and the search took over 150 s. It gives up on a list after 24
-  lines that do nothing now. Six timed presses in the app, Goof Troop, functions already looked at: 18 to 67 s.
+  lines that do nothing now. Six timed presses in the app, Goof Troop, functions already looked at: 18 to 67 s. (That was the closed
+  lid slowing the whole app: 2.5 to 3.5 s since `2026-12-31-spree-plan.md`.)
 - Older: a test 5 seconds ahead filters every write after its frame, also the one that turns a function back on, so a
   short *Back on after* was judged as off for good.

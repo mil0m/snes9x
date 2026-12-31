@@ -466,6 +466,29 @@ MapInput parse_input(Ctx &ctx, const json &in, const std::string &at)
     return input;
 }
 
+// What a kill switch or a change follows (#110); false: it's wrong and said so.
+bool parse_gate(Ctx &ctx, const json &j, const std::string &path, Gate &gate, bool timed)
+{
+    bool both = j.contains("while") && j.contains("while_not");
+    for (auto key : { "while", "while_not" })
+    {
+        if (!j.contains(key))
+            continue;
+        if (both || timed)
+        {
+            ctx.fail(path, both ? "has both while and while_not; use one" : "has a timer and a trigger; use one");
+            return false;
+        }
+        if (!j[key].is_string() || j[key].get<std::string>().empty())
+        {
+            ctx.fail(path + "." + key, "expected a trigger's name");
+            return false;
+        }
+        gate = { j[key].get<std::string>(), std::string(key) == "while_not" };
+    }
+    return true;
+}
+
 void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
 {
     if (!require_object(ctx, w, path))
@@ -1321,7 +1344,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 const json &j = ss[i];
                 if (!require_object(ctx, j, path))
                     continue;
-                check_keys(ctx, j, path, { "entry", "return", "was", "hotkey", "start_off", "note", "every", "for" });
+                check_keys(ctx, j, path, { "entry", "return", "was", "hotkey", "start_off", "note", "every", "for", "while", "while_not" });
                 if (!j.contains("entry") || !j.contains("return") || !j.contains("was"))
                 {
                     ctx.fail(path, "needs entry (the offset), return (0x60 or 0x6B) and was (the clean value)");
@@ -1374,6 +1397,8 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     s.every = uint32_t(*every);
                     s.for_frames = uint32_t(*for_frames);
                 }
+                if (!parse_gate(ctx, j, path, s.gate, s.every != 0))
+                    continue;
                 recipe.switches.push_back(s);
             }
     }
@@ -1390,7 +1415,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 const json &j = cs[i];
                 if (!require_object(ctx, j, path))
                     continue;
-                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for", "stub_at", "stub" });
+                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for", "while", "while_not", "stub_at", "stub" });
                 if (!j.contains("function") || !j.contains("at") || !j.contains("kind") || !j.contains("value") ||
                     !j.contains("was"))
                 {
@@ -1491,6 +1516,8 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                     c.every = uint32_t(*every);
                     c.for_frames = uint32_t(*for_frames);
                 }
+                if (!parse_gate(ctx, j, path, c.gate, c.every != 0))
+                    continue;
                 recipe.changes.push_back(c);
             }
     }
@@ -1771,6 +1798,8 @@ std::string write_recipe(const Recipe &recipe)
                 j["every"] = s.every;
                 j["for"] = s.for_frames;
             }
+            if (!s.gate.empty())
+                j[s.gate.opposite ? "while_not" : "while"] = s.gate.trigger;
             ss.push_back(j);
         }
         doc["switches"] = ss;
@@ -1811,6 +1840,8 @@ std::string write_recipe(const Recipe &recipe)
                 j["every"] = c.every;
                 j["for"] = c.for_frames;
             }
+            if (!c.gate.empty())
+                j[c.gate.opposite ? "while_not" : "while"] = c.gate.trigger;
             cs.push_back(j);
         }
         doc["changes"] = cs;
