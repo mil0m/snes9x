@@ -849,6 +849,14 @@ void CorruptionDock::tour(const QString &dir)
     });
     steps->push_back([=, this] {
         shot(workshop, "15b-workshop-memory-states");
+        // A range pasted from a RAM map (UX-35).
+        if (auto go = workshop->memoryPage()->findChild<QLineEdit *>("goto"))
+        {
+            go->setText("$7E160E-$7E1619");
+            emit go->returnPressed();
+        }
+        workshop->memoryPage()->refresh();
+        shot(workshop, "15c-workshop-memory-go-to");
         choose(workshop->memoryPage(), "target", "rom");
         openWorkshop(WorkshopPage::Safety);
     });

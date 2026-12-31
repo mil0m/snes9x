@@ -1534,3 +1534,13 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
    - [ ] The game starts over.
 5. Untick it, **Save**, pick another recipe and come back.
    - [ ] It's still unticked.
+
+## 96. Addresses from a RAM map (UX-35)
+1. Memory page, *vram*. Copy `$7E160E-$7E1619` from somewhere, paste it into **Go to**, press Enter.
+   - [ ] The page switches to *wram* with 12 bytes picked. The line under them says `0x0160E to 0x01619 (12 bytes)` and `$7E160E-$7E1619`. **+ Rule** works on them.
+2. The same with `$7E160E`, `7E:160E+12` and `$7E160E 12 bytes`.
+   - [ ] One byte, then twelve, twelve.
+3. Type `0x30000`, then `$7E160E $7E1619`.
+   - [ ] The line says it's past the end, then that it isn't an address. What was picked stays picked.
+4. Rule editor, **Memory** on *rom*, **Custom range**: paste `$7E160E-$7E1619` into **From**.
+   - [ ] Memory becomes *wram*, From `0x0160E`, to `0x01619`, at once.

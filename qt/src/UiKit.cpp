@@ -678,6 +678,12 @@ void numbersOnly(QLineEdit *field, bool negative)
     field->setValidator(new QRegularExpressionValidator(negative ? with_minus : plain, field));
 }
 
+void addressesOnly(QLineEdit *field)
+{
+    static const QRegularExpression parts(QString::fromUtf8(R"([\s0-9A-Fa-fxX$:.,+()toTObyesBYES–—-]{0,80})"));
+    field->setValidator(new QRegularExpressionValidator(parts, field));
+}
+
 void numberField(QLineEdit *field, qint64 lo, qint64 hi)
 {
     numbersOnly(field, lo < 0);

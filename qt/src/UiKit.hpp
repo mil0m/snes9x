@@ -101,6 +101,9 @@ int rowBinWidth(const QWidget *widget); // the column it needs
 // only when asked. A key or a paste that doesn't fit changes nothing. What the program puts
 // in the field (setText) is shown as it is.
 void numbersOnly(QLineEdit *field, bool negative = false);
+// UX-35: a field for a place in memory takes what makes up what corrupt::typed_place reads: an
+// address, also as a RAM map writes it ($7E160E, 7E:160E), or a range of them.
+void addressesOnly(QLineEdit *field);
 // The same, and on leaving the field a number below lo becomes lo and one above hi becomes
 // hi, written the way it was typed (hex stays hex).
 void numberField(QLineEdit *field, qint64 lo, qint64 hi);

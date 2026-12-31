@@ -487,8 +487,9 @@ TEST_CASE("go to an address, and the selection is listed as a place")
     CHECK(view->firstVisibleOffset() == 0x1C00u);
 
     CHECK_FALSE(v.findChild<QPushButton *>("new_rule")); // rules are added to an area, in the Areas list
-    CHECK_FALSE(child<QPushButton>(v, "area_add_rule")->isEnabled());
-    CHECK_FALSE(v.selectedPlace());
+    REQUIRE(v.selectedPlace()); // Go to picks the byte (UX-35)
+    CHECK(v.selectedPlace()->first == 0x1C00u);
+    CHECK(v.selectedPlace()->last == 0x1C00u);
     view->select(0x1C00, 0x1E1F);
     CHECK(child<QPushButton>(v, "area_add_rule")->isEnabled());
     CHECK(child<QLabel>(v, "selection")->text().contains("0x01C00"));
@@ -501,6 +502,59 @@ TEST_CASE("go to an address, and the selection is listed as a place")
     REQUIRE(p);
     CHECK(p->pending);
     CHECK(p->name == "Area 1");
+}
+
+TEST_CASE("Go to takes addresses and ranges as RAM maps write them, and picks them (UX-35)")
+{
+    FakeSource src;
+    MemoryViewer v(src);
+    v.show();
+    v.refresh();
+    auto go = child<QLineEdit>(v, "goto");
+    auto enter = [&](const char *text) {
+        go->clear();
+        go->insert(text); // through the validator, as a paste
+        CAPTURE(text);
+        CHECK(go->text() == text);
+        emit go->returnPressed();
+        v.refresh();
+        v.refresh();
+    };
+    auto said = [&] { return child<QLabel>(v, "selection")->text(); };
+    for (auto mode : { "pixels", "hex" })
+    {
+        choose(v, "mode", mode);
+        enter("$7E160E-$7E1619");
+        REQUIRE(v.selectedPlace());
+        CHECK(v.selectedPlace()->target == Target::WRAM);
+        CHECK(v.selectedPlace()->first == 0x160Eu);
+        CHECK(v.selectedPlace()->last == 0x1619u);
+        CHECK(said().contains("0x0160E"));
+        CHECK(said().contains("$7E160E-$7E1619")); // both ways of writing it
+        REQUIRE(v.areasList()->picked());
+        CHECK(v.areasList()->picked()->pending); // ready to be an area
+        enter("$7F0010");
+        CHECK(v.selectedPlace()->first == 0x10010u);
+    }
+
+    enter("$7F0000-$7FFFFF");
+    CHECK(v.selectedPlace()->last == 0x1FFFFu);
+    enter("0x30000"); // past the end: said, and the pick stays
+    CHECK(said().contains("past the end"));
+    CHECK(v.selectedPlace()->first == 0x10000u);
+    enter("$7E160E $7E1619");
+    CHECK(said().contains("isn't an address"));
+
+    // While another memory is shown, an address in work RAM goes there.
+    choose(v, "target", "vram");
+    v.refresh();
+    enter("$160E");
+    CHECK(v.selectedPlace()->target == Target::VRAM);
+    enter("$7E160E 12 bytes");
+    REQUIRE(v.selectedPlace());
+    CHECK(v.selectedPlace()->target == Target::WRAM);
+    CHECK(v.selectedPlace()->first == 0x160Eu);
+    CHECK(v.selectedPlace()->last == 0x1619u);
 }
 
 TEST_CASE("found copies are listed, and a click selects the copy in WRAM")

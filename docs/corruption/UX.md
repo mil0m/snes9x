@@ -140,15 +140,17 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-35: paste addresses from a RAM map
-- **Who:** Erik, with Claude (2026-12-31)
-- **What:** the Memory page's **Go to** and the rule editor's address fields read `$7E160E`, `7E:160E` and ranges
-  (`$7E160E-$7E1619`, `$7E160E+12`, `$7E160E 12 bytes`) as RAM maps write them. Go to picks the place, ready to be an
-  area or a rule's; From fills To as well. An address that says it's work RAM switches the memory. The Memory page
-  shows work RAM's bytes in that form too. Today the rule editor takes `$7E160E` for an offset past the end.
-- **Files:** `corrupt/typed_place` (new, with `typed_address` from `memory_trigger`), `qt/src/{MemoryViewer,RuleEditor,UiKit}`
+*(nothing right now)*
 
 ## Done
+
+### UX-35: paste addresses from a RAM map
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** the Memory page's **Go to** and the rule editor's address fields read `$7E160E`, `7E:160E` and ranges of them
+  (`$7E160E-$7E1619`, `$7E160E+12`, `$7E160E 12 bytes`). Go to picks the place (it only scrolled), ready to be an area
+  or get a rule; From or To takes a range for both. An address in work RAM switches the memory. The Memory page shows
+  work RAM's bytes in that form too. Before, the rule editor took `$7E160E` for the last byte of memory. CPU addresses in
+  the ROM (`$00:A37B`) aren't read. QA 96.
 
 ### UX-34: corrupt without resetting the game
 - **Who:** Erik, with Claude (2026-12-29)

@@ -329,7 +329,8 @@ that rule only.
   rule there (see *Areas* below). Here it is the **Memory**, then an **Area** drawn or named
   in the Memory page (this recipe's, or one kept for the game; only those in that memory are
   listed, so pick the memory first), or a range **From**/**to**
-  (offsets like `0x1A00`). A rule on an area is wherever the area is: move the area and the
+  (offsets like `0x1A00`, or as RAM maps write them: paste `$7E160E-$7E1619` into either field and both are
+  filled in). A rule on an area is wherever the area is: move the area and the
   rule follows. Choosing a memory fills in all of it, first byte to last; an address past
   its end becomes its last byte when you leave the field. **Shape: a rectangle** comes from
   drawing one in the Memory page's pixel view.
@@ -478,7 +479,11 @@ The Workshop's **Memory** page shows what's inside the game while it runs.
 - **Hover** a byte for what it is: its value, and for the ROM the instruction it's part of.
 - **Select** by dragging: in Pixels a drag draws a rectangle (**Alt-drag** a run of bytes,
   row after row). **Select All** (Cmd+A) takes the whole memory, which a ROM is too long to
-  drag across. **Go to** jumps to an offset. What you select becomes an **area**: see below.
+  drag across. **Go to** picks the place you type or paste. What you select becomes an **area**: see below.
+- **Addresses from a RAM map.** RAM maps write work RAM as the game sees it: `$7E0000` to `$7FFFFF`. This page counts
+  from the start of the memory, so `$7E160E` is *wram* `0x0160E`, and `$7F0000` is `0x10000`. You don't have to convert:
+  paste `$7E160E` into **Go to**, or a range: `$7E160E-$7E1619`, `$7E160E+12` or `$7E160E 12 bytes`. It works while
+  another memory is shown too, and the line under the bytes shows both forms. Addresses in the ROM have to be offsets.
 - **Find Copies in WRAM** (wram, oam, cgram) shows where the game keeps its own copies of
   the sprite table and palette (see Tips).
 

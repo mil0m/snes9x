@@ -1,5 +1,6 @@
 #pragma once
 #include "memory.h"
+#include "typed_place.h"
 
 #include <map>
 #include <optional>
@@ -50,10 +51,5 @@ const char *trigger_test_name(TriggerTest test); // "is", "above", "below": the 
 std::string describe_memory_trigger(const MemoryTrigger &t);
 // The bit a place of one byte is, when it is exactly one (`bits` as Region::bits): 0..7, else -1.
 int single_bit(uint8_t bits);
-
-// An address a person typed: "0x00072", "$72" or "114" from the start of the memory, and for
-// work RAM also as the game and RAM maps write it: "$7E0072", "7E:0072", "00:0072". Nothing
-// when it isn't one, or lies past the largest size that memory can have.
-std::optional<uint32_t> typed_address(std::string_view text, Target target);
 
 } // namespace corrupt
