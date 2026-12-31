@@ -331,6 +331,54 @@ gives the exact playback, with the pad to take over.
 - The file is a stranger's: walked block by block, never past its end, at most 64 MB, then read by the moment's own checked reader.
 - It holds a save state and the name of who kept it, as the moment's file does. The tooltip says so. Never the ROM.
 
+## #121 The Explorer grows its finds
+
+The Explorer (#45) throws dice each time and forgets what it found. What If… (#117) showed that changes on top of each other go further than one, so
+the Explorer gets the same two ideas:
+
+- **Change**: one to three changes as What If… tries them (a line, a stand-in, data the moment reads).
+- **Grow**: one of the best twelve so far plus one more change, or one fewer. Eight changes at most in one recipe.
+- **One of each look**: with growing, the list filled up with a find and its near copies. Of finds whose pictures look alike through the second half,
+  only the best stays now.
+- A function a change itself calls or silences doesn't count as *acting different*: the change did that, the game didn't.
+
+Measured on six scenes, the list 48 long, both with one of each look:
+
+| Tries a scene | Finds with | without | Sum of the finds' numbers with | without |
+|---|---|---|---|---|
+| 250 (24 long) | 122 | 115 | 704 | 628 |
+| 800 | 252 | 244 | 1377 | 1248 |
+
+- **About a tenth better**, in five of the six games at 800 tries, and just behind on Goof Troop. The best single find is about as good without.
+- I expected growing to pay more the longer it runs. It didn't: 12% at 250 tries, 10% at 800.
+- The better reason is what they look like. On FF6 one skipped jump turns the walk along the cliffs into a battle with Kefka. On Zelda, changes sent Link to a
+  hidden passage, into a room of beds and into the message from the dungeon.
+- A tuft of finds still ends in garbage: twice the scene's edges is allowed by the score, which was tuned on people's ratings (#83).
+
+## #122 Pictures of kept moments
+
+The Moments page listed names and dates. After a good evening there are ten called *Low WRAM roulette, 31 Dec*, and the only way to know which is
+which was to play them, which ends your own game. Now each shows how it ended and the picked one six pictures across its run.
+
+- `snes9x-explore --strip` plays the moment unseen, in a process of its own: about 1 s for 10 s of game, one at a time, at low priority.
+- The pictures stay on this computer, not in the shared library: they can always be made again, and a library in git shouldn't grow by them.
+- A moment that ends on a black screen shows the last picture with something in it.
+
+## #123 More Like This
+
+The score can't know what somebody likes. So a button on each candidate: explore from this one on. Every try is the find with one more change, or one of
+the added ones fewer, and what comes of those.
+
+- **Measured against the find itself**, not the untouched moment: the control and the 37 runs of normal play have the find's recipe in. Otherwise
+  everything would count as very different, and near copies would fill the list.
+- **From its writes, not its recipe.** The first version played the recipe again. On Zelda that gave the ordinary house instead of the find: its rule rolls dice
+  over the code known at that time, and another run knows other code. The find's moment has every write at its frame, so each try replays those and
+  adds its own changes.
+- FF6, one skipped jump that turns the opening walk into a battle with Kefka: 120 tries in a minute gave 18 other battles with Kefka, all of which play back exactly.
+- Zelda, the menu that opens by itself: 8, in three quarters of a minute.
+
+**A What If… for sound** was looked at too and isn't worth it: of 1,200 changes to code, 4 were heard and not seen.
+
 ## Review of #115 to #117
 
 A second pair of eyes again; five findings, all fixed:

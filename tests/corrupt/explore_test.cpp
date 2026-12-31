@@ -99,8 +99,10 @@ struct Game : CoreAccess
     }
     void begin_unseen() override { unseen_depth++; }
     void end_unseen() override { unseen_depth--; }
+    MomentPlayer player;
     void run_unseen_frame(bool) override
     {
+        player.in_hook(through);
         if (engine.active())
             engine.on_frame(through);
         auto &w = wram();
@@ -310,7 +312,7 @@ TEST_SUITE("the headless explorer (#45)")
                 CHECK_MESSAGE(!problem, family_name(v.family), ": ", problem.value_or(""), " in ", describe_rule(r));
             }
         }
-        CHECK(per.size() == kFamilies);
+        CHECK(per.size() == kFamilies - 2); // those with changes need something that picks them
         for (auto &[f, n] : per)
             CHECK(n == 10);
         CHECK(seeds.size() > 60); // each its own seed
@@ -336,6 +338,70 @@ TEST_SUITE("the headless explorer (#45)")
         for (size_t i = 0; i < all.size(); i++)
             CHECK(write_recipe(again[i].recipe) == write_recipe(all[i].recipe));
         CHECK(write_recipe(make_variants(knows, mem, 70, 8, 600)[3].recipe) != write_recipe(all[3].recipe));
+    }
+
+    TEST_CASE("variants: changes to the code, and the best so far grown by one (#121)")
+    {
+        FakeMemory mem;
+        ExploreKnows knows;
+        uint32_t next = 0x100;
+        knows.change = [&](const Recipe &with) -> std::optional<Change> {
+            next += 4;
+            for (auto &c : with.changes)
+                CHECK(c.at != next); // the ones it has are there to go by
+            return Change{ .function = next, .at = next, .value = { 1 }, .was = { 2 } };
+        };
+        knows.change_text = [](const Change &c) { return "at " + std::to_string(c.at); };
+        std::map<Family, int> per;
+        for (auto &v : make_variants(knows, mem, 40, 7, 600))
+        {
+            per[v.family]++;
+            if (v.family != Family::Change)
+                continue;
+            CHECK(v.recipe.rules.empty());
+            CHECK((v.recipe.changes.size() >= 1 && v.recipe.changes.size() <= 3));
+            CHECK(v.what.find("at ") == 0);
+        }
+        CHECK(per[Family::Change] == 20);
+        CHECK(per[Family::Grow] == 0); // nothing to grow yet
+
+        Recipe small, full;
+        small.name = "small", full.name = "full";
+        small.changes = { { .function = 1, .at = 1, .value = { 1 }, .was = { 2 } } };
+        for (uint32_t i = 0; i < 8; i++)
+            full.changes.push_back({ .function = 10 + i, .at = 10 + i, .value = { 1 }, .was = { 2 } });
+        knows.best = { small, full };
+        int grown = 0, shrunk = 0;
+        for (auto &v : make_variants(knows, mem, 90, 3, 600))
+            if (v.family == Family::Grow)
+            {
+                bool from_full = v.recipe.changes[0].at >= 10;
+                grown += v.recipe.changes.size() == 2, shrunk += v.recipe.changes.size() == 7;
+                CHECK(v.recipe.changes.size() == (from_full ? 7u : 2u)); // never more than eight
+            }
+        CHECK(grown > shrunk); // the better one oftener
+        CHECK(shrunk > 0);
+
+        // More like one of them (#123): nothing but it and what grew from it.
+        knows.parent = small;
+        knows.parent->rules.push_back({ .name = "rule" });
+        knows.parent->seed = 77;
+        knows.best.clear();
+        for (auto &v : make_variants(knows, mem, 60, 3, 600))
+        {
+            CHECK(v.family == Family::Grow);
+            CHECK(v.recipe.rules.size() == 1);
+            CHECK(v.recipe.seed == 77);
+            CHECK(v.recipe.changes.size() == 2);
+            CHECK(v.recipe.changes[0].at == 1);
+        }
+        Recipe grown_once = *knows.parent;
+        grown_once.changes.push_back({ .function = 9, .at = 9, .value = { 1 }, .was = { 2 } });
+        knows.best = { grown_once };
+        for (auto &v : make_variants(knows, mem, 60, 4, 600))
+            CHECK(v.recipe.changes[0].at == 1); // its own change stays, whatever is taken away
+        for (size_t i = 0; i < kFamilies; i++)
+            CHECK(std::string(family_name(Family(i))) != "?");
     }
 
     TEST_CASE("the ram family aims at the WRAM the game reads most, clear of the direct page and stack")
@@ -401,6 +467,40 @@ TEST_SUITE("the headless explorer (#45)")
         CHECK(rig.flags == flags_live);
         CHECK(!rig.engine.active());
         CHECK(rig.game.unseen_depth == 0);
+
+        // More like a find (#123): its writes, each at its frame, are in every run, with a recipe on top or none.
+        {
+            Moment find;
+            find.state = rig.start.state;
+            find.rom = rig.start.rom;
+            find.frames.resize(400); // shorter than the window: the game goes on
+            find.frames[100].before = { { Target::WRAM, 0x1234, 111 } };
+            find.frames[200].during = { { Target::WRAM, 0x1235, 112 }, { Target::ROM, 0x2100, 7 } };
+            auto grown = rig.start;
+            grown.replay = std::make_shared<Moment>(find);
+            rig.rig.replay = &rig.game.player;
+            PlayOptions look;
+            std::map<uint32_t, std::array<int, 3>> seen;
+            look.before_frame = [&](uint32_t f) {
+                auto &w = rig.mem.of(Target::WRAM);
+                seen[f] = { w[0x1234], w[0x1235], rig.mem.of(Target::ROM)[0x2100] };
+            };
+            auto its = play_variant(rig.rig, grown, nullptr, look);
+            CHECK(its.frames == 600);
+            CHECK(seen[99][0] != 111);
+            CHECK(seen[100][0] == 111);
+            CHECK(seen[200][1] != 112); // in the frame, not before it
+            CHECK(seen[201][1] == 112);
+            CHECK(seen[201][2] == 7);
+            CHECK(its.hashes.size() == control.hashes.size());
+            auto more = rig.one(wram_rule(0x1000, 0x10FF, OpType::Random, 1, 64));
+            auto run = play_variant(rig.rig, grown, &more, look);
+            CHECK(seen[201][1] == 112);
+            CHECK(run.hashes[50] != its.hashes[50]);
+            CHECK_FALSE(rig.game.player.playing());
+            CHECK(rig.game.save_state() == live);
+            CHECK(rig.mem.of(Target::ROM) == rom_live);
+        }
 
         // Noise on the picture's tile: alive, different, lively.
         auto noise = rig.one(wram_rule(0x1000, 0x1FFF, OpType::Random, 1, 64));
@@ -682,6 +782,8 @@ TEST_SUITE("the headless explorer (#45)")
         CHECK(normal_text(best).find("first: none would have been kept,") != std::string::npos);
         best.later = 0;
         CHECK(normal_text(best).find("between the corruptions") == std::string::npos);
+        CHECK(normal_text(best, "kill 41").find("Grown from kill 41") == 0);
+        CHECK(normal_text(best, "kill 41").find("without corruption") == std::string::npos);
         // An older file (no later runs) reads as none.
         auto old = decode_exploration(R"({"version": 1, "normal": {"runs": 37, "score": 0.5}})", error);
         REQUIRE(old);

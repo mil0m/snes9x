@@ -63,8 +63,9 @@ class Envelope
     size_t runs() const { return pictures.size(); }
 
     // A run against normal play. `own`: what the run's own rules write (WRAM ranges in it are
-    // left out of the byte signals).
-    Signals measure(const RunRecord &run, const StateTrace &trace, std::span<const AddressRange> own = {}) const;
+    // left out of the byte signals). `own_functions`: those it turned off or put in itself, which say nothing about the game.
+    Signals measure(const RunRecord &run, const StateTrace &trace, std::span<const AddressRange> own = {},
+                    std::span<const uint32_t> own_functions = {}) const;
 
   private:
     std::vector<std::vector<Picture>> pictures; // per natural run, its second half's kept thumbnails

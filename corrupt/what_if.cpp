@@ -59,6 +59,22 @@ double alike(const PictureSign &a, const PictureSign &b)
     return either ? double(same) / double(either) : 1;
 }
 
+RunSign sign_of(const std::vector<Picture> &with, const std::vector<Picture> &without)
+{
+    RunSign out;
+    for (size_t i = with.size() / 2; i < with.size() && i < without.size(); i++)
+        out.push_back(sign_of(with[i], without[i]));
+    return out;
+}
+
+bool looks_like(const RunSign &a, const RunSign &b, double too_alike)
+{
+    size_t n = std::min(a.size(), b.size()), same = 0;
+    for (size_t i = 0; i < n; i++)
+        same += same_spot(a[i], b[i]) || alike(a[i], b[i]) > too_alike;
+    return n && same * 2 > n;
+}
+
 bool WhatIfs::take(const FunctionEffect &e)
 {
     if (e.kind != FunctionEffect::Shows || e.lands)

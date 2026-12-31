@@ -33,7 +33,7 @@ QString ExploreRunner::findTool()
 
 QString ExploreRunner::start(const std::filesystem::path &rom, const std::filesystem::path &moment,
                              const QString &moment_name, const std::filesystem::path &library, const QString &user,
-                             double minutes)
+                             double minutes, const std::filesystem::path &grow)
 {
     if (st.running)
         return tr("It's already exploring “%1”. Stop that first.").arg(st.moment);
@@ -57,6 +57,8 @@ QString ExploreRunner::start(const std::filesystem::path &rom, const std::filesy
     QStringList args = { QString::fromStdString(rom.string()), QString::fromStdString(moment.string()),
                          "--library", QString::fromStdString(library.string()), "--user", user, "--minutes",
                          QString::number(minutes) };
+    if (!grow.empty())
+        args << "--grow" << QString::fromStdString(grow.string());
 #ifndef _WIN32
     // Low priority: the game you play comes first.
     if (QFileInfo("/usr/bin/nice").isExecutable() && tool.isEmpty())

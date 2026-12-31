@@ -30,6 +30,7 @@
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
 #include "GifRunner.hpp"
+#include "MomentPictures.hpp"
 #include "ExploreRunner.hpp"
 #include "corrupt/rule_text.h"
 
@@ -380,6 +381,8 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
     if (!workshop)
     {
         workshop = new Workshop(*control, *actions, *function_source, *survivor_source, *memory_source, this);
+        workshop->momentsPage()->momentPictures()->setFolder(
+            QString::fromStdString((std::filesystem::path(EmuConfig::findConfigDir()) / "corruption-moment-pictures").string()));
         // Keep Game on Top (UX-7): made while it is on, the Workshop is on top too.
         ui::keepOnTop(workshop, app.config->main_window_on_top);
         workshop->sharingPage()->libraryChanged = [this] { refreshRecipes(); };

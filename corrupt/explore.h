@@ -9,6 +9,7 @@
 #include "try_change.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -29,8 +30,10 @@ enum class Family
     Swap,   // one pointer swap
     Kill,   // one busy function turned off
     Data,   // ROM bytes the game reads as data, changed slowly
+    Change, // one to three changes as What If… tries them: a line, another function, a byte of data (#121)
+    Grow,   // one of the best so far and one more such change, or one fewer (#121)
 };
-constexpr size_t kFamilies = 7;
+constexpr size_t kFamilies = 9;
 const char *family_name(Family f);
 
 // What the generator may build on.
@@ -41,6 +44,11 @@ struct ExploreKnows
     bool busy_code = false;       // code (aimed inside busy functions)
     bool jump_tables = false;     // swap
     bool functions = false;       // kill
+    // A change that nothing in the recipe is in the way of; none left: nothing.
+    std::function<std::optional<Change>(const Recipe &with)> change;
+    std::function<std::string(const Change &)> change_text;
+    std::vector<Recipe> best; // the finds so far, the best first
+    std::optional<Recipe> parent; // more like this one (#123): every variant grows from it or from what grew from it
     std::vector<AddressRange> wram; // WRAM ranges the game uses most; empty: anywhere in it
 };
 
@@ -68,6 +76,9 @@ struct ExploreStart
     std::vector<uint8_t> state;
     std::vector<std::pair<uint32_t, uint8_t>> rom;
     std::vector<Pads> pads; // one per frame: the window
+    // More like a find (#123): its moment. Every run then makes that one's writes, each at its frame, and
+    // a recipe comes on top. Its rules rolled dice over what was known then, so only the writes give it again.
+    std::shared_ptr<const Moment> replay;
 };
 ExploreStart start_from(const Moment &m, uint32_t max_frames);
 
@@ -133,6 +144,7 @@ struct ExploreRig
     RomKeeper &rom;
     Engine &engine;
     std::span<uint8_t> flags;
+    MomentPlayer *replay = nullptr; // for ExploreStart::replay; the host's frame hook calls its in_hook while it plays
     DetectorConfig detector = definite_crashes();
 };
 

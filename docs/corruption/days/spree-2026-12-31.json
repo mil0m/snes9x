@@ -46,6 +46,10 @@
   [
    "16:08",
    "16:09 A GIF of a kept moment now has the moment itself inside. Two of them are on the card, ready to drop on the app."
+  ],
+  [
+   "16:52",
+   "16:52 The Explorer grows its finds, and More Like This grows the one you like. A battle with Kefka where there is none. Kept moments have pictures."
   ]
  ],
  "entries": [
@@ -301,6 +305,79 @@
    "body": "## What it does\n\nA kept moment is only about 120 KB, and a GIF is often a few megabytes. The GIF format has a place for extra data that every viewer skips, so the moment goes along in there.\n\nOn the **Moments** page, drop the GIF or press **Open One Sent to You…**. The moment is in your list and plays back exactly.\n\n## How it was tested\n\n- In the real app: make a GIF, delete the moment, open the GIF. The moment that came back was the same, byte for byte.\n- A GIF from another game is refused, and the line says which game it was. One you already have isn't added twice.\n- Damaged files, cut off in a thousand places, do nothing.\n\n## Good to know\n\nThe file holds a save state and the name you use in the library, never the ROM. Some chat apps rebuild every picture you send, and then the moment is lost. Send it as a file there.",
    "ask": "Which chat do you and Erik send these in? I can't test from here whether it keeps the file as it is.",
    "at": "16:08"
+  },
+  {
+   "id": "explorer-grows",
+   "kind": "keep",
+   "state": "works",
+   "title": "The Explorer grows its finds",
+   "say": "The Explorer used to roll dice and forget. Now it also changes the game's own code the way What If… does, and builds on its best finds. On FF6 it skipped one jump, and the walk along the cliffs became a battle with Kefka.",
+   "videos": [
+    [
+     "explore-ff6-battle.mp4",
+     "Left: the walk as it was. Right: one jump skipped, the same buttons."
+    ],
+    [
+     "explore-zelda-menu.mp4",
+     "The house scrolls away and the menu opens by itself."
+    ],
+    [
+     "explore-zelda-room.mp4",
+     "Link walks into a room full of beds."
+    ],
+    [
+     "explore-ff6-words.mp4",
+     "The text falls apart as it's written."
+    ],
+    [
+     "explore-ff6-crowd.mp4",
+     "A soldier walks off on their own."
+    ]
+   ],
+   "still": 7,
+   "shots": [],
+   "body": "## What it does\n\nTwo new kinds of try, beside the seven it had:\n\n- **Change** alters one to three things in the game's code or data.\n- **Grow** takes one of the best finds so far and adds one more change, or takes one away.\n\nGrowing filled the list with near copies at first. So now, of finds that look the same, only the best stays.\n\n## Try it\n\nKeep a moment with some action in it, then **Explore** on the Moments page. The finds are on the **Explored** page.\n\n## How it was tested\n\nSix scenes, 800 tries each, once with and once without the new kinds:\n\n| | With | Without |\n|---|---|---|\n| Finds kept | 252 | 244 |\n| Their scores added up | 1377 | 1248 |\n\nAbout a tenth better, ahead in five of the six games and just behind on Goof Troop. I expected it to pay off more the longer it runs, but it didn't. The finds are good because of what they show, more than because of the number.\n\nSome finds still end in garbage. The score was tuned on ratings, and there are few of those yet.",
+   "ask": "Which of these would you have kept? It tells me what the score should like.",
+   "at": "16:53"
+  },
+  {
+   "id": "more-like-this",
+   "kind": "keep",
+   "state": "works",
+   "title": "More Like This",
+   "say": "See a find you like? Press More Like This, and the Explorer makes a page of others that start from it. Do it again on one of those, and you steer where the game goes.",
+   "videos": [
+    [
+     "explore-more-ff6.mp4",
+     "Top left, in yellow: the battle that shouldn't be there. The other three grew from it."
+    ],
+    [
+     "explore-more-zelda.mp4",
+     "The same with Zelda's menu that opens by itself."
+    ]
+   ],
+   "still": 7,
+   "shots": [],
+   "body": "## What it does\n\nOn the **Explored** page, pick a find and press **More Like This**: 3 minutes, 10 minutes or an hour. Every try is that find with something more changed. They show up as an exploration of their own, *More like grow 592*.\n\nWhat it keeps has to be unlike the find itself, not only unlike the normal game. Otherwise the page would be full of copies.\n\n## How it was tested\n\n- FF6: 120 tries in about a minute gave 18 other battles with Kefka.\n- Zelda: 120 tries gave 8.\n- All 26 play back exactly.\n\nMy first version played the find's recipe again, and on Zelda that gave the ordinary house. A recipe rolls dice, and they fell differently. Now it repeats the exact changes the find made, each at its own moment.",
+   "ask": "Do you want this on the Moments page too, for a moment you kept yourself?",
+   "at": "16:53"
+  },
+  {
+   "id": "moment-pictures",
+   "kind": "keep",
+   "state": "works",
+   "title": "Pictures of your kept moments",
+   "say": "The Moments page was a list of names and dates. Now each moment shows how it ended, and the one you pick shows six pictures across its run.",
+   "videos": [],
+   "shots": [
+    [
+     "moment-pictures.png",
+     "The Moments page. The first one was kept during Pocky & Rocky's start; the others are finds of the Explorer."
+    ]
+   ],
+   "body": "## What it does\n\nThe pictures are made in the background, about a second for each moment, with the game you play going first. They're kept on your own computer and not in the shared library, so it doesn't grow.\n\nA moment that ends on a black screen shows the last picture with something in it.\n\n## How it was tested\n\nIn the real app, with a scratch library of six moments. A moment that can't be played is tried once and then left alone.",
+   "ask": "Is the last picture the right one for the list, or would you rather see the middle?",
+   "at": "16:53"
   }
  ]
 }

@@ -205,6 +205,10 @@ TEST_CASE("envelope: new and silenced functions")
     s = env.measure(run_of(40, 0), odd);
     CHECK(s.new_functions == 1);
     CHECK(s.silenced == 1);
+    std::vector<uint32_t> own{ 0x9000, 0xB000 }; // it put one in the other's place itself (#121)
+    s = env.measure(run_of(40, 0), odd, {}, own);
+    CHECK(s.new_functions == 0);
+    CHECK(s.silenced == 0);
 }
 
 TEST_CASE("envelope: apart is against the nearest natural run; colours never shown are new")

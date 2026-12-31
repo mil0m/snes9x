@@ -166,7 +166,8 @@ shorter than 10 s when you go back to normal, rewind or load a save: the game ju
 elsewhere, and a moment can't reach back past that. The message says where it starts.
 
 The Workshop's **Moments** page lists this game's kept moments, yours and everyone's in the
-library. Newest are first.
+library. Newest are first. Each has a small picture of how it ended, and the picked one shows
+six across its run. They're made in the background, about a second each.
 
 - **Play** turns corruption off and plays one from its start. The panel counts *Playing a
   kept moment · 6.1 of 14.2 s*.
@@ -250,11 +251,17 @@ Then each try is scored against the moment played without corruption:
   and so does a crash.
 - **New code**: a bonus when it ran parts of the game's code that never ran before.
 
+Two kinds of try learn as it goes. A **change** alters one to three things in the game's own code
+or data, as **What If…** does. A **grow** takes one of the best finds so far and adds one more
+change, or takes one away. So the longer it runs, the further the finds go.
+
 A try is kept when it goes **beyond normal play**, in one of two ways:
 - **Looks different**: it scores more than any normal-play run did (and at least 0.3).
 - **Acts different**: something visibly changed, and the game's code ran in a way normal play
   never does: functions normal play never calls, functions it always calls going quiet, or
   more code never run before than normal play ran.
+
+Of finds that look the same, only the best one stays.
 
 Candidates are ranked by their **find** number: the score over normal play's best, plus 1
 for each way it acts different. 1 or more is kept. A quiet scene may give just a few.
@@ -267,6 +274,9 @@ The summary says how far normal play went:
 - **Keep as Recipe** saves its recipe in the recipe list. It starts from the moment's start,
   so Corrupt plays it live from the same place. ROM changes the moment already had aren't in
   it; Play shows those.
+- **More Like This** explores from that candidate on: every try is that one with something more
+  changed. Pick what you like, again and again, and you steer where it goes. Three minutes give
+  a page of them. They show up as an exploration of their own, *More like grow 407*.
 - The arrow button opens the **gallery**: one page with every candidate's pictures and recipe,
   to look through or send.
 - **Stop Exploring** stops early and keeps what it found so far.

@@ -38,9 +38,11 @@ class ExploreRunner : public QObject
     // For the tests: the program to run instead (a script that prints progress lines).
     void setTool(const QString &path) { tool = path; }
 
-    // Starts exploring `moment` for `minutes`. Error or empty.
+    // Starts exploring `moment` for `minutes`. Error or empty. `grow`: a find's recipe, to try only
+    // what grows from it (#123).
     QString start(const std::filesystem::path &rom, const std::filesystem::path &moment, const QString &moment_name,
-                  const std::filesystem::path &library, const QString &user, double minutes);
+                  const std::filesystem::path &library, const QString &user, double minutes,
+                  const std::filesystem::path &grow = {});
     void stop();
     const State &state() const { return st; }
 

@@ -1880,3 +1880,31 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] A line says why not, both times.
 5. Send the GIF to a friend in the chat you use and get it back from there.
    - [ ] It still opens. If it doesn't, that chat makes a new file: send it as a file.
+
+## 125. The Explorer grows its finds (#121)
+1. Keep a moment with some action in it, **Explore**, 10 minutes.
+   - [ ] The Explored page lists finds of the kinds *change* and *grow*. Their text says which code or data was changed.
+   - [ ] No two finds in the list look the same all the way through.
+   - [ ] *What each kind did* has a bar for both.
+2. **Play** a *grow* find.
+   - [ ] The game does what the pictures show.
+3. **Keep as Recipe**, open the Recipe page.
+   - [ ] Its changes are listed one by one and can be removed there.
+
+## 126. Pictures of kept moments (#122)
+1. Keep a few moments, open the Moments page.
+   - [ ] Within a few seconds each row has a small picture of how it ended, and the picked one six across its run.
+   - [ ] The game you play doesn't stutter meanwhile.
+2. Pick another one, rename it.
+   - [ ] The pictures follow.
+3. Close and open the app.
+   - [ ] The pictures are there at once.
+
+## 127. More Like This (#123)
+1. On the Explored page pick a candidate you like, **More Like This**, 3 minutes.
+   - [ ] A line says it's looking. Within a minute or two the page shows an exploration called *More like …*, and it fills up.
+   - [ ] The pictures are recognisably the same find, each with something more.
+2. Pick one of those and press **More Like This** again when it's done.
+   - [ ] It goes on from there.
+3. **Play** and **Keep as Recipe** on one.
+   - [ ] The game does what the pictures show, both times.

@@ -315,16 +315,18 @@ std::string acts_text(uint8_t a, const Signals &g, const RunScore &s)
     return out;
 }
 
-std::string normal_text(const NormalBest &n)
+std::string normal_text(const NormalBest &n, const std::string &like)
 {
     char buf[320];
     snprintf(buf, sizeof buf,
-             "Normal play: %u runs without corruption, most with one button press moved. Their best score was %s, so a "
+             "Normal play: %u runs %s, most with one button press moved. Their best score was %s, so a "
              "find has to score more than %s, or act in a way normal play doesn't (the most normal play reached: new "
              "functions %u, gone quiet %u, new code %u bytes).",
-             n.runs + n.later, short_num(n.score).c_str(), short_num(n.keep_line()).c_str(), n.new_functions, n.silenced,
+             n.runs + n.later, like.empty() ? "without corruption" : "of it", short_num(n.score).c_str(), short_num(n.keep_line()).c_str(), n.new_functions, n.silenced,
              n.new_code);
     std::string out = buf;
+    if (!like.empty())
+        out = "Grown from " + like + ", which counts as normal play here: a find is unlike it, too. " + out;
     if (n.later)
     {
         std::string kept = n.later_kept ? std::to_string(n.later_kept) + " would have been kept (" +
@@ -449,6 +451,8 @@ std::string encode_exploration(const Exploration &e)
     j["name"] = e.name;
     j["game"] = { { "title", e.game.title }, { "sha256", e.game.sha256 }, { "crc32", e.game.crc32 } };
     j["moment"] = e.moment;
+    if (!e.like.empty())
+        j["like"] = e.like;
     j["made_by"] = e.made_by;
     j["made_at"] = e.made_at;
     j["window"] = e.window;
@@ -558,6 +562,7 @@ std::optional<Exploration> decode_exploration(const std::string &json, std::stri
     if (auto g = j.find("game"); g != j.end() && g->is_object())
         e.game = { str(*g, "title"), str(*g, "sha256"), str(*g, "crc32") };
     e.moment = str(j, "moment");
+    e.like = str(j, "like");
     e.made_by = str(j, "made_by");
     e.made_at = str(j, "made_at");
     e.window = u32(j, "window");
@@ -723,7 +728,7 @@ pre { overflow-x: auto; background: var(--chip); padding: 10px; border-radius: 6
              e.variants, e.window / 60.0, e.alive, e.visible, e.made_at.c_str(), e.made_by.c_str(), e.seconds / 60);
     h += "<p class=\"sub\">" + escape(line) + (e.finished ? "" : " Still exploring: the best so far.") + "</p>\n";
     if (e.normal.runs)
-        h += "<p class=\"sub\">" + escape(normal_text(e.normal)) + "</p>\n";
+        h += "<p class=\"sub\">" + escape(normal_text(e.normal, e.like)) + "</p>\n";
     auto st = stats_of(e);
     h += charts_html(e, st);
     // The first chart as a table, for reading the numbers.

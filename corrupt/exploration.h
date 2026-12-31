@@ -102,6 +102,7 @@ struct Exploration
     std::string name;   // the folder's: "<moment> 5 Nov 21.13"
     GameId game;
     std::string moment; // the kept moment it started from
+    std::string like;   // the find it grew from (#123): then that is its normal play; empty: the untouched moment
     std::string made_by, made_at;
     uint32_t window = 0;   // frames each variant played
     uint32_t variants = 0, alive = 0, visible = 0;
@@ -147,7 +148,7 @@ struct ExploreStats
 ExploreStats stats_of(const Exploration &e);
 
 // "Normal play: 37 runs without corruption ...": what the bars are, in words (#82).
-std::string normal_text(const NormalBest &n);
+std::string normal_text(const NormalBest &n, const std::string &like = {}); // like: the find it grew from (#123)
 // "Looks different beyond normal play: score 1.4, normal play's best 0.62. Acts different: ...".
 std::string why_kept(const Candidate &c, const NormalBest &n);
 

@@ -49,6 +49,12 @@ bool same_spot(const PictureSign &a, const PictureSign &b);
 // Of the blocks different in either, the share that are different in the same way in both, 0..1.
 double alike(const PictureSign &a, const PictureSign &b);
 
+// A run by a few of its pictures, against the same ones of the clean run (#121).
+using RunSign = std::vector<PictureSign>;
+RunSign sign_of(const std::vector<Picture> &with, const std::vector<Picture> &without); // the second half of them: what lasts
+// Whether you'd say it's the same thing: most of those pictures are the same by WhatIfs' rule, or neither shows anything there.
+bool looks_like(const RunSign &a, const RunSign &b, double too_alike = 0.5);
+
 class WhatIfs
 {
   public:

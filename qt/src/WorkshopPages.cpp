@@ -8,6 +8,7 @@
 #include "ExploreCharts.hpp"
 #include "CauseRunner.hpp"
 #include "GifRunner.hpp"
+#include "MomentPictures.hpp"
 #include "ExploreRunner.hpp"
 #include "IntensitySlider.hpp"
 #include "RecipeActions.hpp"
@@ -1030,6 +1031,16 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     empty_label->setWordWrap(true);
     ui::setTone(empty_label, ui::Tone::Secondary);
     layout->addWidget(empty_label);
+    // Six pictures across the selected one (#122).
+    pictures = new MomentPictures(this);
+    pictures->ready = [this](const std::filesystem::path &) { showPictures(); };
+    strip = new QLabel(this);
+    strip->setObjectName("moment_strip");
+    strip->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+    strip->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    strip->setToolTip(tr("Six pictures across the moment, from its start to its end"));
+    strip->hide();
+    layout->addWidget(strip);
     details = new QLabel(this);
     details->setObjectName("moment_details");
     details->setWordWrap(true);
@@ -1366,10 +1377,61 @@ void MomentsPage::showCause()
     }
 }
 
+void MomentsPage::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    askPictures();
+}
+
+void MomentsPage::askPictures()
+{
+    if (!isVisible() || list.empty())
+        return;
+    std::vector<std::filesystem::path> want;
+    auto m = selected();
+    if (m)
+        want.push_back(m->path);
+    for (auto &x : list)
+        if (!m || x.path != m->path)
+            want.push_back(x.path);
+    pictures->want(last.rom_file, std::move(want));
+}
+
+void MomentsPage::showPictures()
+{
+    // The ones in the list: how each ended.
+    const QSize small(64, 56);
+    bool any = false;
+    filling = true;
+    for (int i = 0; i < int(list.size()) && i < table->rowCount(); i++)
+        if (auto p = pictures->last(list[size_t(i)].path); !p.isNull())
+        {
+            any = true;
+            if (table->item(i, 0)->icon().isNull())
+                table->item(i, 0)->setIcon(QIcon(p.scaled(small, Qt::KeepAspectRatio, Qt::SmoothTransformation)));
+        }
+    filling = false;
+    if (any && table->iconSize() != small)
+        table->setIconSize(small);
+    if (any)
+        fitTable(table);
+    auto m = selected();
+    auto p = m ? pictures->strip(m->path) : QPixmap();
+    strip->setVisible(!p.isNull());
+    if (p.isNull())
+        return strip->clear();
+    auto scaled = p.scaledToWidth(std::max(200, table->width()), Qt::SmoothTransformation);
+    strip->setPixmap(scaled);
+    strip->setFixedHeight(scaled.height());
+    strip->setAccessibleName(tr("Six pictures across \u201c%1\u201d").arg(qs(m->name)));
+}
+
 void MomentsPage::showSelected()
 {
     auto m = selected();
     showCause();
+    showPictures();
+    askPictures();
     play_button->setEnabled(m.has_value());
     gif_button->setEnabled(m.has_value() && !gif->running());
     if (explore_button)
@@ -1583,6 +1645,13 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     keep_button->setObjectName("keep_candidate");
     keep_button->setToolTip(tr("Save its recipe in the library, starting from the moment's start: open it in the recipe "
                                "list and press Corrupt to play it live. ROM changes the moment already had aren't in it."));
+    // More Like This (#123): a menu of how long, as Explore on the Moments page.
+    more_button = button(tr("More Like This"), actions_row, "chevron-down");
+    more_button->setObjectName("grow_candidate");
+    more_button->setLayoutDirection(Qt::RightToLeft);
+    more_button->setToolTip(tr("Explore from this candidate on: each try is this one with something more "
+                               "changed. What it keeps is unlike this one and unlike each other. A few "
+                               "minutes give a page of them."));
     gallery_button = tool("external-link", tr("Open the Gallery"), actions_row);
     gallery_button->setObjectName("open_gallery");
     gallery_button->setToolTip(tr("Open the exploration's gallery page in your browser: every candidate's pictures and "
@@ -1593,6 +1662,7 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     folder_button->setObjectName("exploration_folder");
     row->addWidget(play_button);
     row->addWidget(keep_button);
+    row->addWidget(more_button);
     row->addStretch(1);
     row->addWidget(gallery_button);
     row->addWidget(delete_button);
@@ -1653,6 +1723,32 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
         auto r = this->control.keepExplored(e->dir, *c, e->exploration.moment);
         say(r.error, tr("Kept as %1 in the recipe list").arg(qs(r.path.filename().string())));
     });
+    connect(more_button, &QPushButton::clicked, this, [this, say] {
+        auto e = exploration();
+        auto c = selected();
+        if (!e || !c)
+            return;
+        // Copied: the list may be read again under the menu.
+        auto like = e->dir / (std::filesystem::path(c->moment_file).stem().string() + ".json");
+        auto start = e->dir / c->moment_file;
+        QString name = tr("%1 %2").arg(QString::fromLatin1(family_name(c->family))).arg(c->id + 1);
+        QMenu menu(this);
+        struct Choice
+        {
+            QString text;
+            double minutes;
+        };
+        for (auto t : { Choice{ tr("For 3 Minutes (about 200 tries)"), 3 }, Choice{ tr("For 10 Minutes (about 700 tries)"), 10 },
+                        Choice{ tr("For an Hour (about 4,000 tries)"), 60 } })
+            connect(menu.addAction(t.text), &QAction::triggered, this, [this, say, like, start, name, t] {
+                auto error = this->runner.start(shown_rom, start, tr("More like %1").arg(name), this->control.libraryRoot(),
+                                                qs(this->control.me()), t.minutes, like);
+                show_new = error.isEmpty();
+                say(error.toStdString(), tr("Looking for more like %1 in the background. They show up here within a minute or two.").arg(name));
+                showSelected();
+            });
+        menu.exec(more_button->mapToGlobal(QPoint(0, more_button->height())));
+    });
     connect(gallery_button, &QPushButton::clicked, this, [this] {
         if (auto e = exploration())
             QDesktopServices::openUrl(QUrl::fromLocalFile(qs((e->dir / "gallery.html").string())));
@@ -1701,6 +1797,8 @@ const Candidate *ExploredPage::selected() const
 void ExploredPage::reload()
 {
     std::string current = exploration() ? exploration()->dir.string() : std::string();
+    if (show_new && !runner.state().folder.isEmpty())
+        current = runner.state().folder.toStdString();
     list = control.explorations();
     filling = true;
     chooser->clear();
@@ -1712,7 +1810,10 @@ void ExploredPage::reload()
         chooser->setItemData(i, tr("Explored from the moment %1, started %2").arg(qs(e.moment), qs(e.made_at.substr(0, 16))),
                              Qt::ToolTipRole);
         if (list[size_t(i)].dir.string() == current)
+        {
             select = i;
+            show_new = show_new && runner.state().folder.toStdString() != current;
+        }
     }
     chooser->setCurrentIndex(select);
     filling = false;
@@ -1746,7 +1847,7 @@ void ExploredPage::showExploration()
         if (!x.finished)
             text += " " + tr("Still exploring, or stopped early: the best so far.");
         if (x.normal.runs)
-            text += "\n" + qs(normal_text(x.normal));
+            text += "\n" + qs(normal_text(x.normal, x.like));
         summary->setText(text);
         table->setHorizontalHeaderItem(3, new QTableWidgetItem(x.normal.runs ? tr("Find") : tr("Score")));
         for (int i = 0; i < int(x.candidates.size()); i++)
@@ -1807,6 +1908,7 @@ void ExploredPage::showSelected()
     }
     play_button->setEnabled(c && !c->moment_file.empty());
     keep_button->setEnabled(c != nullptr);
+    more_button->setEnabled(c && !shown_rom.empty() && !runner.state().running);
     // The rating buttons: the one you chose says so (text and icon), and takes it back.
     auto mine = c ? myRating(*c) : nullptr;
     good_button->setEnabled(c != nullptr);
@@ -1942,7 +2044,9 @@ void ExploredPage::showRunning()
 void ExploredPage::refresh(const PanelStatus &status)
 {
     std::string game = status.game_loaded ? status.game.sha256 : std::string();
+    shown_rom = status.game_loaded ? status.rom_file : decltype(status.rom_file)();
     showRunning();
+    more_button->setEnabled(selected() && !shown_rom.empty() && !runner.state().running);
     auto &s = runner.state();
     empty_label->setText(s.running ? tr("Exploring: the first candidates show up here within a minute or two.")
                                    : tr("Nothing explored yet. On the Moments page, pick a moment you like and press "

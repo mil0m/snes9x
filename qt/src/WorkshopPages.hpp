@@ -21,6 +21,7 @@ class QTableWidgetItem;
 class ExploreCharts;
 class CauseRunner;
 class GifRunner;
+class MomentPictures;
 class ExploreRunner;
 class RecipeActions;
 class SurvivorsPanel;
@@ -153,11 +154,13 @@ class MomentsPage : public QWidget
     void reload(); // the list, read from the library again
     CauseRunner *causeRunner() const { return cause; }
     GifRunner *gifRunner() const { return gif; }
+    MomentPictures *momentPictures() const { return pictures; }
     std::function<QString(const QString &start)> askGifFile; // where a GIF goes; empty: nowhere (#100)
     std::function<QString()> askSentFile; // which one to open (#120); empty: none
     void open(const QString &file); // one a friend sent: into the list, and selected
 
   protected:
+    void showEvent(QShowEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
@@ -168,6 +171,8 @@ class MomentsPage : public QWidget
     void showCause(); // what did that (#98), for the selected moment
     std::optional<corrupt::MomentInfo> selected() const;
     void showSelected();
+    void showPictures(); // of the selected one, and the ones in the list (#122)
+    void askPictures();  // for those not made yet, the selected one first
     void deleteMoment(const std::filesystem::path &path); // asks first (UX-5)
 
     CorruptionControl &control;
@@ -178,6 +183,8 @@ class MomentsPage : public QWidget
     QWidget *actions_row;
     QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button;
     GifRunner *gif;
+    MomentPictures *pictures;
+    QLabel *strip;
     CauseRunner *cause;
     QWidget *cause_box;
     QLabel *cause_text;
@@ -227,7 +234,9 @@ class ExploredPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *keep_button, *gallery_button, *delete_button, *folder_button;
+    QPushButton *play_button, *keep_button, *more_button, *gallery_button, *delete_button, *folder_button;
+    std::filesystem::path shown_rom;
+    bool show_new = false; // More Like This began: its exploration is shown once it has a folder (#123)
     QWidget *rate_row;
     QPushButton *good_button, *not_button; // #83
     ui::StatusLine *message;

@@ -7,6 +7,7 @@
 #include "ExploreCharts.hpp"
 #include "CauseRunner.hpp"
 #include "GifRunner.hpp"
+#include "MomentPictures.hpp"
 #include "ExploreRunner.hpp"
 #include "Workshop.hpp"
 #include "WorkshopPages.hpp"
@@ -1042,6 +1043,87 @@ TEST_CASE("Explored (#82): measured against normal play, each candidate says why
     f.workshop.close();
 }
 
+TEST_CASE("Explored (#123): More Like This explores from a candidate on, and shows what it finds")
+{
+    Fixture f;
+    f.control.running(2);
+    f.control.s.rom_file = "/tmp/pocky.sfc";
+    QTemporaryDir tmp;
+    std::filesystem::path root = tmp.path().toStdString(), dir = root / "Temple", grown = root / "More like kill 41";
+    std::filesystem::create_directories(dir);
+    std::filesystem::create_directories(grown);
+    Exploration e;
+    e.name = e.moment = "Temple";
+    e.finished = true;
+    Candidate c;
+    c.rank = 1;
+    c.id = 40;
+    c.family = Family::Kill;
+    c.recipe.name = "Explored kill 41";
+    c.moment_file = "41 kill.s9xmoment";
+    e.candidates = { c };
+    f.control.exploration_list = { { dir, e } };
+    auto tool = tmp.path() + "/fake-explore.sh";
+    {
+        QFile out(tool);
+        REQUIRE(out.open(QIODevice::WriteOnly));
+        out.write(("#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + tmp.path() + "/args'\necho 'folder   " + QString::fromStdString(grown.string()) + "'\nsleep 2\n").toUtf8());
+    }
+    QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner);
+    f.workshop.exploreRunner()->setTool(tool);
+    f.workshop.showPage(WorkshopPage::Explored);
+    f.workshop.refresh();
+    auto &page = *f.workshop.exploredPage();
+    page.reload();
+    auto more = child<QPushButton>(page, "grow_candidate");
+    CHECK(more->isEnabled());
+    CHECK(ui::audit(&page).isEmpty());
+    auto pick = [&] {
+        QTimer::singleShot(0, &page, [] {
+            auto menu = qobject_cast<QMenu *>(QApplication::activePopupWidget());
+            REQUIRE(menu);
+            CHECK(menu->actions().size() == 3);
+            menu->actions()[0]->trigger();
+            menu->close();
+        });
+        more->click();
+        QElapsedTimer t;
+        t.start();
+        while (f.workshop.exploreRunner()->state().folder.isEmpty() && t.elapsed() < 5000)
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        QFile in(tmp.path() + "/args");
+        REQUIRE(in.open(QIODevice::ReadOnly));
+        return QString::fromUtf8(in.readAll()).split('\n');
+    };
+    auto args = pick();
+    CHECK(args[0] == "/tmp/pocky.sfc");
+    CHECK(args[1].endsWith("/Temple/41 kill.s9xmoment"));
+    CHECK(args[args.indexOf("--grow") + 1].endsWith("/Temple/41 kill.json"));
+    CHECK(args[args.indexOf("--minutes") + 1] == "3");
+    CHECK(f.workshop.exploreRunner()->state().moment == "More like kill 41");
+    f.workshop.refresh();
+    CHECK_FALSE(more->isEnabled()); // one exploration at a time
+
+    // Its exploration has a folder now, and is the one shown.
+    Exploration g;
+    g.name = g.moment = "More like kill 41";
+    g.like = "kill 41";
+    g.normal = { 37, 0.62, 1, 0, 12 };
+    f.control.exploration_list = { { dir, e }, { grown, g } };
+    page.reload();
+    CHECK(child<QComboBox>(page, "explorations")->currentText().contains("More like kill 41"));
+    auto text = child<QLabel>(page, "exploration_summary")->text();
+    CHECK(text.contains("Grown from kill 41, which counts as normal play here"));
+    CHECK(text.contains("37 runs of it, most with"));
+    f.workshop.exploreRunner()->stop();
+    QElapsedTimer t;
+    t.start();
+    while (f.workshop.exploreRunner()->state().running && t.elapsed() < 5000)
+        QApplication::processEvents(QEventLoop::AllEvents, 20);
+
+    f.workshop.close();
+}
+
 TEST_CASE("Explored (#83): Good Find / Not a Find rate the selected candidate, and pressing again takes it back")
 {
     Fixture f;
@@ -1128,6 +1210,85 @@ TEST_CASE("Moments: Explore starts the explorer on the picked moment (#45)")
     CHECK(explore->isVisibleTo(&page));
     CHECK(explore->isEnabled());
     CHECK(explore->toolTip().contains("4,000 tries an hour"));
+    f.workshop.close();
+}
+
+TEST_CASE("Moments: pictures of each, the picked one first, made once (#122)")
+{
+    QTemporaryDir tmp;
+    Fixture f;
+    f.control.running(2);
+    std::filesystem::path dir(tmp.path().toStdString());
+    auto moment = [&](const char *name) {
+        QFile file(tmp.path() + "/" + name + ".s9xmoment");
+        REQUIRE(file.open(QIODevice::WriteOnly));
+        file.write(name);
+        file.close();
+        return MomentInfo{ dir / (std::string(name) + ".s9xmoment"), name, "", "mikael", "2026-12-31 21:13:05", "", 14.2, {} };
+    };
+    f.control.moment_list = { moment("a"), moment("broken"), moment("ccc") };
+    f.control.s.rom_file = "/tmp/pocky.sfc";
+    // The strip the tool "makes": blue pictures, the fifth half green, and a red one at the end.
+    QImage six(6 * 256 + 5 * 4, 224, QImage::Format_RGB32);
+    six.fill(Qt::blue);
+    for (int y = 0; y < six.height(); y++)
+        for (int x = six.width() - 256; x < six.width(); x++)
+            six.setPixelColor(x, y, Qt::red);
+    for (int y = 0; y < six.height(); y++) // the fifth has something in it, the sixth is one colour
+        for (int x = 4 * 260; x < 4 * 260 + 128; x++)
+            six.setPixelColor(x, y, Qt::green);
+    REQUIRE(six.save(tmp.path() + "/six.png"));
+    auto tool = tmp.path() + "/strip.sh";
+    {
+        QFile out(tool);
+        REQUIRE(out.open(QIODevice::WriteOnly));
+        out.write(("#!/bin/sh\necho \"$3 $(basename \"$2\")\" >> '" + tmp.path() + "/calls'\n" // <rom> <moment> --strip <file>
+                   "case \"$2\" in *broken*) echo no; exit 1;; esac\ncp '" + tmp.path() + "/six.png' \"$4\"\n").toUtf8());
+    }
+    QFile::setPermissions(tool, QFile::permissions(tool) | QFileDevice::ExeOwner);
+    auto calls = [&] {
+        QFile in(tmp.path() + "/calls");
+        return in.open(QIODevice::ReadOnly) ? QString::fromUtf8(in.readAll()).trimmed().split('\n') : QStringList();
+    };
+    auto &page = *f.workshop.momentsPage();
+    auto &pictures = *page.momentPictures();
+    pictures.setTool(tool);
+    pictures.setFolder(tmp.path() + "/made");
+    auto strip = child<QLabel>(page, "moment_strip");
+    auto table = child<QTableWidget>(page, "moments");
+    auto finish = [&] {
+        QElapsedTimer t;
+        t.start();
+        do
+            QApplication::processEvents(QEventLoop::AllEvents, 20);
+        while (pictures.making() && t.elapsed() < 5000);
+        CHECK_FALSE(pictures.making());
+    };
+    f.workshop.refresh();
+    CHECK(calls().isEmpty()); // nobody looks at the page
+    f.workshop.showPage(WorkshopPage::Moments);
+    f.workshop.show();
+    f.workshop.refresh();
+    table->selectRow(2);
+    finish();
+    auto made = calls();
+    CHECK(made.size() == 3);
+    CHECK(made.contains("--strip a.s9xmoment"));
+    CHECK(made.contains("--strip ccc.s9xmoment"));
+    CHECK(strip->isVisible());
+    CHECK(strip->accessibleName().contains("ccc"));
+    CHECK_FALSE(table->item(0, 0)->icon().isNull());
+    CHECK(table->item(1, 0)->icon().isNull());
+    auto icon = table->item(2, 0)->icon().pixmap(64, 56).toImage();
+    CHECK(icon.pixelColor(icon.width() / 2, icon.height() / 2) == QColor(Qt::blue)); // how it ended: the last that isn't one colour
+    CHECK(icon.pixelColor(icon.width() / 4, icon.height() / 2) == QColor(Qt::green));
+    CHECK(table->rowHeight(0) >= 56);
+    table->selectRow(1);
+    CHECK_FALSE(strip->isVisible()); // it couldn't be made
+    page.reload();
+    finish();
+    CHECK(calls().size() == 3); // nothing made twice, nor tried twice
+    CHECK_FALSE(table->item(0, 0)->icon().isNull());
     f.workshop.close();
 }
 

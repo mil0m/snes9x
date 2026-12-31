@@ -29,6 +29,9 @@
 #include "showing.h"
 #include "state_diag.h"
 
+#include "corrupt/function_change.h"
+#include "corrupt/stand_in.h"
+#include "corrupt/what_if.h"
 #include "corrupt/calls.h"
 #include "corrupt/cause.h"
 #include "corrupt/code_map.h"
@@ -80,15 +83,20 @@ SnesCoreAccess core_access;
 MomentPlayer player; // the candidates' moments checked at the end
 std::atomic<bool> stop_asked{ false };
 
+bool growing = false; // the player's writes are the base of a try (#123), not a playback
+
 void frame_hook()
 {
-    if (player.playing())
+    if (player.playing() && !growing)
         player.in_hook(memory);
-    else if (engine.active())
+    else if (engine.active() || player.playing())
     {
         engine.set_notes(take_notes());
         recorder.hook_begin();
-        engine.on_frame(rom);
+        if (player.playing())
+            player.in_hook(rom);
+        if (engine.active())
+            engine.on_frame(rom);
         recorder.hook_end();
     }
     core_access.note_frame_start();
@@ -301,6 +309,48 @@ int gif(const Moment &m, const fs::path &file, bool beside, size_t limit)
     return 0;
 }
 
+// Six pictures across a kept moment, the first and the last frame's among them (#122).
+int strip(const Moment &m, const fs::path &file)
+{
+    std::span<const uint8_t> clean(rom.clean().data(), rom.clean().size());
+    S9xCorruptFrameHook = &frame_hook;
+    core_access.begin_unseen();
+    bool ok = player.start(m, core_access, memory, clean);
+    std::vector<Picture> shown;
+    const size_t last = std::max<size_t>(m.frames.size(), 1) - 1, kPictures = 6;
+    Picture pic;
+    for (size_t f = 0; ok && !stop_asked && player.before_frame(core_access, memory); f++)
+    {
+        core_access.run_unseen_frame(true); // all of them drawn, as the player saw it
+        if (core_access.picture(pic, false))
+            while (shown.size() < kPictures && f >= last * shown.size() / (kPictures - 1))
+                shown.push_back(pic);
+    }
+    player.stop();
+    core_access.end_unseen();
+    S9xCorruptFrameHook = nullptr;
+    if (!ok || shown.size() != kPictures || stop_asked)
+    {
+        fprintf(stderr, stop_asked ? "Stopped\n" : "This moment can't be played\n");
+        return 1;
+    }
+    // Whole or not at all: the app may look at any time.
+    fs::path part = file;
+    part += ".part";
+    std::error_code ec;
+    if (headless::write_png(part.string(), headless::strip_of(shown)))
+        fs::rename(part, file, ec);
+    else
+        ec = std::make_error_code(std::errc::io_error);
+    if (ec)
+    {
+        fprintf(stderr, "Couldn't write %s\n", file.string().c_str());
+        return 1;
+    }
+    printf("done\n");
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -312,12 +362,12 @@ int main(int argc, char **argv)
     {
         fprintf(stderr,
                 "usage: %s <rom> <moment.s9xmoment> [--library DIR] [--user NAME] [--out DIR] [--variants N] "
-                "[--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> <moment.s9xmoment> --why DIR [--library DIR]\n       %s <rom> <moment.s9xmoment> --gif|--gif-beside FILE\n       %s <rom> --game-folder\n",
+                "[--grow RECIPE] [--minutes M] [--keep K] [--seconds S] [--seed N]\n       %s <rom> <moment.s9xmoment> --why DIR [--library DIR]\n       %s <rom> <moment.s9xmoment> --gif|--gif-beside|--strip FILE\n       %s <rom> --game-folder\n",
                 argv[0], argv[0], argv[0], argv[0]);
         return 2;
     }
     bool gif_beside = false;
-    std::string gif_file;
+    std::string gif_file, strip_file, grow_file;
     std::string library_root, out_dir, why_dir, user = user_name();
     long variants = -1;
     double minutes = 0;
@@ -331,6 +381,10 @@ int main(int argc, char **argv)
             library_root = value;
         else if (flag == "--gif" || flag == "--gif-beside")
             gif_file = value, gif_beside = flag == "--gif-beside";
+        else if (flag == "--grow")
+            grow_file = value;
+        else if (flag == "--strip")
+            strip_file = value;
         else if (flag == "--why")
             why_dir = value;
         else if (flag == "--user")
@@ -356,7 +410,7 @@ int main(int argc, char **argv)
     if (variants < 0 && minutes <= 0)
         variants = 300;
     bool game_folder = std::string(argv[2]) == "--game-folder";
-    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && !game_folder)
+    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && strip_file.empty() && !game_folder)
     {
         fprintf(stderr, "say where it goes: --library DIR or --out DIR\n");
         return 2;
@@ -393,6 +447,8 @@ int main(int argc, char **argv)
     }
     if (!gif_file.empty())
         return gif(*moment, gif_file, gif_beside, 9'500'000); // what chat apps take without paying
+    if (!strip_file.empty())
+        return strip(*moment, strip_file);
     if (!why_dir.empty())
         return why(*moment, why_dir, library_root, game, user);
     uint32_t window = uint32_t(std::min<double>(moment->frames.size(), std::max(2.0, seconds) * 60));
@@ -433,7 +489,7 @@ int main(int argc, char **argv)
     engine.set_functions([&] { return functions; });
     engine.set_busy_code([&] { return busy_mask; });
     S9xCorruptFrameHook = &frame_hook;
-    ExploreRig rig{ core_access, rom, engine, std::span<uint8_t>(map.data(), map.size()) };
+    ExploreRig rig{ core_access, rom, engine, std::span<uint8_t>(map.data(), map.size()), &player };
 
     std::vector<uint32_t> strip_frames;
     for (int k = 0; k < 6; k++)
@@ -442,6 +498,22 @@ int main(int argc, char **argv)
     // The control: the moment's buttons without corruption, learning what the game runs.
     RunRecord control;
     ExploreKnows knows;
+    std::vector<uint8_t> rom_used; // the bytes it reads and runs
+    if (!grow_file.empty()) // more like this one (#123)
+    {
+        auto text = read_file(grow_file);
+        auto parsed = parse_recipe(text.value_or(""), {});
+        if (!text || !parsed.recipe)
+        {
+            fprintf(stderr, "couldn't read the recipe %s\n", grow_file.c_str());
+            return 1;
+        }
+        knows.parent = std::move(parsed.recipe);
+    }
+    // Then every run makes the find's own writes, the ones to measure against too: what's kept is unlike the find.
+    if (knows.parent)
+        start.replay = std::make_shared<Moment>(*moment);
+    growing = start.replay != nullptr;
     {
         // The WRAM it reads most, for the ram family: counted in a plain run of the moment
         // (unseen frames don't count, by design).
@@ -452,13 +524,21 @@ int main(int argc, char **argv)
             rom.restore_clean();
             for (auto [o, v] : start.rom)
                 rom.write_at_start(Target::ROM, o, v);
+            rom_used.assign(size, 0);
+            core_access.watch_rom_use(rom_used);
+            if (growing)
+                player.start(*moment, core_access, rom, clean);
             for (auto &p : start.pads)
             {
+                if (growing)
+                    player.before_frame(core_access, rom);
                 core_access.set_pads(p);
                 headless::run_frames(1);
             }
             knows.wram = busy_wram(reads.read_counts());
+            core_access.watch_rom_use({});
             reads.stop();
+            player.stop();
             rom.restore_clean();
         }
         RomTracer tracer;
@@ -504,6 +584,46 @@ int main(int argc, char **argv)
     knows.busy_code = busy_mask.count(Target::ROM) > 0;
     knows.jump_tables = !tables.empty();
     knows.functions = !functions.empty();
+    // Changes as What If… tries them (#121), each once, oftener in functions a find came of.
+    auto where = SnesCoreAccess::rom_addresses();
+    const std::vector<uint8_t> all_flags = map.flags();
+    WhatIfPicker picker(seed);
+    const Recipe *with = nullptr;
+    WhatIfPicker::Game to_change{ functions, bodies, clean, all_flags, where, rom.locked_mask(), [&](const Change &c) {
+                                     return std::none_of(with->changes.begin(), with->changes.end(), [&](const Change &k) { return changes_overlap(c, k); });
+                                 } };
+    auto pick_from = [&] {
+        picker.start(to_change);
+        picker.read(data_bytes(all_flags, [&](uint32_t at) { return at < rom_used.size() && rom_used[at]; }));
+    };
+    const Recipe nothing;
+    with = &nothing;
+    pick_from();
+    const bool no_changes = getenv("SNES9X_EXPLORE_NO_CHANGES") != nullptr; // for measuring: the families before #121
+    if (!no_changes)
+        knows.change = [&](const Recipe &r) -> std::optional<Change> {
+            with = &r;
+            auto idea = picker.next(to_change);
+            if (!idea) // all of them tried: around again, by another chance
+            {
+                picker = WhatIfPicker(seed + 1 + uint64_t(engine.current_frame()));
+                pick_from();
+                idea = picker.next(to_change);
+            }
+            with = &nothing;
+            return idea ? std::optional(idea->change) : std::nullopt;
+        };
+    knows.change_text = [&](const Change &c) {
+        auto at = [&](uint32_t o) {
+            char text[16];
+            auto cpu = where.cpu_address(o).value_or(o);
+            snprintf(text, sizeof text, "$%02X:%04X", unsigned(cpu >> 16), unsigned(cpu & 0xFFFF));
+            return std::string(text);
+        };
+        if (auto other = stands_in(c, functions, where))
+            return at(*other) + " instead of " + at(c.function);
+        return at(c.at) + " " + change_words(c, clean, where.cpu_address(c.at));
+    };
     printf("knows    %zu code bytes, %zu jump tables, %zu functions, %zu WRAM ranges; window %.1f s; seed %llu\n",
            map.coverage().code, tables.size(), functions.size(), knows.wram.size(), window / 60.0,
            (unsigned long long)seed);
@@ -582,7 +702,16 @@ int main(int argc, char **argv)
     // Where it goes.
     Exploration e;
     e.game = game;
-    e.moment = moment->name.empty() ? fs::path(argv[2]).stem().string() : moment->name;
+    if (knows.parent)
+    {
+        std::string like = knows.parent->name;
+        if (like.starts_with("Explored "))
+            like = like.substr(9);
+        e.moment = "More like " + like;
+        e.like = like;
+    }
+    else
+        e.moment = moment->name.empty() ? fs::path(argv[2]).stem().string() : moment->name;
     e.name = e.moment + " " + local_time("%d %b %H.%M");
     e.made_by = user;
     e.made_at = local_time("%Y-%m-%d %H:%M:%S");
@@ -629,12 +758,14 @@ int main(int argc, char **argv)
     save(false);
 
     std::map<uint32_t, EndState> ends; // each candidate's run as it ended, for the check
+    std::map<uint32_t, RunSign> signs; // and what it looked like
+    const bool same_again = getenv("SNES9X_EXPLORE_SAME_AGAIN") != nullptr; // for measuring: look-alikes too, as before #121
     auto drop = [&](const Candidate &gone) {
         std::error_code ec;
         fs::remove(dir / gone.moment_file, ec);
         fs::remove(dir / gone.strip_file, ec);
         fs::remove(dir / (fs::path(gone.moment_file).stem().string() + ".json"), ec);
-        ends.erase(gone.id);
+        ends.erase(gone.id), signs.erase(gone.id);
     };
     // A placebo between the variants: judged against the bars so far, then one of them. When a
     // bar rises, every candidate is judged again and those no longer past it leave.
@@ -690,6 +821,10 @@ int main(int argc, char **argv)
     };
     for (uint32_t b = 0; !enough(); b++)
     {
+        knows.best.clear();
+        for (auto &c : e.candidates)
+            if (knows.best.size() < 12)
+                knows.best.push_back(c.recipe);
         auto vs = make_variants(knows, rom, batch, seed + uint64_t(b) * 0x9E3779B97F4A7C15ULL, window);
         for (auto &v : vs)
         {
@@ -727,12 +862,25 @@ int main(int argc, char **argv)
                         end.rom.emplace_back(i, v);
             };
             StateTrace trace;
-            auto run = traced(start, &v.recipe, o, trace);
+            Recipe added = v.recipe;
+            if (knows.parent) // the find's own are in its writes
+            {
+                added.rules.clear();
+                added.changes.erase(added.changes.begin(), added.changes.begin() + long(std::min(added.changes.size(), knows.parent->changes.size())));
+            }
+            auto run = traced(start, &added, o, trace);
             auto s = score_run(run, control);
             std::vector<AddressRange> own;
             for (auto &rule : v.recipe.rules)
                 own.push_back(rule.range);
-            auto g = envelope.measure(run, trace, own);
+            std::vector<uint32_t> own_functions;
+            for (auto &c : v.recipe.changes)
+            {
+                own_functions.push_back(c.function);
+                if (auto other = stands_in(c, functions, where))
+                    own_functions.push_back(*other);
+            }
+            auto g = envelope.measure(run, trace, own, own_functions);
             auto verdict = judge(s, g, normal);
             measured.push_back({ s, g });
             tried++;
@@ -750,8 +898,28 @@ int main(int argc, char **argv)
                                 float(s.score), float(verdict.find) });
             bool worth = (verdict.kept || !only.empty()) && kept_moment &&
                          (e.candidates.size() < keep || verdict.find > e.candidates.back().verdict.find);
+            // One of each: of finds that look alike the best stays, or a grown one would sit beside its parents (#121).
+            RunSign looks;
+            if (worth && only.empty() && !same_again)
+            {
+                looks = sign_of(run.kept, control.kept);
+                for (auto &c : e.candidates)
+                    if (c.verdict.find >= verdict.find && looks_like(signs[c.id], looks))
+                        worth = false;
+                if (worth)
+                    std::erase_if(e.candidates, [&](const Candidate &c) {
+                        bool gone = looks_like(signs[c.id], looks);
+                        if (gone)
+                            drop(c);
+                        return gone;
+                    });
+            }
             if (worth)
             {
+                signs[v.id] = std::move(looks);
+                for (auto &ch : v.recipe.changes)
+                    if (ch.kind != ChangeKind::Data)
+                        picker.was_new({ WhatIf::Line, ch });
                 Candidate c;
                 c.id = v.id;
                 c.family = v.family;
@@ -796,6 +964,7 @@ int main(int argc, char **argv)
                 save(false);
         }
     }
+    growing = false;
     tracer.stop();
     // Where a moment that doesn't play back exactly starts to drift from its run (#86).
     auto diagnose = [&](const Moment &m, Live &live) {

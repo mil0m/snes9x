@@ -29,6 +29,10 @@ const char *family_name(Family f)
         return "kill";
     case Family::Data:
         return "data";
+    case Family::Change:
+        return "change";
+    case Family::Grow:
+        return "grow";
     }
     return "?";
 }
@@ -198,6 +202,8 @@ std::vector<AddressRange> busy_wram(std::span<const uint32_t> reads, size_t bloc
     return out;
 }
 
+constexpr size_t kMostGrown = 8; // changes in one recipe
+
 std::vector<Variant> make_variants(const ExploreKnows &knows, const MemoryAccess &mem, size_t count, uint64_t seed,
                                    uint32_t window)
 {
@@ -218,6 +224,12 @@ std::vector<Variant> make_variants(const ExploreKnows &knows, const MemoryAccess
         families.push_back(Family::Kill);
     if (rom && knows.code_map)
         families.push_back(Family::Data);
+    if (rom && knows.change)
+        families.push_back(Family::Change);
+    if (rom && knows.change && !knows.best.empty())
+        families.push_back(Family::Grow);
+    if (knows.parent)
+        families = { Family::Grow };
 
     uint32_t early = std::max<uint32_t>(2, window / 3);
     std::vector<Variant> out;
@@ -278,8 +290,38 @@ std::vector<Variant> make_variants(const ExploreKnows &knows, const MemoryAccess
             rule.count = uint32_t(rng.range(1, 4));
             rule.when = { .type = TriggerType::EveryFrames, .every = pick(rng, { 30u, 60u, 120u }) };
             break;
+        case Family::Change:
+            for (int64_t n = rng.range(1, 3); n > 0; n--)
+                if (auto c = knows.change(r))
+                    r.changes.push_back(std::move(*c));
+            break;
+        case Family::Grow:
+        {
+            if (knows.parent && (knows.best.empty() || rng.range(0, 2) == 0))
+                r = *knows.parent;
+            else
+            {
+                // The better, the oftener.
+                size_t last = knows.best.size() - 1;
+                size_t from = std::min(size_t(rng.range(0, int64_t(last))), size_t(rng.range(0, int64_t(last))));
+                r = knows.best[from];
+            }
+            const size_t own = knows.parent ? knows.parent->changes.size() : 0; // the parent's own stay: without them it's another game
+            if (r.changes.size() > std::max<size_t>(own, 1) && (r.changes.size() >= own + kMostGrown || rng.range(0, 4) == 0))
+                r.changes.erase(r.changes.begin() + rng.range(int64_t(own), int64_t(r.changes.size()) - 1));
+            else if (auto c = knows.change ? knows.change(r) : std::nullopt)
+                r.changes.push_back(std::move(*c));
+            break;
         }
-        if (v.family != Family::Reroll && v.family != Family::Nudge)
+        }
+        if (v.family == Family::Change || v.family == Family::Grow)
+        {
+            for (auto &x : r.rules)
+                v.what += (v.what.empty() ? "" : "; ") + describe_rule(x);
+            for (auto &x : r.changes)
+                v.what += (v.what.empty() ? "" : "; ") + (knows.change_text ? knows.change_text(x) : std::string("a change"));
+        }
+        else if (v.family != Family::Reroll && v.family != Family::Nudge)
         {
             rule.name = family_name(v.family);
             rule.enabled = true;
@@ -384,6 +426,9 @@ RunRecord play_variant(ExploreRig &rig, const ExploreStart &start, const Recipe 
     for (auto [o, v] : start.rom)
         rom.write_at_start(Target::ROM, o, v);
     bool loaded = core.load_state(start.state);
+    const bool replay = loaded && start.replay && rig.replay;
+    if (replay)
+        rig.replay->start(*start.replay, core, rom, clean);
     if (recipe && loaded)
     {
         engine.set_recipe(*recipe);
@@ -409,6 +454,8 @@ RunRecord play_variant(ExploreRig &rig, const ExploreStart &start, const Recipe 
         out.thumbs.reserve(start.pads.size());
         for (uint32_t f = 0; f < start.pads.size(); f++)
         {
+            if (replay)
+                rig.replay->before_frame(core, rom);
             core.set_pads(start.pads[f]);
             if (options.before_frame)
                 options.before_frame(f);
@@ -443,6 +490,8 @@ RunRecord play_variant(ExploreRig &rig, const ExploreStart &start, const Recipe 
     }
     if (loaded && options.after_frames)
         options.after_frames();
+    if (replay)
+        rig.replay->stop();
 
     for (size_t i = 0; i < rig.flags.size() && i < flags_before.size(); i++)
     {

@@ -146,6 +146,26 @@ TEST_SUITE("what could happen here (#117)")
         CHECK_FALSE(q.next(game));
     }
 
+    TEST_CASE("runs look alike when most of their later pictures do (#121)")
+    {
+        auto clean = screen(40);
+        auto p = clean, q = clean;
+        box(p, 40, 40, 80, 80, 200);
+        box(q, 140, 100, 80, 80, 0);
+        std::vector<Picture> plain(6, clean);
+        auto run = [&](std::vector<Picture> last) {
+            std::vector<Picture> all(3, clean);
+            all.insert(all.end(), last.begin(), last.end());
+            return sign_of(all, plain);
+        };
+        CHECK(run({ p, p, p }).size() == 3);
+        CHECK(looks_like(run({ p, p, p }), run({ p, p, q })));
+        CHECK_FALSE(looks_like(run({ p, p, p }), run({ p, q, q })));
+        CHECK_FALSE(looks_like(run({ p, p, p }), run({ clean, clean, clean })));
+        CHECK(looks_like(run({ clean, clean, clean }), run({ clean, clean, clean }))); // nothing to see in either
+        CHECK_FALSE(looks_like({}, {}));
+    }
+
     TEST_CASE("data the game reads is tried too, once each byte, a third of the time (#118)")
     {
         std::vector<uint8_t> rom(0x8000), flags(0x8000, 0);

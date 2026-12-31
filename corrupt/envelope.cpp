@@ -219,8 +219,10 @@ void Envelope::finish(std::span<const uint32_t> wram_reads)
     }
 }
 
-Signals Envelope::measure(const RunRecord &run, const StateTrace &trace, std::span<const AddressRange> own) const
+Signals Envelope::measure(const RunRecord &run, const StateTrace &trace, std::span<const AddressRange> own,
+                          std::span<const uint32_t> own_functions) const
 {
+    auto mine = [&](uint32_t entry) { return std::find(own_functions.begin(), own_functions.end(), entry) != own_functions.end(); };
     Signals s;
     size_t n = run.thumbs.size();
     // Apart: against the nearest natural run.
@@ -295,11 +297,11 @@ Signals Envelope::measure(const RunRecord &run, const StateTrace &trace, std::sp
     // Functions.
     size_t runs_in = pictures.size();
     for (auto &[entry, f] : trace.calls)
-        if (f > 0 && !calls.count(entry))
+        if (f > 0 && !calls.count(entry) && !mine(entry))
             s.new_functions++;
     uint32_t often = std::max<uint32_t>(1, uint32_t(frames / 4));
     for (auto &[entry, c] : calls)
-        if (c.in_runs == runs_in && c.min >= often)
+        if (c.in_runs == runs_in && c.min >= often && !mine(entry))
         {
             auto it = trace.calls.find(entry);
             uint32_t f = it == trace.calls.end() ? 0 : it->second;
