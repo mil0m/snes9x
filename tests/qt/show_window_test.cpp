@@ -66,6 +66,7 @@ TEST_CASE("The show (#135): one after another, rated as they play, taken over an
     CHECK(heading->text() == "what 0");
     CHECK(child<QLabel>(w, "show_strip")->isVisible());
     CHECK(plays == std::vector<bool>{ true });
+    plays.clear();
 
     // It goes on by itself when one is over.
     control.s.moment_playing = true;
@@ -75,6 +76,7 @@ TEST_CASE("The show (#135): one after another, rated as they play, taken over an
     if (auto shots = qgetenv("CORRUPT_SHOTS_DIR"); !shots.isEmpty())
         w.grab().save(QString::fromLocal8Bit(shots) + "/show.png");
     control.s.moment_playing = false;
+    control.s.moments_over++;
     w.refresh();
     CHECK(control.calls.back() == "play 1.s9xmoment");
     control.s.moment_playing = true;
@@ -121,7 +123,10 @@ TEST_CASE("The show (#135): one after another, rated as they play, taken over an
     w.refresh();
     w.close();
     CHECK(control.calls.back() == "stop moment");
-    CHECK(plays == std::vector<bool>{ true, false });
+    CHECK_FALSE(plays.back());
+    plays.pop_back();
+    CHECK(plays.size() > 3); // asked for again all the time: another window can pause the game
+    CHECK(std::all_of(plays.begin(), plays.end(), [](bool on) { return on; }));
 }
 
 TEST_CASE("The show (#135): nothing to show yet: it keeps a first moment, explores it, and starts when the first find comes")
@@ -158,6 +163,7 @@ TEST_CASE("The show (#135): nothing to show yet: it keeps a first moment, explor
     CHECK(child<QLabel>(w, "show_search")->text().startsWith("Looking for more"));
 
     control.exploration_list = { finds(dir, "Kept", 1) };
+    control.s.moment_playing = true; // from when it's asked for
     for (int i = 0; i < 12; i++)
         w.refresh();
     CHECK(control.calls.back() == "play 0.s9xmoment");
@@ -170,6 +176,69 @@ TEST_CASE("The show (#135): nothing to show yet: it keeps a first moment, explor
     w.close(); // and the search it started stops
     QApplication::processEvents();
     CHECK(control.calls.back() == "play 0.s9xmoment");
+}
+
+TEST_CASE("The show (#135): Corrupt, a loaded state or Back to Normal ends it, and it doesn't take the game back")
+{
+    FakeControl control;
+    control.running(1);
+    control.exploration_list = { finds("/tmp/x", "the beach", 6) };
+    ExploreRunner runner;
+    runner.setTool("/nowhere");
+    ShowWindow w(control, runner);
+    w.show();
+    w.begin();
+    control.s.moment_playing = true;
+    w.refresh();
+    control.s.moment_playing = false; // nobody touched the pad, and it wasn't over
+    size_t calls = control.calls.size();
+    for (int i = 0; i < 30; i++)
+        w.refresh();
+    CHECK(control.calls.size() == calls);
+    CHECK(child<QLabel>(w, "show_heading")->text() == "Yours from here");
+    CHECK(child<QLabel>(w, "show_about")->text().startsWith("You went on with something else"));
+    child<QPushButton>(w, "show_next")->click();
+    CHECK(control.calls.back() == "play 1.s9xmoment");
+    w.close();
+}
+
+TEST_CASE("The show (#135): finds that don't load are left out, and it ends when none do")
+{
+    FakeControl control;
+    control.running(1);
+    control.exploration_list = { finds("/tmp/x", "the beach", 3) };
+    control.moment_list = { { "/tmp/a.s9xmoment", "Kept", "", "mikael", "2026-12-31 21:13:05", "", 12.0, {} } };
+    ExploreRunner runner;
+    runner.setTool("/nowhere");
+    ShowWindow w(control, runner);
+    w.show();
+    w.begin();
+    for (int i = 0; i < 40; i++)
+    {
+        control.s.moments_failed += i < 3; // each that was asked for
+        w.refresh();
+    }
+    CHECK(std::count_if(control.calls.begin(), control.calls.end(), [](auto &c) { return c.rfind("play ", 0) == 0; }) == 3);
+    CHECK(child<QLabel>(w, "show_heading")->text() == "Nothing to show yet");
+    w.close();
+}
+
+TEST_CASE("The show (#135): Next keeps the first moment when there's been enough play by then, once")
+{
+    FakeControl control;
+    control.running(1);
+    control.s.keep_seconds = 1;
+    ExploreRunner runner;
+    runner.setTool("/nowhere");
+    ShowWindow w(control, runner);
+    w.show();
+    w.begin();
+    CHECK(control.calls.empty());
+    control.s.keep_seconds = 12;
+    child<QPushButton>(w, "show_next")->click();
+    child<QPushButton>(w, "show_next")->click();
+    CHECK(control.calls == std::vector<std::string>{ "keep" });
+    w.close();
 }
 
 TEST_CASE("The show (#135): no explorer to be found is said once")

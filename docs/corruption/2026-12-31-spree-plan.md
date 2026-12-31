@@ -610,6 +610,23 @@ themselves, one after another, in the game, and the one watching says *Good Find
 
 On the way: the Explored page left a hole between the list and the pictures of the picked one, up to half a page high. Closed.
 
+## Review of #131 to #135
+
+A second pair of eyes read the five by itself and found eight things, each checked in the code and fixed:
+
+- **The show took the game back** when a find ended by anything but the pad: Corrupt, a loaded state, Back to
+  Normal. It goes on now only after a find that played to its end; anything else makes the game yours until Go On.
+- **"Change words" left its count behind.** Picking another op after it kept 100,000 and the whole ROM, which would
+  have wrecked the game. The count and range go back unless somebody typed their own.
+- **Typed words in a game with no known space** could be shorter than the place, with nothing to fill up with. Only
+  words of just that length go in there.
+- **A click in the game and back left the show paused.** It asks for play all the time now, as What If does.
+- **"Then press Next" did nothing** for somebody who had kept no moment. Next keeps the first one now, once.
+- **Undo Last after a mix or a swapped character** could write old memory into another point in time: after a kept
+  moment played, and after a rollback by the guard, Paint or Try. There's nothing to undo then.
+- **Finds that don't load** made the show race through the list. They're left out, and it stops when none do.
+- **A mix's picture** was made with a few bytes more than picking it writes. The same ones now.
+
 ## Review of #128 to #130
 
 An independent read of the three found nine things, all fixed:

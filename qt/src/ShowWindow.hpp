@@ -40,7 +40,9 @@ class ShowWindow : public QDialog
         Yours, // somebody took over
     };
     void next();
-    void play(const corrupt::ShowPick &pick);
+    void readList();
+    void keepFirst();
+    bool play(const corrupt::ShowPick &pick);
     void rate(bool good);
     void keep();
     void lookForMore();
@@ -54,7 +56,10 @@ class ShowWindow : public QDialog
     std::optional<corrupt::ShowPick> on; // what's on
     size_t back = 0;                     // how many Previous went back from the last
     Now now = Now::Waiting;
-    uint64_t takeovers = 0;
+    uint64_t takeovers = 0, over = 0, failed = 0; // the session's counts when what's on was asked for
+    bool took_over = false;  // it's theirs by the pad, with what the find had done still in
+    bool kept_first = false; // a first moment was kept by this window
+    std::vector<corrupt::ShowPick> broken; // don't play here
     std::string game;
     bool started_runner = false; // the search that runs is this window's
     int ticks = 0;

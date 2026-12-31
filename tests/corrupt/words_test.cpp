@@ -221,6 +221,40 @@ TEST_SUITE("the game's own words (#133)")
         }
     }
 
+    TEST_CASE("no space known: only a typed word of just that length goes in, and nothing else is written")
+    {
+        auto rom = game();
+        auto known = find_words(rom);
+        known.letters->space.reset();
+        auto words = std::make_shared<const GameWords>(std::move(known));
+        FakeMemory mem;
+        mem.of(Target::ROM) = rom;
+        auto aim = aim_words(words, 0, uint32_t(rom.size() - 1), {});
+        Op op = word_op();
+        op.say = "frog cheese moose banana";
+        std::vector<uint32_t> all(aim.at.size());
+        for (size_t i = 0; i < all.size(); i++)
+            all[i] = uint32_t(i);
+        for (uint64_t seed = 1; seed < 20; seed++)
+        {
+            Rng rng(seed);
+            apply_word_swap(aim, all, op, mem, rng);
+            for (auto &w : words->words)
+            {
+                auto t = lower(words->text(w, mem.of(Target::ROM)));
+                CAPTURE(t);
+                if (w.length == 4)
+                    CHECK(t == "frog");
+                else if (w.length == 5)
+                    CHECK(t == "moose");
+                else if (w.length == 6)
+                    CHECK((t == "cheese" || t == "banana"));
+                else
+                    CHECK(t == lower(words->text(w, rom)));
+            }
+        }
+    }
+
     TEST_CASE("the aim: inside the range, never what the game ran as code; a locked byte stays")
     {
         auto rom = game();

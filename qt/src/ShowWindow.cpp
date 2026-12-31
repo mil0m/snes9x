@@ -12,6 +12,8 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 using namespace corrupt;
 
 namespace
@@ -127,29 +129,49 @@ void ShowWindow::begin()
     auto s = control.status();
     message->hide();
     game = s.game.sha256;
-    takeovers = s.takeovers;
-    list = control.explorations();
-    if (list.empty() && control.moments().empty() && s.game_loaded)
-    {
-        // Somebody who has kept nothing yet: the seconds just played are the first moment.
-        if (s.keep_seconds >= kEnoughToKeep)
-        {
-            control.keepMoment();
-            say(tr("Kept the last %1 seconds as a moment, to look for corruptions of.").arg(QLocale().toString(s.keep_seconds, 'f', 0)));
-        }
-        else
-            say(tr("Play for ten seconds first, somewhere with something going on, then press Next."), false);
-    }
     next();
+}
+
+// The library's finds, without those that turned out not to play here.
+void ShowWindow::readList()
+{
+    list = control.explorations();
+    for (auto &e : list)
+        std::erase_if(e.exploration.candidates, [&](const Candidate &c) {
+            return std::find(broken.begin(), broken.end(), ShowPick{ e.dir, c.id }) != broken.end();
+        });
+}
+
+// Somebody who has kept nothing yet: the seconds just played are the first moment.
+void ShowWindow::keepFirst()
+{
+    auto s = control.status();
+    if (!s.game_loaded || kept_first || !list.empty() || !control.moments().empty())
+        return;
+    if (control.libraryRoot().empty())
+        say(tr("The show needs a library folder, for the moments and what's found from them. Choose one in Settings first."), false);
+    else if (s.keep_seconds >= kEnoughToKeep)
+    {
+        kept_first = true;
+        control.keepMoment();
+        say(tr("Kept the last %1 seconds as a moment, to look for corruptions of.").arg(QLocale().toString(s.keep_seconds, 'f', 0)));
+    }
+    else
+        say(tr("Play for ten seconds first, somewhere with something going on, then press Next."), false);
 }
 
 void ShowWindow::next()
 {
-    list = control.explorations();
+    readList();
+    keepFirst();
     back = 0;
-    if (auto pick = order.next(list, control.rater()))
-        play(*pick);
-    else
+    auto pick = order.next(list, control.rater());
+    while (pick && !play(*pick)) // each that doesn't play leaves the list, so this ends
+    {
+        readList();
+        pick = order.next(list, control.rater());
+    }
+    if (!pick)
     {
         on.reset();
         now = Now::Waiting;
@@ -158,23 +180,31 @@ void ShowWindow::next()
     lookForMore();
 }
 
-void ShowWindow::play(const ShowPick &pick)
+// False: it can't be played here, and won't be asked for again.
+bool ShowWindow::play(const ShowPick &pick)
 {
     auto [e, c] = find_pick(list, pick);
     if (!c)
     {
         on.reset();
         now = Now::Waiting;
+        broken.push_back(pick);
         say(tr("That one is gone from the library."), false);
-        return showOne();
+        showOne();
+        return false;
     }
+    auto before = control.status(); // before asking: a paused game may start it at once
     auto error = control.playMoment(pick.dir / c->moment_file);
-    takeovers = control.status().takeovers;
+    over = before.moments_over, failed = before.moments_failed, takeovers = before.takeovers;
     on = pick;
     now = error.empty() ? Now::Playing : Now::Waiting;
     if (!error.empty())
+    {
+        broken.push_back(pick);
         say(qs(error), false);
+    }
     showOne();
+    return error.empty();
 }
 
 void ShowWindow::rate(bool good)
@@ -188,7 +218,7 @@ void ShowWindow::rate(bool good)
     auto error = control.rateExplored(on->dir, *c, take_back ? std::nullopt : std::optional<bool>(good));
     if (!error.empty())
         return say(qs(error), false);
-    list = control.explorations();
+    readList();
     message->hide();
     if (good)
         showOne();
@@ -233,34 +263,44 @@ void ShowWindow::lookForMore()
 
 void ShowWindow::refresh()
 {
+    if (isVisible() && onPlay) // again each time: a click in the game's window and back would leave it paused
+        onPlay(true);
     auto s = control.status();
     if (!s.game_loaded || s.game.sha256 != game) // another game: another show
     {
         order = {};
         on.reset();
         list.clear();
+        broken.clear();
+        kept_first = false;
         now = Now::Waiting;
         game = s.game.sha256;
     }
     else if (now == Now::Playing && !s.moment_playing)
     {
-        if (s.takeovers != takeovers)
+        if (s.moments_failed != failed && on)
+        {
+            broken.push_back(*on);
+            say(tr("One didn't play: its saved state doesn't load here. It's left out."), false);
+            next();
+        }
+        else if (s.moments_over != over)
+            next();
+        else // the pad, or Corrupt, a loaded state, Back to Normal: whatever it was, somebody did it
         {
             now = Now::Yours;
+            took_over = s.takeovers != takeovers;
             showOne();
         }
-        else
-            next();
     }
     else if (now == Now::Waiting && ++ticks % 10 == 0)
     {
-        list = control.explorations();
+        readList();
         if (order.left(list, control.rater()))
             next();
         else
             lookForMore();
     }
-    takeovers = s.takeovers;
     progress->setRange(0, 1000);
     progress->setValue(now == Now::Playing && s.moment_seconds > 0 ? int(1000 * s.moment_at / s.moment_seconds) : 0);
 
@@ -303,7 +343,9 @@ void ShowWindow::showOne()
     QString text = tr("From “%1”.").arg(qs(e->exploration.moment));
     if (e->exploration.normal.runs)
         text += " " + qs(why_kept(*c, e->exploration.normal));
-    if (now == Now::Yours)
+    if (now == Now::Yours && !took_over)
+        text = tr("You went on with something else. Go On when you want the next one.");
+    else if (now == Now::Yours)
         text = tr("You took over, with what this one had done to the game: %1. Go On when you've had enough.").arg(qs(c->what));
     if (auto said = ratings_text(e->ratings, c->id, control.rater()); !said.empty())
         text += " " + qs(said);

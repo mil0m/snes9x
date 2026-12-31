@@ -91,12 +91,12 @@ bool EffectProbe::begin(const FunctionToTry &f)
     }
     uint32_t stop = kNever;
     auto &first = f.ram ? first_read : rom_first;
-    auto see = [&](uint32_t at, size_t n) {
+    auto see = [&](uint32_t at, size_t n, const std::vector<bool> &stays = {}) {
         for (size_t o = at; o < at + n && o < first.size(); o++)
-            if (first[o] != kNotRead)
+            if (first[o] != kNotRead && (o - at >= stays.size() || !stays[o - at]))
                 stop = std::min<uint32_t>(stop, first[o]);
     };
-    see(f.entry, f.bytes.size());
+    see(f.entry, f.bytes.size(), f.stays);
     for (auto &[at, bytes] : f.also)
         see(at, bytes.size());
     if (stop == kNever)
@@ -188,11 +188,12 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
         uint32_t reboots = core.sample().reboots; // the running game's count goes on between two steps
         if (f && f->ram && !std::exchange(poked, true))
         {
-            auto flip = [&](uint32_t at, const std::vector<uint8_t> &bits) {
+            auto flip = [&](uint32_t at, const std::vector<uint8_t> &bits, const std::vector<bool> &stays = {}) {
                 for (size_t i = 0; i < bits.size(); i++)
-                    ram[at + i] = f->set ? bits[i] : uint8_t(ram[at + i] ^ bits[i]);
+                    if (i >= stays.size() || !stays[i])
+                        ram[at + i] = f->set ? bits[i] : uint8_t(ram[at + i] ^ bits[i]);
             };
-            flip(f->entry, f->bytes);
+            flip(f->entry, f->bytes, f->stays);
             for (auto &[at, bytes] : f->also)
                 flip(at, bytes);
         }

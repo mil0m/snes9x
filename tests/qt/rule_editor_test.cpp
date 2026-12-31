@@ -1677,3 +1677,25 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(tryer.ended == 1);
     }
 }
+
+TEST_CASE("Change words (#133): going past it leaves no hundred thousand and no whole ROM behind")
+{
+    SizedMemory sizes;
+    RuleEditor e(default_rule(), {}, sizes);
+    e.show();
+    choose(e, "target", "rom");
+    choose(e, "op", "word_swap");
+    CHECK(e.rule().count == kEveryWord);
+    choose(e, "op", "random");
+    CHECK(e.rule().count == default_rule().count);
+    CHECK(e.rule().range.first == default_rule().range.first);
+    CHECK(e.rule().range.last == default_rule().range.last);
+    // What somebody typed stays.
+    choose(e, "op", "word_swap");
+    child<QLineEdit>(e, "last")->setText("0x1234");
+    child<QSpinBox>(e, "count")->setValue(7);
+    choose(e, "op", "random");
+    CHECK(e.rule().range.first == 0);
+    CHECK(e.rule().range.last == 0x1234);
+    CHECK(e.rule().count == 7);
+}

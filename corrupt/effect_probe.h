@@ -24,6 +24,7 @@ struct FunctionToTry
     // In work RAM instead (#114): the bytes are flipped by these bits, once, just before the first of them is read.
     bool ram = false;
     bool set = false; // and there they are values, not bits to flip (#130)
+    std::vector<bool> stays; // which of `bytes` aren't written at all; empty: all are
 };
 
 struct FunctionEffect

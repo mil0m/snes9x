@@ -600,6 +600,14 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
     // where most state variables are (#33).
     connect(op_combo, &QComboBox::currentIndexChanged, this, [this] {
         auto usual = default_rule().range;
+        // Leaving an op whose range this window filled in: a few KB again, unless somebody typed another.
+        if (filled && first_edit->text() == (*filled)[0] && last_edit->text() == (*filled)[1])
+        {
+            first_edit->setText((*filled)[2]);
+            last_edit->setText((*filled)[3]);
+        }
+        filled.reset();
+        QString was_first = first_edit->text(), was_last = last_edit->text();
         if (op_combo->currentData() == QString(op_name(OpType::StateJump)) && region_combo->currentData().toString().isEmpty() &&
             first_edit->text() == hexa(usual.first, usual.target) && last_edit->text() == hexa(usual.last, usual.target))
             first_edit->setText(hexa(0, usual.target));
@@ -614,8 +622,12 @@ RuleEditor::RuleEditor(const Rule &rule, const Regions &regions, const MemoryAcc
             first_edit->setText(hexa(0, Target::ROM));
             last_edit->setText(hexa(uint32_t(rom - 1), Target::ROM));
         }
+        if (first_edit->text() != was_first || last_edit->text() != was_last)
+            filled = { first_edit->text(), last_edit->text(), was_first, was_last };
         if (is_word_op(op) && count_spin->value() == int(default_rule().count))
             count_spin->setValue(int(kEveryWord)); // one word among thousands is never seen
+        else if (!is_word_op(op) && count_spin->value() == int(kEveryWord))
+            count_spin->setValue(int(default_rule().count)); // every word, but that many bytes is the end of any game
     });
     hide_missing_targets(target_combo, sizes);
     hide_missing_targets(copy_target, sizes);

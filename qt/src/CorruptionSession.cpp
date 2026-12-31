@@ -254,6 +254,7 @@ void CorruptionSession::betweenFrames()
     if (out.kind != GuardOutcome::Nothing)
     {
         recorder.back_to(out.restored_frame, access.timeline(), "the crash guard rolled back");
+        takeBacksGone();
         RomTracer::forget_state_reads();
         ram_watch.skip();
         for (auto &[at, set] : sound_sets) // a slider moved since isn't what crashed the game (#93)
@@ -2037,6 +2038,8 @@ CorruptionSession::Status CorruptionSession::status()
     s.finding = finder.started();
     s.find_left = finder.left();
     s.takeovers = takeovers;
+    s.moments_over = moments_over;
+    s.moments_failed = moments_failed;
     s.moment_playing = player.playing() || play_pending.has_value();
     s.moment_at = player.frame() / 60.0;
     s.moment_seconds = (play_pending ? play_pending->frames.size() : player.frames()) / 60.0;
@@ -2705,7 +2708,11 @@ void CorruptionSession::mixStep(std::chrono::milliseconds time)
         if (!piece)
             return {};
         mix_tried.push_back(*piece);
-        return { { .entry = piece->at, .bytes = piece->value, .ram = true, .set = true } };
+        // Only what picking it would write: the game's own bytes that were the same then, and the stack, go on by themselves.
+        std::vector<bool> stays(piece->value.size());
+        for (size_t k = 0; k < stays.size(); k++)
+            stays[k] = piece->value[k] == piece->was[k];
+        return { { .entry = piece->at, .bytes = piece->value, .ram = true, .set = true, .stays = std::move(stays) } };
     };
     if (!mix_probe.looking())
     {
@@ -2828,6 +2835,11 @@ std::string CorruptionSession::castWasBefore()
 void CorruptionSession::castJumped()
 {
     hand.reset();
+    takeBacksGone();
+}
+
+void CorruptionSession::takeBacksGone()
+{
     mixed.clear();
     std::erase_if(became, [](Became &b) { return b.here = false, !b.rule; }); // whoever is kept there now isn't who it was
 }
@@ -3177,6 +3189,7 @@ bool CorruptionSession::watchPaint()
     }
     access.load_state(out.state);
     recorder.cut("Paint's crash watch rolled back");
+    takeBacksGone();
     RomTracer::forget_state_reads();
     ram_watch.skip();
     paint_history.take_back(out.entry);
@@ -3261,6 +3274,7 @@ bool CorruptionSession::watchTry()
     }
     access.load_state(out.state);
     recorder.cut("Try's crash watch rolled back");
+    takeBacksGone();
     RomTracer::forget_state_reads();
     ram_watch.skip();
     trial.state_restored(rom);
@@ -4961,6 +4975,7 @@ void CorruptionSession::beforeFrame()
         }
         else if (!player.before_frame(access, rom))
         {
+            moments_over++;
             access.set_pads({}); // let go of the moment's buttons; yours come back as you press them
             note("The kept moment is over: the game is yours from here");
         }
@@ -5170,8 +5185,10 @@ void CorruptionSession::startPending()
     if (!player.start(std::move(m), access, rom, rom.clean()))
     {
         note("\u201c" + name + "\u201d didn't play: its saved state didn't load");
+        moments_failed++;
         return;
     }
+    castJumped();
     at_normal = false;
     note("Playing \u201c" + name + "\u201d: press any button to take over");
 }
@@ -5932,6 +5949,7 @@ std::string CorruptionSession::exportRom(const fs::path &path)
 {
     std::vector<uint8_t> image;
     {
+        FrameGate::Outside between(gate);
         std::lock_guard lock(mutex);
         if (!game_loaded)
             return "No game loaded";
@@ -5948,6 +5966,7 @@ std::string CorruptionSession::exportPatch(const fs::path &path)
 {
     std::vector<uint8_t> patch;
     {
+        FrameGate::Outside between(gate);
         std::lock_guard lock(mutex);
         if (!game_loaded)
             return "No game loaded";

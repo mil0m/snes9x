@@ -133,6 +133,8 @@ struct PanelStatus
     bool keep_exact = false;   // ...and whether it plays back exactly
     bool moment_playing = false;
     uint64_t takeovers = 0; // how often somebody took one over with the pad
+    uint64_t moments_over = 0;   // how many played to their end...
+    uint64_t moments_failed = 0; // ...and how many didn't start, as their state didn't load
     double moment_at = 0, moment_seconds = 0; // played so far, of
     std::string moment_name;
 

@@ -580,7 +580,8 @@ class CorruptionSession
     size_t mix_page = 0;
     void mixStep(std::chrono::milliseconds time);
     void mixLooked(const std::string &news);
-    void castJumped(); // a state loaded, a rewind, back to normal, a run started
+    void castJumped(); // a state loaded, a rewind, back to normal, a run started, a kept moment played
+    void takeBacksGone(); // ...or a rollback: what Undo Last would write back belongs to another point in time
     void selvesStep(std::chrono::milliseconds time);
     void selvesLooked(const std::string &news);
     std::vector<corrupt::CastMember> cast;
@@ -626,6 +627,7 @@ class CorruptionSession
     bool stillScreenAnswers();
     void tryPending();
     uint64_t takeovers = 0; // of a moment playing back, with the pad
+    uint64_t moments_over = 0, moments_failed = 0; // played to the end, and never started
     corrupt::MomentPlayer player;  // a kept moment playing back (#47)
     corrupt::MomentPlayer checker; // a kept moment checked unseen, as it's kept
     bool checking = false;         // the frame hook plays the checker's writes, nothing else

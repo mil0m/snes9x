@@ -414,7 +414,7 @@ std::vector<WriteEvent> apply_word_swap(const WordAim &aim, const std::vector<ui
                 if (t.size() == w.length || (letters.space && t.size() < w.length))
                     longest = std::max(longest, t.size());
             for (auto &t : typed)
-                if (longest && t.size() <= longest && t.size() + 2 >= longest)
+                if (longest && t.size() <= longest && t.size() + 2 >= longest && (letters.space || t.size() == w.length))
                     fit.push_back(&t);
             if (fit.empty())
                 continue;
@@ -447,7 +447,7 @@ std::vector<WriteEvent> apply_word_swap(const WordAim &aim, const std::vector<ui
             uint8_t old = mem.read(Target::ROM, at);
             uint8_t byte;
             if (i >= now.size())
-                byte = *letters.space;
+                byte = letters.space.value_or(old);
             else if (now[i] == '?')
                 byte = old;
             else

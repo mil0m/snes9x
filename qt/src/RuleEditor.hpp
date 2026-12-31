@@ -217,6 +217,7 @@ class RuleEditor : public QDialog
     std::vector<std::string> scripted; // the script's own
     void fillTriggers(const QString &gate, const QString &turning);
 
+    std::optional<std::array<QString, 4>> filled; // what this window put in the range for an op, and what was there
     QSpinBox *count_spin;
     QComboBox *pick_combo;
     QDoubleSpinBox *intensity_spin;
