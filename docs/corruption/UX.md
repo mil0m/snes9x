@@ -107,6 +107,10 @@ Not ready to take yet: each needs the task before it, or a plan first.
   built, UX-20.) Questions and leanings in the
   [strength map plan](./2026-12-19-strength-map-plan.md#next-eriks-notes-after-trying-it-2026-12-19).
 
+- **Triggers, next** (Erik, 2026-12-31, from his Super Mario World rules): fire once when a trigger turns
+  true, a trigger on several values, two triggers in one condition, a whole-recipe reset from a trigger.
+  Listed in [horizons](./2026-10-31-horizons.md), under *Erik's Super Mario World rules*. Needs a plan first.
+
 ## Ideas (2026-12-11)
 
 From Claude's walk through every tour picture, logged at Mikael's request. Not tasks yet:
