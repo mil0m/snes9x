@@ -109,6 +109,7 @@ const char *change_words(ChangeKind k)
     case ChangeKind::Store: return "a write to memory";
     case ChangeKind::StandIn: return "another function in its place";
     case ChangeKind::Data: return "data";
+    case ChangeKind::Bytes: return "a line";
     }
     return "a change";
 }
@@ -157,7 +158,7 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         if (!c.gate.empty())
             parts.push_back(std::string("changed while ") + (c.gate.opposite ? "not " : "") + c.gate.trigger);
         else
-            parts.push_back(c.start_on ? "starts changed" : "starts as it was");
+            parts.push_back(!c.start_on ? "starts as it was" : c.after ? "goes in after " + seconds(c.after) : "starts changed");
         if (c.every && c.for_frames)
             parts.push_back("on " + seconds(c.for_frames) + " of every " + seconds(c.every));
         k.details = join(parts);

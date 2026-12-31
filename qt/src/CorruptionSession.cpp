@@ -1,5 +1,6 @@
 #include "CorruptionSession.hpp"
 #include "corrupt/gif.h"
+#include "corrupt/exact_recipe.h"
 #include "corrupt/instruction_help.h"
 #include <span>
 #include "corrupt/change_risk.h"
@@ -3952,7 +3953,7 @@ void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
         };
         if (!engine.active()) // a pick starts it, with all of the recipe's own changes
             for (auto &c : engine.recipe().changes)
-                if (c.start_on && c.gate.empty() && !c.every)
+                if (c.start_on && !c.after && c.gate.empty() && !c.every)
                     lay(c.stub_at, c.stub), lay(c.at, c.value);
         for (auto &[at, bytes] : what_queued)
             lay(at, bytes);
@@ -4515,8 +4516,26 @@ SaveResult CorruptionSession::keepExplored(const fs::path &dir, const Candidate 
     Recipe recipe = c.recipe;
     recipe.name = moment + ": " + family_name(c.family) + " " + std::to_string(c.id + 1);
     recipe.notes = "Found by the explorer from \u201c" + moment + "\u201d: " + c.what +
-                   ". Starts from the moment's start; ROM changes the moment already had aren't in it.";
+                   ". Starts from the moment's start, and changes the same places at the same times.";
     return keepFromMoment(dir / c.moment_file, std::move(recipe));
+}
+
+SaveResult CorruptionSession::keepMomentAsRecipe(const fs::path &path)
+{
+    std::lock_guard lock(mutex);
+    std::ifstream in(path, std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>()), why;
+    auto m = decode_moment(bytes, why);
+    if (!m)
+        return { {}, "It can't be read: " + (bytes.empty() ? std::string("the file is gone") : why) };
+    Recipe recipe;
+    recipe.reset_at_start = false;
+    if (!m->recipe.empty())
+        if (auto parsed = parse_recipe(m->recipe, {}); parsed.recipe)
+            recipe = std::move(*parsed.recipe);
+    recipe.name = m->name;
+    recipe.notes = "From the kept moment \u201c" + m->name + "\u201d. Starts from its start, and changes the same places at the same times.";
+    return keepFromMoment(path, std::move(recipe));
 }
 
 SaveResult CorruptionSession::keepCause(const fs::path &dir, const CauseAnswer &a)
@@ -4527,6 +4546,7 @@ SaveResult CorruptionSession::keepCause(const fs::path &dir, const CauseAnswer &
     auto parsed = parse_recipe(text, {});
     if (a.recipe_file.empty() || !parsed.recipe)
         return { {}, "Its recipe can't be read" };
+    parsed.recipe->patches.clear(); // the moment with only the cause says when each went in (#124)
     parsed.recipe->notes = "What did it: ";
     for (size_t i = 0; i < a.lines.size(); i++)
         parsed.recipe->notes += (i ? "; " : "") + a.lines[i].where + ", " + a.lines[i].change;
@@ -4550,6 +4570,14 @@ SaveResult CorruptionSession::keepFromMoment(const fs::path &file, Recipe recipe
         result.error = "Its moment can't be read: " + (bytes.empty() ? std::string("the file is gone") : why);
         return result;
     }
+    // The places its rules changed, each at its time: their dice would fall elsewhere now that more is known (#124).
+    auto exact = exact_recipe(recipe, *m, rom.clean(), code_map.combined().flags(), rom_where, bodies, {});
+    if (exact.recipe.changes.size() > 1000)
+    {
+        result.error = "It changed the ROM in " + std::to_string(exact.recipe.changes.size()) + " places, too many for a recipe";
+        return result;
+    }
+    recipe = std::move(exact.recipe);
     // A free name, so another one kept from the same moment never overwrites this one.
     Library library(library_root);
     recipe.game = game;

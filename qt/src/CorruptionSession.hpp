@@ -95,6 +95,7 @@ class CorruptionSession
     std::string deleteMoment(const std::filesystem::path &path);
     std::vector<corrupt::Library::ExplorationEntry> explorations(); // #45, this game's, newest first
     corrupt::SaveResult keepExplored(const std::filesystem::path &dir, const corrupt::Candidate &c, const std::string &moment);
+    corrupt::SaveResult keepMomentAsRecipe(const std::filesystem::path &path); // #124
     corrupt::SaveResult keepCause(const std::filesystem::path &dir, const corrupt::CauseAnswer &a); // #98
     std::string deleteExploration(const std::filesystem::path &dir);
     std::string rateExplored(const std::filesystem::path &dir, const corrupt::Candidate &c, std::optional<bool> good); // #83

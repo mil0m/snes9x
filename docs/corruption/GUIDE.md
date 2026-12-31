@@ -175,6 +175,10 @@ six across its run. They're made in the background, about a second each.
 - When it ends, the game is yours from the golden moment on, corrupted ROM and all. Back to
   Normal cleans up as usual, and Corrupt starts a new run.
 - **Stop Playing** in the panel stops a playback where it is.
+- **Keep as Recipe** makes a recipe that does it again, while you play: it starts where the moment
+  starts, and changes the same places in the ROM at the same times. They're listed on the Recipe
+  page (*goes in after 3.2 s*), where you can take some out. A rule that rolls dice over the ROM is
+  in it too, but turned off: it would hit other places now that the app knows more of the game.
 - The pencil renames the picked moment; the bin at the end of each line deletes that one (it asks).
 - The folder button shows the files: send one to share it. Its file is about 100 KB.
 
@@ -212,8 +216,8 @@ end still looks the same. After some seconds it says, for example:
 
 > **One change did it, of 30.** $80:835C: DEC $51,X became INC $51,X (8.0 s in)
 
-**Play Just That** plays the moment with only that. **Keep as Recipe** saves a recipe of it, when
-it's in the ROM: the changes are there from its start, not at the second they first came. When
+**Play Just That** plays the moment with only that. **Keep as Recipe** under it saves a recipe of it,
+when it's in the ROM, with each change going in at the second it first came. When
 many small changes add up, as in graphics that rot, there is no one to blame, and it says that.
 It judges by the picture at the end, so it can't tell you what changed a sound, and what was
 already corrupted in the game's memory when the moment begins isn't questioned.
@@ -272,8 +276,7 @@ The summary says how far normal play went:
 - **Play** plays a candidate's run exactly as the explorer saw it. Press any button to take
   over.
 - **Keep as Recipe** saves its recipe in the recipe list. It starts from the moment's start,
-  so Corrupt plays it live from the same place. ROM changes the moment already had aren't in
-  it; Play shows those.
+  so Corrupt plays it live from the same place, and it changes the same places at the same times.
 - **More Like This** explores from that candidate on: every try is that one with something more
   changed. Pick what you like, again and again, and you steer where it goes. Three minutes give
   a page of them. They show up as an exploration of their own, *More like grow 407*.

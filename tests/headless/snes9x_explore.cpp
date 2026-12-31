@@ -31,6 +31,8 @@
 
 #include "corrupt/function_change.h"
 #include "corrupt/stand_in.h"
+#include "corrupt/effect_probe.h"
+#include "corrupt/exact_recipe.h"
 #include "corrupt/what_if.h"
 #include "corrupt/calls.h"
 #include "corrupt/cause.h"
@@ -367,7 +369,7 @@ int main(int argc, char **argv)
         return 2;
     }
     bool gif_beside = false;
-    std::string gif_file, strip_file, grow_file;
+    std::string gif_file, strip_file, grow_file, again_dir;
     std::string library_root, out_dir, why_dir, user = user_name();
     long variants = -1;
     double minutes = 0;
@@ -381,6 +383,8 @@ int main(int argc, char **argv)
             library_root = value;
         else if (flag == "--gif" || flag == "--gif-beside")
             gif_file = value, gif_beside = flag == "--gif-beside";
+        else if (flag == "--again")
+            again_dir = value;
         else if (flag == "--grow")
             grow_file = value;
         else if (flag == "--strip")
@@ -410,7 +414,7 @@ int main(int argc, char **argv)
     if (variants < 0 && minutes <= 0)
         variants = 300;
     bool game_folder = std::string(argv[2]) == "--game-folder";
-    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && strip_file.empty() && !game_folder)
+    if (library_root.empty() && out_dir.empty() && why_dir.empty() && gif_file.empty() && strip_file.empty() && again_dir.empty() && !game_folder)
     {
         fprintf(stderr, "say where it goes: --library DIR or --out DIR\n");
         return 2;
@@ -551,6 +555,15 @@ int main(int argc, char **argv)
                 call_logs.end_frame();
         };
         control = play_variant(rig, start, nullptr, learn);
+        // --again (#124), as after playing on: the same start with other buttons, so more of the game is known.
+        for (int i = 0; !again_dir.empty() && i < atoi(getenv("SNES9X_EXPLORE_PLAYED_ON") ? getenv("SNES9X_EXPLORE_PLAYED_ON") : "0"); i++)
+        {
+            auto on = start;
+            for (size_t f = 0; f < on.pads.size(); f++)
+                on.pads[f] = effect_buttons(uint32_t(f + size_t(i) * 97));
+            learn.keep.clear();
+            play_variant(rig, on, nullptr, learn);
+        }
         tracer.stop();
     }
     if (control.crashed)
@@ -654,6 +667,60 @@ int main(int argc, char **argv)
             trace.calls[entry] = uint32_t(n);
         return run;
     };
+
+    // --again DIR: does a kept find do it again (#124)? Each candidate of an exploration from this moment: its own
+    // run, its recipe played afresh, and what it had changed in the ROM by the end put in from the start.
+    if (!again_dir.empty())
+    {
+        std::string why_not;
+        auto found = decode_exploration(read_file(fs::path(again_dir) / "candidates.json").value_or(""), why_not);
+        if (!found)
+        {
+            fprintf(stderr, "couldn't read %s: %s\n", again_dir.c_str(), why_not.c_str());
+            return 1;
+        }
+        StateTrace trace;
+        PlayOptions o;
+        o.keep = strip_frames;
+        for (auto &c : found->candidates)
+        {
+            auto it = decode_moment(read_file(fs::path(again_dir) / c.moment_file).value_or(""), why_not);
+            if (!it || stop_asked)
+                continue;
+            ExploreStart own = start_from(*it, window);
+            own.replay = std::make_shared<Moment>(*it);
+            growing = true;
+            auto run = traced(own, nullptr, o, trace);
+            growing = false;
+            auto was = sign_of(run.kept, control.kept);
+            auto dice = traced(start, &c.recipe, o, trace);
+            std::vector<uint8_t> its_use(size, 0);
+            {
+                core_access.watch_rom_use(its_use);
+                growing = true;
+                traced(own, nullptr, o, trace);
+                growing = false;
+                core_access.watch_rom_use({});
+            }
+            auto exact = exact_recipe(c.recipe, *it, clean, all_flags, where, bodies, [&](uint32_t at) { return bool(its_use[at]); });
+            const Recipe &fixed = exact.recipe;
+            size_t elsewhere = 0;
+            auto still = traced(start, &fixed, o, trace);
+            if (!out_dir.empty()) // the three, for looking at
+            {
+                std::error_code ec;
+                fs::create_directories(out_dir, ec);
+                auto strip = [&](const RunRecord &r, const char *which) {
+                    headless::write_png((fs::path(out_dir) / (std::to_string(c.id + 1) + "-" + which + ".png")).string(), headless::strip_of(r.kept));
+                };
+                strip(run, "1find"), strip(dice, "2dice"), strip(still, "3exact");
+            }
+            auto like = [&](const RunRecord &r) { return !r.crashed && looks_like(was, sign_of(r.kept, control.kept)); };
+            printf("again    %-6s %u own %d dice %d%s fixed %d%s rom %zu unused %zu changes %zu%.0zu\n", family_name(c.family), c.id + 1, !run.crashed, like(dice), dice.crashed ? "X" : "",
+                   like(still), still.crashed ? "X" : "", exact.written, exact.unused, fixed.changes.size() - c.recipe.changes.size(), elsewhere);
+        }
+        return 0;
+    }
 
     // Normal play (#82): the control again, 16 natural runs (one press shifted, dropped or
     // added: placebos) whose calls, pictures and code set normal play's range, then 20 more

@@ -677,7 +677,7 @@ void FunctionEditor::update()
             parts << tr("now %1").arg(text_of(o, now));
         if (auto *k = kept(o))
             parts << (k->hotkey ? tr("kept, button %1").arg(k->hotkey) : tr("kept")) +
-                         (!k->gate.empty() ? tr(", on while %1").arg(ui::gateText(k->gate)) : k->start_on ? tr(", starts on") : QString()) +
+                         (!k->gate.empty() ? tr(", on while %1").arg(ui::gateText(k->gate)) : k->after ? tr(", goes in after %1 s").arg(k->after / 60.0, 0, 'f', 1) : k->start_on ? tr(", starts on") : QString()) +
                          (k->every ? tr(", on %1 s every %2 s").arg(k->for_frames / 60.0).arg(k->every / 60.0) : QString());
         if (auto *it = table->item(row, Now); it && it->text() != parts.join(" · "))
             it->setText(parts.join(" · "));
@@ -1138,6 +1138,9 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
             return std::nullopt;
         }
     }
+    // One that goes in later still does, whatever else is changed about it (#124).
+    if (auto *k = kept(o); k && c.start_on && c.gate.empty() && !c.every)
+        c.after = k->after;
     c.note = function.label;
     return c;
 }

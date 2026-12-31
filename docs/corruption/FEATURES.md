@@ -787,6 +787,13 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Docs: `2026-12-31-spree-plan`; GUIDE "Send it to someone"; QA 124.
 - Gotchas: a moment is about 120 KB. Apps that re-encode pictures drop it. It holds a save state and the name of who kept it, never the ROM.
 
+**Kept things do it again (#124)** - *Keep as Recipe* on a kept moment, on an Explorer's candidate and on What Did That?'s answer makes a recipe that changes the same bytes of the ROM at the same times. A rule on the ROM rolls dice over what is known (code, busy functions, jump tables), and more is known each minute.
+- Code: `corrupt/exact_recipe.*` (from the moment's writes: whole lines of code as `ChangeKind::Bytes`, else data; the ROM's rules off; more than 64 bytes there from the start become a painting), `Change::after` (recipe key `after`, frames; not with a timer or a trigger) in `Engine::on_frame`; session `keepMomentAsRecipe`, `keepFromMoment`; button `keep_moment_recipe` on the Moments page.
+- Tests: `tests/corrupt/exact_recipe_test.cpp`; `workshop_test.cpp`; the tour logs *kept as a recipe*.
+- Measure: `snes9x-explore <rom> <moment> --again <exploration's folder> [--out DIR]`, with `SNES9X_EXPLORE_PLAYED_ON=6` after six more plays: 250 of 252 finds do it again, 137 by their dice.
+- Gotchas: only the ROM. Rules on other memories stay as they are: they don't look at what is known, and in a run from the same start they fell the same in 32 of 32. A byte changed more than once goes in as it ended, at that time. A moment kept in the middle of a run starts those rules' dice anew.
+- Docs: `2026-12-31-spree-plan.md`; GUIDE "Kept moments"; QA 128.
+
 **Pictures of kept moments (#122)** - six pictures across the picked moment on the Moments page, and in the list how each one ended (the last picture that isn't one colour).
 - Code: `snes9x-explore <rom> <moment> --strip FILE` (about 1 s for a 10 s moment); `qt/src/MomentPictures.*` (one at a time, niced, the picked moment first, only while the page shows); kept in `corruption-moment-pictures` beside the app's config, not in the library, and thrown away when unused for 60 days.
 - Tests: `workshop_test.cpp` (what is made and in which order, nothing twice, one that can't be made); the tour's `17c2`.

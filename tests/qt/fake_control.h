@@ -260,6 +260,11 @@ struct FakeControl : CorruptionControl
         call("keep explored " + dir.filename().string() + " " + c.moment_file + " from " + moment);
         return { root / "POCKY" / "recipes" / "kept.json", {} };
     }
+    corrupt::SaveResult keepMomentAsRecipe(const std::filesystem::path &path) override
+    {
+        call("keep moment " + path.filename().string());
+        return { root / "POCKY" / "recipes" / "kept.json", {} };
+    }
     corrupt::SaveResult keepCause(const std::filesystem::path &, const corrupt::CauseAnswer &a) override
     {
         call("keep cause " + a.recipe_file);

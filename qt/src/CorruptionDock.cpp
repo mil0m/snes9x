@@ -1596,6 +1596,27 @@ void CorruptionDock::tour(const QString &dir)
             log(QString("sent gif, opened: %1 moments, the same %2, plays %3").arg(now.size()).arg(!was.empty() && is == was)
                     .arg(now.empty() ? "" : qs(CorruptionSession::get().playMoment(now.front().path))));
             shot(workshop, "17b2-workshop-moment-sent");
+            // Kept as a recipe (#124): the last in the list, which with a library of your own is one of yours.
+            if (!now.empty())
+            {
+                auto r = CorruptionSession::get().keepMomentAsRecipe(now.back().path);
+                std::ifstream saved(r.path, std::ios::binary);
+                std::string text((std::istreambuf_iterator<char>(saved)), std::istreambuf_iterator<char>());
+                auto parsed = corrupt::parse_recipe(text, {});
+                size_t later = 0, off = 0;
+                if (parsed.recipe)
+                {
+                    for (auto &c : parsed.recipe->changes)
+                        later += c.after > 0;
+                    for (auto &rule : parsed.recipe->rules)
+                        off += !rule.enabled;
+                }
+                log(QString("kept as a recipe: %1 changes, %2 of them later, %3 of %4 rules off %5")
+                        .arg(parsed.recipe ? parsed.recipe->changes.size() : 0).arg(later).arg(off)
+                        .arg(parsed.recipe ? parsed.recipe->rules.size() : 0).arg(qs(r.error)));
+                if (r.error.empty())
+                    std::filesystem::remove(r.path); // the pictures after this are of the tour's own recipe
+            }
         }
         // Explore that moment (#45): 15 s of the real explorer, in the background.
         CorruptionSession::get().stopMoment();

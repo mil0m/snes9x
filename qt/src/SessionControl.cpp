@@ -178,6 +178,10 @@ corrupt::SaveResult SessionControl::keepExplored(const std::filesystem::path &di
 {
     return session().keepExplored(dir, c, moment);
 }
+corrupt::SaveResult SessionControl::keepMomentAsRecipe(const std::filesystem::path &path)
+{
+    return session().keepMomentAsRecipe(path);
+}
 corrupt::SaveResult SessionControl::keepCause(const std::filesystem::path &dir, const corrupt::CauseAnswer &a)
 {
     return session().keepCause(dir, a);

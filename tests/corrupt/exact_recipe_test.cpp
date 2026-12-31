@@ -1,0 +1,128 @@
+#include "corrupt/engine.h"
+#include "corrupt/exact_recipe.h"
+#include "corrupt/recipe_json.h"
+#include "fake_memory.h"
+
+#include "doctest/doctest.h"
+
+using namespace corrupt;
+
+namespace
+{
+MomentWrite rom(uint32_t at, uint8_t value) { return { Target::ROM, at, value }; }
+RomAddresses lorom_addresses(size_t size)
+{
+    RomAddresses where;
+    for (uint32_t o = 0; o < size; o += RomAddresses::kChunk)
+        where.chunks.push_back(0x808000 + o);
+    return where;
+}
+} // namespace
+
+TEST_SUITE("exact recipe (#124)")
+{
+    TEST_CASE("what a run changed in the ROM, each at its time, and the rules that did it off")
+    {
+        std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
+        // LDA #$04 at $0100, known as code; the rest isn't.
+        clean[0x100] = 0xA9, clean[0x101] = 0x04;
+        flags[0x100] = codeflag::Opcode | codeflag::Op8, flags[0x101] = codeflag::Operand | codeflag::Op8;
+        auto where = lorom_addresses(clean.size());
+
+        Recipe recipe;
+        Rule dice, ram;
+        dice.name = "dice", dice.range = { Target::ROM, 0, 0x7FFF };
+        ram.name = "ram", ram.range = { Target::WRAM, 0, 0xFF };
+        recipe.rules = { dice, ram };
+        recipe.changes = { { .function = 0x300, .at = 0x300, .kind = ChangeKind::Data, .value = { 5 }, .was = { 0x11 } },
+                           { .function = 0x400, .at = 0x400, .kind = ChangeKind::Data, .value = { 6 }, .was = { 0x11 }, .hotkey = 3, .start_on = false },
+                           { .function = 0x410, .at = 0x410, .kind = ChangeKind::Data, .value = { 6 }, .was = { 0x11 }, .hotkey = 4, .start_on = false } };
+        Moment run;
+        run.rom = { { 0x200, 0x77 }, { 0x300, 5 } }; // there from the start: another change, and the recipe's own
+        run.frames.resize(300);
+        run.frames[60].during = { rom(0x101, 0xC4) };
+        run.frames[90].before = { rom(0x210, 1), rom(0x211, 2), rom(0x212, 3), rom(0x213, 4), rom(0x214, 5), { Target::WRAM, 0x20, 9 } };
+        run.frames[95].during = { rom(0x211, 8), rom(0x220, 9), rom(0x230, 1) };
+        run.frames[99].during = { rom(0x230, 0x11) }; // put back
+        run.frames[120].before = { rom(0x400, 6) };   // its button
+        auto out = exact_recipe(recipe, run, clean, flags, where, {}, [](uint32_t at) { return at != 0x220; });
+        CHECK(out.written == 8);
+        CHECK(out.unused == 1);
+        auto &r = out.recipe;
+        REQUIRE(r.rules.size() == 2);
+        CHECK_FALSE(r.rules[0].enabled);
+        CHECK(r.rules[1].enabled);
+        auto find = [&](uint32_t at) -> const Change * {
+            for (auto &c : r.changes)
+                if (c.at == at)
+                    return &c;
+            return nullptr;
+        };
+        REQUIRE(find(0x100)); // the whole line
+        CHECK(find(0x100)->value == std::vector<uint8_t>{ 0xA9, 0xC4 });
+        CHECK(find(0x100)->was == std::vector<uint8_t>{ 0xA9, 0x04 });
+        CHECK(find(0x100)->kind == ChangeKind::Bytes);
+        CHECK(find(0x100)->after == 60);
+        REQUIRE(find(0x200));
+        CHECK(find(0x200)->after == 0);
+        CHECK(find(0x200)->kind == ChangeKind::Data);
+        REQUIRE(find(0x210)); // up to where another time or another value begins
+        CHECK(find(0x210)->value == std::vector<uint8_t>{ 1 });
+        CHECK(find(0x210)->after == 90);
+        REQUIRE(find(0x211));
+        CHECK(find(0x211)->value == std::vector<uint8_t>{ 8 });
+        CHECK(find(0x211)->after == 95);
+        REQUIRE(find(0x212));
+        CHECK(find(0x212)->value == std::vector<uint8_t>{ 3, 4, 5 });
+        CHECK_FALSE(find(0x220));
+        CHECK_FALSE(find(0x230));
+        CHECK(find(0x300)->after == 0);
+        CHECK(find(0x400)->start_on);
+        CHECK(find(0x400)->after == 120);
+        CHECK(find(0x400)->hotkey == 3);
+        CHECK_FALSE(find(0x410)->start_on);
+        CHECK(r.changes.size() == 8);
+
+        // It is written and read back whole.
+        auto again = parse_recipe(write_recipe(r), {});
+        REQUIRE(again.recipe);
+        CHECK(again.recipe->changes == r.changes);
+    }
+
+    TEST_CASE("a painting there from the start stays one")
+    {
+        std::vector<uint8_t> clean(0x8000, 0x11), flags(0x8000, 0);
+        Moment run;
+        for (uint32_t i = 0; i < kMostLines + 1; i++)
+            run.rom.push_back({ 0x1000 + i * 2, 7 });
+        run.frames.resize(10);
+        run.frames[5].during = { rom(0x2000, 9) };
+        auto out = exact_recipe({}, run, clean, flags, lorom_addresses(clean.size()), {}, {});
+        CHECK(patched_bytes(out.recipe.patches) == kMostLines + 1);
+        REQUIRE(out.recipe.changes.size() == 1);
+        CHECK(out.recipe.changes[0].at == 0x2000);
+    }
+
+    TEST_CASE("the engine puts a change in after its time, once")
+    {
+        FakeMemory mem;
+        mem.of(Target::ROM)[0x500] = 0x20;
+        Recipe r;
+        r.changes = { { .function = 0x500, .at = 0x500, .kind = ChangeKind::Data, .value = { 0x21 }, .was = { 0x20 }, .after = 3 } };
+        Engine e;
+        e.set_recipe(r);
+        e.set_active(true);
+        e.apply_changes(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x20);
+        for (int f = 0; f < 3; f++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x20); // three frames played as they were
+        e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x21);
+        mem.of(Target::ROM)[0x500] = 0x20; // the crash guard took it out
+        for (int f = 0; f < 10; f++)
+            e.on_frame(mem);
+        CHECK(mem.of(Target::ROM)[0x500] == 0x20);
+        CHECK_FALSE(parse_recipe(R"({"format":1,"name":"x","changes":[{"function":"0x500","at":"0x500","kind":"data","value":"21","was":"20","after":3,"while":"night"}],"rules":[]})", {}).recipe);
+    }
+}

@@ -259,13 +259,14 @@ const char *change_kind_name(ChangeKind k)
     case ChangeKind::Store: return "store";
     case ChangeKind::StandIn: return "stand_in";
     case ChangeKind::Data: return "data";
+    case ChangeKind::Bytes: return "bytes";
     }
     return "number";
 }
 
 std::optional<ChangeKind> parse_change_kind(std::string_view name)
 {
-    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store, ChangeKind::StandIn, ChangeKind::Data })
+    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store, ChangeKind::StandIn, ChangeKind::Data, ChangeKind::Bytes })
         if (name == change_kind_name(k))
             return k;
     return std::nullopt;

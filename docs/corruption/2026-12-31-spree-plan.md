@@ -379,6 +379,27 @@ the added ones fewer, and what comes of those.
 
 **A What If… for sound** was looked at too and isn't worth it: of 1,200 changes to code, 4 were heard and not seen.
 
+## #124 Kept things do it again
+
+Found while building #123: a find played from its recipe gave another game. A rule on the ROM rolls dice over what is known when it fires: the
+known code, the busiest functions, the jump tables. The app learns more of the game each minute, so the same dice fall elsewhere.
+
+Measured with the 252 finds of #121: each one's own run, its recipe, and its recipe made exact, after the game had been played six more times from the same start.
+
+| Kind | Finds | Recipe as kept until now | Exact |
+|---|---|---|---|
+| code | 66 | 11 | 65 |
+| data | 39 | 10 | 39 |
+| grow | 73 | 44 | 72 |
+| kill | 5 | 3 | 5 |
+| swap, ram, change | 69 | 69 | 69 |
+| All | 252 | **137** | **250** |
+
+- **The moment has the answer already**: every byte written, and in which frame. Each becomes a change that *goes in after* so long, a new property of a change.
+- **When matters.** The first try put the same bytes in from the start, as What Did That? did: 16 of the 66 code finds. That button got the timed ones now too.
+- About eight changes a recipe, 73 at most. The rules stay in the recipe, those on the ROM turned off.
+- It works on any kept moment, so the Moments page has the button too.
+
 ## Review of #115 to #117
 
 A second pair of eyes again; five findings, all fixed:

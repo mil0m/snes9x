@@ -181,7 +181,7 @@ class MomentsPage : public QWidget
     QLabel *empty_label;
     QLabel *details;
     QWidget *actions_row;
-    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button;
+    QPushButton *play_button, *rename_button, *folder_button, *explore_button = nullptr, *cause_button, *gif_button, *open_button, *recipe_button;
     GifRunner *gif;
     MomentPictures *pictures;
     QLabel *strip;

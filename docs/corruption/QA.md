@@ -1908,3 +1908,14 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] It goes on from there.
 3. **Play** and **Keep as Recipe** on one.
    - [ ] The game does what the pictures show, both times.
+
+## 128. Kept things do it again (#124)
+1. Corrupt with a starter that changes code until something shows, and **Keep This Moment**.
+2. Play on for a minute or two. On the Moments page pick it, **Keep as Recipe**.
+   - [ ] The message names the recipe.
+3. Open it on the Recipe page.
+   - [ ] Its changes say *goes in after … s*. The rule that did it is there, turned off.
+4. **Corrupt**, and hold still or press about what you pressed.
+   - [ ] It starts where the moment starts, and the same thing happens after about the same time.
+5. The same with **Keep as Recipe** on an Explorer's candidate of the kind *code*.
+   - [ ] It does what the candidate's pictures show.

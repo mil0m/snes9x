@@ -1423,7 +1423,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 const json &j = cs[i];
                 if (!require_object(ctx, j, path))
                     continue;
-                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for", "while", "while_not", "stub_at", "stub" });
+                check_keys(ctx, j, path, { "function", "at", "kind", "value", "was", "hotkey", "start_on", "note", "every", "for", "after", "while", "while_not", "stub_at", "stub" });
                 if (!j.contains("function") || !j.contains("at") || !j.contains("kind") || !j.contains("value") ||
                     !j.contains("was"))
                 {
@@ -1437,7 +1437,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 auto kind = j["kind"].is_string() ? parse_change_kind(j["kind"].get<std::string>()) : std::nullopt;
                 if (!kind)
                 {
-                    ctx.fail(path + ".kind", "expected number, branch, math, skip, redirect, repeat, store, stand_in or data");
+                    ctx.fail(path + ".kind", "expected number, branch, math, skip, redirect, repeat, store, stand_in, data or bytes");
                     continue;
                 }
                 auto hex_bytes = [&](const char *key, size_t most = 4) -> std::optional<std::vector<uint8_t>> {
@@ -1526,6 +1526,18 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                 }
                 if (!parse_gate(ctx, j, path, c.gate, c.every != 0))
                     continue;
+                if (j.contains("after"))
+                {
+                    auto after = get_int_in(ctx, j["after"], path + ".after", 1, 3600000);
+                    if (!after)
+                        continue;
+                    if (c.every || !c.gate.empty())
+                    {
+                        ctx.fail(path + ".after", "can't go with a timer or a trigger");
+                        continue;
+                    }
+                    c.after = uint32_t(*after);
+                }
                 recipe.changes.push_back(c);
             }
     }
@@ -1848,6 +1860,8 @@ std::string write_recipe(const Recipe &recipe)
                 j["every"] = c.every;
                 j["for"] = c.for_frames;
             }
+            if (c.after)
+                j["after"] = c.after;
             if (!c.gate.empty())
                 j[c.gate.opposite ? "while_not" : "while"] = c.gate.trigger;
             cs.push_back(j);

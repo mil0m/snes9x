@@ -50,6 +50,10 @@
   [
    "16:52",
    "16:52 The Explorer grows its finds, and More Like This grows the one you like. A battle with Kefka where there is none. Kept moments have pictures."
+  ],
+  [
+   "17:13",
+   "17:13 Kept things do it again: a kept recipe used to repeat its find 137 times of 252, now 250. Any kept moment can be a recipe."
   ]
  ],
  "entries": [
@@ -378,6 +382,31 @@
    "body": "## What it does\n\nThe pictures are made in the background, about a second for each moment, with the game you play going first. They're kept on your own computer and not in the shared library, so it doesn't grow.\n\nA moment that ends on a black screen shows the last picture with something in it.\n\n## How it was tested\n\nIn the real app, with a scratch library of six moments. A moment that can't be played is tried once and then left alone.",
    "ask": "Is the last picture the right one for the list, or would you rather see the middle?",
    "at": "16:53"
+  },
+  {
+   "id": "does-it-again",
+   "kind": "rom",
+   "state": "works",
+   "title": "Kept things do it again",
+   "say": "I found out today that a find you keep as a recipe often does something else when you play it: 137 of 252 did it again. Now 250 of 252 do. And you can keep any moment as a recipe.",
+   "videos": [],
+   "shots": [
+    [
+     "again-zelda.png",
+     "Zelda's menu that opens by itself. Before, the recipe gave the ordinary house."
+    ],
+    [
+     "again-ff6.png",
+     "FF6: the text falls apart. Before, the recipe started a battle with a wolf."
+    ],
+    [
+     "again-ff6-crowd.png",
+     "FF6: a soldier walks off alone."
+    ]
+   ],
+   "body": "## What was wrong\n\nA rule that changes the game's code rolls dice over the code the app knows. The app learns more of the game every minute you play. So the same recipe hits other places later, and the find is gone.\n\nThis has always been so. It's also why a recipe could be great one evening and dull the next.\n\n## What it does now\n\nA kept moment has every change that was made, and when. **Keep as Recipe** turns those into a list: this line became that, after 3.2 seconds. The dice rule stays in the recipe, turned off.\n\nIt works in three places:\n\n- **Moments**: a new button, for any moment you kept.\n- **Explored**: the button that was there.\n- **What Did That?**: the same.\n\n## How it was tested\n\nThe Explorer's 252 finds, each played again after six more plays of the game:\n\n| Kind | Finds | Before | Now |\n|---|---|---|---|\n| Rules on code | 66 | 11 | 65 |\n| Rules on data | 39 | 10 | 39 |\n| Grown finds | 73 | 44 | 72 |\n| The rest | 74 | 72 | 74 |\n\n## Good to know\n\nThat was with the same button presses. When you play it yourself you press other buttons, so things will differ, but the same changes go in at the same times.\n\nA recipe with a rule on code that you saved yourself still rolls its dice. That's the fun of those.",
+   "ask": "Do you want to set the time yourself too, in Change It: this line goes in after so many seconds?",
+   "at": "17:13"
   }
  ]
 }

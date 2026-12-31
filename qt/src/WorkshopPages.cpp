@@ -1069,6 +1069,13 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     folder_button = icon_button("folder-open", tr("Show in Folder"),
                                 tr("Show the moments' folder: send the file to share a moment"), "moments_folder");
     row->addWidget(play_button);
+    recipe_button = new QPushButton(ui::icon("device-floppy"), tr("Keep as Recipe"), actions_row);
+    recipe_button->setObjectName("keep_moment_recipe");
+    recipe_button->setAutoDefault(false);
+    recipe_button->setToolTip(tr("Save a recipe that does this again: it starts where the moment starts, and changes the same "
+                                 "places at the same times while you play. The rules that did it are in it too; those that "
+                                 "roll dice over the ROM are turned off, because they would hit other places now."));
+    row->addWidget(recipe_button);
     cause_button = new QPushButton(ui::icon("search"), tr("What Did That?"), actions_row);
     cause_button->setObjectName("cause_moment");
     cause_button->setAutoDefault(false);
@@ -1171,6 +1178,13 @@ MomentsPage::MomentsPage(CorruptionControl &control, ExploreRunner *runner, QWid
     };
     connect(play_button, &QPushButton::clicked, this, play);
     connect(table, &QTableWidget::cellDoubleClicked, this, play);
+    connect(recipe_button, &QPushButton::clicked, this, [this, say] {
+        if (auto m = selected())
+        {
+            auto r = this->control.keepMomentAsRecipe(m->path);
+            say(r.error, tr("Kept as the recipe \u201c%1\u201d: open it on the Recipe page and press Corrupt").arg(qs(r.path.stem().string())));
+        }
+    });
     connect(table->selectionModel(), &QItemSelectionModel::selectionChanged, this, &MomentsPage::showSelected);
     connect(rename_button, &QPushButton::clicked, this, [this] {
         auto rows = table->selectionModel()->selectedRows();
@@ -1433,6 +1447,7 @@ void MomentsPage::showSelected()
     showPictures();
     askPictures();
     play_button->setEnabled(m.has_value());
+    recipe_button->setEnabled(m.has_value());
     gif_button->setEnabled(m.has_value() && !gif->running());
     if (explore_button)
         explore_button->setEnabled(m.has_value() && !runner->state().running);
@@ -1644,7 +1659,7 @@ ExploredPage::ExploredPage(CorruptionControl &control, ExploreRunner &runner, QW
     keep_button = button(tr("Keep as Recipe"), actions_row, "device-floppy");
     keep_button->setObjectName("keep_candidate");
     keep_button->setToolTip(tr("Save its recipe in the library, starting from the moment's start: open it in the recipe "
-                               "list and press Corrupt to play it live. ROM changes the moment already had aren't in it."));
+                               "list and press Corrupt to play it live. It changes the same places at the same times."));
     // More Like This (#123): a menu of how long, as Explore on the Moments page.
     more_button = button(tr("More Like This"), actions_row, "chevron-down");
     more_button->setObjectName("grow_candidate");

@@ -249,6 +249,10 @@ std::string explain_change(ChangeKind kind)
     case ChangeKind::Store:
         return "Changes what is written to memory. Not written: what it sets stays as it was, so a thing never moves or "
                "a counter never counts. Zero, or another register, instead: a value out of the blue.";
+    case ChangeKind::Data:
+        return "Changes a value the game reads, not its code.";
+    case ChangeKind::Bytes:
+        return "Changes the line to what corruption once made of it: anything at all.";
     }
     return {};
 }

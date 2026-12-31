@@ -82,6 +82,7 @@ enum class ChangeKind : uint8_t
     Store,    // a write to memory: not done, a zero instead, or another register (#111)
     StandIn,  // the whole function gives way to another one (#116)
     Data,     // not code: bytes the game reads (#118); `function` is `at`, they are no function's
+    Bytes,    // a line of code as a rule once left it, whatever that made of it (#124)
 };
 // All of a function, not a line of it.
 constexpr bool whole_function(ChangeKind k) { return k == ChangeKind::Repeat || k == ChangeKind::StandIn; }
@@ -101,6 +102,7 @@ struct Change
     std::vector<uint8_t> stub;
     uint32_t every = 0;      // a timer (#61): on for `for_frames` out of every `every` frames
     uint32_t for_frames = 0;
+    uint32_t after = 0;      // goes in once, when so many frames of the run have been played (#124); then no timer or trigger
     Gate gate;               // on while a trigger is true; then start_on says nothing, and there's no timer
 
     bool operator==(const Change &) const = default;

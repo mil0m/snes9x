@@ -1213,6 +1213,23 @@ TEST_CASE("Moments: Explore starts the explorer on the picked moment (#45)")
     f.workshop.close();
 }
 
+TEST_CASE("Moments: Keep as Recipe keeps the picked one as a recipe that does it again (#124)")
+{
+    Fixture f;
+    f.control.running(2);
+    f.control.moment_list = { { "/tmp/library/POCKY/moments/a.s9xmoment", "a", "", "mikael", "2026-11-04 21:13:05", "", 14.2, {} },
+                              { "/tmp/library/POCKY/moments/b.s9xmoment", "b", "", "mikael", "2026-11-04 21:12:05", "", 14.2, {} } };
+    f.workshop.showPage(WorkshopPage::Moments);
+    f.workshop.refresh();
+    auto &page = *f.workshop.momentsPage();
+    child<QTableWidget>(page, "moments")->selectRow(1);
+    child<QPushButton>(page, "keep_moment_recipe")->click();
+    CHECK(f.control.calls.back() == "keep moment b.s9xmoment");
+    auto message = static_cast<ui::StatusLine *>(child<QWidget>(page, "moments_message"));
+    CHECK(message->text().contains("\u201ckept\u201d"));
+    CHECK(ui::audit(&page).isEmpty());
+}
+
 TEST_CASE("Moments: pictures of each, the picked one first, made once (#122)")
 {
     QTemporaryDir tmp;

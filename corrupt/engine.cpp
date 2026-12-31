@@ -664,7 +664,7 @@ Engine::PinsApplied Engine::apply_changes(MemoryAccess &mem)
     size_t size = mem.size(Target::ROM);
     for (auto &c : current.changes)
     {
-        if (!c.start_on || !c.gate.empty() || c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > size)
+        if (!c.start_on || c.after || !c.gate.empty() || c.value.empty() || c.value.size() != c.was.size() || c.at + c.value.size() > size)
             continue;
         bool locked_byte = false, is_value = true, is_was = true;
         for (size_t i = 0; i < c.value.size(); i++)
@@ -1075,6 +1075,9 @@ void Engine::on_frame(MemoryAccess &real)
         timed({ s.entry, { s.ret }, { s.was } }, s.every, s.for_frames);
     for (auto &c : current.changes)
         timed(flip_of(c), c.every, c.for_frames);
+    for (auto &c : current.changes)
+        if (c.after && c.start_on && c.gate.empty() && !c.every && frame - 1 == c.after)
+            flipping.push_back(flip_of(c, Flip::How::On, true));
     // Those that follow a trigger (#110): sent as it turns, and once as it's first seen. In between they
     // stay as they are, so what the crash guard put back stays out until the trigger turns again.
     std::map<std::pair<uint32_t, bool>, bool> gated;
