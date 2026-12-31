@@ -55,6 +55,8 @@ struct Recipe
     // as the panel's button does.
     std::vector<MapInput> reset_on;
 
+    std::string script; // variables and triggers of its own (UX-41, trigger_script.h); empty: none
+
     // Unset means "use the session's choice" (default policy, default detection).
     std::optional<PolicyKind> crash_policy;
     std::optional<RomPolicy> rom_policy; // for changed ROM bytes blamed by use
@@ -68,50 +70,15 @@ struct Recipe
     std::optional<DetectorConfig> crash_detection;
 };
 
-// Whether the recipe names this memory trigger (#90): a rule's When, a strength map's input, or
-// what resets it.
-inline bool uses_trigger(const Recipe &recipe, const std::string &name)
-{
-    for (auto &rule : recipe.rules)
-    {
-        if (!name.empty() && rule.when.named() == name)
-            return true;
-        for (auto &e : rule.strength_map)
-            if (e.input.trigger == name)
-                return true;
-    }
-    for (auto &input : recipe.reset_on)
-        if (!name.empty() && input.trigger == name)
-            return true;
-    return false;
-}
-
-inline void rename_trigger_in(Recipe &recipe, const std::string &from, const std::string &to)
-{
-    for (auto &rule : recipe.rules)
-    {
-        if (rule.when.only_while == from)
-            rule.when.only_while = to;
-        if (rule.when.turns == from)
-            rule.when.turns = to;
-        for (auto &e : rule.strength_map)
-            if (e.input.trigger == from)
-                e.input.trigger = to;
-    }
-    for (auto &input : recipe.reset_on)
-        if (input.trigger == from)
-            input.trigger = to;
-}
-
+// Whether the recipe names this memory trigger (#90) of the game's: a rule's When, a strength map's
+// input, what resets it, or its script. Not one of the script's own of that name.
+bool uses_trigger(const Recipe &recipe, const std::string &name);
+// The game's trigger got another name: everything that names it follows.
+void rename_trigger_in(Recipe &recipe, const std::string &from, const std::string &to);
+// The triggers the recipe's script makes (UX-41); none when it doesn't parse.
+std::vector<std::string> script_triggers(const Recipe &recipe);
 // The triggers of `all` the recipe names, to send along with it (UX-26): their named areas as
 // plain addresses, since whoever gets it doesn't have the names.
-inline MemoryTriggers triggers_of(const Recipe &recipe, const MemoryTriggers &all)
-{
-    MemoryTriggers out;
-    for (auto &[name, t] : all)
-        if (uses_trigger(recipe, name))
-            out.emplace(name, t).first->second.region.clear();
-    return out;
-}
+MemoryTriggers triggers_of(const Recipe &recipe, const MemoryTriggers &all);
 
 } // namespace corrupt

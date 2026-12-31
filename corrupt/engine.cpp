@@ -23,6 +23,9 @@ bool keeps_record(const Rule &rule)
 void Engine::set_recipe(Recipe recipe)
 {
     current = std::move(recipe);
+    ScriptError ignored; // a recipe file with a mistake in it doesn't load
+    script = TriggerScript::parse(current.script, ignored).value_or(TriggerScript{});
+    script_edit++;
     detach_stray_rules(current); // a rule is on an area only while it's where the area is
     ids.clear();
     for (size_t i = 0; i < current.rules.size(); i++)
@@ -205,6 +208,9 @@ void Engine::rename_region(const std::string &from, const std::string &to)
 void Engine::rename_trigger(const std::string &from, const std::string &to)
 {
     rename_trigger_in(current, from, to);
+    ScriptError ignored;
+    if (auto same = TriggerScript::parse(current.script, ignored))
+        script = std::move(*same); // its variables go on
 }
 
 void Engine::move_region(const std::string &name, const Region &where)
@@ -920,9 +926,22 @@ void Engine::on_frame(MemoryAccess &real)
     // frame before left the memory: read once, so every rule and map sees the same answer
     // whatever an earlier rule writes this frame.
     std::map<std::string, bool> triggers_now;
-    for (auto &name : named_triggers())
-        if (auto it = memory_triggers.find(name); it != memory_triggers.end())
-            triggers_now[name] = trigger_true(it->second, real);
+    auto read_triggers = [&](const std::vector<std::string> &names) {
+        for (auto &name : names)
+            if (auto it = memory_triggers.find(name); it != memory_triggers.end())
+                triggers_now[name] = trigger_true(it->second, real);
+    };
+    read_triggers(named_triggers());
+    read_triggers(script.game_triggers());
+    // The script (UX-41) next: what it makes of them counts this very frame.
+    if (before.script_edit != script_edit)
+    {
+        before.script = script.start();
+        before.script_edit = script_edit;
+    }
+    script.step(before.script, triggers_now, frame);
+    for (size_t i = 0; i < script.own_triggers().size(); i++)
+        triggers_now[script.own_triggers()[i]] = before.script.on[i]; // over one of the game's of that name
     auto triggers_were = std::exchange(before.triggers, triggers_now);
     step_strength_maps(triggers_now);
     watch_reset_inputs(triggers_were);
@@ -1442,8 +1461,10 @@ std::vector<std::string> Engine::named_triggers() const
 std::vector<std::string> Engine::missing_triggers() const
 {
     std::vector<std::string> out;
-    for (auto &name : named_triggers())
-        if (!memory_triggers.count(name))
+    auto names = named_triggers();
+    names.insert(names.end(), script.game_triggers().begin(), script.game_triggers().end());
+    for (auto &name : names)
+        if (!memory_triggers.count(name) && !script.owns(name) && std::find(out.begin(), out.end(), name) == out.end())
             out.push_back(name);
     return out;
 }
@@ -1495,6 +1516,19 @@ void Engine::watch_reset_inputs(const std::map<std::string, bool> &triggers_were
         if ((pressed >> j & 1) && !new_here)
             before.reset_asked = describe_input(input);
     }
+}
+
+bool Engine::set_script(const std::string &text)
+{
+    ScriptError ignored;
+    auto parsed = TriggerScript::parse(text, ignored);
+    if (!parsed)
+        return false;
+    script = std::move(*parsed);
+    current.script = text;
+    script_edit++;
+    edit_count++;
+    return true;
 }
 
 void Engine::set_reset_on(std::vector<MapInput> inputs)

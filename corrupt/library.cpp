@@ -954,6 +954,7 @@ TriggerImport Library::import_triggers(const GameId &game, const MemoryTriggers 
             done.error = "its trigger '" + name + "' is broken";
             return done;
         }
+    auto own = script_triggers(recipe);
     for (auto &[name, t] : brought)
     {
         // Its own name, or "name 2", "name 3"...: free, or with this very condition already. Never
@@ -962,7 +963,7 @@ TriggerImport Library::import_triggers(const GameId &game, const MemoryTriggers 
         for (int n = 2;; n++)
         {
             auto there = all.triggers.find(as);
-            bool other = as != name && (brought.count(as) || uses_trigger(recipe, as));
+            bool other = as != name && (brought.count(as) || uses_trigger(recipe, as) || std::count(own.begin(), own.end(), as));
             if (!other && (there == all.triggers.end() || same_condition(there->second, t)))
                 break;
             std::string number = " " + std::to_string(n);

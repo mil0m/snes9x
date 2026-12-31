@@ -591,6 +591,7 @@ TEST_SUITE("memory triggers (#90)")
         engine.add_rule(rule);
         for (int i = 0; i < 5; i++)
             engine.on_frame(mem);
+        engine.set_active(false);
         engine.set_active(true); // the run again, with it in from the start
         for (int i = 0; i < 5; i++)
             engine.on_frame(mem);

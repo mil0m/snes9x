@@ -1,4 +1,5 @@
 #include "recipe_json.h"
+#include "trigger_script.h"
 #include "chips.h"
 
 #include "function_change.h"
@@ -1111,6 +1112,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
                                      "patches", "pins", "switches", "changes", "protect", "crash_policy", "rom_policy", "instant_revert", "test_first",
                                      "reset_at_start",
                                      "reset_on",
+                                     "script",
                                      "crash_detection" });
 
     if (!doc.contains("format") || !doc["format"].is_number_integer() || doc["format"].get<int>() != Recipe::kFormat)
@@ -1469,6 +1471,22 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
             ctx.fail("recipe.rom_policy", "expected revert or reroll");
     }
 
+    // A list of lines, as it is written, or one text (UX-41).
+    if (doc.contains("script"))
+    {
+        auto &s = doc["script"];
+        bool lines = s.is_array() && std::all_of(s.begin(), s.end(), [](const json &l) { return l.is_string(); });
+        if (lines)
+            for (auto &l : s)
+                recipe.script += (&l == &s.front() ? "" : "\n") + l.get<std::string>();
+        else if (s.is_string())
+            recipe.script = s.get<std::string>();
+        else
+            ctx.fail("recipe.script", "expected a list of lines");
+        ScriptError error;
+        if (!TriggerScript::parse(recipe.script, error))
+            ctx.fail("recipe.script", (error.line ? "line " + std::to_string(error.line) + ": " : "") + error.what);
+    }
     if (doc.contains("reset_on"))
     {
         if (!doc["reset_on"].is_array())
@@ -1726,6 +1744,17 @@ std::string write_recipe(const Recipe &recipe)
     }
     if (!recipe.reset_at_start)
         doc["reset_at_start"] = false;
+    if (!recipe.script.empty())
+    {
+        auto lines = ojson::array();
+        for (size_t p = 0; p < recipe.script.size();)
+        {
+            size_t e = std::min(recipe.script.find('\n', p), recipe.script.size());
+            lines.push_back(recipe.script.substr(p, e - p));
+            p = e + 1;
+        }
+        doc["script"] = lines;
+    }
     if (!recipe.reset_on.empty())
     {
         auto list = ojson::array();

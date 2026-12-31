@@ -335,6 +335,7 @@ TEST_SUITE("reset and keep corrupting (UX-33)")
         g.engine.set_reset_on({ { .trigger = "Always" } });
         g.play(3);
         CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
+        g.engine.set_active(false);
         g.engine.set_active(true); // and from a start
         g.play(3);
         CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
