@@ -309,6 +309,11 @@ class CorruptionSession
     std::string setFunctionName(uint32_t entry, const std::string &name);
     // Change a function (#60): see FunctionSource. Applying needs corruption on, like a flip.
     std::vector<corrupt::ChangeOption> changeOptions(uint32_t entry);
+    // Who sets a value (#112): see FunctionSource.
+    std::string watchWrites(uint32_t first, uint32_t last);
+    void stopWatchingWrites();
+    WritesState writes();
+    std::optional<FunctionRow> functionAt(uint32_t at);
     std::vector<corrupt::FeedReading> changeFeeds(uint32_t entry); // #77, in changeOptions' order
     // The change that makes the function run `times` times at each call (#97), or why it can't.
     std::optional<corrupt::Change> repeatChange(uint32_t entry, int times, std::string &why);
@@ -497,6 +502,11 @@ class CorruptionSession
     // that's on (or, `kept`, in the recipe) has some of the same bytes. The mutex is held.
     std::vector<corrupt::Change> allChanges() const;
     std::string changeInTheWay(const corrupt::Change &c, bool kept);
+    corrupt::FunctionBodies strays;         // code around a line that no function holds (#112), by where it begins
+    const corrupt::FunctionBody *bodyOf(uint32_t entry) const;
+    const corrupt::FunctionBody *bodyAround(uint32_t at, const std::vector<uint8_t> &flags); // the smallest function's, or a stray
+    FunctionRow rowOf(const corrupt::Function &f);
+    std::unique_ptr<corrupt::WriteWatch> write_watch;
     corrupt::FunctionBodies bodies;         // each function's code (#58), from everyone's map, every few seconds
     uint64_t bodies_print = ~uint64_t(0);
     corrupt::FunctionNames names;           // everyone's names for the functions (#59)

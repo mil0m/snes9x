@@ -31,6 +31,7 @@ class FunctionEditor : public QDialog
   public:
     FunctionEditor(FunctionSource &source, const FunctionRow &function, QWidget *parent = nullptr);
     void refresh(); // the options again, and each line's state now
+    bool pick(uint32_t at); // selects the line at this ROM offset; false when it can't change
 
   protected:
     void showEvent(QShowEvent *event) override;

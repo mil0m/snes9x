@@ -1,4 +1,5 @@
 #include "CorruptionSession.hpp"
+#include "corrupt/instruction_help.h"
 #include <span>
 #include "corrupt/change_risk.h"
 #include "corrupt/function_repeat.h"
@@ -661,6 +662,9 @@ void CorruptionSession::loadCodeMap(bool same_game)
 {
     rom_blame.attach(nullptr, 0); // the map it reads is about to be replaced
     tracer.stop();
+    strays.clear();
+    if (!same_game)
+        write_watch.reset();
     bool unkept = same_game && code_map_root.empty(); // a library was picked mid-game: it gets all of this
     auto learned_map = unkept ? code_map.mine() : CodeMap{};
     auto learned_jumps = unkept ? jump_log.mine() : JumpLog{};
@@ -732,6 +736,7 @@ void CorruptionSession::loadCodeMap(bool same_game)
         tracer.note_scripts(&script_log.mine(), rom.clean());
         tracer.note_states(&state_log.mine(), rom.clean());
         tracer.learn_states(!ram_touched);
+        tracer.watch_writes(write_watch.get());
         rom_blame.attach(code_map.mine().data(), code_map.mine().size());
         if (watching_derails)
             tracer.watch_derails(&derails); // a new tracer: watch again
@@ -895,6 +900,8 @@ void CorruptionSession::gameClosing()
         saveCallLog();
     rom_blame.attach(nullptr, 0);
     tracer.stop(); // before the reset watch goes
+    write_watch.reset();
+    strays.clear();
     watching_derails = false;
     instant.drop();
     rom.game_closed();
@@ -2839,8 +2846,14 @@ std::vector<FunctionRow> CorruptionSession::functions()
     std::vector<FunctionRow> rows;
     if (!game_loaded)
         return rows;
-    size_t size = memory.size(Target::ROM);
     for (auto &f : call_log.functions())
+        rows.push_back(rowOf(f));
+    return rows;
+}
+
+FunctionRow CorruptionSession::rowOf(const Function &f)
+{
+    size_t size = memory.size(Target::ROM);
     {
         FunctionRow r;
         r.f = f;
@@ -2873,16 +2886,154 @@ std::vector<FunctionRow> CorruptionSession::functions()
         r.label = names.label(f.entry);
         if (auto n = names.mine.find(f.entry); n != names.mine.end())
             r.my_name = n->second;
-        if (auto b = bodies.find(f.entry); b != bodies.end())
+        if (auto *b = bodyOf(f.entry))
         {
-            r.body_bytes = b->second.bytes;
-            r.open_ended = b->second.open_ended;
-            r.runs = b->second.runs();
+            r.body_bytes = b->bytes;
+            r.open_ended = b->open_ended;
+            r.runs = b->runs();
         }
         r.guarded = engine.guarded_mask().is_hot(Target::ROM, f.entry);
-        rows.push_back(std::move(r));
+        return r;
     }
-    return rows;
+}
+
+namespace
+{
+// The main program, an interrupt, or a function the app hasn't seen called yet.
+constexpr const char *kOutside = "no known function";
+}
+
+const FunctionBody *CorruptionSession::bodyOf(uint32_t entry) const
+{
+    for (auto *all : { &bodies, &strays })
+        if (auto it = all->find(entry); it != all->end())
+            return &it->second;
+    return nullptr;
+}
+
+const FunctionBody *CorruptionSession::bodyAround(uint32_t at, const std::vector<uint8_t> &flags)
+{
+    const FunctionBody *best = nullptr;
+    for (auto *all : { &bodies, &strays })
+    {
+        for (auto &[entry, body] : *all)
+            if (body.contains(at) && (!best || body.bytes < best->bytes))
+                best = &body;
+        if (best)
+            return best;
+    }
+    if (at >= rom.clean().size())
+        return nullptr;
+    for (uint32_t from : { run_start(rom.clean(), flags, at, rom_where), at })
+        if (auto body = function_body(rom.clean(), flags, from, rom_where); body.contains(at))
+            return &(strays[from] = std::move(body));
+    return nullptr;
+}
+
+std::optional<FunctionRow> CorruptionSession::functionAt(uint32_t at)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return std::nullopt;
+    auto *body = bodyAround(at, code_map.combined().flags());
+    if (!body)
+        return std::nullopt;
+    for (auto &f : call_log.functions())
+        if (f.entry == body->entry)
+            return rowOf(f);
+    Function none;
+    none.entry = body->entry;
+    auto r = rowOf(none);
+    if (r.label.empty())
+        r.label = kOutside;
+    return r;
+}
+
+std::string CorruptionSession::watchWrites(uint32_t first, uint32_t last)
+{
+    FrameGate::Outside between(gate); // the game's thread writes into it all through a frame
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game is loaded";
+    if (!tracer.tracing())
+        return "the app isn't following the game's code";
+    if (last >= memory.size(Target::WRAM))
+        return "that place isn't in work RAM";
+    tracer.watch_writes(nullptr);
+    write_watch = std::make_unique<WriteWatch>(first, last);
+    tracer.watch_writes(write_watch.get());
+    return {};
+}
+
+void CorruptionSession::stopWatchingWrites()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    tracer.watch_writes(nullptr);
+    write_watch.reset();
+}
+
+WritesState CorruptionSession::writes()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    WritesState s;
+    if (!game_loaded || !write_watch)
+        return s;
+    s.watching = true;
+    s.first = write_watch->first(), s.last = write_watch->last();
+    s.value = memory.read(Target::WRAM, s.first) | (s.last > s.first ? memory.read(Target::WRAM, s.last) << 8 : 0);
+    s.frames = write_watch->frames_watched();
+    auto found = write_watch->writers();
+    if (found.empty())
+        return s;
+    auto flags = code_map.combined().flags();
+    std::map<uint32_t, WriterRow::Line> lines; // most lines are in several stories
+    auto line = [&](uint32_t at) -> const WriterRow::Line & {
+        auto [it, fresh] = lines.try_emplace(at);
+        if (!fresh)
+            return it->second;
+        auto &l = it->second;
+        l.at = at;
+        l.address = rom_where.cpu_address(at);
+        if (auto in = instruction_at(rom.clean(), flags, at, rom_where))
+        {
+            l.text = in->text;
+            l.means = explain_instruction(in->opcode, in->text);
+        }
+        if (auto *body = bodyAround(at, flags))
+        {
+            l.can_change = true;
+            bool stray = !bodies.count(body->entry);
+            l.in = stray ? "" : names.label(body->entry);
+            if (l.in.empty())
+            {
+                char text[24];
+                uint32_t a = rom_where.cpu_address(body->entry).value_or(body->entry);
+                snprintf(text, sizeof text, "$%02X:%04X", a >> 16, a & 0xFFFF);
+                l.in = stray ? kOutside : text;
+            }
+        }
+        return l;
+    };
+    for (auto &w : found)
+    {
+        WriterRow r;
+        r.w = w;
+        if (w.in_rom)
+            r.line = line(w.at);
+        else
+        {
+            r.line.at = w.at;
+            r.line.address = w.at;
+            r.line.text = "code in RAM";
+            r.line.means = "The game runs this from RAM, where it was copied: Change It can't reach it";
+        }
+        for (uint32_t b : w.before)
+            r.before.push_back(line(b));
+        s.writers.push_back(std::move(r));
+    }
+    return s;
 }
 
 bool CorruptionSession::corruptionOn()
@@ -3396,23 +3547,23 @@ std::string CorruptionSession::skipFunction(uint32_t entry, int percent)
 std::vector<ChangeOption> CorruptionSession::changeOptions(uint32_t entry)
 {
     std::lock_guard lock(mutex);
-    auto it = bodies.find(entry);
-    if (!game_loaded || it == bodies.end())
+    auto *body = bodyOf(entry);
+    if (!game_loaded || !body)
         return {};
     auto flags = code_map.combined().flags();
-    return change_options(it->second, rom.clean(), flags, rom_where);
+    return change_options(*body, rom.clean(), flags, rom_where);
 }
 
 std::vector<FeedReading> CorruptionSession::changeFeeds(uint32_t entry)
 {
     std::lock_guard lock(mutex);
-    auto it = bodies.find(entry);
-    if (!game_loaded || it == bodies.end())
+    auto *body = bodyOf(entry);
+    if (!game_loaded || !body)
         return {};
     auto flags = code_map.combined().flags();
     std::vector<FeedReading> out;
-    for (auto &o : change_options(it->second, rom.clean(), flags, rom_where))
-        out.push_back(feed_of(o, it->second, rom.clean(), flags, rom_where));
+    for (auto &o : change_options(*body, rom.clean(), flags, rom_where))
+        out.push_back(feed_of(o, *body, rom.clean(), flags, rom_where));
     return out;
 }
 

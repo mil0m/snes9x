@@ -1107,6 +1107,16 @@ does). Skipping only those is the kindest and the most visible way to corrupt a 
 is here: Skipped beats does it. They're the ones of that place; press *What Do They Do?* again
 somewhere else to add more.
 
+## From a value to the code that sets it
+
+You found where the game keeps your lives (**Find**). Press **Who Sets It?** and play on. When a life goes, the
+line of code that took it is in the list, with what it did (*3 became 2*). Below it are the lines that ran
+just before, each explained in words. Pick one and press **Change It**: leave the write out and lives are
+never lost, or change the number a line or two up and you lose three at a time. **Start Over** forgets the
+lines seen so far, so only what writes the value from then on shows up.
+
+In Pocky & Rocky it led from the clock to two numbers, and now the time runs upwards.
+
 ## Changing how a function works
 
 Turning gravity off is one thing; changing it is more fun. Select a function and **Change

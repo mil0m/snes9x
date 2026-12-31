@@ -44,6 +44,10 @@ struct FunctionBody
 FunctionBody function_body(std::span<const uint8_t> rom, std::span<const uint8_t> flags, uint32_t entry,
                            const RomAddresses &where, size_t max_bytes = FunctionBody::kMaxBytes);
 
+// Code nobody calls (the main program, an interrupt): where the straight run of instructions that reaches
+// `at` begins, at most 256 of them back. `at` itself when nothing runs into it.
+uint32_t run_start(std::span<const uint8_t> rom, std::span<const uint8_t> flags, uint32_t at, const RomAddresses &where);
+
 // Bodies for a game's functions, by entry.
 using FunctionBodies = std::unordered_map<uint32_t, FunctionBody>;
 FunctionBodies function_bodies(std::span<const uint8_t> rom, std::span<const uint8_t> flags,

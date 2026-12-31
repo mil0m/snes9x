@@ -181,6 +181,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/SurvivorsPanel.cpp
     src/FunctionsPage.cpp
     src/FunctionEditor.cpp
+    src/WritersWindow.cpp
     src/ButtonsBar.cpp
     src/Cockpit.cpp
     src/StrengthMapDialog.cpp

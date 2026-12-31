@@ -207,6 +207,10 @@ struct SessionFunctions : FunctionSource
     void stopTrying() override { s.stopTrying(); }
     std::string surprise() override { return s.surprise(); }
     SurpriseState surprised() override { return s.surprised(); }
+    std::string watchWrites(uint32_t first, uint32_t last) override { return s.watchWrites(first, last); }
+    void stopWatchingWrites() override { s.stopWatchingWrites(); }
+    WritesState writes() override { return s.writes(); }
+    std::optional<FunctionRow> functionAt(uint32_t at) override { return s.functionAt(at); }
 };
 
 // The tour's trigger: wram 0x00100 below `value`.
@@ -934,9 +938,39 @@ void CorruptionDock::tour(const QString &dir)
         workshop->refresh();
     });
     steps->push_back([=, this] {
-        find_click("find_same");
+        find_click("find_changed"); // places that go on changing
         workshop->refresh();
         shot(workshop, "17e-workshop-find");
+        // Who sets it (#112)? Of the first place left: nothing yet, then what the next half second shows.
+        if (auto table = workshop->findPage()->findChild<QTableWidget *>("find_places"); table && table->rowCount())
+            for (int r = table->rowCount() - 1; r >= 0; r--)
+                if (r == 0 || table->item(r, 1)->text() != table->item(r, 2)->text())
+                    {
+                    if (r || table->selectedItems().isEmpty())
+                        table->selectRow(r); // the first that moves
+                }
+        find_click("find_who");
+    });
+    steps->push_back([=, this] {
+        if (auto window = workshop->findChild<QDialog *>("writers_window"))
+        {
+            shot(window, "17h3-who-sets-it");
+            auto found = CorruptionSession::get().writes();
+            for (auto &w : found.writers)
+                log(QString("who sets it: %1 in %2, %3 times, %4 lines before").arg(qs(w.line.text), qs(w.line.in)).arg(w.w.times).arg(w.before.size()));
+            if (auto change = window->findChild<QPushButton *>("change"); change && change->isEnabled())
+            {
+                change->click();
+                if (auto editor = window->findChild<QDialog *>("function_editor"))
+                {
+                    shot(editor, "17h4-who-sets-it-change");
+                    editor->close();
+                }
+            }
+            window->close();
+        }
+        else
+            log("who sets it: no window");
         CorruptionSession::get().findStop();
         // One bit (#90): the same search for a flag.
         if (auto size = workshop->findPage()->findChild<QComboBox *>("find_size"))

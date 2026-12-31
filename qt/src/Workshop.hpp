@@ -1,4 +1,6 @@
 #pragma once
+#include <QDialog>
+#include <QPointer>
 #include <QWidget>
 
 #include <functional>
@@ -97,6 +99,7 @@ class Workshop : public QWidget
     MomentsPage *moments;
     ExploredPage *explored;
     FindPage *find;
+    QPointer<QDialog> writers_window; // who sets a value (#112)
     CastPage *cast;
     SoundPage *sound;
     TriggersPage *triggers;

@@ -119,6 +119,8 @@ tools/privacy_check.sh [--staged]            # nothing private in tracked files
   first, and one struct has two sizes. `tools/engine_boundary_check.sh` fails it.
 - `pint` in the core is signed: use `uintptr_t` for pointer arithmetic on ROM offsets.
 - `QHttpServer::bind()` owns the `QTcpServer` it's given; don't delete it yourself.
+- `S9xWramWritten` (what the game wrote) is on for two users, state variables and *Who Sets It?*: set it through
+  `mark_writes()` in `core_access.cpp`, never by hand.
 - After a landing (#51's watch) the tracer teaches the map nothing for the rest of that
   frame; since #57 it still sets *Touched* on changed bytes that run, so `RomBlame` sees
   them. Changed bytes *read as data* after a landing are still unseen (the core's marks are off).

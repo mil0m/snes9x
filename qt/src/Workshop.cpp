@@ -3,6 +3,7 @@
 #include <QHideEvent>
 #include "ExploreRunner.hpp"
 #include "FindPage.hpp"
+#include "WritersWindow.hpp"
 #include "RecipeActions.hpp"
 #include "ScriptPage.hpp"
 #include "SoundPage.hpp"
@@ -243,6 +244,13 @@ Workshop::Workshop(CorruptionControl &control, RecipeActions &actions, FunctionS
     find->onShowInMemory = [this](uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);
         memory->showRange(corrupt::Target::WRAM, first, last);
+    };
+    find->onWhoSets = [this, &function_source](uint32_t first, uint32_t last) {
+        delete writers_window.data(); // one place at a time
+        auto window = new WritersWindow(function_source, first, last, this);
+        writers_window = window;
+        window->setAttribute(Qt::WA_DeleteOnClose);
+        window->show();
     };
     triggers->onShowInMemory = [this](corrupt::Target target, uint32_t first, uint32_t last) {
         showPage(WorkshopPage::Memory);

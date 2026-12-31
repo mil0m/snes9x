@@ -5,6 +5,7 @@
 #include "corrupt/function_change.h"
 #include "corrupt/patches.h"
 #include "corrupt/try_change.h"
+#include "corrupt/write_watch.h"
 #include "TriggerChoices.hpp"
 
 #include <cstdint>
@@ -73,6 +74,31 @@ struct SurpriseState
     std::vector<std::string> what; // "$80:99EE LDA #$04 became LDA #$0E"
 };
 
+// Who sets a value (#112): one line of the game's code that writes the watched place.
+struct WriterRow
+{
+    struct Line
+    {
+        uint32_t at = 0;                 // in the ROM (or a CPU address, when it isn't in it)
+        std::optional<uint32_t> address; // for showing
+        std::string text;                // "STA $0DBE"
+        std::string means;               // the same in words
+        std::string in;                  // the function it's in
+        bool can_change = false;         // functionAt knows it
+    };
+    corrupt::Writer w;
+    Line line;
+    std::vector<Line> before; // run just before it last changed the value, newest first
+};
+struct WritesState
+{
+    bool watching = false;
+    uint32_t first = 0, last = 0;
+    uint32_t value = 0;  // now
+    uint64_t frames = 0; // watched so far
+    std::vector<WriterRow> writers;
+};
+
 // What the Functions window needs from the running game.
 struct FunctionSource
 {
@@ -131,5 +157,11 @@ struct FunctionSource
     // them: in the recipe and in the game, in place of the last ones (#109). Error or empty.
     virtual std::string surprise() { return "there's no game here to surprise you with"; }
     virtual SurpriseState surprised() { return {}; }
+    // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.
+    virtual std::string watchWrites(uint32_t /*first*/, uint32_t /*last*/) { return "it can't be watched here"; }
+    virtual void stopWatchingWrites() {}
+    virtual WritesState writes() { return {}; }
+    // The function a line is in, or the stretch of code around it when nobody calls it (the main program).
+    virtual std::optional<FunctionRow> functionAt(uint32_t /*at*/) { return std::nullopt; }
     virtual ~FunctionSource() = default;
 };

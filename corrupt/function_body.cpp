@@ -164,6 +164,21 @@ FunctionBody function_body(std::span<const uint8_t> rom, std::span<const uint8_t
     return body;
 }
 
+uint32_t run_start(std::span<const uint8_t> rom, std::span<const uint8_t> flags, uint32_t at, const RomAddresses &where)
+{
+    for (int i = 0; i < 256 && at > 0; i++)
+    {
+        auto before = instruction_at(rom, flags, at - 1, where);
+        if (!before || before->start + uint32_t(before->length) != at)
+            break;
+        std::string_view m = op_info(before->opcode).mnemonic;
+        if (m == "RTS" || m == "RTL" || m == "RTI" || m == "JMP" || m == "JML" || m == "BRA" || m == "BRL" || m == "STP")
+            break;
+        at = before->start;
+    }
+    return at;
+}
+
 FunctionBodies function_bodies(std::span<const uint8_t> rom, std::span<const uint8_t> flags,
                                const std::vector<Function> &functions, const RomAddresses &where)
 {

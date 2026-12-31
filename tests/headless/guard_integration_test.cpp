@@ -544,6 +544,7 @@ TEST_CASE("the memory watch sees the game's frame counter and the recipe's write
 void S9xSetCPU(uint8, uint16); // the $42xx/$43xx registers; cpuexec.h pulls in the whole CPU core
 void S9xSetPPU(uint8, uint16); // the $21xx registers
 extern uint32 *S9xWramReads, *S9xWramWrites;
+extern uint8 *S9xWramWritten;
 
 TEST_CASE("the core counts the game's WRAM reads and writes while asked to")
 {
@@ -2310,6 +2311,42 @@ TEST_SUITE("function changes")
         c.apply(*store, ChangeKind::Store, store_bytes(*store, store_partners(store->opcode).front())); // a zero
         c.h.run(2);
         CHECK(c.ram(bd::kCounter) == 0);
+    }
+
+    TEST_CASE("who sets the counter: its store, with the ADC just before it; frames nobody sees aren't noted (#112)")
+    {
+        Changing c;
+        auto store = std::find_if(c.options.begin(), c.options.end(), [](auto &o) { return o.kind == ChangeKind::Store; });
+        REQUIRE(store != c.options.end());
+        WriteWatch watch(bd::kCounter, bd::kCounter);
+        c.tracer.watch_writes(&watch);
+        auto before = c.ram(bd::kCounter);
+        c.h.run(10);
+        CHECK(c.ram(bd::kCounter) == uint8_t(before + 10)); // watching changes nothing
+        auto all = watch.writers();
+        REQUIRE(all.size() == 1);
+        CHECK(all[0].at == store->at);
+        CHECK(all[0].in_rom);
+        CHECK(all[0].times == 10);
+        CHECK(all[0].changes == 10);
+        CHECK(uint8_t(all[0].was + 1) == all[0].now);
+        REQUIRE_FALSE(all[0].before.empty());
+        CHECK(all[0].before[0] == bd::kAdc);
+        // A test ahead plays frames nobody sees.
+        auto state = headless::save_state();
+        c.h.access.begin_unseen();
+        for (int i = 0; i < 5; i++)
+            c.h.access.run_unseen_frame();
+        headless::load_state(state);
+        c.h.access.end_unseen();
+        CHECK(watch.writers()[0].times == 10);
+        c.tracer.watch_writes(nullptr);
+        c.h.run(3);
+        CHECK(watch.writers()[0].times == 10);
+        // An instruction that isn't the first of the function's still finds where its run begins.
+        CHECK(run_start(c.h.rom.clean(), c.map.flags(), store->at, c.where) <= bd::kAdc);
+        c.tracer.stop();
+        CHECK(S9xWramWritten == nullptr);
     }
 
     TEST_CASE("its number changed, the counter goes up by 3 a frame; as SBC it goes down")

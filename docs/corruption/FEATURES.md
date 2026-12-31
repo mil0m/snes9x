@@ -470,6 +470,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Tests: `tests/corrupt/timed_switch_test.cpp`; `guard_integration_test.cpp` ("a switch on a timer").
 - Docs: `function-changes-plan`; GUIDE; QA 36.
 
+**Who sets it? (#112)** - watch a place in work RAM and see the lines of code that write it, with what ran just before; any of them opens in Change It.
+- Code: `corrupt/write_watch.{h,cpp}`; `run_watched` in `core_access.cpp` (`RomTracer::watch_writes`); `run_start` in `function_body`; session `watchWrites`, `writes`, `functionAt`, `strays` (code in no known function). App: `qt/src/WritersWindow.{hpp,cpp}`, opened by *Who Sets It?* on the Find page; `FunctionEditor::pick`.
+- Tests: `tests/corrupt/write_watch_test.cpp`; `guard_integration_test.cpp` ("who sets the counter"); `tests/qt/writers_window_test.cpp`; the tour's `17h3` and `17h4`.
+- Measure: `corrupt-smoke ... --writers [places]` (`CORRUPT_WRITERS_LIST=1` lists them, `=7E0F12` tells that byte's story).
+- Docs: `2026-12-31-spree-plan`; GUIDE "From a value to the code that sets it"; QA 119.
+- Gotchas: one watch at a time, only while the code map records, and only while the window is open (it looks at every instruction).
+
 **A write to memory, changed (#111)** - a line that stores (or counts in memory) left out, or storing a zero or another register.
 - Code: `ChangeKind::Store`, `writes_memory`, `no_write_bytes`, `store_partners`, `store_bytes`, `ChangeOption::operand` (`corrupt/function_change.{h,cpp}`); `Feed::Write` in `change_risk`; tried by `line_tries`, so also by Surprise Me. App: *Instead* (`write`) in `FunctionEditor`.
 - Tests: `tests/corrupt/{function_change,line_tries}_test.cpp`; `guard_integration_test.cpp` ("its write left out"); `function_editor_test.cpp`.

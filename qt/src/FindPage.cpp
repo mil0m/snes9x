@@ -301,6 +301,10 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                               "music sinks with your energy, another character steps when you step. Opens the rule "
                               "with the picture's lean; pick anything else under Where."),
                            "find_follow", this);
+    who_button = button("search", tr("Who Sets It?"),
+                        tr("Watch the selected place while you play and see which lines of the game's code write it. Each can be "
+                           "changed: a life that isn't lost, a jump twice as high."),
+                        "find_who", this);
     trigger_button = button("bolt", tr("Make a Trigger…"),
                             tr("Keep a condition on the selected place as a memory trigger of this game (Airborne: "
                                "this bit is on). A rule's When can then wait for it with Only while, so the rule "
@@ -319,6 +323,7 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     place_row->addStretch(1);
     place_row->addWidget(name_button);
     place_row->addWidget(follow_button);
+    place_row->addWidget(who_button);
     place_row->addWidget(trigger_button);
     place_row->addWidget(memory_button);
     layout->addLayout(place_row);
@@ -354,6 +359,10 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
             say(this->control.findSteered(axis, width()));
             refresh(this->control.status());
         });
+    connect(who_button, &QPushButton::clicked, this, [this] {
+        if (auto hit = selected(); hit && onWhoSets)
+            onWhoSets(hit->offset, hit->offset + (this->control.findState(0).width == 2 ? 1 : 0));
+    });
     connect(follow_button, &QPushButton::clicked, this, [this] {
         auto hit = selected();
         if (!hit || !makeRule)
@@ -576,7 +585,7 @@ void FindPage::show(const FindState &state, bool loaded)
     number_spin->setEnabled(is_button->isEnabled());
     undo_button->setEnabled(loaded && state.answers > 0);
     bool picked = selected().has_value();
-    for (QWidget *w : std::initializer_list<QWidget *>{ set_spin, set_button, name_button, trigger_button, memory_button })
+    for (QWidget *w : std::initializer_list<QWidget *>{ set_spin, set_button, name_button, who_button, trigger_button, memory_button })
         w->setEnabled(loaded && picked);
     bool flags = wide == ValueSearch::kBit;
     follow_button->setEnabled(loaded && picked && !flags);

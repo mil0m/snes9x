@@ -32,6 +32,7 @@ class FindPage : public QWidget
     void refresh(const PanelStatus &status);
 
     std::function<void(uint32_t first, uint32_t last)> onShowInMemory; // the Memory page, that place selected
+    std::function<void(uint32_t first, uint32_t last)> onWhoSets; // Who Sets It?: the window that watches the place (#112)
     std::function<void(const corrupt::Rule &)> makeRule; // Follow It…: opens the rule editor on it (#102)
     // The name for a place, or nothing when cancelled (a dialog; tests answer it).
     std::function<std::optional<QString>(const QString &title, const QString &label)> askName;
@@ -67,7 +68,7 @@ class FindPage : public QWidget
     ui::StatusLine *count_line;
     QTableWidget *table;
     QSpinBox *set_spin;
-    QPushButton *follow_button;
+    QPushButton *follow_button, *who_button;
     QPushButton *set_button, *name_button, *trigger_button, *memory_button;
     int worded = -1; // 1: the buttons read as for a flag; 0: as for a number
     ui::StatusLine *message;

@@ -83,6 +83,8 @@ uint32_t state_frame = 1;
 constexpr uint32_t kStateInPlay = 120;
 std::vector<uint8_t> written; // what of work RAM the game wrote since the frame began; while states are noted
 std::span<const uint8_t> clean_rom; // what script bytes and table entries hold, for the script log
+WriteWatch *writers = nullptr;  // fed every instruction, and which of them wrote its place, if anyone asks (#112)
+bool nobody_sees = false;       // frames played unseen: not the game the player asks about
 DerailWatch *derails = nullptr; // fed every instruction, for the instant revert, if anyone listens
 // After a landing (#57): mark nothing at all, as before, instead of the changed bytes run.
 bool blind_after_landing = false;
@@ -345,6 +347,34 @@ void trace_slow(uint8 op)
     }
 }
 
+// The core marks what the game writes while states are noted or a place is watched.
+void mark_writes()
+{
+    bool on = states || writers;
+    if (on != !written.empty())
+        written.assign(on ? sizeof(Memory.RAM) : 0, 0);
+    S9xWramWritten = on ? written.data() : nullptr;
+}
+
+// The instruction itself, with an eye on the watched place: the core's mark of a write tells it, also
+// when what was written is what was there. DMA started by the instruction is its doing too.
+void run_watched(void (*op)())
+{
+    uint32 pc = (uint32(Registers.PB) << 16) | uint16(Registers.PCw - 1);
+    uint32_t o = rom_offset_of(pc);
+    if (o != kNoEntry)
+        writers->ran(o);
+    uint32_t first = writers->first(), last = writers->last();
+    auto value = [&] { return uint32_t(Memory.RAM[first]) | (last > first ? uint32_t(Memory.RAM[last]) << 8 : 0); };
+    uint8 kept[2] = { std::exchange(S9xWramWritten[first], uint8(0)), last > first ? std::exchange(S9xWramWritten[last], uint8(0)) : uint8(0) };
+    uint32_t was = value();
+    op();
+    if (S9xWramWritten[first] || S9xWramWritten[last])
+        writers->wrote(o != kNoEntry ? o : pc, o != kNoEntry, was, value());
+    S9xWramWritten[first] |= kept[0];
+    S9xWramWritten[last] |= last > first ? kept[1] : kept[0];
+}
+
 template <int T, int Op>
 void traced()
 {
@@ -428,7 +458,10 @@ void traced()
             S9xRomFetchFrom = S9xRomFetchTo = 0;
         }
     }
-    original[T][Op]();
+    if (writers && !nobody_sees)
+        run_watched(original[T][Op]);
+    else
+        original[T][Op]();
 }
 
 template <int T, size_t... Ops>
@@ -595,7 +628,7 @@ void SnesCoreAccess::begin_unseen()
     S9xWramReads = S9xWramWrites = nullptr;
     S9xSetSoundUnheard(TRUE);
     notes_go_unseen();
-    unseen_now = true;
+    unseen_now = rom_trace::nobody_sees = true;
 }
 
 void SnesCoreAccess::run_unseen_frame(bool draw)
@@ -702,7 +735,7 @@ void SnesCoreAccess::end_unseen()
     S9xWramReads = before_unseen.reads;
     S9xWramWrites = before_unseen.writes;
     S9xSetSoundUnheard(FALSE);
-    unseen_now = false;
+    unseen_now = rom_trace::nobody_sees = false;
 }
 
 std::vector<AddressRange> SnesCoreAccess::locked_rom()
@@ -1010,6 +1043,8 @@ void SnesCoreAccess::note_frame_start()
         std::fill(rom_trace::written.begin(), rom_trace::written.end(), uint8_t(0));
     if (!unseen_now)
         rom_trace::state_frame++;
+    if (!unseen_now && rom_trace::writers)
+        rom_trace::writers->frame();
     drawing = IPPU.RenderThisFrame;
 }
 
@@ -1067,6 +1102,7 @@ void RomTracer::stop()
     rom_trace::scripts = nullptr;
     rom_trace::states = nullptr;
     rom_trace::tables_read = nullptr;
+    rom_trace::writers = nullptr;
     S9xWramWritten = nullptr;
     rom_trace::written.clear();
     rom_trace::state_read_at.clear();
@@ -1096,12 +1132,19 @@ void RomTracer::note_states(StateLog *log, std::span<const uint8_t> clean)
     rom_trace::states = log;
     if (log || !rom_trace::scripts)
         rom_trace::clean_rom = log ? clean : std::span<const uint8_t>();
-    rom_trace::written.assign(log ? sizeof(Memory.RAM) : 0, 0);
-    S9xWramWritten = log ? rom_trace::written.data() : nullptr;
+    rom_trace::mark_writes();
     rom_trace::state_read_at.assign(log ? sizeof(Memory.RAM) : 0, 0);
     rom_trace::state_frame = 1;
     rom_trace::learning_states = true;
     paused_states = nullptr;
+}
+
+void RomTracer::watch_writes(WriteWatch *watch)
+{
+    if (!mine)
+        return;
+    rom_trace::writers = watch && watch->last() < sizeof(Memory.RAM) ? watch : nullptr;
+    rom_trace::mark_writes();
 }
 
 void RomTracer::note_tables(TableLog *log)

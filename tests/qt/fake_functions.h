@@ -193,6 +193,24 @@ struct FakeFunctions : FunctionSource
         return os;
     }
     bool stores = false; // a line that writes to memory too (#111)
+    // Who sets a value (#112).
+    WritesState writing;
+    std::string cant_watch;
+    int watches = 0;
+    std::string watchWrites(uint32_t first, uint32_t last) override
+    {
+        if (!cant_watch.empty())
+            return cant_watch;
+        watches++;
+        writing.watching = true, writing.first = first, writing.last = last;
+        return {};
+    }
+    void stopWatchingWrites() override { writing = {}; }
+    WritesState writes() override { return writing; }
+    std::optional<FunctionRow> functionAt(uint32_t at) override
+    {
+        return at >= 0x19EE && at <= 0x19FB ? std::optional(rows[0]) : std::nullopt;
+    }
     std::vector<ChangeOption> changeOptions(uint32_t entry) override
     {
         return entry == 0x0019EE ? busy_options() : std::vector<ChangeOption>{};

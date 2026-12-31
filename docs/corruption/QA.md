@@ -1788,3 +1788,16 @@ A game with a memory trigger (or make one: **Find**, *A flag*, search for someth
    - [ ] The line says it's kept, and *Write zero* is chosen.
 3. A line with INC or DEC and a place in memory.
    - [ ] It offers the other way and *Not at all*. INX and INY only the other way.
+
+## 119. Who sets it? (#112)
+A game with lives, energy or a clock. **Find** it, pick it, **Who Sets It?**
+1. Play on without touching the value, then make it change.
+   - [ ] Nothing, or only what writes it all the time; then the line that changed it, with what it did.
+2. Pick that line and look at the list below.
+   - [ ] It reads downwards and ends in that line.
+3. Pick a line with a number, **Change It**, another number, Corrupt, **Apply**.
+   - [ ] The value changes by that instead. **Put Back** ends it.
+4. Pick the write itself, **Change It**, *Not at all*.
+   - [ ] The value stands still.
+5. Leave the window open and load another game.
+   - [ ] It says it no longer watches.

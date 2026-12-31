@@ -1,0 +1,82 @@
+{
+ "date": "2026-12-31",
+ "title": "New Year's Eve, 31 December",
+ "lead": "More ways to change a game's own code, and more control over when. On the branch spree-2026-12-31, which has yesterday's branch and Erik's latest from master in it. A card for each piece: open it for the clip, how it was tested, and a question for you. Nothing is on master until you say so.",
+ "log": [
+  [
+   "12:15",
+   "Erik's work up to UX-42 merged into yesterday's branch, and all tests run on the two together."
+  ],
+  [
+   "12:15",
+   "Three cards up. Next: from a value in memory to the code that sets it."
+  ]
+ ],
+ "entries": [
+  {
+   "id": "follow-a-trigger",
+   "kind": "rom",
+   "state": "works",
+   "title": "Code that changes while something is true",
+   "say": "A changed line, or a function turned off, can follow a memory trigger: another gravity only in the air, no enemies' faces while you walk left.",
+   "videos": [
+    [
+     "follow-pocky.mp4",
+     "Pocky & Rocky, clean on the left. One number is changed while Rocky walks left: the enemies become shadows, and come back when he stops."
+    ]
+   ],
+   "shots": [
+    [
+     "follow-window.png",
+     "Follows, on the Functions page. Change It has the same list."
+    ]
+   ],
+   "still": 1.5,
+   "body": "## What it does\n\nRules could already wait for something in the game's memory (*Only while*). Now the two exact tools can too: the kill switch on the **Functions** page and a line in **Change It**. Choose a trigger under **Follows**, either *while* or *while not*.\n\nThe change turns with the trigger. If you click it in between, your click stands until the trigger turns again. If the crash guard put the change back, it stays out until then as well.\n\n## How it was tested\n\nIn the clip, 43 of 480 frames differ from the clean run, all while Rocky walks left. Every frame after that is the clean run's to the pixel.\n\n## What it can't do\n\nIt puts the code back, not what the code did. In Goof Troop two changes that spoil the tiles while they are copied leave the scene spoiled after you stop.",
+   "ask": "Merge it?",
+   "at": "12:15"
+  },
+  {
+   "id": "change-a-write",
+   "kind": "rom",
+   "state": "works",
+   "title": "Leave out what the game writes down",
+   "say": "The lines that write to memory can be changed too: not written at all, a zero, or whatever another register holds. Twice as many things to change in every function.",
+   "videos": [
+    [
+     "write-pocky-camera.mp4",
+     "Pocky & Rocky, clean on the left. One line writes another register: the camera goes up the road without you."
+    ],
+    [
+     "write-pocky-rush.mp4",
+     "Pocky & Rocky. One line writes zero: the level rushes by, and the enemies come at once."
+    ],
+    [
+     "write-ff6.mp4",
+     "Final Fantasy 6. One line of the tile copying writes another register."
+    ]
+   ],
+   "shots": [
+    [
+     "write-window.png",
+     "Change It, after What Does Each Line Do? The choice that did the most is filled in."
+    ]
+   ],
+   "still": 3,
+   "body": "## What it does\n\nA large part of a function is lines that write to memory: they say what moves, counts and is remembered. **Change It** had nothing for them. Now each one has **Instead**: *Not at all*, *Write zero*, or *Write register X instead*. *What Does Each Line Do?* and *Surprise Me* try them too.\n\n## How it was tested\n\nOn six games there are 3284 things to try, up from 1571. What the tries did in the next 2.5 seconds:\n\n| Change | Tries | Shows or sounds, and the game goes on | Picture stops | Crashes |\n|---|---|---|---|---|\n| Not written | 303 | 38% | 3% | 1.0% |\n| Zero | 236 | 48% | 4% | 1.3% |\n| Another register | 542 | 45% | 4% | 1.8% |\n| A number, less or more | 379 | 38% | 6% | 0.5% |\n| A decision | 155 | 51% | 11% | 0.6% |\n| A sum | 312 | 60% | 6% | 0.6% |\n\nOver 30 seconds on three games, 44 of 703 stopped the game (6%), so the Risk column says Low.\n\n## What it didn't do\n\nSurprise Me didn't get more visible with them: 66 of 96 surprises were clearly different, the same as before. 95 of 96 kept the game moving, against 93.",
+   "ask": "Merge it?",
+   "at": "12:15"
+  },
+  {
+   "id": "lid-closed",
+   "kind": "keep",
+   "state": "works",
+   "title": "Full speed with the lid closed",
+   "say": "With the Mac's lid closed the game ran at about 14 frames a second. That also made Surprise Me slow: it takes about 3 seconds, not 18 to 67.",
+   "shots": [],
+   "body": "## What was wrong\n\nI looked for why Surprise Me took so long when the work itself is a few seconds. macOS stretches ordinary sleeps when the lid is closed: 16 ms became about 120 ms. The app sleeps between frames, so everything in it ran slowly. It would have been the same for anyone playing over the remote page with your lid down.\n\n## What it does now\n\nA small thread with a real-time deadline wakes the app on time. Asked for 14.0 ms, it slept 14.0 ms, lid closed. It does nothing else.\n\nTwo more things got quicker on the way. Trying lines skips those the game doesn't run in that time: the same answers on six games, with 5 to 35% fewer frames. The tour that photographs every window takes 45 seconds instead of 5 minutes.\n\n## What I haven't tested\n\nA real session over the remote page with the lid closed. It's in the test list (QA 117).",
+   "ask": "Merge it?",
+   "at": "12:15"
+  }
+ ]
+}

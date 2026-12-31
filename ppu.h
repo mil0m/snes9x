@@ -588,11 +588,14 @@ static inline void REGISTER_2122 (uint8 Byte)
 }
 
 extern uint32	*S9xWramWrites; // corruption tooling, see getset.h
+extern uint8	*S9xWramWritten;
 
 static inline void REGISTER_2180 (uint8 Byte)
 {
 	if (S9xWramWrites)
 		S9xWramWrites[PPU.WRAM & 0x1ffff]++;
+	if (S9xWramWritten)
+		S9xWramWritten[PPU.WRAM & 0x1ffff] = 1;
 	Memory.RAM[PPU.WRAM++] = Byte;
 	PPU.WRAM &= 0x1ffff;
 }

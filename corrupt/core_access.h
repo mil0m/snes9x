@@ -2,6 +2,7 @@
 #include "calls.h"
 #include "code_map.h"
 #include "crash_guard.h"
+#include "write_watch.h"
 #include "derail.h"
 #include "jump_tables.h"
 #include "memory_map.h"
@@ -170,6 +171,8 @@ class RomTracer
     // Indexed reads from ROM, for finding tables (#27); null stops.
     void note_tables(TableLog *log);
     std::optional<DerailWatch::Note> take_derail();
+    // Which instructions write a place in work RAM (#112): null stops. Frames nobody sees aren't noted.
+    void watch_writes(WriteWatch *watch);
 
     // Every entry of the CPU's six opcode tables, for tests: what the tracer and the reset
     // watch change and must put back.

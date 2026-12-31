@@ -5058,6 +5058,149 @@ int run_lines(int most)
     return 0;
 }
 
+// Who sets a value (#112)? Of the work RAM bytes that take three values or more in `frames` frames of
+// play, some at random: the instructions seen writing each are noted, then every one of them that
+// can be left out is, and the same frames are played again. If those are all its writers, the byte
+// stands still. Also says how many of them are in a function the call log knows.
+int run_writers(int frames, int places)
+{
+    int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
+    double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    CodeMap map(Memory.CalculatedSize);
+    CallKeeper calls;
+    {
+        RomTracer tracer;
+        if (!tracer.start(map, nullptr, &calls.mine()))
+            return 1;
+        PseudoPlayer p(100);
+        for (int i = 0; i < lead; i++)
+        {
+            p.menus = i < int(lead * menus);
+            access.set_pads(p.next());
+            headless::run_frames(1);
+            calls.end_frame();
+        }
+        tracer.stop();
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    PseudoPlayer player(4242);
+    player.menus = false;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(player.next());
+    std::vector<std::set<uint8_t>> held(sizeof Memory.RAM);
+    for (int i = 0; i < frames; i++)
+    {
+        access.set_pads(pads[size_t(i)]);
+        headless::run_frames(1);
+        for (uint32_t o = 0; o < sizeof Memory.RAM; o++)
+            held[o].insert(Memory.RAM[o]);
+    }
+    std::vector<uint32_t> lively;
+    for (uint32_t o = 0; o < sizeof Memory.RAM; o++)
+        if (held[o].size() >= 3)
+            lively.push_back(o);
+    size_t all = lively.size();
+    Rng rng(7);
+    for (size_t i = lively.size(); i > 1; i--)
+        std::swap(lively[i - 1], lively[size_t(rng.range(0, int64_t(i) - 1))]);
+    lively.resize(std::min(all, size_t(places)));
+    auto where = SnesCoreAccess::rom_addresses();
+    const auto &clean = rom.clean();
+    FunctionBodies bodies = function_bodies(clean, map.flags(), calls.functions(), where);
+    auto known = [&](uint32_t at) {
+        return std::any_of(bodies.begin(), bodies.end(), [&](auto &b) {
+            return std::any_of(b.second.code.begin(), b.second.code.end(), [&](auto &c) { return c.at == at; });
+        });
+    };
+    int still = 0, moved = 0, other = 0, explained = 0, missed = 0, crashed = 0;
+    size_t lines = 0, in_function = 0, changeable_before = 0;
+    for (uint32_t o : lively)
+    {
+        headless::load_state(start);
+        rom.restore_clean();
+        CodeMap seen(Memory.CalculatedSize);
+        WriteWatch watch(o, o);
+        RomTracer tracer;
+        tracer.start(seen);
+        tracer.watch_writes(&watch);
+        uint8_t before = Memory.RAM[o];
+        uint64_t turns = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            turns += Memory.RAM[o] != before;
+            before = Memory.RAM[o];
+        }
+        tracer.stop();
+        auto writers = watch.writers();
+        uint64_t changes = 0;
+        for (auto &w : writers)
+            changes += w.changes;
+        (changes >= turns ? explained : missed)++;
+        std::vector<std::pair<uint32_t, int>> out;
+        bool all_can = !writers.empty();
+        std::string said;
+        for (auto &w : writers)
+        {
+            uint8_t op = w.in_rom ? clean[w.at] : 0;
+            std::string_view m = w.in_rom ? op_info(op).mnemonic : "";
+            auto text = w.in_rom ? instruction_at(clean, seen.flags(), w.at, where) : std::nullopt;
+            said += "  " + (text ? text->text : std::string("not in the ROM"));
+            if (const char *only = getenv("CORRUPT_WRITERS_LIST"); text && strtoul(only, nullptr, 16) == 0x7E0000 + o) // its story
+                for (size_t i = w.before.size() + 1; i-- > 0;)
+                    if (auto l = instruction_at(clean, seen.flags(), i ? w.before[i - 1] : w.at, where))
+                        printf("    0x%05X %s\n", l->start, l->text.c_str());
+            lines++;
+            in_function += w.in_rom && known(w.at);
+            auto body_near = std::any_of(w.before.begin(), w.before.end(), [&](uint32_t b) {
+                auto c = op_info(clean[b]);
+                return c.mode == Mode::ImmM || c.mode == Mode::ImmX || math_partner(clean[b]);
+            });
+            changeable_before += body_near;
+            bool can = w.in_rom && text && (m == "STA" || m == "STX" || m == "STY" || m == "STZ" || m == "INC" || m == "DEC" || m == "ASL" || m == "LSR" ||
+                                            m == "ROL" || m == "ROR" || m == "TSB" || m == "TRB") && !(clean[w.at + 1] == 0x0B && clean[w.at + 2] == 0x42);
+            if (can)
+                out.push_back({ w.at, text->length });
+            all_can &= can;
+        }
+        if (getenv("CORRUPT_WRITERS_LIST"))
+            printf("  $7E%04X %llu changes, %zu writers:%s\n", o, (unsigned long long)turns, writers.size(), said.substr(0, 120).c_str());
+        if (!all_can)
+        {
+            other++;
+            continue;
+        }
+        headless::load_state(start);
+        for (auto [at, n] : out)
+            for (int k = 0; k < n; k++)
+                rom.write(Target::ROM, at + uint32_t(k), 0xEA);
+        uint8_t first = Memory.RAM[o];
+        bool stood = true;
+        uint32_t reboots = access.sample().reboots;
+        for (int i = 0; i < frames && stood; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            stood &= Memory.RAM[o] == first;
+        }
+        auto end = access.sample();
+        bool dead = end.cpu_halted || end.emulation_stopped || end.reboots != reboots;
+        crashed += dead;
+        (stood ? still : moved)++;
+        if (!stood && getenv("CORRUPT_WRITERS_LIST"))
+            printf("      MOVED ANYWAY%s\n", dead ? " (the game broke)" : "");
+        rom.restore_clean();
+    }
+    printf("writers  %zu of %zu lively bytes looked at: %d have every change explained, %d don't\n", lively.size(), all, explained, missed);
+    printf("writers  left out: %d STAND STILL, %d moved anyway (%d games broke); %d have a writer that can't be left out (stack, block move, DMA)\n",
+           still, moved, crashed, other);
+    printf("writers  %zu lines, %.1f a byte; %zu in a known function; %zu with a number or a sum just before\n", lines,
+           double(lines) / double(std::max<size_t>(1, lively.size())), in_function, changeable_before);
+    return 0;
+}
+
 // A few lines changed at once, unguarded, `frames` frames with somebody playing (#109): from the lines that
 // show and go on, one at a time (good); chosen as the app does, checked together 10 s ahead with other buttons first (mix);
 // from all the lines tried (any); and from the lines of the 64 busiest functions (busy).
@@ -6965,6 +7108,8 @@ int main(int argc, char **argv)
         return run_swaps(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--kill")
         return run_kill(frames, argc > 6 ? atoi(argv[6]) : 10, argc > 7 ? atoi(argv[7]) : 6);
+    if (argc > 5 && std::string(argv[5]) == "--writers")
+        return run_writers(frames, argc > 6 ? atoi(argv[6]) : 40);
     if (argc > 5 && std::string(argv[5]) == "--mix")
         return run_mix(frames, argc > 6 ? atoi(argv[6]) : 16, argc > 7 ? atoi(argv[7]) : 3);
     if (argc > 5 && std::string(argv[5]) == "--lines")

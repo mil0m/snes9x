@@ -512,6 +512,18 @@ void FunctionEditor::hideEvent(QHideEvent *event)
     QDialog::hideEvent(event);
 }
 
+bool FunctionEditor::pick(uint32_t at)
+{
+    for (int row = 0; row < table->rowCount(); row++)
+        if (int i = optionAt(row); i >= 0 && options[size_t(i)].at == at && options[size_t(i)].kind != ChangeKind::Repeat)
+        {
+            table->selectRow(row);
+            table->scrollToItem(table->item(row, Address), QAbstractItemView::PositionAtCenter);
+            return true;
+        }
+    return false;
+}
+
 void FunctionEditor::say(const QString &text, int tone)
 {
     message->setMessage(text, ui::Tone(tone));
@@ -616,6 +628,12 @@ void FunctionEditor::update()
         if (r.f.entry == function.f.entry)
         {
             function.changes = r.changes;
+            here = true;
+        }
+    if (!here) // code nobody calls isn't in the list (#112)
+        if (auto f = source.functionAt(function.f.entry); f && f->f.entry == function.f.entry)
+        {
+            function.changes = f->changes;
             here = true;
         }
     // Another game was opened: these lines are the last one's code.

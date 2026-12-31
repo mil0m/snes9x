@@ -102,3 +102,30 @@ is remembered, and what goes to the picture chip.
   Medium for a temporary byte.
 - *Surprise Me* with them (`--mix`): 95 of 96 kept moving (93 before) and 66 were clearly different (66 before). More
   kinds of surprise, not more visible ones.
+
+## #112 Who sets it?
+
+*Find* (#89) tells where the lives are. *Change It* (#60) changes code. Between them was a gap only somebody who
+reads assembly could cross: which code takes the life away?
+
+- **Watch one place live**, one or two bytes, while you play. An unseen look ahead would be quicker but can't lose
+  a life for you.
+- **Every write counts**, also one that writes what is there already: a speed set to the same 4 each frame is
+  exactly the line you want. So it goes by the core's mark of a write (`S9xWramWritten`), not by comparing. DMA into
+  work RAM through `$2180` sets that mark now too, and counts as the doing of the line that started it.
+- **The lines run just before**, as they ran, through calls and returns, at the writer's last real change. The write
+  itself is seldom the interesting line: the number is a line or two up.
+- **Change It from any of them.** A line in no function the app has seen called (the main program, an interrupt) gets
+  the stretch of code around it.
+- Rows keep the order they came in. Sorting by count would move them under the mouse.
+- What the corruption itself writes to memory isn't code of the game and isn't listed. Frames nobody sees aren't either.
+
+### How it went
+
+- Are those all its writers? `corrupt-smoke --writers` takes work RAM bytes that move, leaves out every write found,
+  and plays the same buttons again: the byte must stand still. Six games, 232 bytes: 40 have a writer that can't be left
+  out (the stack, a block move, a copy). Of the other 192, **185 stood still**. The 7 that moved took a way through
+  the code that hadn't run before.
+- 80% of the 926 lines are in functions the app knows; the rest get the stretch around them.
+- Pocky & Rocky's clock, found this way: `AND #$003F` (every 64th frame), `LDA $0F12`, `SBC #$0001`, `STA $0F12`.
+  `AND #$0003` and `ADC` make it run upwards, 16 times as fast, and nothing else in the picture changes.
