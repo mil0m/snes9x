@@ -2085,6 +2085,7 @@ Any game, somewhere you can walk around.
    - [ ] That goes wrong, and little else.
 3. **Use This One** on another.
    - [ ] Both go wrong. **Undo Last** makes the last one right again.
+   - [ ] **How far off** changes the last one while the game plays, and in the middle nothing of it is left. The recipe keeps where it stands.
 4. Memory page, memory **cpu**, *One place at a time*.
    - [ ] They're there, with their addresses.
 5. Pick one that crashes the game, if you find one.

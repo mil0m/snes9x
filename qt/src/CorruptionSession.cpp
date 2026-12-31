@@ -2886,6 +2886,8 @@ FindsState CorruptionSession::looks(Lens lens)
     auto &l = lenses[size_t(lens)];
     auto out = l.state;
     out.in = l.before.size();
+    if (lens == Lens::OneSum && !l.before.empty())
+        out.off = int(int8_t(memory.read(l.chip, l.before.back().set.front().first)));
     return out;
 }
 
@@ -3028,6 +3030,19 @@ std::string CorruptionSession::lookLike(Lens lens, size_t i)
         play_pending.reset();
     }
     l.before.push_back(std::move(before));
+    return {};
+}
+
+std::string CorruptionSession::turnSum(int off)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    auto &l = lenses[size_t(Lens::OneSum)];
+    if (!game_loaded || l.before.empty())
+        return "pick one first";
+    if (player.playing())
+        return "a kept moment is playing";
+    paintLocked(l.chip, { { l.before.back().set.front().first, uint8_t(std::clamp(off, -127, 127)) } }, true); // one drag, one stroke
     return {};
 }
 

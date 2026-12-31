@@ -1485,6 +1485,12 @@ void CorruptionDock::tour(const QString &dir)
         });
         steps->push_back([=, this] {
             log(called + QString(": %1 in, wrong by %2").arg(CorruptionSession::get().looks(lens).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, lens == Lens::Worn ? 0 : uint32_t(cpu::OnePlaces), 1).at(0))));
+            if (auto slider = window()->findChild<QSlider *>("turn"))
+            {
+                slider->setValue(20);
+                log(called + QString(": turned to %1").arg(int(CorruptionSession::get().readMemory(Target::CPU, uint32_t(cpu::OnePlaces), 1).at(0))));
+                shot(window(), "17o4e-one-sum-turned");
+            }
             window()->findChild<QPushButton *>("undo")->click();
         });
         steps->push_back([=, this] {
@@ -1492,8 +1498,8 @@ void CorruptionDock::tour(const QString &dir)
             window()->close();
         });
     };
+    worn_steps(Lens::OneSum); // first: a worn processor can leave the game standing still
     worn_steps(Lens::Worn);
-    worn_steps(Lens::OneSum);
     // A rule that picks from the functions that show finds them out by itself (#107).
     steps->push_back([=] { load(":/corruption-examples/rom-skipped-beats.json"); });
     for (int i = 0; i < 12; i++)

@@ -759,6 +759,21 @@ crash the last one is taken out.
 `$07:E3E8` in Zelda, 8 too high: Link walks through the wall of his house, into rooms that aren't beside it. `$04:8548` in Pocky & Rocky,
 1 too high: umbrella ghosts turn up at the gate.
 
+## #141 How far off
+
+**Design.** One or eight off is what is tried. How far can it be turned? Every place of #140 again, by 4, 16 and 64, both ways.
+
+**How it went.** 867 places in six games, each amount:
+
+| off by | -64 | -16 | -4 | 4 | 16 | 64 |
+|---|---|---|---|---|---|---|
+| show something | 432 | 433 | 400 | 384 | 411 | 417 |
+| stand still | 34 | 34 | 31 | 20 | 26 | 28 |
+| stop | 2 | 5 | 3 | 7 | 2 | 5 |
+
+So it hardly matters to the game how far off a sum is, and it does to the eye. The window has a slider for the last one picked, -64 to 64, live. In FF6
+`$C0:5D69` slides everybody on the screen sideways and `$C0:5D77` up and down, and at 0 they stand where they should.
+
 ## Review of #138
 
 Eight things, all in the code that takes a crash back, all fixed:

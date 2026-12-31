@@ -9,6 +9,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QPushButton>
+#include <QSlider>
 #include <QTableWidget>
 #include <QApplication>
 #include <QElapsedTimer>
@@ -278,6 +279,40 @@ TEST_SUITE("cast page (#104)")
         page.refresh(control.status());
         CHECK_FALSE(button->isEnabled());
     }
+}
+
+TEST_CASE("one sum's slider (#141) turns the last one picked, and stands where that is")
+{
+    struct Turned : CastControl
+    {
+        std::optional<int> off;
+        std::vector<int> asked;
+        FindsState looks(Lens) override
+        {
+            FindsState s;
+            s.off = off;
+            return s;
+        }
+        std::string turnSum(int to) override { return asked.push_back(to), off = to, std::string(); }
+    } control;
+    std::unique_ptr<FindsWindow> w(oneSumWindow(control, nullptr));
+    auto slider = child<QSlider>(*w, "turn");
+    auto now = child<QLabel>(*w, "turn_now");
+    CHECK_FALSE(slider->isEnabled()); // nothing picked
+    control.off = 8;
+    w->refresh();
+    CHECK(slider->isEnabled());
+    CHECK(slider->value() == 8);
+    CHECK(control.asked.empty()); // showing it isn't turning it
+    CHECK(now->text() == "8 too high");
+    slider->setValue(-20);
+    CHECK(control.asked == std::vector<int>{ -20 });
+    CHECK(now->text() == "20 too low");
+    slider->setValue(0);
+    CHECK(now->text() == "right");
+    CHECK(ui::audit(w.get()).isEmpty());
+    std::unique_ptr<FindsWindow> many(wornWindow(control, nullptr));
+    CHECK(many->findChild<QSlider *>("turn") == nullptr);
 }
 
 TEST_CASE("the worn processor's window (#138) asks about the processor, not the pictures")

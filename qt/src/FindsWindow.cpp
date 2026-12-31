@@ -1,6 +1,7 @@
 #include "FindsWindow.hpp"
 #include "EffectView.hpp"
 #include "UiKit.hpp"
+#include "corrupt/cpu_chip.h"
 
 #include <QCoreApplication>
 #include <QHBoxLayout>
@@ -8,6 +9,8 @@
 #include <QListWidget>
 #include <QPainter>
 #include <QPushButton>
+#include <QSignalBlocker>
+#include <QSlider>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -78,6 +81,33 @@ FindsWindow::FindsWindow(FindsSource about, QWidget *parent) : QDialog(parent), 
     message->setObjectName("message");
     message->hide();
     layout->addWidget(message);
+
+    if (source.turn)
+    {
+        turn_row = new QWidget(this);
+        auto row = new QHBoxLayout(turn_row);
+        row->setContentsMargins(0, 0, 0, 0);
+        auto name = new QLabel(source.turn_name, turn_row);
+        row->addWidget(name);
+        turn_slider = new QSlider(Qt::Horizontal, turn_row);
+        turn_slider->setObjectName("turn");
+        turn_slider->setAccessibleName(source.turn_name);
+        turn_slider->setToolTip(source.turn_tip);
+        turn_slider->setRange(-64, 64);
+        turn_slider->setPageStep(8);
+        name->setBuddy(turn_slider);
+        row->addWidget(turn_slider, 1);
+        turn_now = new QLabel(turn_row);
+        turn_now->setObjectName("turn_now");
+        turn_now->setMinimumWidth(turn_now->fontMetrics().horizontalAdvance(source.turn_text(-64) + "00"));
+        row->addWidget(turn_now);
+        layout->addWidget(turn_row);
+        connect(turn_slider, &QSlider::valueChanged, this, [this](int off) {
+            if (auto err = source.turn(off); !err.empty())
+                say(tr("It can't be done: %1.").arg(QString::fromStdString(err)), false);
+            turn_now->setText(source.turn_text(off));
+        });
+    }
 
     auto buttons = new QHBoxLayout;
     auto button = [&](const char *icon, const QString &text, const char *name, const QString &tip, auto does) {
@@ -171,6 +201,16 @@ void FindsWindow::refresh()
     else
         news->setMessage(tr("%1 different pictures. The rest did nothing, looked like one of these, or broke the game.").arg(found), found ? ui::Tone::Ok : ui::Tone::Normal);
     undo_button->setEnabled(state.in > 0);
+    if (turn_row)
+    {
+        turn_row->setEnabled(state.off.has_value());
+        if (!turn_slider->isSliderDown())
+        {
+            QSignalBlocker quiet(turn_slider);
+            turn_slider->setValue(state.off.value_or(0));
+        }
+        turn_now->setText(state.off ? source.turn_text(turn_slider->value()) : QString());
+    }
     more_button->setText(state.looking ? tr("Stop") : tr("Show More"));
     more_button->setIcon(ui::icon(state.looking ? "player-stop" : "eye"));
     selectionChanged();
@@ -261,5 +301,9 @@ FindsWindow *oneSumWindow(CorruptionControl &control, QWidget *parent)
     about.once_tip = tr("That sum is wrong from now on, beside those you picked before, and the recipe keeps it: under cpu on the Memory page. If the game crashes, "
                         "the guard goes back and takes the last one out.");
     about.undo_tip = tr("The last one is right again. What came of it in the game stays.");
+    about.turn = [&control](int off) { return control.turnSum(off); };
+    about.turn_name = tr("How far off:");
+    about.turn_tip = tr("Turn the last sum you picked while the game plays: further off, right in the middle, or off the other way. The recipe keeps where you leave it.");
+    about.turn_text = [](int off) { return QString::fromStdString(cpu_value_text(cpu::SumsOff, off)); };
     return cpuWindow(control, parent, Lens::OneSum, std::move(about));
 }

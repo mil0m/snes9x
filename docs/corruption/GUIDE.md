@@ -1436,6 +1436,9 @@ One**, and play on. The recipe keeps it. **Undo Last** goes back to the processo
 alone, one or eight off, and mostly just one thing goes wrong: Link walks through walls, a shadow leaves its owner, somebody's timer never ends. Pick
 one, play, pick another on top, up to eight. **Undo Last** makes the last one right again.
 
+**How far off** turns the last one you picked while the game plays. Some slide the whole cast across the screen and back; others flip between two things.
+In the middle it's right.
+
 - **It can crash**, unlike the picture and the sound. The guard takes it back, and then other places go wrong instead. With single
   places, the last one you picked is taken out.
 - In a rule, pick the memory **cpu**. *Wrong by* says how much, *in how many places* how often, and **Wrong places** which:

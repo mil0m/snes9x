@@ -92,6 +92,7 @@ class SessionControl : public CorruptionControl
     FindsState looks(Lens lens) override;
     std::string lookLike(Lens lens, size_t i) override;
     std::string lookBack(Lens lens) override;
+    std::string turnSum(int off) override;
     std::string castBecome(size_t i, bool keep) override;
     std::string castWasBefore() override;
     bool findUndo() override;

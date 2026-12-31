@@ -9,7 +9,9 @@ class EffectView;
 class QLabel;
 class QListWidget;
 class QPushButton;
+class QSlider;
 class QTimer;
+class QWidget;
 namespace ui
 {
 class StatusLine;
@@ -25,6 +27,9 @@ struct FindsSource
     std::function<FindsState()> state;
     std::function<std::string(size_t i, bool keep)> pick;
     std::function<std::string()> undo;
+    std::function<std::string(int)> turn; // the last one picked, more or less of it (FindsState::off); none: there's no slider
+    QString turn_name, turn_tip;
+    std::function<QString(int)> turn_text;
     QString once; // what picking one is called; empty: Do It Once
     QString once_tip, keep_tip, undo_tip; // no keep_tip: picked once only
 };
@@ -59,6 +64,9 @@ class FindsWindow : public QDialog
     ui::StatusLine *news, *message;
     QListWidget *pictures;
     EffectView *view;
+    QWidget *turn_row = nullptr;
+    QSlider *turn_slider = nullptr;
+    QLabel *turn_now = nullptr;
     QPushButton *once_button, *keep_button, *undo_button, *more_button;
 };
 

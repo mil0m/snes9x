@@ -281,6 +281,7 @@ class CorruptionSession
     FindsState looks(Lens lens);
     std::string lookLike(Lens lens, size_t i);
     std::string lookBack(Lens lens);
+    std::string turnSum(int off);
     std::string castBecome(size_t i, bool keep);
     std::string castWasBefore();
     bool findUndo();

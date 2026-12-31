@@ -197,6 +197,7 @@ struct FindsState
     std::string news; // why it stopped, when something is to be said
     std::vector<std::shared_ptr<const FindPicture>> found;
     size_t in = 0; // how many of the picked can be taken back
+    std::optional<int> off; // how far off the last single sum picked is now (#141)
 };
 
 // One of the game's memory triggers and what it reads now (UX-25).
@@ -384,6 +385,7 @@ class CorruptionControl
     virtual void stopLooks(Lens /*lens*/) {}
     virtual FindsState looks(Lens /*lens*/) { return {}; }
     virtual std::string lookLike(Lens /*lens*/, size_t /*i*/) { return "No game loaded"; }
+    virtual std::string turnSum(int /*off*/) { return "No game loaded"; } // the last single sum picked, that far off (#141)
     virtual std::string lookBack(Lens /*lens*/) { return "There's nothing to take back"; }
     virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back

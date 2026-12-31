@@ -4096,7 +4096,10 @@ int run_one_sum(int frames, int lead, int most_places)
         per[k]++;
     printf("places   %zu sums, %zu comparisons, %zu counts, %zu products; clean %s\n", per[0], per[1], per[2], per[3], clean.moving ? "moves" : "STILL");
     std::map<uint32_t, RunSign> signs; // of those by one that show
-    for (int off : { 1, 8 })
+    std::vector<int> offs{ 1, 8 };
+    if (getenv("CORRUPT_OFFS")) // how far can it be turned (#141)?
+        offs = { -64, -16, -4, 4, 16, 64 };
+    for (int off : offs)
         for (int kind = 0; kind < 3; kind++)
         {
             int tried = 0, same = 0, shows = 0, still = 0, stops = 0, wrecks = 0;
