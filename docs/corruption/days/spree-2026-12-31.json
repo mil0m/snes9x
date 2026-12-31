@@ -118,6 +118,10 @@
   [
    "00:37",
    "00:37 One sum at a time: break exactly one of the game's sums. Link walks through the wall. Also a review of the worn processor: eight faults in how a crash is taken back, all fixed"
+  ],
+  [
+   "00:51",
+   "00:51 A slider for how far off a sum is, live. FF6's cast slides across the screen"
   ]
  ],
  "entries": [
@@ -897,6 +901,32 @@
    "body": "## What I measured\n\nSix kept moments, 330 tries in each:\n\n| kind | tries | finds |\n|---|---|---|\n| **worn processor** | 196 | 25 |\n| ROM data | 224 | 17 |\n| code | 235 | 18 |\n| RAM | 236 | 11 |\n| other pictures | 196 | 4 |\n\n- **Other pictures are out again.** They show, but it's the same play in another costume. *Draw Them as Others…* finds those in seconds.\n- The best scores are about as high as before. What you get is another kind of find, not better ones.\n\n## Static is thrown out\n\nWhen I looked at the picture strips, a few finds were only static that twitched a little, so they counted as alive. A find that ends in static isn't kept any more.\n\nYou don't have to do anything: press **Explore** as usual.",
    "ask": "Should the Explorer try the single wrong sums too? They're gentle, so it would mean more small finds and fewer wild ones.",
    "at": "00:37"
+  },
+  {
+   "id": "turn-sum",
+   "kind": "rom",
+   "state": "works",
+   "title": "How far off?",
+   "say": "Pick a sum, then turn it with a slider while you play. In FF6 one of them slides everybody across the screen and back.",
+   "videos": [
+    [
+     "turn-ff6x.mp4",
+     "FF6. One sum, turned from 40 too high to 40 too low and back: everybody slides sideways"
+    ],
+    [
+     "turn-ff6y.mp4",
+     "The sum beside it: the same, up and down"
+    ]
+   ],
+   "shots": [
+    [
+     "17o4e-one-sum-turned.png",
+     "The slider sits under the pictures in One Sum at a Time"
+    ]
+   ],
+   "body": "## How you use it\n\nIn **One Sum at a Time…**, press **Use This One**. **How far off** then turns the sum you picked last, from 64 too low to 64 too high, while the game runs. In the middle it's right again. The recipe keeps where you leave it.\n\n## Is it safe to turn?\n\nI tried all 867 places in the six games at six amounts, up to 64 both ways. Half of them show something whatever the amount, and at most 7 of the 867 stopped the game. How far off a sum is hardly matters to the game, but it does to what you see.\n\n## Good to know\n\nNot every sum slides. Some are positions, and those are lovely. Others pick something from a list, so they jump from one thing to another. A few in Goof Troop end in static.",
+   "ask": "Would you like a sum on a hotkey or a stick, so you can bend it with the controller while you play?",
+   "at": "00:51"
   }
  ]
 }
