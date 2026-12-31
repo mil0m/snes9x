@@ -140,7 +140,13 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-37: type an area's size to resize it
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** in the Areas list, a double-click on the size opens it for typing: `12`, `$C`, `64 KB`, or `16 x 8` for a
+  rectangle. The first byte stays, the rules follow, paint stays where it is, and too big stops at the memory's end.
+  Works on the selection, the recipe's areas, places rules share (named, as when a rule is added) and the game's kept
+  areas (asks when recipes use it). Flags (one bit) and drawn shapes aren't resized.
+- **Files:** `corrupt/{typed_place,engine}`, `qt/src/{AreasList,CorruptionSession}`
 
 ## Done
 
