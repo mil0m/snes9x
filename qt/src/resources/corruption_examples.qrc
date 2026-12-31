@@ -7,6 +7,7 @@
     <file alias="picture-shifted.json">../../../docs/corruption/examples/picture-shifted.json</file>
     <file alias="picture-slabs.json">../../../docs/corruption/examples/picture-slabs.json</file>
     <file alias="picture-seasick.json">../../../docs/corruption/examples/picture-seasick.json</file>
+    <file alias="cpu-worn-processor.json">../../../docs/corruption/examples/cpu-worn-processor.json</file>
     <file alias="picture-somebody-else.json">../../../docs/corruption/examples/picture-somebody-else.json</file>
     <file alias="picture-wrong-mode.json">../../../docs/corruption/examples/picture-wrong-mode.json</file>
     <file alias="picture-dance.json">../../../docs/corruption/examples/picture-dance.json</file>

@@ -7,7 +7,7 @@
 #include <span>
 #include <string>
 
-// The two chips a game talks to, as memories of one-byte settings: the picture chip (#88,
+// The two chips a game talks to, and the processor that runs it (#138, cpu_chip.h), as memories of one-byte settings: the picture chip (#88,
 // picture_chip.h) and the sound chip (#93, sound_chip.h). 0 leaves a setting as the game set
 // it. Everything that shows or names such a setting asks here, so the rule editor, the Memory
 // page, recipes and the Sound page say the same things about it.
@@ -37,7 +37,7 @@ std::span<const ChipSetting> chip_settings(Target t);
 std::span<const ChipHeading> chip_headings(Target t);
 // Places a rule or a recipe can name: every setting by its name, and groups of neighbours.
 const std::map<std::string, Region> &chip_regions(Target t);
-// The same over both chips (their names differ), or null.
+// The same over all of them (their names differ), or null.
 const Region *find_chip_region(const std::string &name);
 
 // A setting's value in words: "3 semitones up", "voices 2 and 5", "as the game set it" for 0.
@@ -46,7 +46,7 @@ std::string chip_value_text(Target t, uint32_t offset, int value);
 // The byte as a both-ways setting shows it: 255 is -1. Others as they are.
 int chip_shown_value(Target t, uint32_t offset, uint8_t byte);
 
-// Sets every setting of both chips back to 0 through `mem` (bytes already 0 aren't written).
+// Sets every setting of all of them back to 0 through `mem` (bytes already 0 aren't written).
 // Returns how many it wrote.
 size_t clear_chips(MemoryAccess &mem);
 

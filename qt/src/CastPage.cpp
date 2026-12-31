@@ -111,11 +111,11 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                              "taken from a little further on, or a lot: the next pose, the next character, the scenery, or something that never "
                              "was a picture. The game itself goes on as ever. How far on is under each.");
             about.tip = tr("The part of the screen that changed. Double-click one to have the game drawn like that.");
-            about.look = [this](bool more) { return this->control.findLooks(more); };
-            about.stop = [this] { this->control.stopLooks(); };
-            about.state = [this] { return this->control.looks(); };
-            about.pick = [this](size_t i, bool) { return this->control.lookLike(i); };
-            about.undo = [this] { return this->control.lookBack(); };
+            about.look = [this](bool more) { return this->control.findLooks(Lens::Drawn, more); };
+            about.stop = [this] { this->control.stopLooks(Lens::Drawn); };
+            about.state = [this] { return this->control.looks(Lens::Drawn); };
+            about.pick = [this](size_t i, bool) { return this->control.lookLike(Lens::Drawn, i); };
+            about.undo = [this] { return this->control.lookBack(Lens::Drawn); };
             about.once = tr("Draw It Like This");
             about.once_tip = tr("From now on, and the recipe keeps it: the settings are under Picture on the Memory page. What is on the screen "
                                 "already changes when the game draws it anew.");

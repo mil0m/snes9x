@@ -1656,6 +1656,7 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
             if (all)
                 recipe.sounds.push_back({ uint8_t(at[0]), uint8_t(at[1]), uint8_t(at[2]) });
         }
+        recipe.sounds = tidy_swaps(std::move(recipe.sounds)); // a list by hand may be in any order
     }
     if (doc.contains("reset_on"))
     {

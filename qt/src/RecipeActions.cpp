@@ -20,7 +20,7 @@ bool shows_by_itself(const Recipe &recipe)
         // On what is drawn or heard, not what the game keeps: measured on two games, noise in work RAM
         // or sound memory often did nothing for ten seconds, and all of these did within five.
         auto t = r.range.target;
-        bool seen = t == Target::VRAM || t == Target::CGRAM || t == Target::OAM || is_chip(t);
+        bool seen = t == Target::VRAM || t == Target::CGRAM || t == Target::OAM || t == Target::PICTURE || t == Target::SOUND;
         return r.enabled && r.when.type == TriggerType::EveryFrames && seen;
     });
 }

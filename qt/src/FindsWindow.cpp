@@ -2,6 +2,7 @@
 #include "EffectView.hpp"
 #include "UiKit.hpp"
 
+#include <QCoreApplication>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
@@ -218,4 +219,25 @@ void FindsWindow::say(const QString &text, bool good)
 {
     message->setMessage(text, good ? ui::Tone::Ok : ui::Tone::Warning);
     message->show();
+}
+
+FindsWindow *wornWindow(CorruptionControl &control, QWidget *parent)
+{
+    auto tr = [](const char *text) { return QCoreApplication::translate("FindsWindow", text); };
+    FindsSource about;
+    about.name = "worn_window";
+    about.title = tr("Worn CPU");
+    about.intro = tr("The game's own code runs, and not a byte of it is changed. But in some places the processor adds or compares wrong, by one or a few, always "
+                     "in the same ones. Each picture is the next four seconds with other places wrong. What gets wrong is under each.");
+    about.tip = tr("The part of the screen that changed. Double-click one to play on with that processor.");
+    about.look = [&control](bool more) { return control.findLooks(Lens::Worn, more); };
+    about.stop = [&control] { control.stopLooks(Lens::Worn); };
+    about.state = [&control] { return control.looks(Lens::Worn); };
+    about.pick = [&control](size_t i, bool) { return control.lookLike(Lens::Worn, i); };
+    about.undo = [&control] { return control.lookBack(Lens::Worn); };
+    about.once = tr("Use This One");
+    about.once_tip = tr("The game goes on with this processor, and the recipe keeps it: the settings are under cpu on the Memory page. It may crash later. "
+                        "Then the guard takes it back, and other places go wrong instead.");
+    about.undo_tip = tr("Back to the processor there was before the last one. What came of it in the game stays.");
+    return new FindsWindow(std::move(about), parent);
 }

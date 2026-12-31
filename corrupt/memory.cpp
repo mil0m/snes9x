@@ -19,6 +19,7 @@ const char *target_name(Target t)
     case Target::ROM: return "rom";
     case Target::PICTURE: return "picture";
     case Target::SOUND: return "sound";
+    case Target::CPU: return "cpu";
     }
     return "?";
 }
@@ -48,6 +49,7 @@ size_t nominal_size(Target t)
     case Target::ROM: return 0x100000;
     case Target::PICTURE: return 51; // kPictureBytes (picture_chip.h)
     case Target::SOUND: return 41;   // kSoundBytes (sound_chip.h)
+    case Target::CPU: return 9;      // kCpuBytes (cpu_chip.h)
     }
     return 0;
 }
@@ -86,7 +88,8 @@ int address_digits(Target t)
     case Target::SRAM: return 5;
     case Target::ROM: return 6;
     case Target::PICTURE:
-    case Target::SOUND: return 2;
+    case Target::SOUND:
+    case Target::CPU: return 2;
     default: return 4;
     }
 }

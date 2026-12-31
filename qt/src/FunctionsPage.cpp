@@ -324,6 +324,12 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code or data changed and each "
                                   "unlike the others. Pick one and it happens, then pick what happens on top of it."));
     finders_layout->addWidget(what_if_button);
+    worn_button = new QPushButton(ui::icon("cpu"), tr("Worn CPU…"), finders);
+    worn_button->setObjectName("worn");
+    worn_button->setAutoDefault(false);
+    worn_button->setToolTip(tr("Pictures of the game on a processor that gets some of its sums wrong, always in the same places. Not a byte of the game is changed. "
+                               "Pick one and play on with it."));
+    finders_layout->addWidget(worn_button);
     knobs_button = new QPushButton(ui::icon("adjustments-horizontal"), tr("Knobs"), finders);
     knobs_button->setObjectName("knobs");
     knobs_button->setAutoDefault(false);
@@ -563,6 +569,10 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
         updateSurprise();
     });
     connect(what_if_button, &QPushButton::clicked, this, [this] { openWhatIf({}); });
+    connect(worn_button, &QPushButton::clicked, this, [this] {
+        if (onWorn)
+            onWorn();
+    });
     connect(knobs_button, &QPushButton::clicked, this, [this] {
         if (!knobs)
             knobs = new KnobsWindow(this->source, this); // kept: what it found is there again

@@ -2060,3 +2060,18 @@ FF6 with people on the screen, Fire Emblem's map, Pocky & Rocky or Goof Troop.
    - [ ] Normal, then the same look again.
 5. Starter **Picture: somebody else**.
    - [ ] Somebody new every three seconds.
+
+## 137. A worn processor (#138)
+Any game, somewhere you can walk around.
+1. Workshop, **Functions**, **Worn CPU…**.
+   - [ ] Pictures come within half a minute, each unlike the others, none of them static. The game plays on.
+2. Pick one, **Use This One**, and play.
+   - [ ] The game does what the picture shows, or something like it. The Recipe page lists the processor's settings.
+3. **Undo Last**.
+   - [ ] Nothing new goes wrong. What had already may stay.
+4. Use one and play until it crashes.
+   - [ ] The guard goes back, and the panel says that other places go wrong now.
+5. Keep This Moment (F8), Back to Normal, play the moment.
+   - [ ] Normal is normal. The moment plays as it was.
+6. Starter **Worn processor**.
+   - [ ] Now and then something is off; every ten seconds it may be something else.

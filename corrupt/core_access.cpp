@@ -1,4 +1,5 @@
 #include "core_access.h"
+#include "core_memory.h"
 #include "core_picture.h"
 #include "core_sound.h"
 #include "derail.h"
@@ -910,6 +911,9 @@ bool ends_with(std::span<const uint8_t> state, const uint8_t (&tag)[4])
 // tag of their own. A state without any is as it always was, for the apps that don't know them.
 static constexpr uint8_t kOrdersTag[4] = { 'S', 'X', 'S', 'O' };
 
+// And after that, only while the processor gets something wrong (#138): its settings and a tag.
+static constexpr uint8_t kCpuTag[4] = { 'S', 'X', 'C', 'P' };
+
 size_t chips_in_state()
 {
     return kTrailer - 3;
@@ -918,8 +922,9 @@ size_t chips_in_state()
 bool freeze_state(std::vector<uint8_t> &state)
 {
     size_t size = S9xFreezeSize();
-    auto orders = sound_orders().pack();
-    state.resize(size + kTrailer + (orders.empty() ? 0 : orders.size() + 6)); // keeps its memory when the size is the same
+    auto orders = sound_orders().pack(IPPU.TotalEmulatedFrames);
+    bool wrong = cpu_slips(cpu_wrongs());
+    state.resize(size + kTrailer + (orders.empty() ? 0 : orders.size() + 6) + (wrong ? kCpuBytes + 4 : 0)); // keeps its memory when the size is the same
     if (!S9xFreezeGameMem(state.data(), uint32(size)))
     {
         state.clear();
@@ -939,7 +944,12 @@ bool freeze_state(std::vector<uint8_t> &state)
         t = std::copy(orders.begin(), orders.end(), t);
         *t++ = uint8_t(orders.size() & 0xFF);
         *t++ = uint8_t(orders.size() >> 8);
-        std::copy(std::begin(kOrdersTag), std::end(kOrdersTag), t);
+        t = std::copy(std::begin(kOrdersTag), std::end(kOrdersTag), t);
+    }
+    if (wrong)
+    {
+        t = std::copy(cpu_wrongs().begin(), cpu_wrongs().end(), t);
+        std::copy(std::begin(kCpuTag), std::end(kCpuTag), t);
     }
     return true;
 }
@@ -949,9 +959,15 @@ static bool thaw_core(std::span<const uint8_t> state, bool &trailer);
 bool thaw_state(const std::vector<uint8_t> &state)
 {
     std::span<const uint8_t> core(state), orders;
-    if (ends_with(state, kOrdersTag))
+    CpuBytes wrong{};
+    if (ends_with(core, kCpuTag) && core.size() > kCpuBytes + 4)
     {
-        size_t end = state.size() - 6, n = size_t(state[end] | state[end + 1] << 8);
+        core = core.first(core.size() - kCpuBytes - 4);
+        std::copy_n(state.begin() + std::ptrdiff_t(core.size()), kCpuBytes, wrong.begin());
+    }
+    if (ends_with(core, kOrdersTag) && core.size() > 6)
+    {
+        size_t end = core.size() - 6, n = size_t(state[end] | state[end + 1] << 8);
         if (n > end)
             return false;
         orders = core.subspan(end - n, n);
@@ -960,8 +976,10 @@ bool thaw_state(const std::vector<uint8_t> &state)
     bool trailer = false;
     if (!thaw_core(core, trailer))
         return false;
-    if (trailer) // a state Snes9x saved itself knows of no swaps, and leaves them
-        sound_orders().unpack(orders.data(), orders.size());
+    if (!trailer) // a state Snes9x saved itself knows of none of this, and leaves it
+        return true;
+    set_cpu_wrongs(wrong);
+    sound_orders().unpack(orders.data(), orders.size(), IPPU.TotalEmulatedFrames);
     return true;
 }
 

@@ -90,6 +90,33 @@ TEST_SUITE("what could happen here (#117)")
         CHECK(w.take(shows(p)));
     }
 
+    TEST_CASE("wrecked: the whole screen static, or gone; not another scene, and not a part of it (#138)")
+    {
+        auto scene = screen(40);
+        for (int x = 0; x < 256; x += 8)
+            box(scene, x, 0, 4, 224, 200);
+        auto noise = scene;
+        uint32_t r = 1;
+        for (auto &b : noise.rgb)
+            r = r * 1103515245 + 12345, b = uint8_t(r >> 16);
+        auto other = screen(90);
+        for (int x = 0; x < 250; x += 12)
+            box(other, x, 0, 6, 224, 20);
+        FunctionEffect e{ .kind = FunctionEffect::Shows, .apart = 0.9, .with = noise, .without = scene };
+        CHECK(wrecked(e));
+        WhatIfs strict;
+        strict.wrecks = false;
+        CHECK_FALSE(strict.take(e));
+        CHECK(WhatIfs{}.take(e));
+        e.with = screen(0);
+        CHECK(wrecked(e));
+        e.with = other;
+        CHECK_FALSE(wrecked(e));
+        CHECK(strict.take(e));
+        e.with = noise, e.apart = 0.3;
+        CHECK_FALSE(wrecked(e));
+    }
+
     TEST_CASE("what is tried: lines and others of the functions that run, each once, oftener those that gave something new")
     {
         std::vector<uint8_t> rom(0x8000, 0xFF), flags(0x8000, 0);

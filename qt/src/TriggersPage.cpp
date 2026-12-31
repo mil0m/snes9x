@@ -434,7 +434,7 @@ TriggerDialog::TriggerDialog(CorruptionControl &control, const std::string &was,
     auto sizes = control.status().sizes;
     for (auto t : kAllTargets)
     {
-        bool ours = t == Target::PICTURE || t == Target::SOUND; // our settings, not something the game says
+        bool ours = is_chip(t); // our settings, not something the game says
         if (t != start.where.target && (ours || !sizes[size_t(t)]))
             continue;
         memory->addItem(targetLabel(t), int(t));

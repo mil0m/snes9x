@@ -106,7 +106,8 @@ is drawn, so it can't crash the game. A setting or group is named by its name as
 and offsets are in [the picture chip plan](2026-12-15-picture-chip-plan.md) and never move),
 `sound` (41 B: the same for what you hear, played by a second sound chip, so it can't crash the
 game either; `"Whole sound: pitch"`, `"Voice 3: instrument"`, `"Echo"`; [the sound chip
-plan](2026-12-22-sound-chip-plan.md)). For settings that go both ways, `random`'s `min` and
+plan](2026-12-22-sound-chip-plan.md)), `cpu` (9 B: what the processor gets wrong, 0 = nothing; `"Sums: wrong by"`,
+`"Wrong places"`; this one can crash). For settings that go both ways, `random`'s `min` and
 `max` may be below 0 (-128 to 255 everywhere): `-1` is the byte 255, one step the other way.
 
 **`range`**: `[first, last]` inclusive, relative to the target (`wram` `0x0400` is

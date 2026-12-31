@@ -86,10 +86,11 @@ std::vector<MapArea> fixed_map(Target t, size_t size)
         break;
     case Target::PICTURE:
     case Target::SOUND:
+    case Target::CPU:
     {
         auto settings = chip_settings(t);
         for (uint32_t i = 0; i < settings.size(); i++)
-            add(m, size, settings[i].name, t, i, i, std::string(settings[i].about) + ". 0: as the game set it");
+            add(m, size, settings[i].name, t, i, i, std::string(settings[i].about) + (t == Target::CPU ? "" : ". 0: as the game set it"));
         break;
     }
     }

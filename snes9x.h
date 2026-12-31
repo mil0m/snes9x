@@ -347,4 +347,7 @@ extern struct STimings			Timings;
 extern struct SSNESGameFixes	SNESGameFixes;
 extern char						String[513];
 
+enum { SLIP_SUM, SLIP_COMPARE, SLIP_COUNT, SLIP_PRODUCT };
+extern int (*S9xSlipHook)(uint32 pc, int kind); // how far off this sum is; null unless the corruption engine listens (#138)
+
 #endif

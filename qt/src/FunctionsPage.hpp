@@ -34,6 +34,7 @@ class FunctionsPage : public QWidget
   public:
     explicit FunctionsPage(FunctionSource &source, QWidget *parent = nullptr);
     ~FunctionsPage() override;
+    std::function<void()> onWorn; // Worn CPU… (#138)
     void refresh();    // reload, busiest now first
     void updateRows(); // the same rows, their numbers and states now (the timer, twice a second)
     void openWhatIf(std::optional<size_t> who); // the pictures window: whatever can happen, or to that character (#131)
@@ -107,6 +108,7 @@ class FunctionsPage : public QWidget
     QPushButton *effects_button; // #106
     QPushButton *surprise_button; // #109
     QPushButton *what_if_button;  // #117
+    QPushButton *worn_button;     // #138
     QPushButton *knobs_button;    // #126
     QPointer<QDialog> knobs;
     QPointer<QDialog> what_if;

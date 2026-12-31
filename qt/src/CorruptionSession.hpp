@@ -276,11 +276,11 @@ class CorruptionSession
     FindsState mixes();
     std::string mixIn(size_t i);
     std::string mixOut();
-    std::string findLooks(bool more); // everything drawn as something else (#137)
-    void stopLooks();
-    FindsState looks();
-    std::string lookLike(size_t i);
-    std::string lookBack();
+    std::string findLooks(Lens lens, bool more); // everything drawn as something else (#137), a worn processor (#138)
+    void stopLooks(Lens lens);
+    FindsState looks(Lens lens);
+    std::string lookLike(Lens lens, size_t i);
+    std::string lookBack(Lens lens);
     std::string castBecome(size_t i, bool keep);
     std::string castWasBefore();
     bool findUndo();
@@ -588,16 +588,26 @@ class CorruptionSession
     size_t mix_page = 0;
     void mixStep(std::chrono::milliseconds time);
     void mixLooked(const std::string &news);
-    // Everything drawn as something else (#137).
-    FindsState looks_state;
-    corrupt::EffectProbe looks_probe;
-    corrupt::LookPicker looks_picker;
-    corrupt::WhatIfs looks_seen;
-    std::vector<corrupt::Look> looks_tried, looks_found, looks_before;
-    size_t looks_page = 0;
+    // Everything drawn as something else (#137), and what the processor gets wrong (#138): one each.
+    struct LensSearch
+    {
+        corrupt::Target chip;
+        corrupt::EffectProbe probe;
+        FindsState state{};
+        corrupt::LookPicker picker{};
+        corrupt::WearPicker wear{};
+        corrupt::WhatIfs seen{};
+        std::vector<corrupt::SettingsTry> tried{}, found{}, before{};
+        size_t page = 0;
+    };
+    // The second has the time a wrong sum may take to go wrong.
+    LensSearch lenses[2]{ { corrupt::Target::PICTURE, corrupt::EffectProbe{} }, { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } } };
+    bool sounds_over = false; // another recipe: the sounds the last one swapped go back, unless this one says
     void looksStep(std::chrono::milliseconds time);
-    void looksLooked(const std::string &news);
-    void setLook(const corrupt::Look &look);
+    void looksLooked(Lens lens, const std::string &news);
+    bool looksLooking() const;
+    void looksOver(); // nothing to take back any more
+    void setLook(corrupt::Target chip, const corrupt::SettingsTry &look);
     void castJumped(); // a state loaded, a rewind, back to normal, a run started, a kept moment played
     void swapSounds(std::vector<corrupt::SoundSwap> swaps); // (#136)
     void soundsAsKept(); // a run has the recipe's swaps, whatever a state brought

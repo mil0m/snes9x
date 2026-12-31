@@ -15,6 +15,9 @@ struct SoundSwap
     bool operator==(const SoundSwap &) const = default;
 };
 
+// By port and number, one for each: the last one wins, and what plays as itself isn't one.
+std::vector<SoundSwap> tidy_swaps(std::vector<SoundSwap> swaps);
+
 // A number the game asked the sound chip for while it played.
 struct SoundOrder
 {
@@ -56,8 +59,9 @@ class SoundOrders
     std::vector<SoundSwap> mix(Rng &rng) const;
 
     // The swaps, and the order the chip may still answer, for a save state. Empty: there are none.
-    std::vector<uint8_t> pack() const;
-    bool unpack(const uint8_t *bytes, size_t size); // false: damaged, and then there are no swaps
+    // `frame` as write() has it. Where a transfer has got to comes along.
+    std::vector<uint8_t> pack(uint32_t frame) const;
+    bool unpack(const uint8_t *bytes, size_t size, uint32_t frame); // false: damaged, and then there are no swaps
 
   private:
     struct Port
@@ -79,10 +83,21 @@ class SoundOrders
     std::array<std::array<uint8_t, 256>, 4> plays{}; // 0: as asked
     bool any = false;
     std::array<Answer, 4> answers;
-    uint32_t frame = 0; // the core's, of the last write
-    int in_frame = 0;   // writes in it
+    // Where a transfer is: it goes on until a frame without anything new, and whoever counts up on a port is in one.
+    static constexpr int kCounting = 2; // times one more than the last
+    struct Moving
+    {
+        uint32_t frame = 0;    // the core's, of the last write
+        int in_frame = 0;      // writes in it
+        bool going_on = false; // the frame before was one
+        bool news = false;     // something else than the last on its port was written in the frame
+        std::array<uint8_t, 4> last{}, run{}; // the last number on each port, and how often it went up by one, in a row
+    } moving;
+    bool counting() const;
     std::vector<std::pair<uint8_t, uint8_t>> now, before; // this frame's first writes and those of the last with any
     int writes = 0;
+    bool news = false; // among this frame's writes
+    bool was_moving = false; // the last frame played was a transfer
     uint64_t played = 0;
     bool learning = false;
 };

@@ -27,23 +27,26 @@ enum class Target
     // The same for the sound chip: 41 settings (sound_chip.h, #93). What you hear is a second
     // chip that has them; the game's own runs on beside it, untouched, so this can't crash either.
     SOUND,
+    // What the processor gets wrong (cpu_chip.h, #138): 9 settings, 0: nothing. This one is the game's own
+    // running, so it can crash.
+    CPU,
 };
 
-constexpr size_t kTargetCount = 9;
+constexpr size_t kTargetCount = 10;
 constexpr std::array<Target, kTargetCount> kAllTargets = {
     Target::WRAM, Target::SRAM, Target::VRAM, Target::OAM, Target::CGRAM, Target::ARAM, Target::ROM, Target::PICTURE,
-    Target::SOUND
+    Target::SOUND, Target::CPU
 };
 
 // Whether the memory holds the game's code (on the SNES, the ROM). New engine code asks this
 // rather than comparing with Target::ROM, so the day another platform comes (#75, parked)
 // the question is already in one place. Existing comparisons stay until then.
 constexpr bool is_code_memory(Target t) { return t == Target::ROM; }
-// Whether the memory is one of the two chips' settings (chips.h), not bytes of the game.
-constexpr bool is_chip(Target t) { return t == Target::PICTURE || t == Target::SOUND; }
-// Whether a change there can reach the game's own state, and so crash it. A chip's settings
-// can't (#88, #93): the crash map and the guard's blame leave their writes out.
-constexpr bool can_crash(Target t) { return !is_chip(t); }
+// Whether the memory is one of the chips' settings (chips.h), not bytes of the game.
+constexpr bool is_chip(Target t) { return t == Target::PICTURE || t == Target::SOUND || t == Target::CPU; }
+// Whether a change there can reach the game's own state, and so crash it. The picture
+// chip's settings and the sound chip's can't (#88, #93): the crash map and the guard's blame leave their writes out.
+constexpr bool can_crash(Target t) { return t != Target::PICTURE && t != Target::SOUND; }
 
 const char *target_name(Target t);
 std::optional<Target> parse_target(std::string_view name);

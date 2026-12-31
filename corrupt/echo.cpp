@@ -20,7 +20,8 @@ bool echo_suits(Target t)
     case Target::ARAM: return true;
     case Target::ROM: // only corruption changes these: an echo would only undo other rules
     case Target::PICTURE:
-    case Target::SOUND: return false;
+    case Target::SOUND:
+    case Target::CPU: return false;
     }
     return false;
 }

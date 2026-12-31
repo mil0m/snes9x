@@ -53,6 +53,7 @@ static inline bool8 addCyclesInDMA (uint8 dma_channel)
 uint32 (*S9xPictureHook)(uint32 from, int count, uint32 to) = nullptr;
 
 static bool8 DoDMA (uint8 Channel);
+static int64	OwnSource = -1; // what the game asked to be read, while a hook has it read elsewhere
 
 bool8 S9xDoDMA (uint8 Channel)
 {
@@ -67,10 +68,12 @@ bool8 S9xDoDMA (uint8 Channel)
 		return (DoDMA(Channel));
 	d->ABank = other >> 16;
 	d->AAddress = other & 0xffff;
+	OwnSource = from;
 	bool8	done = DoDMA(Channel);
-	// The game finds the channel as if its own had gone.
+	OwnSource = -1;
+	// The game finds the channel as if its own had gone, as far as this one got.
 	d->ABank = from >> 16;
-	d->AAddress = (from + count) & 0xffff;
+	d->AAddress = (from + ((d->AAddress - other) & 0xffff)) & 0xffff;
 	return (done);
 }
 
@@ -152,10 +155,11 @@ static bool8 DoDMA (uint8 Channel)
 	// for the WRAM read counts and the code map's DMA flag.
 	if ((S9X_WRAM_COUNTING(S9xWramReads) || S9X_WRAM_COUNTING(S9xRomFlags)) && !d->ReverseTransfer)
 	{
-		uint16	a = d->AAddress;
+		uint32	bank = OwnSource < 0 ? d->ABank << 16 : uint32(OwnSource) & 0xff0000;
+		uint16	a = OwnSource < 0 ? d->AAddress : uint16(OwnSource);
 		for (int32 i = 0; i < count; i++, a += inc)
 		{
-			uint8	*base = S9xGetBasePointer((d->ABank << 16) + a);
+			uint8	*base = S9xGetBasePointer(bank + a);
 			if (!base)
 				continue;
 			if (S9xWramReads)

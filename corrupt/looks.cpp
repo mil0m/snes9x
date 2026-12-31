@@ -28,6 +28,46 @@ std::string Look::words() const
     return s.empty() ? "as the game has it" : s + " further on";
 }
 
+SettingsTry Look::settings() const
+{
+    return { { { picture::SpriteNear, sprite_near }, { picture::SpriteFar, sprite_far }, { picture::LayerNear, layer_near }, { picture::LayerFar, layer_far } }, words() };
+}
+
+SettingsTry WearPicker::next()
+{
+    CpuBytes s{};
+    for (int i = 0; i < 100; i++)
+    {
+        s = {};
+        int what = int(rng.range(0, 9)); // 0-4: sums, 5-6: sums and comparisons, 7: comparisons, 8: products too, 9: counting
+        auto wrong = [&](uint32_t at, int most_places) {
+            int off = rng.chance(0.75) ? 1 : int(rng.range(2, 4));
+            s[at] = uint8_t(rng.chance(0.5) ? off : -off);
+            s[at + 1] = uint8_t(rng.range(4, most_places));
+        };
+        if (what <= 6 || what == 8)
+            wrong(cpu::SumsOff, 26);
+        if (what >= 5 && what <= 7)
+            wrong(cpu::ComparesOff, 51);
+        if (what == 8)
+            wrong(cpu::ProductsOff, 255);
+        if (what == 9)
+            wrong(cpu::CountsOff, 13);
+        s[cpu::Arrangement] = uint8_t(rng.range(1, 255));
+        if (tried.insert(s).second)
+            break;
+    }
+    SettingsTry out;
+    static constexpr const char *kKinds[] = { "sums", "comparisons", "counting", "products" };
+    for (uint32_t k = 0; k < 4; k++)
+        if (s[2 * k])
+            out.words += (out.words.empty() ? "" : ", ") + std::string(kKinds[k]) + ": " + cpu_value_text(2 * k, s[2 * k]) + " in " + cpu_value_text(2 * k + 1, s[2 * k + 1]);
+    out.words += ", " + cpu_value_text(cpu::Arrangement, s[cpu::Arrangement]);
+    for (uint32_t i = 0; i < s.size(); i++)
+        out.set.push_back({ i, s[i] });
+    return out;
+}
+
 Look LookPicker::next(int far)
 {
     Look l;

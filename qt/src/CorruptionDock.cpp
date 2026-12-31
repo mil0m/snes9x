@@ -20,6 +20,7 @@
 #include "crowd/CrowdHub.hpp"
 #include "RuleEditor.hpp"
 #include "RuleTryer.hpp"
+#include "FindsWindow.hpp"
 #include "SessionControl.hpp"
 #include "Starters.hpp"
 #include "SurvivorsPanel.hpp"
@@ -403,6 +404,14 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
             if (app.window)
                 app.window->runUnfocused(on);
         };
+        workshop->functionsPage()->onWorn = [this] {
+            if (!worn)
+                worn = wornWindow(*control, workshop->functionsPage());
+            worn->onPlay = workshop->castPage()->onPlay;
+            worn->look(tr("Which places go wrong?"));
+            worn->show();
+            worn->raise();
+        };
         workshop->castPage()->onWhatIf = [this](size_t who) { workshop->functionsPage()->openWhatIf(who); };
         workshop->sharingPage()->lookForRecipes = [this] { refreshRecipes(); };
         // As big as it was last time, never smaller than its pages need.
@@ -693,7 +702,7 @@ void CorruptionDock::tour(const QString &dir)
         auto &session = CorruptionSession::get();
         auto error = session.mixSounds();
         auto now = session.sound();
-        log(QString("sounds asked for: %1, mixed: %2, kept: %3 %4").arg(now.orders.size()).arg(now.swaps.size()).arg(now.recipe_swaps).arg(qs(error)));
+        log(QString("sounds asked for: %1, mixed: %2, kept: %3 %4").arg(now.orders.size()).arg(now.swaps.size()).arg(now.recipe_swaps.size()).arg(qs(error)));
         openWorkshop(WorkshopPage::Sound);
         workshop->resize(workshop->width(), 1500);
     });
@@ -709,7 +718,7 @@ void CorruptionDock::tour(const QString &dir)
     });
     steps->push_back([=] {
         auto now = CorruptionSession::get().sound();
-        log(QString("sounds after Back to Normal: %1 mixed, %2 in the recipe").arg(now.swaps.size()).arg(now.recipe_swaps));
+        log(QString("sounds after Back to Normal: %1 mixed, %2 in the recipe").arg(now.swaps.size()).arg(now.recipe_swaps.size()));
     });
     // A live ROM recipe for a while: the instant revert catches what derails (#51).
     steps->push_back([=] { load(":/corruption-examples/rom-code-drip.json"); });
@@ -1347,13 +1356,13 @@ void CorruptionDock::tour(const QString &dir)
     // Everybody drawn as something else (#137): one put in, and taken back.
     auto until_looks = std::make_shared<std::function<void()>>();
     *until_looks = [=, this] {
-        if (CorruptionSession::get().looks().looking && ++*self_looks < 160)
+        if (CorruptionSession::get().looks(Lens::Drawn).looking && ++*self_looks < 160)
             steps->insert(steps->begin(), *until_looks);
     };
     steps->push_back(*until_looks);
     steps->push_back([=, this] {
         auto w = workshop->castPage()->findChild<QDialog *>("looks_window");
-        auto s = CorruptionSession::get().looks();
+        auto s = CorruptionSession::get().looks(Lens::Drawn);
         log(QString("looks: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
         if (auto list = w ? w->findChild<QListWidget *>("finds") : nullptr; list && list->count())
             list->setCurrentRow(list->count() / 2);
@@ -1370,14 +1379,14 @@ void CorruptionDock::tour(const QString &dir)
     steps->push_back([=, this] {
         if (auto w = workshop->castPage()->findChild<QDialog *>("looks_window"))
         {
-            log(QString("looks: %1 in").arg(CorruptionSession::get().looks().in));
+            log(QString("looks: %1 in").arg(CorruptionSession::get().looks(Lens::Drawn).in));
             w->findChild<QPushButton *>("undo")->click();
         }
     });
     steps->push_back([=, this] {
         if (auto w = workshop->castPage()->findChild<QDialog *>("looks_window"))
         {
-            log(QString("looks: taken back, %1 in").arg(CorruptionSession::get().looks().in));
+            log(QString("looks: taken back, %1 in").arg(CorruptionSession::get().looks(Lens::Drawn).in));
             w->close();
         }
         cast_click("cast_does");
@@ -1446,6 +1455,41 @@ void CorruptionDock::tour(const QString &dir)
         }
         openWorkshop(WorkshopPage::Functions);
     });
+    // What the processor gets wrong (#138): the same.
+    auto until_worn = std::make_shared<std::function<void()>>();
+    *until_worn = [=, this] {
+        if (CorruptionSession::get().looks(Lens::Worn).looking && ++*self_looks < 400)
+            steps->insert(steps->begin(), *until_worn);
+    };
+    auto worn_steps = [=, this] {
+        steps->push_back([=, this] {
+            workshop->functionsPage()->findChild<QPushButton *>("worn")->click();
+            looking_since->start();
+            *self_looks = 0;
+        });
+        steps->push_back(*until_worn);
+        steps->push_back([=, this] {
+            auto s = CorruptionSession::get().looks(Lens::Worn);
+            log(QString("worn: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+            if (auto list = worn->findChild<QListWidget *>("finds"); list && list->count())
+                list->setCurrentRow(list->count() / 2);
+        });
+        steps->push_back([=, this] {
+            shot(worn, "17o4c-worn");
+            for (auto &issue : ui::audit(worn))
+                log("worn audit: " + issue);
+            worn->findChild<QPushButton *>("once")->click();
+        });
+        steps->push_back([=, this] {
+            log(QString("worn: %1 in, sums %2").arg(CorruptionSession::get().looks(Lens::Worn).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, 0, 1).at(0))));
+            worn->findChild<QPushButton *>("undo")->click();
+        });
+        steps->push_back([=, this] {
+            log(QString("worn: taken back, %1 in, sums %2").arg(CorruptionSession::get().looks(Lens::Worn).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, 0, 1).at(0))));
+            worn->close();
+        });
+    };
+    worn_steps();
     // A rule that picks from the functions that show finds them out by itself (#107).
     steps->push_back([=] { load(":/corruption-examples/rom-skipped-beats.json"); });
     for (int i = 0; i < 12; i++)

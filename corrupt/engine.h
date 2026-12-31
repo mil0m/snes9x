@@ -136,7 +136,7 @@ class Engine
     ScriptState script_state() const { return before.script_edit == script_edit ? before.script : script.start(); }
     // The inputs that put everything back (UX-40). No restart; one held right now isn't a press.
     void set_reset_on(std::vector<MapInput> inputs);
-    void set_sounds(std::vector<SoundSwap> sounds) { current.sounds = std::move(sounds); }
+    void set_sounds(std::vector<SoundSwap> sounds) { current.sounds = tidy_swaps(std::move(sounds)); }
     // Which of them was pressed in the frame that ran, in words; empty: none. Once: LiveReset asks,
     // between frames.
     std::string take_reset() { return std::exchange(before.reset_asked, {}); }

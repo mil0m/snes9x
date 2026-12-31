@@ -440,7 +440,7 @@ QWidget *SoundPage::orders()
 
 void SoundPage::choose(uint8_t port, uint8_t asked, uint8_t plays)
 {
-    auto swaps = shown.swaps;
+    auto swaps = shown.swaps.empty() ? shown.recipe_swaps : shown.swaps; // with corruption off the recipe's wait
     std::erase_if(swaps, [&](const SoundSwap &s) { return s.port == port && s.asked == asked; });
     if (plays != asked)
         swaps.push_back({ port, asked, plays });
@@ -529,11 +529,11 @@ void SoundPage::showOrders()
         combo->setCurrentIndex(combo->findData(other ? it->plays : n));
     }
     orders_mix->setEnabled(shown.orders.size() > 1);
-    orders_back->setEnabled(swapped || shown.recipe_swaps);
+    orders_back->setEnabled(swapped || !shown.recipe_swaps.empty());
     orders_note->setText(!shown.game_loaded          ? QString()
                          : want.empty()              ? tr("None yet: play on, and they come.")
                          : swapped                   ? tr("%1 of %2 play as another").arg(swapped).arg(want.size())
-                         : shown.recipe_swaps        ? tr("The recipe's come back when you press Corrupt.")
+                         : !shown.recipe_swaps.empty() ? tr("The recipe's come back when you press Corrupt.")
                                                      : QString());
 }
 

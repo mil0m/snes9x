@@ -1,4 +1,5 @@
 #pragma once
+#include "cpu_chip.h"
 #include "memory.h"
 
 namespace corrupt
@@ -15,5 +16,9 @@ class CoreMemory : public MemoryAccess
     void write(Target t, uint32_t offset, uint8_t value) override;
     const uint8_t *data(Target t) const override;
 };
+
+// What the processor gets wrong (#138). Setting any of it puts a hook in the core's sums, all 0 takes it out.
+const CpuBytes &cpu_wrongs();
+void set_cpu_wrongs(const CpuBytes &bytes);
 
 } // namespace corrupt

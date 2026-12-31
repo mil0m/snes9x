@@ -237,17 +237,22 @@ void find_blocks()
 uint32 picture_hook(uint32 from, int count, uint32 to)
 {
     uint32 byte = (to * 2) & 0xFFFF;
-    bool sprites = ((byte - PPU.OBJNameBase) & 0xFFFF) < 0x2000 || ((byte - PPU.OBJNameBase - PPU.OBJNameSelect) & 0xFFFF) < 0x2000;
+    bool sprites = ((byte - PPU.OBJNameBase) & 0xFFFF) < 0x2000 || ((byte - PPU.OBJNameBase - 0x2000 - PPU.OBJNameSelect) & 0xFFFF) < 0x2000;
     uint32 reach = picture_reach(lens.data(), sprites);
-    if (!reach)
+    if (!reach || Settings.SPC7110) // whose transfers aren't all from the ROM
         return from;
     if (!sprites) // which tile goes where stays the game's own: only the tiles' pictures are others
     {
         if (PPU.BGMode == 7 && byte < 0x8000)
             return from;
-        for (auto &bg : PPU.BG)
-            if (((to - bg.SCBase) & 0x7FFF) < (bg.SCSize == 0 ? 0x400u : bg.SCSize == 3 ? 0x1000u : 0x800u))
+        constexpr int kLayers[8] = { 4, 3, 2, 2, 2, 2, 1, 1 }; // of each mode: the others' addresses mean nothing
+        for (int i = 0; i < kLayers[PPU.BGMode & 7]; i++)
+        {
+            auto &bg = PPU.BG[i];
+            uint32 map = bg.SCSize == 0 ? 0x400 : bg.SCSize == 3 ? 0x1000 : 0x800;
+            if (((to - bg.SCBase) & 0x7FFF) < map || ((bg.SCBase - to) & 0x7FFF) < uint32(count + 1) / 2) // starts in it, or runs into it
                 return from;
+        }
     }
     if ((from >> 17) == 0x3F) // work RAM: where a game unpacks them
         return 0x7E0000 | ((from + reach) & 0x1FFFF);
@@ -256,8 +261,17 @@ uint32 picture_hook(uint32 from, int count, uint32 to)
         return from;
     int64_t other = (at + reach) % Memory.CalculatedSize;
     other = std::min(other, other / kBlock * kBlock + kBlock - count); // no transfer goes past its bank
-    uint32 block = rom_blocks[size_t(other / kBlock)];
-    return block ? block + uint32(other % kBlock) : from;
+    auto address = [&] {
+        uint32 block = rom_blocks[size_t(other / kBlock)];
+        return block ? block + uint32(other % kBlock) : 0;
+    };
+    uint32 there = address();
+    if (there && rom_at(there) != other) // the game's chip has put other banks there since
+    {
+        find_blocks();
+        there = address();
+    }
+    return there && rom_at(there) == other ? there : from;
 }
 
 void lens_changed()

@@ -59,9 +59,13 @@ RunSign sign_of(const std::vector<Picture> &with, const std::vector<Picture> &wi
 // Whether you'd say it's the same thing: most of those pictures are the same by WhatIfs' rule, or neither shows anything there.
 bool looks_like(const RunSign &a, const RunSign &b, double too_alike = 0.5);
 
+// The whole screen gone: static, or nothing at all, where there was a scene.
+bool wrecked(const FunctionEffect &e);
+
 class WhatIfs
 {
   public:
+    bool wrecks = true; // those count too
     double too_alike = 0.5; // and it isn't new
     size_t least = 3;       // blocks that differ
     bool spots = true;      // two small ones in one spot are the same; not when it's all about who is there (#131)

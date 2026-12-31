@@ -3292,6 +3292,54 @@ TEST_SUITE("picture chip (#88)")
         CHECK(after_clear == headless::frame_hash());
     }
 
+    TEST_CASE("a processor that gets things wrong (#138): another game from the same bytes, the same one each time, and none of it left after")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_repeat())); // it adds
+        CoreMemory memory;
+        clear_chips(memory);
+        headless::run_frames(30);
+        auto start = headless::save_state();
+        std::vector<uint8_t> rom(Memory.ROM, Memory.ROM + Memory.CalculatedSize);
+        auto run = [&](std::vector<std::pair<uint32_t, uint8_t>> set) {
+            REQUIRE(headless::load_state(start));
+            CHECK(S9xSlipHook == nullptr);
+            for (auto [at, v] : set)
+                memory.write(Target::CPU, at, v);
+            headless::run_frames(20);
+            return std::vector<uint8_t>(Memory.RAM, Memory.RAM + 0x2000);
+        };
+        auto clean = run({});
+        auto worn = run({ { cpu::SumsOff, 1 }, { cpu::SumsPlaces, 255 } });
+        CHECK(worn != clean);
+        namespace rp = testrom::repeat;
+        CHECK(uint8_t(worn[rp::kNearSum] - clean[rp::kNearSum]) == 20); // one more with each run of it
+        CHECK(run({ { cpu::SumsOff, 1 }, { cpu::SumsPlaces, 255 } }) == worn);
+        CHECK(run({ { cpu::SumsPlaces, 255 }, { cpu::Arrangement, 3 } }) == clean);
+        CHECK(std::equal(rom.begin(), rom.end(), Memory.ROM));
+
+        // A state has it, and one from before brings it back to normal.
+        memory.write(Target::CPU, cpu::CountsOff, 255);
+        auto with = headless::save_state();
+        clear_chips(memory);
+        CHECK(S9xSlipHook == nullptr);
+        REQUIRE(headless::load_state(with));
+        CHECK(memory.read(Target::CPU, cpu::CountsOff) == 255);
+        CHECK(S9xSlipHook != nullptr);
+        // Next to the swapped sounds, which have their own part.
+        sound_orders().set_swaps({ { 0, 5, 9 } });
+        auto both = headless::save_state();
+        sound_orders().set_swaps({});
+        clear_chips(memory);
+        REQUIRE(headless::load_state(both));
+        CHECK(memory.read(Target::CPU, cpu::CountsOff) == 255);
+        CHECK(sound_orders().swaps().size() == 1);
+        REQUIRE(headless::load_state(start));
+        CHECK(sound_orders().swaps().empty());
+        CHECK(S9xSlipHook == nullptr);
+        clear_chips(memory);
+    }
+
     TEST_CASE("sprites drawn from further on (#137): video memory gets other bytes, and the game can't tell")
     {
         REQUIRE(headless::init());
@@ -3334,6 +3382,51 @@ TEST_SUITE("picture chip (#88)")
         clear_chips(memory);
         CHECK(run({}) == clean);
         CHECK(S9xPictureHook == nullptr);
+
+        // The map learns what the game copies, not what came instead.
+        {
+            memory.write(Target::PICTURE, picture::SpriteNear, 4);
+            CodeMap seen(Memory.CalculatedSize);
+            RomTracer tracer;
+            REQUIRE(tracer.start(seen, nullptr, nullptr));
+            headless::run_frames(3);
+            tracer.stop();
+            CHECK((seen.flags()[testrom::traced::kDmaSource] & codeflag::Dma) != 0);
+            CHECK((seen.flags()[testrom::traced::kDmaSource + 4 * 32] & codeflag::Dma) == 0);
+        }
+
+        // Whose pictures lie where: both halves of the sprites' tiles, and the maps of the layers this mode has.
+        auto before = PPU;
+        uint32 rom = 0;
+        for (uint32 a = 0x8000; a < 0x10000 && !rom; a += 0x100)
+            if (S9xGetBasePointer(a) && S9xGetBasePointer(a) + a == Memory.ROM + (a - 0x8000))
+                rom = a;
+        REQUIRE(rom);
+        auto changed = [&](uint32_t setting, uint32 to_byte, int count = 64) {
+            clear_chips(memory);
+            memory.write(Target::PICTURE, setting, 1);
+            return S9xPictureHook(rom, count, to_byte / 2) != rom;
+        };
+        PPU.OBJNameBase = 0xC000;
+        PPU.OBJNameSelect = 0;
+        PPU.BGMode = 1;
+        for (auto &bg : PPU.BG)
+            bg.SCBase = 0, bg.SCSize = 0;
+        for (int i = 0; i < 3; i++)
+            PPU.BG[i].SCBase = uint16(0x3000 + i * 0x400); // words: bytes 0x6000 to 0x7800
+        CHECK(changed(picture::SpriteNear, 0xC000));
+        CHECK(changed(picture::SpriteNear, 0xE000)); // tiles 256 to 511
+        CHECK_FALSE(changed(picture::LayerNear, 0xE000));
+        PPU.OBJNameBase = 0x8000;
+        PPU.OBJNameSelect = 0x2000;
+        CHECK(changed(picture::SpriteNear, 0xC000));
+        CHECK_FALSE(changed(picture::SpriteNear, 0xA000));
+        CHECK(changed(picture::LayerNear, 0)); // the fourth layer's map, says its address, but mode 1 has three
+        CHECK_FALSE(changed(picture::LayerNear, 0x6000));
+        CHECK_FALSE(changed(picture::LayerNear, 0x5000, 0x1800)); // runs on into a map
+        CHECK(changed(picture::LayerNear, 0x5000, 0x1000));
+        PPU = before;
+        clear_chips(memory);
     }
 
     TEST_CASE("a save state carries the lens; an older one has none; Snes9x's own leaves it be")

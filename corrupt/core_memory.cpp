@@ -83,6 +83,19 @@ void decode_sprite_byte(uint32_t offset, uint8_t value)
 
 } // namespace
 
+static CpuBytes wrongs{};
+
+const CpuBytes &cpu_wrongs()
+{
+    return wrongs;
+}
+
+void set_cpu_wrongs(const CpuBytes &bytes)
+{
+    wrongs = bytes;
+    S9xSlipHook = cpu_slips(wrongs) ? +[](uint32 pc, int kind) { return cpu_slip(wrongs, pc, kind); } : nullptr;
+}
+
 size_t CoreMemory::size(Target t) const
 {
     switch (t)
@@ -99,6 +112,7 @@ size_t CoreMemory::size(Target t) const
     case Target::ROM: return Memory.ROM ? Memory.CalculatedSize : 0;
     case Target::PICTURE: return kPictureBytes;
     case Target::SOUND: return kSoundBytes;
+    case Target::CPU: return kCpuBytes;
     }
     return 0;
 }
@@ -114,6 +128,7 @@ const uint8_t *CoreMemory::data(Target t) const
     case Target::ROM: return Memory.ROM;
     case Target::PICTURE: return picture_lens().data();
     case Target::SOUND: return sound_changes().data();
+    case Target::CPU: return cpu_wrongs().data();
     default: return nullptr;
     }
 }
@@ -137,6 +152,7 @@ uint8_t CoreMemory::read(Target t, uint32_t offset) const
     case Target::ROM: return Memory.ROM[offset];
     case Target::PICTURE: return picture_lens()[offset];
     case Target::SOUND: return sound_changes()[offset];
+    case Target::CPU: return cpu_wrongs()[offset];
     }
     return 0;
 }
@@ -180,6 +196,13 @@ void CoreMemory::write(Target t, uint32_t offset, uint8_t value)
     case Target::SOUND:
         set_sound_change(offset, value); // for the second chip to play (#93)
         break;
+    case Target::CPU:
+    {
+        CpuBytes b = cpu_wrongs();
+        b[offset] = value;
+        set_cpu_wrongs(b);
+        break;
+    }
     }
 }
 

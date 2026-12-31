@@ -1422,6 +1422,21 @@ a broken game in a broken picture, or alone for a hard mode (play a level mirror
 - **Back to Normal** puts the picture back; so does a new run. Stopping a recipe leaves the
   picture as it is, like any change.
 
+## A worn processor
+
+The memory called **cpu** is what the processor gets wrong. The game's own code runs and not a byte of it is changed, but in
+some places a sum comes out one too high, a comparison is made with the number next to the right one, or a timer counts in
+twos. It's always the same places, so the game is broken in one way of its own: a room that slides away, a beach at night,
+text said twice.
+
+**Worn CPU…** on the Workshop's Functions page tries many of them unseen and shows a picture of each. Pick one, **Use This
+One**, and play on. The recipe keeps it. **Undo Last** goes back to the processor before; what came of it in the game stays.
+
+- **It can crash**, unlike the picture and the sound. The guard takes it back, and then other places go wrong instead.
+- In a rule, pick the memory **cpu**. *Wrong by* says how much, *in how many places* how often, and **Wrong places** which:
+  each number is another broken game, so that is the one to map to a knob or let a rule roll.
+- The starter **Worn processor** goes easy: one place in a hundred, others every ten seconds.
+
 ## Bending the sound
 
 The memory called **sound** is the same idea for your ears: 41 settings between the game's

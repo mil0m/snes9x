@@ -1,4 +1,5 @@
 #include "chips.h"
+#include "cpu_chip.h"
 #include "picture_chip.h"
 #include "sound_chip.h"
 
@@ -92,25 +93,26 @@ std::string picture_value_text(uint32_t offset, int value)
 
 std::span<const ChipSetting> chip_settings(Target t)
 {
-    return t == Target::PICTURE ? picture_settings() : t == Target::SOUND ? sound_settings() : std::span<const ChipSetting>{};
+    return t == Target::PICTURE ? picture_settings() : t == Target::SOUND ? sound_settings() : t == Target::CPU ? cpu_settings() : std::span<const ChipSetting>{};
 }
 
 std::span<const ChipHeading> chip_headings(Target t)
 {
     return t == Target::PICTURE ? std::span<const ChipHeading>(kPictureHeadings)
            : t == Target::SOUND ? sound_headings()
+           : t == Target::CPU   ? cpu_headings()
                                 : std::span<const ChipHeading>{};
 }
 
 const std::map<std::string, Region> &chip_regions(Target t)
 {
     static const std::map<std::string, Region> none;
-    return t == Target::PICTURE ? picture_regions() : t == Target::SOUND ? sound_regions() : none;
+    return t == Target::PICTURE ? picture_regions() : t == Target::SOUND ? sound_regions() : t == Target::CPU ? cpu_regions() : none;
 }
 
 const Region *find_chip_region(const std::string &name)
 {
-    for (auto t : { Target::PICTURE, Target::SOUND })
+    for (auto t : { Target::PICTURE, Target::SOUND, Target::CPU })
         if (auto it = chip_regions(t).find(name); it != chip_regions(t).end())
             return &it->second;
     return nullptr;
@@ -118,7 +120,7 @@ const Region *find_chip_region(const std::string &name)
 
 std::string chip_value_text(Target t, uint32_t offset, int value)
 {
-    return t == Target::SOUND ? sound_value_text(offset, value) : picture_value_text(offset, value);
+    return t == Target::CPU ? cpu_value_text(offset, value) : t == Target::SOUND ? sound_value_text(offset, value) : picture_value_text(offset, value);
 }
 
 int chip_shown_value(Target t, uint32_t offset, uint8_t byte)
@@ -130,7 +132,7 @@ int chip_shown_value(Target t, uint32_t offset, uint8_t byte)
 size_t clear_chips(MemoryAccess &mem)
 {
     size_t wrote = 0;
-    for (auto t : { Target::PICTURE, Target::SOUND })
+    for (auto t : { Target::PICTURE, Target::SOUND, Target::CPU })
         for (uint32_t i = 0, n = uint32_t(mem.size(t)); i < n; i++)
             if (mem.read(t, i))
             {

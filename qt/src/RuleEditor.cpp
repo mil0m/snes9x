@@ -329,6 +329,9 @@ QString targetTip(Target t)
                            "41 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
                            "stays until something writes again.\nA second sound chip plays them beside the game's own, "
                            "so the game never notices and nothing here can crash it.");
+    case Target::CPU:
+        return QObject::tr("What the processor gets wrong: in some places the game's sums, comparisons, counting or products come out a bit off, always in the same ones.\n"
+                           "9 settings, each one byte; not a byte of the game is changed.\nThis is the game running, so it can crash: the guard takes it back and other places go wrong instead.");
     }
     return {};
 }
@@ -346,6 +349,7 @@ QString targetLabel(Target t)
     case Target::ROM: return QObject::tr("rom (the game)");
     case Target::PICTURE: return QObject::tr("picture (what you see)");
     case Target::SOUND: return QObject::tr("sound (what you hear)");
+    case Target::CPU: return QObject::tr("cpu (how it counts)");
     }
     return {};
 }
@@ -695,7 +699,7 @@ void RuleEditor::buildForm()
     }
     // The two chips' settings by name (#88, #93), the same for every game: under headings, in the
     // memory's order, then the groups. Listed only while Memory is that chip (see refresh).
-    for (auto t : { Target::PICTURE, Target::SOUND })
+    for (auto t : { Target::PICTURE, Target::SOUND, Target::CPU })
     {
         auto mark = [&] { region_combo->setItemData(region_combo->count() - 1, int(t) + 1, kChipRole); };
         auto add = [&](const std::string &name, const QString &tip) {
@@ -2587,7 +2591,10 @@ void RuleEditor::refresh()
         if (where && is_chip(where->target) && region_combo->currentData(kChipRole).toInt())
             note = region_combo->currentData(Qt::ToolTipRole).toString().replace('\n', ' ');
         else if (chip)
-            note = memory_now == Target::SOUND
+            note = memory_now == Target::CPU
+                       ? tr("Each byte is one setting of what the processor gets wrong. \"Wrong by\" says how much, and nothing is wrong "
+                            "while it's 0. \"Wrong places\" picks which places, so a rule on it makes another broken game each time.")
+                   : memory_now == Target::SOUND
                        ? tr("Each byte is one setting of what you hear; 0 leaves it as the game set it. Pick one by name "
                             "under Setting, or let the rule pick among a range of them. The Workshop's Sound page lets "
                             "you hear them first.")

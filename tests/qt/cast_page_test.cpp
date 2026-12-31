@@ -1,5 +1,6 @@
 #include "doctest/doctest.h"
 #include "CastPage.hpp"
+#include "FindsWindow.hpp"
 #include "CastStage.hpp"
 #include "UiKit.hpp"
 #include "fake_control.h"
@@ -237,8 +238,8 @@ TEST_SUITE("cast page (#104)")
         struct Looks : CastControl
         {
             int in = 0, asked = 0;
-            std::string findLooks(bool) override { return asked++, std::string(); }
-            FindsState looks() override
+            std::string findLooks(Lens, bool) override { return asked++, std::string(); }
+            FindsState looks(Lens) override
             {
                 FindsState st;
                 st.gallery = 1;
@@ -250,8 +251,8 @@ TEST_SUITE("cast page (#104)")
                 st.in = size_t(in);
                 return st;
             }
-            std::string lookLike(size_t) override { return in++, std::string(); }
-            std::string lookBack() override { return in--, std::string(); }
+            std::string lookLike(Lens, size_t) override { return in++, std::string(); }
+            std::string lookBack(Lens) override { return in--, std::string(); }
         } control;
         control.running(1);
         CastPage page(control);
@@ -277,4 +278,23 @@ TEST_SUITE("cast page (#104)")
         page.refresh(control.status());
         CHECK_FALSE(button->isEnabled());
     }
+}
+
+TEST_CASE("the worn processor's window (#138) asks about the processor, not the pictures")
+{
+    struct Worn : CastControl
+    {
+        std::vector<Lens> asked;
+        std::string findLooks(Lens lens, bool) override { return asked.push_back(lens), std::string(); }
+        FindsState looks(Lens lens) override { return asked.push_back(lens), FindsState{}; }
+        void stopLooks(Lens lens) override { asked.push_back(lens); }
+    } control;
+    std::unique_ptr<FindsWindow> w(wornWindow(control, nullptr));
+    w->look("Which places go wrong?");
+    static_cast<QWidget &>(*w).show();
+    w->close();
+    CHECK(control.asked.size() > 2);
+    CHECK(std::count(control.asked.begin(), control.asked.end(), Lens::Worn) == long(control.asked.size()));
+    CHECK(child<QPushButton>(*w, "once")->text() == "Use This One");
+    CHECK(ui::audit(w.get()).isEmpty());
 }

@@ -3940,6 +3940,102 @@ int run_looks(int frames, int lead, int tries)
     return 0;
 }
 
+// --worn [seeds=4]: a processor that gets things wrong (#138). In a share of the places where the game adds, compares,
+// counts or multiplies, always the same ones, the answer is one off. Per kind and share: running, moving, how much of the
+// picture differs, and the ROM's own bytes changed by one in as many places as control.
+namespace worn
+{
+CpuBytes set{};
+std::set<uint32_t> sites, all;
+int hook(uint32 pc, int kind) // the app's, counting
+{
+    if (!set[size_t(kind) * 2])
+        return 0;
+    all.insert(pc);
+    int off = cpu_slip(set, pc, kind);
+    if (off)
+        sites.insert(pc);
+    return off;
+}
+} // namespace worn
+int run_worn(int frames, int lead, int seeds, const char *only)
+{
+    PseudoPlayer player(100);
+    for (int i = 0; i < lead; i++)
+    {
+        player.menus = i < lead / 2;
+        access.set_pads(player.next());
+        headless::run_frames(1);
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    player.menus = false;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(player.next());
+    std::vector<Picture> clean;
+    auto play = [&](bool first, double &most, double &mean) {
+        headless::load_state(start);
+        S9xSlipHook = first ? nullptr : &worn::hook;
+        uint32_t reboots = access.sample().reboots;
+        uint64_t picture = 0;
+        int moving = 0, n = 0;
+        most = mean = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            auto now = access.sample();
+            moving += i >= frames - 300 && now.picture_valid && now.picture_hash != picture;
+            picture = now.picture_hash;
+            if (i % 30 != 29)
+                continue;
+            Picture p;
+            access.picture(p, false);
+            if (first)
+                clean.push_back(std::move(p));
+            else
+            {
+                double d = differing_share(clean[size_t(i / 30)], p);
+                most = std::max(most, d), mean += d, n++;
+            }
+        }
+        mean /= std::max(1, n);
+        auto end = access.sample();
+        return !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots ? (moving >= 3 ? 2 : 1) : 0;
+    };
+    double most, mean;
+    int c = play(true, most, mean);
+    printf("worn     clean %s\n", c == 2 ? "moves" : "STILL");
+    const char *names[] = { "sums", "compares", "counts", "products", "all" };
+    for (int kind = 0; kind < 5; kind++)
+        for (uint32_t share : { 3u, 13u, 26u, 51u })
+        {
+            if (only && atoi(only) != kind)
+                continue;
+            int running = 0, moving = 0, visible = 0;
+            double m = 0;
+            size_t sites = 0, all = 0;
+            for (int s = 1; s <= seeds; s++)
+            {
+                worn::set = {};
+                for (size_t k = 0; k < 4; k++)
+                    if (kind == 4 || kind == int(k))
+                        worn::set[2 * k] = uint8_t(s % 2 ? 1 : -1), worn::set[2 * k + 1] = uint8_t(share);
+                worn::set[cpu::Arrangement] = uint8_t(s);
+                worn::sites.clear(), worn::all.clear();
+                int r = play(false, most, mean);
+                S9xSlipHook = nullptr;
+                running += r > 0, moving += r == 2, visible += r == 2 && most > 0.0005;
+                m += r == 2 ? mean : 0;
+                sites += worn::sites.size(), all += worn::all.size();
+            }
+            printf("  %-9s %3.0f%% of places (%zu of %zu): %d of %d run, %d move, %d of those look different, %.1f%% of the picture\n", names[kind], share / 2.56,
+                   sites / size_t(seeds), all / size_t(seeds), running, seeds, moving, visible, 100 * m / std::max(1, moving));
+            fflush(stdout);
+        }
+    return 0;
+}
+
 // --sound-swaps [seeds=5]: does a game go on when its orders to the sound chip change places (#136)? The
 // pseudo-player plays `warmup` more frames while the orders are learned, then `frames` from there, the same
 // buttons in every arm. Per run: still running, still moving, the same last picture, the share of
@@ -8993,6 +9089,8 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--worn")
+        return run_worn(frames, warmup, argc > 6 ? atoi(argv[6]) : 4, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--looks")
         return run_looks(frames, warmup, argc > 6 ? atoi(argv[6]) : 40);
     if (argc > 5 && std::string(argv[5]) == "--pictures")

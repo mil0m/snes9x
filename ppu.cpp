@@ -1443,7 +1443,7 @@ void S9xSetCPU (uint8 Byte, uint16 Address)
 
 			case 0x4203: // WRMPYB
 			{
-				uint32 res = Memory.FillRAM[0x4202] * Byte;
+				uint32 res = Memory.FillRAM[0x4202] * Byte + (S9xSlipHook ? S9xSlipHook(Registers.PBPC, SLIP_PRODUCT) : 0);
 				// FIXME: The update occurs 8 machine cycles after $4203 is set.
 				Memory.FillRAM[0x4216] = (uint8) res;
 				Memory.FillRAM[0x4217] = (uint8) (res >> 8);
@@ -1457,7 +1457,7 @@ void S9xSetCPU (uint8 Byte, uint16 Address)
 			case 0x4206: // WRDIVB
 			{
 				uint16 a = Memory.FillRAM[0x4204] + (Memory.FillRAM[0x4205] << 8);
-				uint16 div = Byte ? a / Byte : 0xffff;
+				uint16 div = (Byte ? a / Byte : 0xffff) + (S9xSlipHook ? S9xSlipHook(Registers.PBPC, SLIP_PRODUCT) : 0);
 				uint16 rem = Byte ? a % Byte : a;
 				// FIXME: The update occurs 16 machine cycles after $4206 is set.
 				Memory.FillRAM[0x4214] = (uint8) div;

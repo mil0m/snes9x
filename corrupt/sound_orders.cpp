@@ -5,6 +5,20 @@
 namespace corrupt
 {
 
+std::vector<SoundSwap> tidy_swaps(std::vector<SoundSwap> swaps)
+{
+    std::stable_sort(swaps.begin(), swaps.end(), [](auto &a, auto &b) { return std::pair(a.port, a.asked) < std::pair(b.port, b.asked); });
+    std::vector<SoundSwap> out;
+    for (auto &s : swaps)
+    {
+        if (!out.empty() && out.back().port == s.port && out.back().asked == s.asked)
+            out.pop_back();
+        out.push_back(s);
+    }
+    std::erase_if(out, [](auto &s) { return s.port > 3 || !s.asked || !s.plays || s.asked == s.plays; });
+    return out;
+}
+
 void SoundOrders::forget()
 {
     *this = {};
@@ -14,6 +28,7 @@ void SoundOrders::begin_frame()
 {
     now.clear();
     writes = 0;
+    news = false;
     learning = true;
 }
 
@@ -26,11 +41,12 @@ void SoundOrders::end_frame()
     if (writes > kTransfer)
     {
         // What was said just before it, and as it began, opened the transfer.
-        for (auto *said : { &before, &now })
-            for (auto [port, byte] : *said)
-                ports[port].transfer[byte] = true;
+        if (!was_moving)
+            for (auto *said : { &before, &now })
+                for (auto [port, byte] : *said)
+                    ports[port].transfer[byte] = true;
     }
-    else
+    else if (!was_moving) // the frame it ends in has its last data
         for (auto [port, byte] : now)
         {
             Port &p = ports[port];
@@ -43,6 +59,8 @@ void SoundOrders::end_frame()
             }
             p.last = byte;
         }
+    // Some games send only a little of it each frame: it goes on until one without anything new.
+    was_moving = writes > kTransfer || (was_moving && news);
     if (writes)
         before = now;
 }
@@ -79,8 +97,7 @@ void SoundOrders::set_swaps(const std::vector<SoundSwap> &swaps)
             plays[s.port][s.asked] = s.plays;
             any = true;
         }
-    if (!any)
-        answers = {};
+    // An answer still open stays: the game may be waiting for its own number.
 }
 
 std::vector<SoundSwap> SoundOrders::swaps() const
@@ -112,24 +129,35 @@ std::vector<SoundSwap> SoundOrders::mix(Rng &rng) const
     return out;
 }
 
+bool SoundOrders::counting() const
+{
+    return std::any_of(moving.run.begin(), moving.run.end(), [](int n) { return n >= kCounting; });
+}
+
 uint8_t SoundOrders::write(int port, uint8_t byte, uint32_t at)
 {
     port &= 3;
     if (learning && ++writes <= kTransfer)
         now.push_back({ uint8_t(port), byte });
-    if (!any)
-        return byte;
-    if (at != frame)
-        in_frame = 0;
-    frame = at;
-    uint8_t other = plays[size_t(port)][byte];
-    if (++in_frame > kTransfer || !other)
+    size_t p = size_t(port);
+    if (at != moving.frame)
     {
-        answers[size_t(port)] = {};
-        return byte;
+        moving.going_on = (moving.in_frame > kTransfer || (moving.going_on && moving.news)) && at == moving.frame + 1;
+        moving.in_frame = 0;
+        moving.news = false;
+        if (at != moving.frame + 1) // a frame without a word: nobody was in the middle of anything
+            moving.run = {};
     }
-    answers[size_t(port)] = { true, byte, other };
-    return other;
+    moving.frame = at;
+    moving.in_frame++;
+    moving.run[p] = byte == uint8_t(moving.last[p] + 1) ? uint8_t(std::min(moving.run[p] + 1, 255)) : uint8_t(0);
+    if (byte != moving.last[p])
+        moving.news = news = true;
+    moving.last[p] = byte;
+    bool transfer = moving.in_frame > kTransfer || moving.going_on || counting();
+    uint8_t other = any && !transfer ? plays[p][byte] : 0;
+    answers[p] = other ? Answer{ true, byte, other } : Answer{};
+    return other ? other : byte;
 }
 
 uint8_t SoundOrders::read(int port, uint8_t byte) const
@@ -139,27 +167,36 @@ uint8_t SoundOrders::read(int port, uint8_t byte) const
     return a.swapped && a.given == byte ? a.asked : byte;
 }
 
-std::vector<uint8_t> SoundOrders::pack() const
+// Three bytes each: the four answers, where a transfer is (first bytes 0x80 and up, which older ones don't have), the swaps.
+std::vector<uint8_t> SoundOrders::pack(uint32_t at) const
 {
     std::vector<uint8_t> out;
-    if (!any)
+    if (!any && std::none_of(answers.begin(), answers.end(), [](auto &a) { return a.swapped; }))
         return out;
     for (auto &a : answers)
         out.insert(out.end(), { uint8_t(a.swapped), a.asked, a.given });
+    out.insert(out.end(), { uint8_t(0x80 + std::min<uint32_t>(at - moving.frame, 2)), uint8_t(std::min(moving.in_frame, 255)), uint8_t(moving.going_on | moving.news << 1) });
+    for (size_t p = 0; p < 4; p++)
+        out.insert(out.end(), { uint8_t(0x90 + p), moving.last[p], moving.run[p] });
     for (auto &s : swaps())
         out.insert(out.end(), { s.port, s.asked, s.plays });
     return out;
 }
 
-bool SoundOrders::unpack(const uint8_t *bytes, size_t size)
+bool SoundOrders::unpack(const uint8_t *bytes, size_t size, uint32_t at)
 {
     std::vector<SoundSwap> list;
     bool good = size == 0 || (size >= 12 && size % 3 == 0);
+    moving = {};
     for (size_t i = 12; good && i < size; i += 3)
-        list.push_back({ bytes[i], bytes[i + 1], bytes[i + 2] });
+        if (uint8_t what = bytes[i]; what >= 0x90 && what < 0x94)
+            moving.last[what & 3] = bytes[i + 1], moving.run[what & 3] = bytes[i + 2];
+        else if (what >= 0x80)
+            moving.frame = at - (what & 3), moving.in_frame = bytes[i + 1], moving.going_on = bytes[i + 2] & 1, moving.news = bytes[i + 2] & 2;
+        else
+            list.push_back({ what, bytes[i + 1], bytes[i + 2] });
     set_swaps(list);
     answers = {};
-    in_frame = 0; // states are taken between frames
     for (size_t i = 0; good && size && i < 4; i++)
         answers[i] = { bytes[3 * i] != 0, bytes[3 * i + 1], bytes[3 * i + 2] };
     return good;

@@ -92,9 +92,30 @@ bool looks_like(const RunSign &a, const RunSign &b, double too_alike)
     return n && same * 2 > n;
 }
 
+// The share of pixels very unlike the one before them: at most 0.24 in scenes of six games, 0.6 and more in static.
+static double edges(const Picture &p)
+{
+    size_t n = 0, of = 0;
+    for (int y = 0; y < p.h; y += 2)
+        for (int x = 1; x < p.w; x++, of++)
+        {
+            auto a = p.at(x - 1, y), b = p.at(x, y);
+            n += std::abs(a[0] - b[0]) + std::abs(a[1] - b[1]) + std::abs(a[2] - b[2]) > 120;
+        }
+    return of ? double(n) / double(of) : 0;
+}
+
+bool wrecked(const FunctionEffect &e)
+{
+    if (e.apart < 0.5)
+        return false;
+    double now = edges(e.with), was = edges(e.without);
+    return now > std::max(0.35, was * 1.6) || (now < 0.005 && was > 0.03);
+}
+
 bool WhatIfs::take(const FunctionEffect &e)
 {
-    if (e.kind != FunctionEffect::Shows || e.lands)
+    if (e.kind != FunctionEffect::Shows || e.lands || (!wrecks && wrecked(e)))
         return false;
     auto sign = sign_of(e.with, e.without);
     if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return (spots && same_spot(s, sign)) || alike(s, sign) > too_alike; }))

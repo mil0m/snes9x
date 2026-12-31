@@ -76,7 +76,74 @@ TEST_SUITE("sound orders")
         CHECK(g.o.read(2, 0x21) == 0x21);
         g.o.set_swaps({});
         CHECK(g.say({ { 2, 0x2B } }) == Bytes{ 0x2B });
-        CHECK(g.o.pack().empty());
+        CHECK(g.o.pack(g.frame).empty());
+    }
+
+    TEST_CASE("music moved over many frames goes as it is, and takes no sound off the list")
+    {
+        Game g;
+        for (int n : { 5, 40, 90, 200 })
+            g.say({ { 0, uint8_t(n) } }), g.say({ { 0, 0 } });
+        g.o.set_swaps({ { 0, 40, 9 }, { 1, 0x40, 0x41 } });
+        std::vector<uint8_t> got, sent;
+        uint8_t n = 0;
+        auto frame = [&](int pairs) { // the data on one port, a count on another, as the usual loader does
+            std::vector<std::pair<int, uint8_t>> w;
+            for (int i = 0; i < pairs; i++)
+                w.push_back({ 1, 0x40 }), w.push_back({ 0, n++ });
+            for (auto &[p, b] : w)
+                sent.push_back(b);
+            for (auto b : g.say(w))
+                got.push_back(b);
+        };
+        frame(20);
+        size_t began = 6; // the first writes can't be told from orders
+        for (int i = 0; i < 30; i++)
+            frame(i % 7 == 3 ? 4 : 60); // a frame the game was busy in
+        CHECK(Bytes(got.begin() + long(began), got.end()) == Bytes(sent.begin() + long(began), sent.end()));
+        g.say({});
+        CHECK(g.numbers(0) == Bytes{ 40, 90, 200 }); // 5 was among its first writes
+        CHECK(g.say({ { 0, 40 } }) == Bytes{ 9 }); // and orders are orders again
+    }
+
+    TEST_CASE("a state taken in the middle of a transfer goes on as one")
+    {
+        Game g;
+        g.o.set_swaps({ { 0, 5, 9 } });
+        g.say(std::vector<std::pair<int, uint8_t>>(50, { 0, 7 }));
+        auto kept = g.o.pack(g.frame);
+        SoundOrders other;
+        CHECK(other.unpack(kept.data(), kept.size(), 700)); // the core's count is another by then
+        CHECK(other.write(0, 5, 701) == 5);
+        CHECK(other.unpack(kept.data(), kept.size(), 700));
+        CHECK(other.write(0, 5, 703) == 9);
+    }
+
+    TEST_CASE("swaps taken off while the game waits for its answer: it still gets its own")
+    {
+        Game g;
+        g.o.set_swaps({ { 0, 5, 9 } });
+        g.say({ { 0, 5 } });
+        g.o.set_swaps({});
+        CHECK(g.o.read(0, 9) == 5);
+        auto kept = g.o.pack(g.frame);
+        SoundOrders other;
+        CHECK(other.unpack(kept.data(), kept.size(), 1));
+        CHECK(other.read(0, 9) == 5);
+        CHECK(g.say({ { 0, 9 } }) == Bytes{ 9 });
+        CHECK(g.o.read(0, 9) == 9);
+        CHECK(g.o.pack(g.frame).empty());
+    }
+
+    TEST_CASE("a list in any order becomes the one there is of it")
+    {
+        CHECK(tidy_swaps({ { 2, 9, 4 }, { 0, 7, 8 }, { 2, 9, 5 }, { 1, 3, 3 }, { 0, 6, 1 }, { 9, 1, 2 } }) ==
+              std::vector<SoundSwap>{ { 0, 6, 1 }, { 0, 7, 8 }, { 2, 9, 5 } });
+        auto r = parse_recipe(R"({"format": 1, "name": "x", "rules": [], "sounds": [{"port": 1, "asked": 4, "plays": 2}, {"port": 0, "asked": 1, "plays": 2}]})", {});
+        REQUIRE(r.recipe);
+        SoundOrders o;
+        o.set_swaps(r.recipe->sounds);
+        CHECK(o.swaps() == r.recipe->sounds);
     }
 
     TEST_CASE("mixing gives everyone another of the same port, once each; one alone stays")
@@ -108,21 +175,21 @@ TEST_SUITE("sound orders")
         CHECK(g.numbers(0) == Bytes{ 1 });
         g.o.set_swaps({ { 0, 1, 2 }, { 3, 7, 8 } });
         g.say({ { 0, 1 } });
-        auto kept = g.o.pack();
+        auto kept = g.o.pack(g.frame);
         SoundOrders other;
-        CHECK(other.unpack(kept.data(), kept.size()));
+        CHECK(other.unpack(kept.data(), kept.size(), 1));
         CHECK(other.swaps() == g.o.swaps());
         CHECK(other.read(0, 2) == 1);
-        CHECK_FALSE(other.unpack(kept.data(), kept.size() - 1));
+        CHECK_FALSE(other.unpack(kept.data(), kept.size() - 1, 1));
         CHECK(other.swaps().empty());
-        CHECK(other.unpack(nullptr, 0));
+        CHECK(other.unpack(nullptr, 0, 1));
     }
 
     TEST_CASE("a recipe keeps them")
     {
         Recipe r;
         r.name = "door jump";
-        r.sounds = { { 2, 0x2B, 0x21 }, { 2, 0x21, 0x2B } };
+        r.sounds = { { 2, 0x21, 0x2B }, { 2, 0x2B, 0x21 } };
         auto again = parse_recipe(write_recipe(r), {});
         REQUIRE(again.recipe);
         CHECK(again.recipe->sounds == r.sounds);

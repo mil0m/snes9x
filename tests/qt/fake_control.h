@@ -322,7 +322,7 @@ struct FakeControl : CorruptionControl
     std::string setSoundSwaps(std::vector<corrupt::SoundSwap> swaps) override
     {
         sound_state.swaps = swaps;
-        sound_state.recipe_swaps = swaps.size();
+        sound_state.recipe_swaps = swaps;
         call("sound swaps " + std::to_string(swaps.size()));
         return {};
     }

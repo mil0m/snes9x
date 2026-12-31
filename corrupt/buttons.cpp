@@ -200,13 +200,14 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
                     count(script.own_triggers().size(), "trigger of its own", "triggers of its own");
         out.push_back(k);
     }
-    for (auto t : { Target::PICTURE, Target::SOUND })
+    for (auto t : { Target::PICTURE, Target::SOUND, Target::CPU })
         if (size_t n = chip_settings_kept(recipe.patches, t))
         {
             KeptItem k;
             k.kind = KeptItem::Kind::Chip;
             k.at = uint32_t(t);
-            k.what = t == Target::SOUND ? count(n, "sound setting", "sound settings") : count(n, "picture setting", "picture settings");
+            k.what = t == Target::CPU ? count(n, "processor setting", "processor settings")
+                     : t == Target::SOUND ? count(n, "sound setting", "sound settings") : count(n, "picture setting", "picture settings");
             std::vector<std::string> parts;
             for (auto &p : recipe.patches)
                 if (p.target == t)

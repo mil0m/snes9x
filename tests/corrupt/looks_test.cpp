@@ -25,6 +25,28 @@ TEST_SUITE("looks")
         CHECK(LookPicker(3).next(0).sprite_far == 0);
     }
 
+    TEST_CASE("wear: never one twice, always something wrong, one kind or two, all settings said")
+    {
+        WearPicker p(7);
+        std::set<std::vector<std::pair<uint32_t, uint8_t>>> all;
+        int sums = 0;
+        for (int i = 0; i < 400; i++)
+        {
+            auto t = p.next();
+            CHECK(all.insert(t.set).second);
+            REQUIRE(t.set.size() == kCpuBytes);
+            CpuBytes s{};
+            for (auto [at, v] : t.set)
+                s[at] = v;
+            CHECK(cpu_slips(s));
+            CHECK(!t.words.empty());
+            sums += s[cpu::SumsOff] != 0;
+            for (size_t k = 0; k < 4; k++)
+                CHECK((s[2 * k] != 0) == (s[2 * k + 1] != 0));
+        }
+        CHECK(sums > 260);
+    }
+
     TEST_CASE("in words")
     {
         CHECK(Look{}.words() == "as the game has it");

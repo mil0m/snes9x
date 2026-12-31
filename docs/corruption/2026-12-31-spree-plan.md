@@ -677,6 +677,64 @@ What If counts two small changes in one spot as the same thing, and here every c
 that rule: 18 pictures of 18 to 22 tries, in 2.6 seconds. Work RAM is 128 KB, so sixteen steps of *far* is all the way
 round for a game that unpacks its pictures there.
 
+## #138 A processor that gets things wrong
+
+Everything so far changes bytes: in the ROM, in memory, on the way to a chip. This leaves every byte alone and breaks what
+runs them.
+
+**Design.** The core asks one hook, null as long as nothing is wrong, how far off this sum is: at `ADC`/`SBC`, `CMP`/`CPX`/
+`CPY`, `INC`/`DEC` in memory, and the console's own multiplier and divider. The answer comes from the instruction's address and a number,
+*Wrong places*, so it is always the same places and nothing has to be kept but the settings. Those are a third chip beside
+the picture's and the sound's, so rules, strength, recipes, kept moments and the Memory page have them. Registers counting up or
+down (`INX`, `DEY`) are left alone: those are loops.
+
+**How it went.** Twelve arrangements a kind and share, twenty seconds each, unguarded, over six games (72 runs):
+
+| wrong by one | places | run on | still move | and look different |
+|---|---|---|---|---|
+| sums | 1% | 71 | 69 | 41 |
+| sums | 5% | 68 | 58 | 55 |
+| sums | 20% | 68 | 45 | 45 |
+| comparisons | 5% | 71 | 67 | 18 |
+| comparisons | 20% | 69 | 42 | 31 |
+| counting | 5% | 70 | 55 | 26 |
+| products | 20% | 72 | 71 | 23 |
+| all four | 5% | 70 | 49 | 47 |
+
+Sums are what people see. Products only show in FF6, Fire Emblem and Lufia II: the others hardly use the calculator there.
+
+The pictures said more than the counts: some are lovely (Zelda's room slides out from under Link, Goof Troop's beach at night), and on Goof Troop
+a third were static. So there is a window to pick from, as #137 has. Static is told by its contrast: at
+most 24% of neighbouring pixels differ a lot in scenes of the six games, 60% and more in static. It is left out: on Goof Troop 183 tries for 18
+pictures in 26 seconds, on Zelda 47 in 6.
+
+Left alone for two minutes with the guard, new places every ten seconds, 5% of sums and comparisons wore Goof Troop and FF6 out: the
+picture stood still most of the time, with no crash to catch. So the starter has sums only, in 1% of the places: in 16 of 18 runs the picture moves
+about as much as without. In all 72 of these runs the guard never gave up.
+
+## Review of #136 and #137
+
+A second pair of eyes found eleven things in the two, all checked in the code and fixed:
+
+- **One sound chosen after Mix Up emptied what F8 keeps, every frame**: the recipe's list and the live one had another order, so they
+  never compared equal. There is one order now, also for a list written by hand.
+- **Music moved over more than one frame had its first bytes swapped in each**, which could leave a game waiting for ever; and those
+  frames took real sounds off the list. A transfer goes on into the next frame now, a number that goes up by one three times is one in a
+  frame the game was busy in, and a save state knows where one had got to.
+- **Half of the sprites' tiles** (256 to 511) were taken for the layers', and tiles at the start of video memory for the map of a layer
+  the mode doesn't have. A transfer that runs from tiles into a map is left alone whole.
+- **Undo Last after a jump in time** put an old look on the normal game or into another recipe. There's nothing to undo then.
+- **With corruption off**, choosing one sound dropped the recipe's others, and another recipe kept the last one's sounds playing.
+- **The map learned what came instead** as pictures the game copies. It learns the game's own source now.
+- **Swaps taken off while the chip's answer was still open** left the game without the number it waits for.
+- **Games with chips of their own**: banks switched after the look was picked are looked up again, the SPC7110's transfers are left alone,
+  and a transfer cut short goes on from where it was.
+
+Measured again after (#136's mixes, two minutes, six arrangements and six of any number, on six games): all 72 play on, and 65 keep moving. The one
+that doesn't is Lufia II told *any* number, 5 of 6, as before; the mix the button makes goes 6 of 6 everywhere. Fire Emblem's list went from 16
+numbers to 65: the rest had been taken off it by the music. It waits for some of them to end, so with those swapped its scenes run at another pace
+and the last picture is another one.
+
 ## Review of #131 to #135
 
 A second pair of eyes read the five by itself and found eight things, each checked in the code and fixed:

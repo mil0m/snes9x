@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "name": "Worn processor",
+  "notes": "The game's own code runs, but the processor gets some of it wrong: in one of a hundred places where it adds, the sum is one off, always in the same ones. Every ten seconds other places go wrong. Not a byte of the game is changed. For a worse one with a look at it first: Worn CPU… on the Functions page. It can crash: the guard takes it back, and other places go wrong instead.",
+  "seed": 1138,
+  "rules": [
+    {
+      "name": "sums",
+      "target": "cpu",
+      "range": "Sums: wrong by",
+      "op": {
+        "type": "random",
+        "min": 1,
+        "max": 1
+      },
+      "when": {
+        "every_frames": 600
+      },
+      "count": 1
+    },
+    {
+      "name": "in few places",
+      "target": "cpu",
+      "range": "Sums: in how many places",
+      "op": {
+        "type": "random",
+        "min": 3,
+        "max": 3
+      },
+      "when": {
+        "every_frames": 600
+      },
+      "count": 1
+    },
+    {
+      "name": "which places",
+      "target": "cpu",
+      "range": "Wrong places",
+      "op": {
+        "type": "random",
+        "min": 1,
+        "max": 255
+      },
+      "when": {
+        "every_frames": 600
+      },
+      "count": 1
+    }
+  ]
+}

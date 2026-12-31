@@ -200,6 +200,13 @@ struct FindsState
 };
 
 // One of the game's memory triggers and what it reads now (UX-25).
+// Which chip's settings are tried, for pictures to pick from.
+enum class Lens
+{
+    Drawn, // everything drawn as something else (#137)
+    Worn,  // what the processor gets wrong (#138)
+};
+
 struct TriggerLook
 {
     std::string name;
@@ -221,7 +228,7 @@ struct SoundState
     bool can_undo = false;                 // the last thing painted was one of these
     std::vector<corrupt::SoundOrder> orders; // the sounds the game has asked for since it was loaded (#136)
     std::vector<corrupt::SoundSwap> swaps;   // which play for which now
-    size_t recipe_swaps = 0;                 // how many the recipe keeps
+    std::vector<corrupt::SoundSwap> recipe_swaps; // those the recipe keeps
 };
 
 class ViewersControl; // crowd/ViewersControl.hpp
@@ -371,11 +378,12 @@ class CorruptionControl
     virtual std::string mixIn(size_t /*i*/) { return "No game loaded"; }
     virtual std::string mixOut() { return "There's nothing to take back"; }
     // Everything drawn as something else (#137): pictures of the game with its pictures read from other places; one goes into the recipe.
-    virtual std::string findLooks(bool /*more*/) { return "No game loaded"; }
-    virtual void stopLooks() {}
-    virtual FindsState looks() { return {}; }
-    virtual std::string lookLike(size_t /*i*/) { return "No game loaded"; }
-    virtual std::string lookBack() { return "There's nothing to take back"; }
+    // Or with a processor that gets things wrong (#138).
+    virtual std::string findLooks(Lens /*lens*/, bool /*more*/) { return "No game loaded"; }
+    virtual void stopLooks(Lens /*lens*/) {}
+    virtual FindsState looks(Lens /*lens*/) { return {}; }
+    virtual std::string lookLike(Lens /*lens*/, size_t /*i*/) { return "No game loaded"; }
+    virtual std::string lookBack(Lens /*lens*/) { return "There's nothing to take back"; }
     virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}

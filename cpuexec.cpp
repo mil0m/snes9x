@@ -21,6 +21,7 @@ static inline void S9xReschedule (void);
 
 // Corruption tooling (corrupt/hook.h): called at the start of every frame, when set.
 void (*S9xCorruptFrameHook)(void) = nullptr;
+int (*S9xSlipHook)(uint32 pc, int kind) = nullptr;
 // Corruption tooling (getset.h): WRAM read and write counts, when set.
 uint32 *S9xWramReads = nullptr, *S9xWramWrites = nullptr;
 // Corruption tooling (getset.h, dma.cpp): the code map's flags per ROM byte, when recording.

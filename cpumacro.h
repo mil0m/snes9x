@@ -113,6 +113,12 @@ static void Op##OP (void) \
 }
 
 
+// How far off this instruction is (#138); 0 when nothing listens. The program counter is just past it.
+static inline int Slip (int kind)
+{
+	return S9xSlipHook ? S9xSlipHook(Registers.PBPC, kind) : 0;
+}
+
 static inline void SetZN (uint16 Work16)
 {
 	ICPU._Zero = Work16 != 0;
@@ -127,6 +133,7 @@ static inline void SetZN (uint8 Work8)
 
 static inline void ADC (uint16 Work16)
 {
+	Work16 += Slip(SLIP_SUM);
 	if (CheckDecimal())
 	{
 		uint32 result;
@@ -183,6 +190,7 @@ static inline void ADC (uint16 Work16)
 
 static inline void ADC (uint8 Work8)
 {
+	Work8 += Slip(SLIP_SUM);
 	if (CheckDecimal())
 	{
 		uint32 result;
@@ -277,6 +285,7 @@ static inline void BIT (uint8 Work8)
 
 static inline void CMP (uint16 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int32	Int32 = (int32) Registers.A.W - (int32) val;
 	ICPU._Carry = Int32 >= 0;
 	SetZN((uint16) Int32);
@@ -284,6 +293,7 @@ static inline void CMP (uint16 val)
 
 static inline void CMP (uint8 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int16	Int16 = (int16) Registers.AL - (int16) val;
 	ICPU._Carry = Int16 >= 0;
 	SetZN((uint8) Int16);
@@ -291,6 +301,7 @@ static inline void CMP (uint8 val)
 
 static inline void CPX (uint16 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int32	Int32 = (int32) Registers.X.W - (int32) val;
 	ICPU._Carry = Int32 >= 0;
 	SetZN((uint16) Int32);
@@ -298,6 +309,7 @@ static inline void CPX (uint16 val)
 
 static inline void CPX (uint8 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int16	Int16 = (int16) Registers.XL - (int16) val;
 	ICPU._Carry = Int16 >= 0;
 	SetZN((uint8) Int16);
@@ -305,6 +317,7 @@ static inline void CPX (uint8 val)
 
 static inline void CPY (uint16 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int32	Int32 = (int32) Registers.Y.W - (int32) val;
 	ICPU._Carry = Int32 >= 0;
 	SetZN((uint16) Int32);
@@ -312,6 +325,7 @@ static inline void CPY (uint16 val)
 
 static inline void CPY (uint8 val)
 {
+	val += Slip(SLIP_COMPARE);
 	int16	Int16 = (int16) Registers.YL - (int16) val;
 	ICPU._Carry = Int16 >= 0;
 	SetZN((uint8) Int16);
@@ -319,7 +333,7 @@ static inline void CPY (uint8 val)
 
 static inline void DEC16 (uint32 OpAddress, s9xwrap_t w)
 {
-	uint16	Work16 = S9xGetWord(OpAddress, w) - 1;
+	uint16	Work16 = S9xGetWord(OpAddress, w) - 1 - Slip(SLIP_COUNT);
 	AddCycles(ONE_CYCLE);
 	S9xSetWord(Work16, OpAddress, w, WRITE_10);
 	OpenBus = Work16 & 0xff;
@@ -328,7 +342,7 @@ static inline void DEC16 (uint32 OpAddress, s9xwrap_t w)
 
 static inline void DEC8 (uint32 OpAddress)
 {
-	uint8	Work8 = S9xGetByte(OpAddress) - 1;
+	uint8	Work8 = S9xGetByte(OpAddress) - 1 - Slip(SLIP_COUNT);
 	AddCycles(ONE_CYCLE);
 	S9xSetByte(Work8, OpAddress);
 	OpenBus = Work8;
@@ -349,7 +363,7 @@ static inline void EOR (uint8 val)
 
 static inline void INC16 (uint32 OpAddress, s9xwrap_t w)
 {
-	uint16	Work16 = S9xGetWord(OpAddress, w) + 1;
+	uint16	Work16 = S9xGetWord(OpAddress, w) + 1 + Slip(SLIP_COUNT);
 	AddCycles(ONE_CYCLE);
 	S9xSetWord(Work16, OpAddress, w, WRITE_10);
 	OpenBus = Work16 & 0xff;
@@ -358,7 +372,7 @@ static inline void INC16 (uint32 OpAddress, s9xwrap_t w)
 
 static inline void INC8 (uint32 OpAddress)
 {
-	uint8	Work8 = S9xGetByte(OpAddress) + 1;
+	uint8	Work8 = S9xGetByte(OpAddress) + 1 + Slip(SLIP_COUNT);
 	AddCycles(ONE_CYCLE);
 	S9xSetByte(Work8, OpAddress);
 	OpenBus = Work8;
@@ -479,6 +493,7 @@ static inline void ROR8 (uint32 OpAddress)
 
 static inline void SBC (uint16 Work16)
 {
+	Work16 += Slip(SLIP_SUM);
 	if (CheckDecimal())
 	{
 		int result;
@@ -537,6 +552,7 @@ static inline void SBC (uint16 Work16)
 
 static inline void SBC (uint8 Work8)
 {
+	Work8 += Slip(SLIP_SUM);
 	if (CheckDecimal())
 	{
 		int result;

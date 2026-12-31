@@ -979,7 +979,7 @@ void MemoryViewer::targetChanged()
     filterOverlays();
     // The picture chip's 51 settings (#88) are numbers to read, not a picture: they open as
     // Hex, and leaving them goes back to how the other memories were shown.
-    if (bool on_picture = target() == corrupt::Target::PICTURE; on_picture != on_picture_memory)
+    if (bool on_picture = target() == corrupt::Target::PICTURE || target() == corrupt::Target::CPU; on_picture != on_picture_memory)
     {
         on_picture_memory = on_picture;
         if (on_picture)

@@ -61,3 +61,6 @@ class FindsWindow : public QDialog
     EffectView *view;
     QPushButton *once_button, *keep_button, *undo_button, *more_button;
 };
+
+// The one about what the processor gets wrong (#138): pictures of what comes of it in one arrangement of places or another.
+FindsWindow *wornWindow(CorruptionControl &control, QWidget *parent);
