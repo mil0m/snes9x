@@ -965,6 +965,8 @@ std::array<SidebarNote, 13> sidebar_notes(const PanelStatus &status, size_t othe
     }
     if (status.game_loaded && status.sound_set)
         note(WorkshopPage::Sound).text = count(status.sound_set, "1 set", "%1 set");
+    if (status.has_recipe && status.script)
+        note(WorkshopPage::Script).text = QObject::tr("in use");
     if (status.finding)
         note(WorkshopPage::Find).text = count(status.find_left, "1 left", "%1 left");
     if (status.moment_playing)

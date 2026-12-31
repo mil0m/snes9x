@@ -990,3 +990,44 @@ TEST_CASE("a rule on a note fires as its notes start, and counts them also while
     CHECK(frame({ { 1, 5 } }) == 4);
     CHECK(frame({ { 1, 5 } }) == 5);
 }
+
+TEST_CASE("a new seed every start: runs differ, a run is still repeatable, and firings within one always differed (UX-42)")
+{
+    // What a run of 60 frames leaves in a clean memory.
+    auto play = [](Engine &e, std::optional<uint64_t> fresh) {
+        FakeMemory mem;
+        e.set_active(false);
+        e.set_active(true, fresh);
+        for (int i = 0; i < 60; i++)
+            e.on_frame(mem);
+        return mem.of(Target::WRAM);
+    };
+    Recipe recipe;
+    recipe.seed = 5;
+    Rule rule;
+    rule.name = "r";
+    rule.range = { Target::WRAM, 0, 0xFFF };
+    rule.op = { .type = OpType::Random, .min = 1, .max = 255 };
+    rule.when = { .type = TriggerType::EveryFrames, .every = 1 };
+    recipe.rules = { rule };
+    Engine e;
+    e.set_recipe(recipe);
+    auto five = play(e, 100);
+    CHECK(play(e, 200) == five); // as before: every start goes the same way
+    CHECK(e.recipe().seed == 5);
+    size_t changed = 0;
+    for (auto b : five)
+        changed += b != 0;
+    CHECK(changed > 50); // 60 firings, 60 rolls: not one byte over and over
+
+    e.set_new_seed(true);
+    auto a = play(e, 100), b = play(e, 200);
+    CHECK(a != five);
+    CHECK(a != b);
+    CHECK(e.recipe().seed == 200); // what the panel shows, and unticking keeps
+    CHECK(play(e, 100) == a);      // the same dice, the same run: rollbacks and kept moments count on it
+    e.set_active(true, 300); // already running: not a start
+    CHECK(e.recipe().seed == 100);
+    e.set_new_seed(false);
+    CHECK(play(e, 400) == a);
+}

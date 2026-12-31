@@ -9,7 +9,9 @@
 
 class QCheckBox;
 class QComboBox;
+class QDialogButtonBox;
 class QLabel;
+class QPushButton;
 class QSlider;
 class QSpinBox;
 class QTableWidget;
@@ -25,6 +27,11 @@ class StrengthMapDialog : public QDialog
     // what the base starts at.
     StrengthMapDialog(const QString &rule_name, std::vector<corrupt::StrengthMapEntry> map, int reset, int strength,
                       corrupt::Target target, QWidget *parent = nullptr);
+
+    // The same window for the inputs that reset the whole recipe (UX-40): a list of inputs, with
+    // nothing to change or set; every change goes to onInputs.
+    StrengthMapDialog(const std::vector<corrupt::MapInput> &inputs, QWidget *parent = nullptr);
+    std::function<void(const std::vector<corrupt::MapInput> &)> onInputs;
 
     const std::vector<corrupt::StrengthMapEntry> &map() const { return entries; }
     int reset() const { return base; }
@@ -44,7 +51,7 @@ class StrengthMapDialog : public QDialog
     void heard(int row, const QString &key); // what listen() called back with
     // The game's memory triggers (#92), for Map to a Trigger. Until it is called, a trigger
     // input isn't said to be missing.
-    void setTriggers(corrupt::MemoryTriggers triggers);
+    void setTriggers(corrupt::MemoryTriggers triggers, std::vector<std::string> scripted = {}); // and the script's own (UX-41)
     void triggerFor(int row, const std::string &name); // Map to a Trigger: that one
 
     // "Keyboard q", "P2: A", "Unassigned"; with_not: "Not held: …" when it counts while up.
@@ -60,11 +67,16 @@ class StrengthMapDialog : public QDialog
     void showInput(int row);
     void fitColumns();
     void labelChanges(QComboBox *change, const corrupt::MapInput &input); // the choices' words and tips
+    QString tipForNot(const corrupt::MapInput &input) const;
     QString rowText(const corrupt::MapInput &input) const; // inputText, and a trigger the game doesn't have
     void changed();
     void setBase(int value); // -1: none
     std::vector<corrupt::StrengthMapEntry> entries;
     int base = -1;
+    bool only_inputs = false; // the reset's
+    QLabel *intro;
+    QPushButton *add;
+    QDialogButtonBox *box;
     QCheckBox *reset_on;
     QSlider *reset_slider;
     QSpinBox *reset_value;
@@ -74,6 +86,7 @@ class StrengthMapDialog : public QDialog
     int listening = -1;
     corrupt::Target target;
     corrupt::MemoryTriggers game_triggers;
+    std::vector<std::string> scripted;
     bool triggers_known = false;
 };
 

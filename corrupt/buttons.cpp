@@ -1,4 +1,5 @@
 #include "buttons.h"
+#include "trigger_script.h"
 #include "chips.h"
 
 #include <array>
@@ -176,6 +177,17 @@ std::vector<KeptItem> recipe_kept(const Recipe &recipe, const ButtonState &state
         k.kind = KeptItem::Kind::Paint;
         k.what = count(n, "painted byte", "painted bytes");
         k.details = "set as every run starts";
+        out.push_back(k);
+    }
+    if (!recipe.script.empty())
+    {
+        ScriptError ignored;
+        auto script = TriggerScript::parse(recipe.script, ignored).value_or(TriggerScript{});
+        KeptItem k;
+        k.kind = KeptItem::Kind::Script;
+        k.what = "a script";
+        k.details = count(script.variables().size(), "variable", "variables") + " · " +
+                    count(script.own_triggers().size(), "trigger of its own", "triggers of its own");
         out.push_back(k);
     }
     for (auto t : { Target::PICTURE, Target::SOUND })

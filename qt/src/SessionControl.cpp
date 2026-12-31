@@ -33,10 +33,16 @@ void SessionControl::normalHere() { session().backToNormal(true); }
 void SessionControl::resetRule(size_t index) { session().resetRule(index); }
 void SessionControl::resetAndContinue() { session().resetAndContinue(); }
 uint64_t SessionControl::reroll() { return session().reroll(); }
+void SessionControl::setNewSeed(bool on) { session().setNewSeed(on); }
 void SessionControl::setSeed(uint64_t seed) { session().setSeed(seed); }
 void SessionControl::pressButton(int key) { session().pressHotkey(key); }
 void SessionControl::setRuleEnabled(size_t index, bool on) { session().setRuleEnabled(index, on); }
 void SessionControl::setRuleIntensity(size_t index, double intensity) { session().setRuleIntensity(index, intensity); }
+std::string SessionControl::setResetInputs(const std::vector<corrupt::MapInput> &inputs)
+{
+    return session().setResetInputs(inputs);
+}
+
 std::string SessionControl::setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset)
 {
     return session().setStrengthMap(index, map, reset);
@@ -143,6 +149,8 @@ std::string SessionControl::findMakeTrigger(const std::string &name, uint32_t of
     return session().findMakeTrigger(name, offset, bit, test, value);
 }
 MemoryTriggers SessionControl::triggers() { return session().triggers(); }
+ScriptLook SessionControl::lookAtScript() { return session().lookAtScript(); }
+std::optional<ScriptError> SessionControl::setScript(const std::string &text) { return session().setScript(text); }
 std::vector<TriggerLook> SessionControl::lookAtTriggers() { return session().lookAtTriggers(); }
 std::optional<uint32_t> SessionControl::triggerReads(const MemoryTrigger &trigger) { return session().triggerReads(trigger); }
 std::string SessionControl::saveTrigger(const std::string &was, const std::string &name, const MemoryTrigger &trigger)

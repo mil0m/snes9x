@@ -107,19 +107,36 @@ bool has_revert(const std::vector<StrengthMapEntry> &map)
     return std::any_of(map.begin(), map.end(), [](auto &e) { return is_revert(e.change); });
 }
 
+static std::optional<std::string> validate_input(const MapInput &in)
+{
+    if (in.pad > 8 || (in.pad >= 0 && in.buttons == 0) || (in.pad < 0 && in.buttons))
+        return "no such pad button";
+    if (!in.trigger.empty() && (!in.key.empty() || in.pad >= 0))
+        return "a trigger, a key or a pad button, not two";
+    return std::nullopt;
+}
+
+std::optional<std::string> validate_inputs(const std::vector<MapInput> &inputs)
+{
+    if (inputs.size() > kMaxMapEntries)
+        return "at most " + std::to_string(kMaxMapEntries) + " inputs";
+    for (size_t j = 0; j < inputs.size(); j++)
+        if (auto err = validate_input(inputs[j]))
+            return "input " + std::to_string(j + 1) + ": " + *err;
+    return std::nullopt;
+}
+
 std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEntry> &map)
 {
     if (map.size() > kMaxMapEntries)
         return "a strength map holds at most " + std::to_string(kMaxMapEntries) + " entries";
     for (size_t j = 0; j < map.size(); j++)
     {
-        auto &e = map[j];
-        if (!(e.value >= 0.0 && e.value <= 100.0))
-            return "strength map entry " + std::to_string(j + 1) + ": the value must be 0 to 100";
-        if (e.input.pad > 8 || (e.input.pad >= 0 && e.input.buttons == 0) || (e.input.pad < 0 && e.input.buttons))
-            return "strength map entry " + std::to_string(j + 1) + ": no such pad button";
-        if (!e.input.trigger.empty() && (!e.input.key.empty() || e.input.pad >= 0))
-            return "strength map entry " + std::to_string(j + 1) + ": a trigger, a key or a pad button, not two";
+        std::string entry = "strength map entry " + std::to_string(j + 1) + ": ";
+        if (!(map[j].value >= 0.0 && map[j].value <= 100.0))
+            return entry + "the value must be 0 to 100";
+        if (auto err = validate_input(map[j].input))
+            return entry + *err;
     }
     return std::nullopt;
 }

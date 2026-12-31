@@ -115,10 +115,12 @@ class CorruptionSession
     void resetRule(size_t index);
     void resetAndContinue();
     uint64_t reroll();   // returns the new seed
-    void setSeed(uint64_t seed);
+    void setSeed(uint64_t seed); // and keeps to it: no new one every start
+    void setNewSeed(bool on);    // the recipe's, from the next start (UX-42)
     void pressHotkey(int n);
     void setRuleEnabled(size_t index, bool enabled);
     void setRuleIntensity(size_t index, double intensity);
+    std::string setResetInputs(const std::vector<corrupt::MapInput> &inputs); // UX-40
     std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset); // UX-19, UX-23
     // The front end's inputs, down and up (any thread): strength maps' keys (UX-19).
     void setKeyHeld(const std::string &key, bool down);
@@ -257,6 +259,8 @@ class CorruptionSession
     // The game's memory triggers (#90), read from the library again (someone may have added one).
     corrupt::MemoryTriggers triggers();
     // The Triggers page (UX-25), as CorruptionControl has them.
+    ScriptLook lookAtScript(); // UX-41
+    std::optional<corrupt::ScriptError> setScript(const std::string &text);
     std::vector<TriggerLook> lookAtTriggers();
     std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &trigger);
     std::string saveTrigger(const std::string &was, const std::string &name, const corrupt::MemoryTrigger &trigger);

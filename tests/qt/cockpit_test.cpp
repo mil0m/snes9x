@@ -722,6 +722,64 @@ TEST_SUITE("cockpit")
         CHECK(f.control.calls.back() == "reset at start on");
     }
 
+    TEST_CASE("New seed every start: a tick beside the seed; typing a seed takes it off (UX-42)")
+    {
+        Fixture f;
+        f.control.running(1);
+        f.cockpit->refresh();
+        auto box = child<QCheckBox>(*f.cockpit, "new_seed");
+        CHECK_FALSE(box->isHidden());
+        CHECK_FALSE(box->isChecked());
+        CHECK_FALSE(box->toolTip().isEmpty());
+        box->click();
+        CHECK(f.control.calls.back() == "new seed on");
+        f.cockpit->refresh();
+        CHECK(box->isChecked());
+        auto seed = child<QLineEdit>(*f.cockpit, "seed");
+        seed->setText("77");
+        emit seed->returnPressed();
+        CHECK(f.control.calls.back() == "seed 77");
+        f.cockpit->refresh();
+        CHECK_FALSE(box->isChecked());
+    }
+
+    TEST_CASE("what resets the recipe by itself: a list of inputs beside the button (UX-40)")
+    {
+        Fixture f;
+        f.control.running(1);
+        MemoryTrigger loading;
+        loading.where = { corrupt::Target::WRAM, 0x100, 0x100 };
+        f.control.game_triggers = { { "Loading", loading } };
+        f.cockpit->refresh();
+        auto map = child<QToolButton>(*f.cockpit, "reset_inputs_button");
+        CHECK(map->isEnabled());
+        CHECK(map->icon().isNull());
+        map->click();
+        auto dialog = f.cockpit->strengthMap();
+        REQUIRE(dialog);
+        CHECK(dialog->objectName() == "reset_inputs");
+        CHECK(child<QWidget>(*dialog, "reset_on")->isHidden()); // a rule's strength is another window's
+        auto table = child<QTableWidget>(*dialog, "inputs");
+        CHECK(table->isColumnHidden(2));
+        CHECK(table->isColumnHidden(3));
+        child<QPushButton>(*dialog, "add_input")->click();
+        CHECK(f.control.calls.back() == "reset inputs 1");
+        dialog->triggerFor(0, "Loading");
+        REQUIRE(f.control.s.reset_on.size() == 1);
+        CHECK(f.control.s.reset_on[0].trigger == "Loading");
+        child<QCheckBox>(*dialog, "not_held_0")->setChecked(true);
+        CHECK(f.control.s.reset_on[0].not_held);
+        CHECK(child<QCheckBox>(*dialog, "not_held_0")->toolTip().contains("turns false"));
+        CHECK(ui::audit(dialog).isEmpty());
+        f.cockpit->refresh();
+        CHECK_FALSE(map->icon().isNull());
+        CHECK(map->toolTip().contains("Loading"));
+        child<QPushButton>(*dialog, "remove_input_0")->click();
+        QApplication::processEvents();
+        CHECK(f.control.s.reset_on.empty());
+        dialog->close();
+    }
+
     TEST_CASE("Reset to normal and keep corrupting: one rule in its row, or everything under Stay Here (UX-33)")
     {
         Fixture f;

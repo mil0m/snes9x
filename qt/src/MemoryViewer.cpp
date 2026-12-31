@@ -1,6 +1,7 @@
 #include "MemoryViewer.hpp"
 #include "AreasList.hpp"
 #include "UiKit.hpp"
+#include "corrupt/typed_place.h"
 #include "AreaImage.hpp"
 #include "MemoryView.hpp"
 #include "PixelView.hpp"
@@ -166,14 +167,14 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
         tr("No colours: just the bytes") });
     goto_edit = new QLineEdit(this);
     goto_edit->setObjectName("goto");
-    goto_edit->setPlaceholderText(tr("Go to 0x…"));
+    goto_edit->setPlaceholderText(tr("Go to address"));
     goto_edit->setAccessibleName(tr("Go to address"));
-    ui::numbersOnly(goto_edit); // UX-6
+    ui::addressesOnly(goto_edit); // UX-35
     goto_edit->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
     // Wide enough for its hint and a ROM address, in either font.
     goto_edit->setMinimumWidth(std::max(goto_edit->fontMetrics().horizontalAdvance("0x000000"),
                                         fontMetrics().horizontalAdvance(goto_edit->placeholderText())) + 24);
-    goto_edit->setMaximumWidth(goto_edit->minimumWidth() + 40);
+    goto_edit->setMaximumWidth(goto_edit->fontMetrics().horizontalAdvance("$7E160E-$7E1619") + 24);
     clear_hits_button = new QPushButton(ui::icon("eraser"), tr("Clear Hits"), this);
     auto clear = clear_hits_button;
     clear->setObjectName("clear_hits");
@@ -188,7 +189,9 @@ MemoryViewer::MemoryViewer(MemorySource &source, QWidget *parent)
     overlay_combo->setMinimumContentsLength(14);
     target_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     target_combo->setMinimumContentsLength(10);
-    goto_edit->setToolTip(tr("Type an offset like 0x1A00 and press Enter"));
+    goto_edit->setToolTip(tr("Type or paste a place and press Enter: it's picked, ready to be an area or get a rule.\n"
+                             "An address as a RAM map writes it ($7E160E), or counted from the memory's start "
+                             "(0x160E). A range too: $7E160E-$7E1619, or $7E160E+12 for 12 bytes."));
     // Each label names its control for screen readers and moves focus there on its mnemonic.
     auto labelled = [&](const QString &text, QWidget *control, int stretch = 0) {
         auto label = new QLabel(text, this);
@@ -746,6 +749,8 @@ void MemoryViewer::hovered(std::optional<uint32_t> offset)
     if (!offset || *offset >= snap.bytes.size())
         return hoverNothing();
     auto text = QString("%1 = 0x%2").arg(hexa(*offset, snap.target)).arg(snap.bytes[*offset], 2, 16, QChar('0')).toUpper().replace("0X", "0x");
+    if (snap.target == Target::WRAM)
+        text += " · " + QString::fromStdString(work_ram_address(*offset)); // as RAM maps write it (UX-35)
     // How often the game reads and writes it (WRAM only), whatever the overlay.
     if (*offset < snap.reads.size() && *offset < snap.writes.size())
         text += tr(" · read %1, written %2 a frame").arg(rateText(snap.reads[*offset]), rateText(snap.writes[*offset]));
@@ -1184,9 +1189,30 @@ void MemoryViewer::refreshPaint()
 
 void MemoryViewer::goTo()
 {
-    auto n = parse_number(goto_edit->text().toStdString());
-    if (n && *n >= 0)
-        pane()->scrollTo(uint32_t(*n));
+    auto text = goto_edit->text().trimmed();
+    if (text.isEmpty())
+        return;
+    size_t size = pane()->snapshot().bytes.size();
+    auto place = typed_place(text.toStdString(), target(), size);
+    if (!place)
+        return say(tr("\"%1\" isn't an address. Try $7E160E, 0x160E, or a range: $7E160E-$7E1619").arg(text), true);
+    bool elsewhere = place->target != target(); // $7E… while another memory is shown
+    if (elsewhere)
+        size = nominal_size(place->target);
+    if (!size)
+        return;
+    if (place->first >= size)
+        return say(tr("%1 is past the end of %2, which ends at %3")
+                       .arg(text, target_name(place->target), hexa(uint32_t(size - 1), place->target)), true);
+    uint32_t last = std::min(place->last, uint32_t(size - 1));
+    if (elsewhere)
+    {
+        pending_select = std::pair{ place->first, last }; // picked once its bytes are here
+        target_combo->setCurrentIndex(target_combo->findData(QString(target_name(place->target))));
+        return refresh();
+    }
+    pane()->select(place->first, last);
+    pane()->scrollTo(place->first); // also when it was picked already
 }
 
 void MemoryViewer::say(const QString &text, bool error)
@@ -1221,7 +1247,14 @@ void MemoryViewer::selectionChanged()
     if (!place)
         return say(mode() == "pixels" ? tr("Drag on the picture to pick a place (Alt-drag: a run of bytes), or press Select All")
                                       : tr("Drag across bytes to pick a place, or press Select All"));
-    say(tr("%1, %2").arg(target_name(place->target), placeText(*place)));
+    QString text = tr("%1, %2").arg(target_name(place->target), placeText(*place));
+    if (place->target == Target::WRAM && !place->rect) // as RAM maps write it (UX-35)
+    {
+        text += " · " + QString::fromStdString(work_ram_address(place->first));
+        if (place->last > place->first)
+            text += "-" + QString::fromStdString(work_ram_address(place->last));
+    }
+    say(text);
 }
 
 void MemoryViewer::showArea(const Region &where)

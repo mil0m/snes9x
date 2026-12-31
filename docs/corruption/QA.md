@@ -1535,7 +1535,90 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
 5. Untick it, **Save**, pick another recipe and come back.
    - [ ] It's still unticked.
 
-## 96. Run a function twice (#97)
+## 96. Addresses from a RAM map (UX-35)
+1. Memory page, *vram*. Copy `$7E160E-$7E1619` from somewhere, paste it into **Go to**, press Enter.
+   - [ ] The page switches to *wram* with 12 bytes picked. The line under them says `0x0160E to 0x01619 (12 bytes)` and `$7E160E-$7E1619`. **+ Rule** works on them.
+2. The same with `$7E160E`, `7E:160E+12` and `$7E160E 12 bytes`.
+   - [ ] One byte, then twelve, twelve.
+3. Type `0x30000`, then `$7E160E $7E1619`.
+   - [ ] The line says it's past the end, then that it isn't an address. What was picked stays picked.
+4. Rule editor, **Memory** on *rom*, **Custom range**: paste `$7E160E-$7E1619` into **From**.
+   - [ ] Memory becomes *wram*, From `0x0160E`, to `0x01619`, at once.
+
+## 97. An area's name and size are typed apart (UX-36)
+1. Memory page: double-click an area's name, type another, press Return.
+   - [ ] It's renamed; its size is as it was.
+2. Double-click its size, type `lots`, press Return.
+   - [ ] The line under the picture says why not; name and size are as they were.
+
+## 98. Type an area's size (UX-37)
+1. Paste `$7E0072` into **Go to**, then double-click **1 byte** on the selection's line, type `9`, press Return.
+   - [ ] 9 bytes are selected: `$7E0072-$7E007A`.
+2. Name it, add a rule, then type `$20` as its size.
+   - [ ] 32 bytes, still picked and outlined; the rule editor's From and to show the new range.
+3. The same with a rectangle drawn in **Pixels**: `16 x 8`, then `12`.
+   - [ ] The rectangle changes shape; `12` is refused with what to type instead.
+4. Type `99 MB` on an area.
+   - [ ] It goes to the memory's end, and the line says so.
+5. An area with a bookmark (kept for the game) that a recipe uses.
+   - [ ] It asks, naming the recipes. No leaves it. Clicking away instead of pressing Return leaves it too.
+6. A flag ("bit 3").
+   - [ ] Its size doesn't open.
+
+## 99. Once, as a trigger turns true (UX-38)
+Super Mario World with *Jumping* (`$7E0072` is one of `$0B, $0C`) is the example.
+1. A rule on the ROM, **When**: *Once, each time a trigger turns true or false*, *Jumping turns true*. Corrupt, and jump.
+   - [ ] The rule fires once a jump, not for as long as Mario rises. Nothing happens on the ground.
+   - [ ] **Only while** is greyed for such a rule.
+2. *Jumping turns false*.
+   - [ ] It fires as he starts to fall instead.
+
+## 100. A trigger on several values (UX-39)
+1. Triggers page, **+ Trigger**, `$7E0100`, a small number, *the number is one of*, `$0F-$13`. Name it *Loading a level*.
+   - [ ] Leaving the field tidies the list; the line below says whether it's true now.
+   - [ ] Enter a level: it is true while the level loads, and false once you play.
+   - [ ] Nonsense in the list says what's wrong, and **Make Trigger** is off.
+
+## 101. A trigger resets everything (UX-40)
+1. In the panel, **Map** beside **Reset to Normal and Continue Corrupting**, **+ Input**, *Loading a level* (section 100). Corrupt the ROM and the picture, then enter another level.
+   - [ ] Both are clean as the level loads, once, and the rules go on from there.
+   - [ ] The Map button has the game pad icon, and its tooltip names the trigger.
+2. A key as another input.
+   - [ ] Pressing it does the same. Saved and loaded again, both are still there.
+
+## 102. The Script page (UX-41)
+1. Workshop, **Script**, **Examples**, **Every Third Time**.
+   - [ ] It uses the game's jump trigger if there is one, and says *In use*. The sidebar says *in use* too.
+2. Give a rule **When**: *Every third turns true*. Corrupt, and jump a few times with the page beside the game.
+   - [ ] *count* goes 1, 2, 0; *Every third* says how many times. The rule fires on every third jump.
+3. Break a line.
+   - [ ] The line is marked, the message says which and why, and the counting goes on as before.
+   - [ ] Mended, the mark goes and the count starts over.
+4. Type a block by hand.
+   - [ ] Return keeps the depth; `end` and `else` step back. **Insert Trigger** on an empty line makes a block.
+5. Save, load another recipe and come back; share it and import it in another library.
+   - [ ] The script comes along, with the game's triggers it listens to.
+6. Load a recipe from before today.
+   - [ ] The page is empty, and the recipe works as it did.
+7. Light and dark, on the Mac's own style (`TOUR_PLATFORM=cocoa`).
+   - [ ] The text is in a fixed-width font, the words are bold and notes quiet but readable.
+
+## 103. New seed every start (UX-42)
+A recipe with a saved moment and a rule on *Random value* shows it best.
+1. In the panel, untick **Always new** (as every recipe starts). **Corrupt**, watch, **Stop**, **Corrupt**.
+   - [ ] The same run again, and the same seed.
+2. Tick it. **Corrupt**, **Stop**, **Corrupt**.
+   - [ ] Another seed each time, and another run. The recipe isn't marked *unsaved* by that, only by the tick.
+3. Save, load another recipe and come back.
+   - [ ] The box is still ticked, and loading rolled a new seed too.
+4. **Stop** after a run you liked, untick it, **Save**, load the recipe again.
+   - [ ] That run's seed, and the same run from the saved moment.
+5. Tick it, then type a seed and press Enter.
+   - [ ] The tick goes off, and **Stop**, **Corrupt** uses the typed seed.
+6. With it ticked, keep a moment (the star), and play it twice.
+   - [ ] The same both times.
+
+## 104. Run a function twice (#97)
 Goof Troop, in a level, corruption on. Workshop, **Functions**, a function that runs every frame, **Change It…**
 1. Select the first line, *the whole function*, choose **Twice**, press **Apply**. Try a few functions.
    - [ ] For some, something in the game goes faster or happens twice. *Now* says *runs 2 times*.
@@ -1546,7 +1629,7 @@ Goof Troop, in a level, corruption on. Workshop, **Functions**, a function that 
 4. Open a function whose code begins with a branch.
    - [ ] There is no such line; the text above the table says why it can't run twice.
 
-## 97. What did that? (#98)
+## 105. What did that? (#98)
 Run *Code drip* or another live ROM recipe until something looks odd, and press **F8** (Keep This Moment).
 1. Workshop, **Moments**, select it, **What Did That?** Play on meanwhile.
    - [ ] The line counts playbacks and the changes left. The game doesn't stutter.
@@ -1558,7 +1641,7 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
 4. Ask about a moment where nothing was corrupted.
    - [ ] It says there's nothing to explain.
 
-## 98. On a note (#99)
+## 106. On a note (#99)
 1. Load a game with music, **New**, *Picture: dance*, **Corrupt**, with the sound on.
    - [ ] The picture jolts with the music, and stands still when nothing plays.
 2. Workshop, **Sound**: note the instrument number of the drum. Edit the first rule, **When**, *Any instrument* to that number.
@@ -1568,7 +1651,7 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
 4. Rewind or let the guard go back.
    - [ ] The rule goes on in time.
 
-## 99. Save as GIF (#100)
+## 107. Save as GIF (#100)
 1. Keep a moment (**F8**), Workshop, **Moments**, select it, **Save as GIF**, *The Moment*. Play on meanwhile.
    - [ ] It asks where, offering Downloads and the moment's name. The game doesn't stutter.
    - [ ] The line under the buttons says it was saved, and its size.
@@ -1577,7 +1660,7 @@ Run *Code drip* or another live ROM recipe until something looks odd, and press 
 3. *Beside It Without the Changes*.
    - [ ] Two pictures: the left one is the same play without the corruption.
 
-## 100. Follow a value (#102)
+## 108. Follow a value (#102)
 Goof Troop (USA), first beach, one player. `0x00111` in work RAM is how far right you are, `0x00114` how far down.
 1. **+ Rule**, Memory **picture**, Setting **Lean**, What *Follow a value of the game*, address `0x111`, -40 to 40. OK, **Corrupt**, walk left and right.
    - [ ] When reads *every frame*. The picture leans one way at the left edge and the other at the right.
@@ -1588,7 +1671,7 @@ Goof Troop (USA), first beach, one player. `0x00111` in work RAM is how far righ
 4. Name a value on the Find page, then open the rule again.
    - [ ] The name is under **Follow**, and picking it hides the address.
 
-## 101. Where am I? (#103)
+## 109. Where am I? (#103)
 Any game, standing where you can walk. Workshop, **Find**.
 1. **Moves Left and Right.**
    - [ ] At once a short list, with a line naming the likeliest. The game doesn't jump and no sound is heard.
@@ -1599,7 +1682,7 @@ Any game, standing where you can walk. Workshop, **Find**.
 4. Do 1 with the game paused in the app, and in a text box of the game.
    - [ ] Paused in the app it still answers. In the text box it says it found nothing, and why.
 
-## 102. Characters (#104)
+## 110. Characters (#104)
 Goof Troop, first beach (or any scene with people in it). Workshop, **Characters**.
 1. **Who Is Here?** and keep playing.
    - [ ] A percentage counts up, the game plays on without a stutter you'd mind, no odd sounds.
@@ -1613,7 +1696,7 @@ Goof Troop, first beach (or any scene with people in it). Workshop, **Characters
 5. Go to another room.
    - [ ] The rules act on whoever is kept there now, or nobody. Looking again gives the new people.
 
-## 103. Skipped beats (#105)
+## 111. Skipped beats (#105)
 FF6's opening (or any game with text), then **Functions** in the Workshop, corruption on.
 1. Pick a busy function and pull **Skip** to 50%.
    - [ ] What it does gets slower or unreliable; *In play* says *skips 50%*; the box in **Off** doesn't flicker.
@@ -1625,7 +1708,7 @@ FF6's opening (or any game with text), then **Functions** in the Workshop, corru
 4. Give that rule a strength map (a pad button sets 100%).
    - [ ] Holding the button turns the function off, letting go doesn't leave it off.
 
-## 104. What do they do? (#106)
+## 112. What do they do? (#106)
 A game with something going on (Goof Troop's first beach), **Functions** in the Workshop. Corruption can be off.
 1. **What Do They Do?** and keep playing.
    - [ ] The button counts up, the game goes on without a stutter you'd mind and no odd sounds, done in 10 to 20 s.
@@ -1639,7 +1722,7 @@ A game with something going on (Goof Troop's first beach), **Functions** in the 
 5. Load another ROM.
    - [ ] The column is empty.
 
-## 105. Only the ones that show (#107)
+## 113. Only the ones that show (#107)
 Load a game, play to a place with something going on.
 1. **Starter: Skipped beats**, Corrupt, play on.
    - [ ] Nothing for ten seconds or so (the journal says it's finding out), then things blink, slip and lose letters.
@@ -1649,7 +1732,7 @@ Load a game, play to a place with something going on.
 3. Start it on a title screen.
    - [ ] When it finds none it tries again by itself, about every 20 s, also once you're in the game.
 
-## 106. What does each line do? (#108)
+## 114. What does each line do? (#108)
 A game with something going on. **Functions**, **What Do They Do?**, pick one that does something, **Change It**.
 1. **What Does Each Line Do?** and keep playing.
    - [ ] The button counts up, *Tried* fills in, the game goes on.
@@ -1660,7 +1743,7 @@ A game with something going on. **Functions**, **What Do They Do?**, pick one th
 4. Press it again and close the window halfway.
    - [ ] Nothing goes on; the next window starts empty.
 
-## 107. Surprise Me (#109)
+## 115. Surprise Me (#109)
 Load a game, play to a place with something going on. **Functions**, corruption off.
 1. **Surprise Me** and keep playing.
    - [ ] The message says how far it is; then corruption is on, three lines are named, and something is odd.

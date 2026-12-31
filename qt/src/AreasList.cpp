@@ -15,6 +15,7 @@
 #include <QMimeData>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSpinBox>
 #include <QTimer>
 #include <QDropEvent>
@@ -44,8 +45,28 @@ class Tree : public QTreeWidget
     using QTreeWidget::QTreeWidget;
     std::function<bool(QTreeWidgetItem *dragged, QTreeWidgetItem *onto)> can_drop;
     std::function<void(QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below)> dropped;
+    std::function<bool(QTreeWidgetItem *line)> can_size; // whether its size can be typed
+    bool typing_size = false; // the field open last is a size, not a name
 
   protected:
+    // The name and the size can be typed (UX-36, UX-37), each as what it is; the size only by a
+    // double-click on it. The edit key means the name wherever on the line the last click was.
+    bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override
+    {
+        bool size = index.column() == 1 && trigger != EditKeyPressed;
+        if (index.column() > 1 || (size && !(can_size && can_size(itemFromIndex(index)))))
+            return false;
+        if (typing()) // one at a time; `typing_size` is about the open one
+            return QTreeWidget::edit(index, trigger, event);
+        bool opened = QTreeWidget::edit(size ? index : index.siblingAtColumn(0), trigger, event);
+        if (opened && typing())
+        {
+            typing_size = size;
+            if (auto field = editor())
+                field->setAccessibleName(size ? QObject::tr("Size of the area") : QObject::tr("Name of the area"));
+        }
+        return opened;
+    }
     void dragEnterEvent(QDragEnterEvent *e) override
     {
         QTreeWidget::dragEnterEvent(e); // the auto-scroll and the line where it would go
@@ -77,20 +98,27 @@ class Tree : public QTreeWidget
     }
 
   public:
+    int columnWish(int column) const { return sizeHintForColumn(column); }
     bool typing() const { return state() == QAbstractItemView::EditingState; }
-    // Closes the name being typed and returns what was typed so far.
+    // Closes the name or size being typed and returns what was typed so far.
     QString stopTyping()
     {
         QString typed;
         if (!typing())
             return typed;
+        if (auto e = editor())
+        {
+            typed = e->text().trimmed();
+            closeEditor(e, QAbstractItemDelegate::RevertModelCache);
+        }
+        return typed;
+    }
+    QLineEdit *editor() const // the open field, not a rule's Strength
+    {
         for (auto e : viewport()->findChildren<QLineEdit *>())
             if (!qobject_cast<QAbstractSpinBox *>(e->parentWidget()))
-            {
-                typed = e->text().trimmed();
-                closeEditor(e, QAbstractItemDelegate::RevertModelCache);
-            }
-        return typed;
+                return e;
+        return nullptr;
     }
 };
 
@@ -111,6 +139,26 @@ QString sizeText(const Region &where)
     if (where.length() >= 0x10000 && where.length() % 1024 == 0)
         return QObject::tr("%1 KB").arg(QLocale().toString(qulonglong(where.length() / 1024)));
     return where.length() == 1 ? QObject::tr("1 byte") : QObject::tr("%1 bytes").arg(QLocale().toString(qulonglong(where.length())));
+}
+
+// A size as the list shows it or a person types it, for corrupt::resized: "4,096 bytes" and
+// "4 096" without what groups the digits, and an x for the times sign.
+QString plainSize(QString text)
+{
+    static const QRegularExpression groups(QString::fromUtf8(R"((?<=\d)[,.'’ \x{A0}\x{202F}](?=\d{3}(\D|$)))"));
+    text.replace(groups, QString());
+    text.replace(QChar(0xD7), 'x');
+    text.replace(QChar(0xA0), ' ');
+    text.replace(QChar(0x202F), ' ');
+    return text;
+}
+
+QString sizeTip(const Region &where, const QString &line)
+{
+    if (!can_resize(where))
+        return line;
+    return line + "\n" + (where.rect ? QObject::tr("Double-click the size to change it: width x height, such as 16 x 8. The top-left byte stays.")
+                                     : QObject::tr("Double-click the size to change it: 12, $C or 64 KB. The first byte stays."));
 }
 
 // What the list's remembered contents are set to, to have it filled anew.
@@ -162,7 +210,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     tree->header()->resizeSection(2, ui::rowBinWidth(tree));
     tree->setAccessibleName(tr("Areas of this memory"));
     tree->setToolTip(tr("The places of this memory the recipe works on, each with the rules on it and the paint in "
-                        "it. Click one to see it on the picture; double-click its name to change it. The "
+                        "it. Click one to see it on the picture; double-click its name or its size to change it. The "
                         "selection is listed first until it's kept. Drag a rule up or down in its area, or an "
                         "area above or below another: rules work top to bottom."));
     // Reordering (UX-16): only the recipe's areas and the rules have DragEnabled (rebuild).
@@ -171,6 +219,14 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
     tree->setDropIndicatorShown(true);
     tree->invisibleRootItem()->setFlags(tree->invisibleRootItem()->flags() & ~Qt::ItemIsDropEnabled);
     t->can_drop = [this](QTreeWidgetItem *dragged, QTreeWidgetItem *onto) { return canDrop(dragged, onto); };
+    t->can_size = [this](QTreeWidgetItem *line) {
+        if (!line || line->parent())
+            return false;
+        int row = line->data(0, RowRole).toInt();
+        if (row < 0)
+            return pending && can_resize(*pending);
+        return size_t(row) < shown.size() && shown[size_t(row)].kind != AreaRow::Kind::Paint && can_resize(shown[size_t(row)].where);
+    };
     t->dropped = [this](QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below) { dropLine(dragged, onto, below); };
     layout->addWidget(tree, 1);
 
@@ -215,7 +271,7 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
         sizes.sizes = this->source.sizes();
         RuleEditor editor(rule, this->source.regions(), sizes, this);
         editor.setAreas(this->source.areas());
-        editor.setTriggers(this->source.triggers());
+        editor.setTriggers(this->source.triggers(), this->source.scriptTriggers());
         std::vector<std::pair<uint32_t, QString>> engines;
         for (auto &[site, name] : this->source.scriptChoices())
             engines.push_back({ site, qs(name) });
@@ -272,6 +328,16 @@ AreasList::AreasList(MemorySource &source, QWidget *parent) : QWidget(parent), s
                 typed_name.reset();
                 auto p = picked();
                 bool by_return = hint != QAbstractItemDelegate::NoHint && hint != QAbstractItemDelegate::RevertModelCache;
+                if (static_cast<Tree *>(tree)->typing_size) // UX-37
+                {
+                    shown_structure = kStale; // the list shows the size as typed: put the real one back
+                    QTimer::singleShot(0, this, [this, typed, pick = p, by_return] {
+                        if (pick)
+                            resizeTyped(*pick, typed, by_return);
+                        refresh();
+                    });
+                    return;
+                }
                 if (!p || (!by_return && typed == p->name))
                 {
                     shown_structure = kStale;
@@ -635,7 +701,7 @@ void AreasList::updateTexts()
             top->setToolTip(0, tr("The selection: %1 in %2. Not an area yet: name it (double-click, type, Return), "
                                   "add a rule to it or paint in it, and it's kept in the recipe.")
                                    .arg(placeText(*pending), target_name(pending->target)));
-            top->setToolTip(1, top->toolTip(0));
+            top->setToolTip(1, sizeTip(*pending, top->toolTip(0)));
             continue;
         }
         auto &area = shown[size_t(row)];
@@ -655,7 +721,7 @@ void AreasList::updateTexts()
             top->setToolTip(0, kind + tr(": %1 in %2.").arg(placeText(area.where), target_name(area.where.target)));
         }
         top->setForeground(1, quiet);
-        top->setToolTip(1, top->toolTip(0));
+        top->setToolTip(1, area.kind == AreaRow::Kind::Paint ? top->toolTip(0) : sizeTip(area.where, top->toolTip(0)));
         for (int c = 0; c < top->childCount(); c++)
         {
             auto line = top->child(c);
@@ -690,6 +756,9 @@ void AreasList::updateTexts()
             }
         }
     }
+    // A longer size than the column was made for ("64 bytes" where "1 byte" was) isn't cut off.
+    if (static_cast<Tree *>(tree)->columnWish(1) > tree->columnWidth(1))
+        tree->resizeColumnToContents(1);
     filling = false;
 }
 
@@ -712,6 +781,13 @@ void AreasList::finishTyping()
         return;
     auto p = picked();
     QString typed = static_cast<Tree *>(tree)->stopTyping();
+    if (p && static_cast<Tree *>(tree)->typing_size)
+    {
+        shown_structure = kStale;
+        // Once what's happening now is done: it may be a new selection.
+        QTimer::singleShot(0, this, [this, typed, pick = *p] { resizeTyped(pick, typed, false); });
+        return;
+    }
     if (!p || typed.isEmpty() || typed == p->name)
         return;
     if (auto err = renamePick(*p, typed); !err.isEmpty())
@@ -872,6 +948,103 @@ QString AreasList::renamePick(const Pick &picked_one, const QString &to)
     settling--;
     pickChanged();
     say(p->pending ? tr("Kept the selection as the area \"%1\"").arg(qs(name)) : tr("Named \"%1\"").arg(qs(name)));
+    return {};
+}
+
+void AreasList::resizeTyped(const Pick &pick, const QString &typed, bool by_return)
+{
+    if (typed.isEmpty() || typed == sizeText(pick.where))
+        return;
+    if (!by_return && !pick.pending && pick.kind == AreaRow::Kind::Library)
+        return say(tr("\"%1\" keeps its size: it's every recipe's, so press Return to change it").arg(pick.name), true);
+    if (auto err = resizePick(pick, typed); !err.isEmpty())
+        say(tr("Couldn't resize it: %1").arg(err), true);
+}
+
+QString AreasList::resizeTo(const QString &size)
+{
+    auto p = picked();
+    if (!p)
+        return tr("pick an area first");
+    static_cast<Tree *>(tree)->stopTyping();
+    return resizePick(*p, size);
+}
+
+QString AreasList::resizePick(const Pick &p, const QString &size)
+{
+    if (!p.pending && p.kind == AreaRow::Kind::Paint)
+        return tr("this area has no size to type");
+    auto made = resized(p.where, plainSize(size).toStdString(), source.sizes()[size_t(target)]);
+    if (!made.error.empty())
+        return qs(made.error);
+    Region where = made.where;
+    QString now = made.cut ? tr("%1, all that fits there").arg(sizeText(where)) : sizeText(where);
+    if (where.same_place(p.where))
+    {
+        if (made.cut)
+            say(tr("\"%1\" is %2").arg(p.name, now));
+        return {};
+    }
+    auto before = picked();
+    if (p.pending)
+    {
+        if (!pending || !pending->same_place(p.where))
+            return {}; // another place is selected by now
+        if (onShow)
+            onShow(where); // the view selects it, and the list hears of it as of any selection
+        else
+            setSelection(where);
+        if (made.cut) // else the page's own line says it, addresses and all
+            say(tr("The selection is %1").arg(now));
+        return {};
+    }
+    std::string name = p.name.toStdString(), error;
+    if (p.kind == AreaRow::Kind::Library)
+    {
+        QStringList users;
+        for (auto &u : source.regionUsers(name))
+            users << qs(u);
+        if (!users.isEmpty() && !confirm(tr("Resize area"), tr("Make \"%1\" %2? It's kept for this game, so its rules change in "
+                                                              "every recipe that uses it: %3.")
+                                                               .arg(p.name, now, users.join(", "))))
+            return {};
+        error = source.saveRegion(name, where);
+    }
+    else if (p.kind == AreaRow::Kind::Implied) // a place rules share becomes an area, as when one is added there
+    {
+        std::vector<size_t> rules;
+        for (auto &row : shown)
+            if (row.kind == AreaRow::Kind::Implied && row.where.same_place(p.where))
+                for (auto &r : row.rules)
+                    rules.push_back(r.index);
+        bool taken = validate_region_name(name) || source.regions().count(name);
+        for (auto &a : source.areas())
+            taken = taken || a.name == name;
+        if (taken)
+            name = source.freeAreaName();
+        error = source.nameRulesPlace(rules, name);
+        if (error.empty() && !(error = source.saveArea({ name, where })).empty())
+            source.deleteArea(name); // as it was
+    }
+    else
+        error = source.saveArea({ name, where });
+    if (!error.empty())
+        return qs(error);
+    // Still the one being worked on: it stays picked, and the view shows its new size.
+    bool still = before && !before->pending && before->kind == p.kind && before->name == p.name;
+    shown_structure = kStale;
+    settling++;
+    refresh();
+    if (still)
+    {
+        pick(qs(name));
+        if (onShow)
+            onShow(where);
+    }
+    settling--;
+    pickChanged();
+    if (made.cut || !still || !onShow) // else the page's own line says it, addresses and all
+        say(tr("\"%1\" is %2 now").arg(qs(name), now));
     return {};
 }
 

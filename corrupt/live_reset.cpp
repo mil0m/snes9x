@@ -6,6 +6,8 @@ namespace corrupt
 LiveReset::Done LiveReset::between_frames(Engine &engine, RomKeeper &rom)
 {
     Done done;
+    done.input = engine.take_reset();
+    all |= !done.input.empty();
     if (!all && rules.empty())
         return done;
     done.any = true;

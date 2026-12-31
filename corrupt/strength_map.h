@@ -108,6 +108,7 @@ MapState step_strength_map(const std::vector<StrengthMapEntry> &map, uint32_t he
 bool is_revert(MapChange change);
 bool has_revert(const std::vector<StrengthMapEntry> &map); // keep a record of the rule's changes
 
+std::optional<std::string> validate_inputs(const std::vector<MapInput> &inputs); // at most kMaxMapEntries
 std::optional<std::string> validate_strength_map(const std::vector<StrengthMapEntry> &map);
 
 // Names, for the recipe file and the app.

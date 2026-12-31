@@ -81,12 +81,28 @@ struct FakeControl : CorruptionControl
         call("reroll");
         return ++s.engine.seed;
     }
-    void setSeed(uint64_t seed) override { call("seed " + std::to_string(seed)); }
+    void setSeed(uint64_t seed) override
+    {
+        call("seed " + std::to_string(seed));
+        s.engine.seed = seed;
+        s.new_seed = false;
+    }
+    void setNewSeed(bool on) override
+    {
+        call(on ? "new seed on" : "new seed off");
+        s.new_seed = on;
+    }
     void pressButton(int key) override { call("button " + std::to_string(key)); }
     void setRuleEnabled(size_t i, bool on) override { call("rule " + std::to_string(i) + (on ? " on" : " off")); }
     void setRuleIntensity(size_t i, double v) override
     {
         call("strength " + std::to_string(i) + " " + std::to_string(int(v * 100)));
+    }
+    std::string setResetInputs(const std::vector<corrupt::MapInput> &inputs) override
+    {
+        call("reset inputs " + std::to_string(inputs.size()));
+        s.reset_on = inputs;
+        return {};
     }
     std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map, int reset) override
     {

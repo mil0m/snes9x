@@ -87,12 +87,12 @@ TEST_SUITE("workshop")
     {
         Fixture f;
         auto sidebar = child<QListWidget>(f.workshop, "workshop_pages");
-        REQUIRE(sidebar->count() == 13);
+        REQUIRE(sidebar->count() == 14);
         QStringList names;
         for (int i = 0; i < sidebar->count(); i++)
             names << sidebar->item(i)->text();
         CHECK(names == QStringList{ "Recipe", "Functions", "Memory", "ROM", "Safety", "Sharing", "Moments", "Explored",
-                                    "Find", "Sound", "Triggers", "Viewers", "Characters" });
+                                    "Find", "Sound", "Triggers", "Viewers", "Script", "Characters" });
         CHECK(f.workshop.page() == WorkshopPage::Recipe);
         f.workshop.showPage(WorkshopPage::Safety);
         CHECK(f.workshop.page() == WorkshopPage::Safety);

@@ -197,6 +197,78 @@ TEST_SUITE("memory triggers (#90)")
         CHECK(!parse_triggers("{}", {}).errors.empty());
     }
 
+    TEST_CASE("one of several values: a list with ranges, true for any of them (UX-39)")
+    {
+        FakeMemory mem;
+        MemoryTrigger t;
+        t.where = { Target::WRAM, 0x72, 0x72 };
+        t.test = TriggerTest::AnyOf;
+        CHECK(validate_memory_trigger(t, mem)); // nothing listed
+        t.values = { { 0x0B, 0x0B }, { 0x0F, 0x13 } };
+        CHECK(!validate_memory_trigger(t, mem));
+        for (int v = 0; v < 256; v++)
+        {
+            mem.of(Target::WRAM)[0x72] = uint8_t(v);
+            CHECK(trigger_true(t, mem) == (v == 0x0B || (v >= 0x0F && v <= 0x13)));
+        }
+        CHECK(describe_memory_trigger(t) == "wram 0x00072 is one of $0B, $0F-$13");
+        auto other = t;
+        other.values = { { 0x13, 0x0F }, { 0x0B, 0x0B } };
+        CHECK(same_condition(t, other)); // in another order
+        other.values.pop_back();
+        CHECK(!same_condition(t, other));
+        t.values.push_back({ 0x100, 0x100 }); // past a byte
+        CHECK(validate_memory_trigger(t, mem));
+        t.values = { { 1, 1 } };
+        t.bit = 3;
+        CHECK(validate_memory_trigger(t, mem));
+    }
+
+    TEST_CASE("a list of values as people type it (UX-39)")
+    {
+        auto as = [](const char *text) {
+            auto v = typed_values(text);
+            return v ? values_text(*v) : std::string("no");
+        };
+        CHECK(as("$0B, $0C") == "$0B, $0C");
+        CHECK(as("#$0B #$0F-#$13") == "$0B, $0F-$13"); // a RAM map's way
+        CHECK(as(" 11,12 , 15 - 19 ") == "$0B, $0C, $0F-$13");
+        CHECK(as("0x13-0x0F,11,11") == "$0B, $0F-$13");
+        CHECK(as("$1234") == "$1234");
+        CHECK(as("0B") == "no"); // hex without saying so
+        CHECK(as("") == "no");
+        CHECK(as("  ,") == "no");
+        CHECK(as("5-") == "no");
+        CHECK(as("$") == "no");
+        CHECK(as("70000") == "no");
+        CHECK(as("5;6") == "no");
+    }
+
+    TEST_CASE("triggers.json: a list of values, and what is wrong with one (UX-39)")
+    {
+        MemoryTrigger t;
+        t.where = { Target::WRAM, 0x100, 0x100 };
+        t.test = TriggerTest::AnyOf;
+        t.values = { { 11, 11 }, { 15, 19 } };
+        auto text = write_triggers({ { "Loading", t } });
+        auto back = parse_triggers(text, {});
+        CHECK(back.errors.empty());
+        REQUIRE(back.triggers.count("Loading"));
+        CHECK(same_condition(back.triggers["Loading"], t));
+        CHECK(write_triggers(back.triggers) == text);
+        auto bad = [](const std::string &list) {
+            auto r = parse_triggers(R"({"triggers":{"A":{"target":"wram","range":["0x10","0x10"],)" + list + "}}}", {});
+            return r.triggers.empty() && !r.errors.empty();
+        };
+        CHECK(!bad("\"any_of\": [1, 2]"));
+        CHECK(bad("\"any_of\": []"));
+        CHECK(bad("\"any_of\": 3"));
+        CHECK(bad("\"any_of\": [\"x\"]"));
+        CHECK(bad("\"any_of\": [[1, 2, 3]]"));
+        CHECK(bad("\"any_of\": [300]"));
+        CHECK(bad("\"any_of\": [1], \"is\": 1"));
+    }
+
     TEST_CASE("the library keeps a game's triggers beside its areas")
     {
         TempDir tmp;
@@ -472,6 +544,124 @@ TEST_SUITE("memory triggers (#90)")
         for (int i = 0; i < 5; i++)
             e.on_frame(mem);
         CHECK(mem.bytes == after);
+    }
+
+    TEST_CASE("when it turns true: once each time, not every frame it is true (UX-38)")
+    {
+        FakeMemory mem;
+        Engine engine;
+        engine.set_memory_triggers({ { "Airborne", airborne() } });
+        auto up = counter(""), down = counter("");
+        up.when = { .type = TriggerType::TurnsTrue, .turns = "Airborne" };
+        down.when = { .type = TriggerType::TurnsFalse, .turns = "Airborne" };
+        down.range = { Target::WRAM, 0x11, 0x11 };
+        engine.set_recipe(recipe_of({ up, down }));
+        engine.set_active(true);
+        auto &ram = mem.of(Target::WRAM);
+        auto play = [&](bool air, int frames) {
+            ram[0x72] = air ? 0x08 : 0;
+            for (int i = 0; i < frames; i++)
+                engine.on_frame(mem);
+        };
+        play(false, 5);
+        CHECK(ram[0x10] == 0);
+        CHECK(ram[0x11] == 0);
+        play(true, 1);
+        CHECK(ram[0x10] == 1); // the very frame
+        play(true, 20);
+        CHECK(ram[0x10] == 1);
+        CHECK(ram[0x11] == 0);
+        play(false, 20);
+        CHECK(ram[0x11] == 1);
+        play(true, 3);
+        CHECK(ram[0x10] == 2);
+    }
+
+    TEST_CASE("a trigger already true as the run starts, or as the rule is added, hasn't turned (UX-38)")
+    {
+        FakeMemory mem;
+        Engine engine;
+        engine.set_memory_triggers({ { "Airborne", airborne() } });
+        auto rule = counter("");
+        rule.when = { .type = TriggerType::TurnsTrue, .turns = "Airborne" };
+        mem.of(Target::WRAM)[0x72] = 0x08;
+        engine.set_recipe(recipe_of({}));
+        engine.set_active(true);
+        engine.on_frame(mem);
+        engine.add_rule(rule);
+        for (int i = 0; i < 5; i++)
+            engine.on_frame(mem);
+        engine.set_active(false);
+        engine.set_active(true); // the run again, with it in from the start
+        for (int i = 0; i < 5; i++)
+            engine.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 0);
+        // One the game doesn't have never turns, and is named as missing.
+        engine.set_memory_triggers({});
+        mem.of(Target::WRAM)[0x72] = 0;
+        engine.on_frame(mem);
+        CHECK(mem.of(Target::WRAM)[0x10] == 0);
+        CHECK(engine.missing_triggers() == std::vector<std::string>{ "Airborne" });
+    }
+
+    TEST_CASE("a rollback to the frame before it turned fires it again; a look ahead leaves it be (UX-38)")
+    {
+        FakeMemory mem;
+        Engine engine;
+        engine.set_memory_triggers({ { "Airborne", airborne() } });
+        auto rule = counter("");
+        rule.when = { .type = TriggerType::TurnsTrue, .turns = "Airborne" };
+        engine.set_recipe(recipe_of({ rule }));
+        engine.set_active(true);
+        auto &ram = mem.of(Target::WRAM);
+        engine.on_frame(mem);
+        auto snap = engine.snapshot();
+        ram[0x72] = 0x08;
+        CHECK(engine.preview_next(mem).size() == 1);
+        CHECK(engine.preview_next(mem).size() == 1);
+        auto ahead = engine.fork();
+        engine.swap_timeline(ahead);
+        auto kept = ram;
+        engine.on_frame(mem);
+        CHECK(ram[0x10] == 1);
+        ram = kept; // as a test ahead puts it back
+        engine.swap_timeline(ahead);
+        engine.on_frame(mem);
+        CHECK(ram[0x10] == 1);
+        engine.on_frame(mem);
+        CHECK(ram[0x10] == 1);
+        engine.restore(snap);
+        engine.on_frame(mem);
+        CHECK(ram[0x10] == 2);
+    }
+
+    TEST_CASE("the recipe file and the words for when it turns (UX-38)")
+    {
+        auto rule = counter("");
+        rule.when = { .type = TriggerType::TurnsFalse, .turns = "Airborne" };
+        rule.when.window = FrameWindow{ 10, 20 };
+        auto text = write_recipe(recipe_of({ rule }));
+        CHECK(text.find("\"turns_false\": \"Airborne\"") != std::string::npos);
+        auto back = parse_recipe(text, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->rules[0].when.type == TriggerType::TurnsFalse);
+        CHECK(back.recipe->rules[0].when.turns == "Airborne");
+        CHECK(back.recipe->rules[0].when.window);
+        CHECK(describe_trigger(rule.when) == "when Airborne turns false, frames 10-20");
+        CHECK(uses_trigger(*back.recipe, "Airborne"));
+        CHECK(!uses_trigger(*back.recipe, ""));
+        rename_trigger_in(*back.recipe, "Airborne", "In the air");
+        CHECK(back.recipe->rules[0].when.turns == "In the air");
+
+        auto bad = [&](const std::string &when) {
+            auto t = text;
+            t.replace(t.find("\"turns_false\": \"Airborne\""), 25, when);
+            return !parse_recipe(t, {}).recipe;
+        };
+        CHECK(bad("\"turns_true\": 3"));
+        CHECK(bad("\"turns_true\": \"\""));
+        CHECK(bad("\"turns_true\": \"A\", \"while\": \"B\"")); // two triggers in one condition
+        CHECK(bad("\"turns_true\": \"A\", \"every_frames\": 3"));
     }
 
     TEST_CASE("the recipe file: while and while_not in a rule's when")

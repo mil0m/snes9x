@@ -19,9 +19,11 @@ class SessionControl : public CorruptionControl
     void resetAndContinue() override;
     uint64_t reroll() override;
     void setSeed(uint64_t seed) override;
+    void setNewSeed(bool on) override;
     void pressButton(int key) override;
     void setRuleEnabled(size_t index, bool on) override;
     void setRuleIntensity(size_t index, double intensity) override;
+    std::string setResetInputs(const std::vector<corrupt::MapInput> &inputs) override;
     std::string setStrengthMap(size_t index, const std::vector<corrupt::StrengthMapEntry> &map, int reset) override;
     void setIntensity(double intensity) override;
     void markCrash() override;
@@ -78,6 +80,8 @@ class SessionControl : public CorruptionControl
     std::string findMakeTrigger(const std::string &name, uint32_t offset, int bit, corrupt::TriggerTest test,
                                 uint32_t value) override;
     corrupt::MemoryTriggers triggers() override;
+    ScriptLook lookAtScript() override;
+    std::optional<corrupt::ScriptError> setScript(const std::string &text) override;
     std::vector<TriggerLook> lookAtTriggers() override;
     std::optional<uint32_t> triggerReads(const corrupt::MemoryTrigger &trigger) override;
     std::string saveTrigger(const std::string &was, const std::string &name, const corrupt::MemoryTrigger &trigger) override;

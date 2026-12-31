@@ -54,6 +54,9 @@ class AreasList : public QWidget
 
     // What the buttons do. Each returns an error, or empty when it worked.
     QString rename(const QString &to); // the picked area; the selection becomes an area by that name
+    // The picked area's or the selection's new size (UX-37), as typed: "12", "$C", "64 KB", "16 x 8".
+    // The first byte stays and its rules follow; a place rules share becomes an area.
+    QString resizeTo(const QString &size);
     // Makes sure the picked place is an area of the recipe or the game: the selection is kept
     // under its name. `name` gets the area's name.
     QString keepPicked(QString *name = nullptr);
@@ -84,6 +87,8 @@ class AreasList : public QWidget
         PaintRole,              // true on the paint line
     };
     QString renamePick(const Pick &pick, const QString &to);
+    QString resizePick(const Pick &pick, const QString &size);
+    void resizeTyped(const Pick &pick, const QString &typed, bool by_return); // and says what went wrong
     void finishTyping(); // keeps a name being typed, if one was typed, and closes its field
     void rebuild();
     void updateTexts();

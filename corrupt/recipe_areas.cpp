@@ -1,6 +1,8 @@
 #include "recipe_areas.h"
+#include "area_ops.h"
 
 #include <algorithm>
+#include <regex>
 
 namespace corrupt
 {
@@ -44,6 +46,82 @@ std::optional<std::string> check_area(const Recipe &recipe, const RecipeArea &ar
             return "its rule \"" + moved.name + "\" wouldn't work there: " + *err;
     }
     return std::nullopt;
+}
+
+std::optional<std::string> check_library_area(const Recipe &recipe, const MemoryTriggers &triggers, const std::string &name,
+                                              const Region &where, const MemoryAccess &mem)
+{
+    if (auto err = validate_region(where, mem))
+        return err;
+    for (auto &rule : recipe.rules)
+    {
+        if (rule.region != name)
+            continue;
+        Rule moved = rule;
+        set_place(moved, where);
+        if (auto err = validate_rule(moved, mem))
+            return "its rule \"" + moved.name + "\" wouldn't work there: " + *err;
+    }
+    for (auto &[trigger, t] : triggers)
+    {
+        if (t.region != name)
+            continue;
+        MemoryTrigger moved = t;
+        moved.where = where;
+        auto err = where.rect || where.shape ? std::optional<std::string>("a trigger reads one or two bytes") : validate_memory_trigger(moved, mem);
+        if (err)
+            return "the trigger \"" + trigger + "\" reads it: " + *err;
+    }
+    return std::nullopt;
+}
+
+bool can_resize(const Region &where)
+{
+    return !where.shape && (where.bits == 0xFF || where.length() > 1);
+}
+
+Resized resized(const Region &where, const std::string &text, size_t memory_size)
+{
+    Resized out;
+    out.where = where;
+    auto fail = [&](const char *why) {
+        out.error = why;
+        return out;
+    };
+    if (!can_resize(where) || where.first >= memory_size)
+        return fail("this area has no size to type");
+    static const std::regex run(R"(\s*(\$[0-9a-f]{1,6}|0x[0-9a-f]{1,6}|[0-9]{1,9})\s*(bytes?|kb|mb)?\s*)", std::regex::icase);
+    static const std::regex box(R"(\s*(\$[0-9a-f]{1,6}|[0-9]{1,9})\s*[x*]\s*(\$[0-9a-f]{1,6}|[0-9]{1,9})\s*)", std::regex::icase);
+    std::smatch m;
+    if (text.size() > 60)
+        return fail("that isn't a size");
+    if (where.rect)
+    {
+        if (!std::regex_match(text, m, box))
+            return fail("a rectangle's size is its width and height, such as 16 x 8");
+        auto width = uint64_t(*parse_number(m[1].str())), height = uint64_t(*parse_number(m[2].str()));
+        if (!width || !height)
+            return fail("an area has at least one byte");
+        uint64_t row = where.rect->row;
+        uint64_t fits = std::min(row - where.first % row, uint64_t(memory_size) - where.first);
+        uint64_t w = std::min(width, fits);
+        uint64_t h = std::min(height, (memory_size - where.first - w) / row + 1);
+        out.cut = w != width || h != height;
+        out.where = rect_region(where.target, where.first, Rect{ uint32_t(row), uint32_t(w), uint32_t(h) });
+        out.where.bits = where.bits;
+        return out;
+    }
+    if (!std::regex_match(text, m, run))
+        return fail("a size is a number of bytes, such as 12, $C or 64 KB");
+    auto bytes = uint64_t(*parse_number(m[1].str()));
+    if (m[2].matched && (m[2].str()[0] | 0x20) != 'b')
+        bytes *= (m[2].str()[0] | 0x20) == 'k' ? 1024 : 1024 * 1024;
+    if (!bytes)
+        return fail("an area has at least one byte");
+    uint64_t fits = uint64_t(memory_size) - where.first;
+    out.cut = bytes > fits;
+    out.where.last = uint32_t(where.first + std::min(bytes, fits) - 1);
+    return out;
 }
 
 std::string free_area_name(const Recipe &recipe, const Regions &library)

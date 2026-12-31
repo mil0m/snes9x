@@ -15,5 +15,6 @@ enum class WorkshopPage
     Sound,    // #93
     Triggers, // UX-25
     Viewers,  // #54
+    Script,   // UX-41
     Cast,     // #104; new pages go last, so saved page numbers keep their meaning
 };

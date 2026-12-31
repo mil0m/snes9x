@@ -2,6 +2,7 @@
 #include "fake_memory.h"
 #include "corrupt/live_reset.h"
 #include "corrupt/picture_chip.h"
+#include "corrupt/recipe_json.h"
 
 using namespace corrupt;
 
@@ -261,5 +262,118 @@ TEST_SUITE("reset and keep corrupting (UX-33)")
         g.engine.swap_timeline(side);
         g.engine.reset_rule(0, g.rom);
         CHECK(g.at(Target::ROM, 0x10) == Game::clean(0x10));
+    }
+
+    TEST_CASE("by itself: a trigger that turns, a key or the pad resets the whole recipe, paint too (UX-40)")
+    {
+        MemoryTrigger loading;
+        loading.where = { Target::WRAM, 0x100, 0x100 };
+        loading.test = TriggerTest::Below;
+        loading.value = 20;
+        for (int way = 0; way < 4; way++)
+        {
+            CAPTURE(way);
+            Game g({ add_one(Target::ROM, 0x10, 0x10), add_one(Target::PICTURE, 0x11, 0x11), add_one(Target::WRAM, 0x12, 0x12) },
+                   { { Target::ROM, 0x20, { 0x99 } } });
+            g.engine.set_memory_triggers({ { "Loading", loading } });
+            MapInput input = way == 0   ? MapInput{ .trigger = "Loading" }
+                             : way == 1 ? MapInput{ .key = "Keyboard r" }
+                             : way == 2 ? MapInput{ .pad = 1, .buttons = kPadSelect }
+                                        : MapInput{ .trigger = "Loading", .not_held = true };
+            auto press = [&](bool down) {
+                g.mem.of(Target::WRAM)[0x100] = (way == 3 ? !down : down) ? 5 : 20;
+                HeldInputs held;
+                if (down && way == 1)
+                    held.keys.insert("Keyboard r");
+                if (down && way == 2)
+                    held.pads[0] = kPadSelect | kPadA;
+                g.engine.set_held_inputs(held);
+            };
+            g.engine.set_reset_on({ {}, input }); // one not picked yet does nothing
+            press(false);
+            int resets = 0;
+            auto play = [&](int frames) {
+                for (int i = 0; i < frames; i++)
+                {
+                    g.engine.on_frame(g.rom);
+                    auto done = g.reset.between_frames(g.engine, g.rom);
+                    resets += done.any;
+                    CHECK(done.all == done.any);
+                    if (done.any)
+                        CHECK(done.input == describe_input(input));
+                }
+            };
+            play(5);
+            CHECK(resets == 0);
+            CHECK(g.at(Target::ROM, 0x20) == 0x99);
+            press(true);
+            play(1);
+            CHECK(resets == 1);
+            CHECK(g.at(Target::ROM, 0x10) == Game::clean(0x10));
+            CHECK(g.at(Target::ROM, 0x20) == Game::clean(0x20));
+            CHECK(g.at(Target::WRAM, 0x12) == 6); // the RAMs are left
+            play(5); // still down: once a press
+            CHECK(resets == 1);
+            CHECK(g.at(Target::ROM, 0x10) == uint8_t(Game::clean(0x10) + 5));
+            press(false);
+            play(2);
+            press(true);
+            play(1);
+            CHECK(resets == 2);
+            CHECK(g.engine.active());
+        }
+    }
+
+    TEST_CASE("down already as the run starts, or as it is added, is no press; a look ahead leaves the real one be (UX-40)")
+    {
+        MemoryTrigger always;
+        always.where = { Target::WRAM, 0x100, 0x100 };
+        always.value = 0;
+        Game g({ add_one(Target::ROM, 0x10, 0x10) });
+        g.engine.set_memory_triggers({ { "Always", always } });
+        g.play(3);
+        g.engine.set_reset_on({ { .trigger = "Always" } });
+        g.play(3);
+        CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
+        g.engine.set_active(false);
+        g.engine.set_active(true); // and from a start
+        g.play(3);
+        CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
+
+        g.engine.set_reset_on({ { .key = "k" } });
+        g.play(1);
+        g.engine.set_held_inputs({ { "k" } });
+        g.engine.preview_next(g.rom);
+        CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
+        auto ahead = g.engine.fork();
+        g.engine.swap_timeline(ahead);
+        g.play(1);
+        g.engine.swap_timeline(ahead);
+        CHECK_FALSE(g.reset.between_frames(g.engine, g.rom).any);
+        g.play(1);
+        CHECK(g.reset.between_frames(g.engine, g.rom).any);
+    }
+
+    TEST_CASE("the recipe file and the triggers it names (UX-40)")
+    {
+        Recipe r;
+        r.name = "r";
+        r.reset_on = { { .trigger = "Loading" }, { .pad = kAnyPad, .buttons = kPadStart, .not_held = true }, { .key = "Keyboard r" } };
+        auto text = write_recipe(r);
+        auto back = parse_recipe(text, {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->reset_on == r.reset_on);
+        CHECK(uses_trigger(r, "Loading"));
+        rename_trigger_in(r, "Loading", "Level loads");
+        CHECK(r.reset_on[0].trigger == "Level loads");
+        Engine e;
+        e.set_recipe(r);
+        CHECK(e.missing_triggers() == std::vector<std::string>{ "Level loads" });
+        r.reset_on.clear();
+        CHECK(write_recipe(r).find("reset_on") == std::string::npos);
+        CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"reset_on":"x"})", {}).recipe);
+        CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"reset_on":[{"pad":9,"button":"A"}]})", {}).recipe);
+        CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"reset_on":[{"trigger":"A","key":"b"}]})", {}).recipe);
+        CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"reset_on":[3]})", {}).recipe);
     }
 }

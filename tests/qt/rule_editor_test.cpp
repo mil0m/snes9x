@@ -7,6 +7,7 @@
 #include "UiKit.hpp"
 
 #include <QApplication>
+#include <QKeyEvent>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -440,6 +441,70 @@ TEST_CASE("an address outside the target disables OK and says why")
     child<QLineEdit>(e, "last")->setText("0x21F");
     CHECK(ok_enabled(e));
     CHECK(child<QLabel>(e, "error")->text().isEmpty());
+}
+
+TEST_CASE("From and To take addresses and ranges as RAM maps write them (UX-35)")
+{
+    SizedMemory sizes;
+    sizes.sizes[size_t(Target::ROM)] = 0x80000;
+    RuleEditor e(default_rule(), {}, sizes);
+    auto first = child<QLineEdit>(e, "first");
+    auto last = child<QLineEdit>(e, "last");
+    auto range = [&] { return std::pair{ e.rule().range.first, e.rule().range.last }; };
+    auto paste = [](QLineEdit *field, const char *text) {
+        field->selectAll();
+        field->insert(text);
+    };
+
+    paste(first, "$7E160E-$7E1619"); // settled at once, in both fields
+    CHECK(first->text() == "0x0160E");
+    CHECK(last->text() == "0x01619");
+    CHECK(range() == std::pair{ 0x160Eu, 0x1619u });
+    CHECK(ok_enabled(e));
+    paste(last, "$7E161F"); // one address: that end only
+    CHECK(range() == std::pair{ 0x160Eu, 0x161Fu });
+    paste(last, "7E:0100-7E:01FF"); // a range in To is both too
+    CHECK(range() == std::pair{ 0x100u, 0x1FFu });
+
+    // Typed key by key: read as it stands, rewritten on leaving.
+    first->selectAll();
+    for (QChar c : QString("$7E0072+4"))
+    {
+        QKeyEvent key(QEvent::KeyPress, 0, Qt::NoModifier, QString(c));
+        QApplication::sendEvent(first, &key);
+    }
+    CHECK(first->text() == "$7E0072+4");
+    CHECK(range() == std::pair{ 0x72u, 0x75u });
+    CHECK(ok_enabled(e));
+    emit first->editingFinished();
+    CHECK(first->text() == "0x00072");
+    CHECK(last->text() == "0x00075");
+
+    // An address in work RAM moves the rule there; the other end is all of it.
+    child<QComboBox>(e, "target")->setCurrentIndex(child<QComboBox>(e, "target")->findData("rom"));
+    paste(first, "$7E160E");
+    CHECK(e.rule().range.target == Target::WRAM);
+    CHECK(range() == std::pair{ 0x160Eu, 0x1FFFFu });
+    CHECK(ok_enabled(e));
+
+    // The copy source too; an address of a fixed swap has to be in the rule's own memory.
+    choose(e, "op", "copy");
+    choose(e, "copy_target", "vram");
+    paste(child<QLineEdit>(e, "copy_first"), "$7F0000-$7F00FF");
+    REQUIRE(e.rule().op.from);
+    CHECK(e.rule().op.from->target == Target::WRAM);
+    CHECK(e.rule().op.from->first == 0x10000u);
+    CHECK(e.rule().op.from->last == 0x100FFu);
+    choose(e, "target", "vram");
+    first->setText("0");
+    last->setText("0xFFFF");
+    choose(e, "op", "swap");
+    choose(e, "swap_mode", "fixed");
+    child<QLineEdit>(e, "swap_a")->setText("$7E160E");
+    emit child<QLineEdit>(e, "swap_a")->editingFinished();
+    CHECK(child<QLineEdit>(e, "swap_a")->text() == "$7E160E"); // not the last byte of vram
+    CHECK_FALSE(ok_enabled(e));
+    CHECK(e.error().contains("wram"));
 }
 
 TEST_CASE("From and To clamp to the memory on leaving them; picking a memory fills its whole range (UX-3)")
@@ -1310,6 +1375,41 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(gate->currentText().contains("no such trigger"));
         CHECK(gone.rule().when.only_while == "Swimming"); // kept: the library may get it later
         CHECK(gate->count() == 6);
+    }
+
+    TEST_CASE("each time a trigger turns: picked, kept in the rule's when, and no second trigger beside it (UX-38)")
+    {
+        SizedMemory sizes;
+        Rule rule = default_rule();
+        rule.when.only_while = "Airborne";
+        RuleEditor e(rule, {}, sizes);
+        choose(e, "when", "turns_true");
+        CHECK(!ok_enabled(e)); // no triggers yet: nothing to pick
+        CHECK(child<QComboBox>(e, "turns")->currentText().contains("no triggers yet"));
+        e.setTriggers(game_triggers());
+        CHECK(ok_enabled(e));
+        auto turns = child<QComboBox>(e, "turns");
+        CHECK(turns->count() == 4);
+        for (int i = 0; i < turns->count(); i++)
+            CHECK_MESSAGE(!turns->itemData(i, Qt::ToolTipRole).toString().isEmpty(), i);
+        choose(e, "turns", "Nearly dead");
+        CHECK(e.rule().when.type == TriggerType::TurnsTrue);
+        CHECK(e.rule().when.turns == "Nearly dead");
+        CHECK(e.rule().when.only_while.empty());
+        CHECK(!child<QComboBox>(e, "while")->isEnabled());
+        choose(e, "turns", "!Airborne");
+        CHECK(e.rule().when.type == TriggerType::TurnsFalse);
+        CHECK(e.rule().when.turns == "Airborne");
+        CHECK(child<QLabel>(e, "summary")->text().contains("when Airborne turns false"));
+        CHECK(ui::audit(&e).isEmpty());
+
+        auto kept = e.rule();
+        kept.when.turns = "Swimming";
+        RuleEditor gone(kept, {}, sizes);
+        gone.setTriggers(game_triggers());
+        CHECK(gone.rule().when.type == TriggerType::TurnsFalse);
+        CHECK(gone.rule().when.turns == "Swimming");
+        CHECK(child<QComboBox>(gone, "turns")->currentText().contains("no such trigger"));
     }
 
     TEST_CASE("once, when the run starts, can't wait for a trigger")

@@ -1,4 +1,5 @@
 #include "recipe_json.h"
+#include "trigger_script.h"
 #include "chips.h"
 
 #include "function_change.h"
@@ -425,20 +426,61 @@ void parse_op_json(Ctx &ctx, const json &o, const std::string &path, Op &op, con
     }
 }
 
+// What a strength map's entry (UX-19) or the reset (UX-40) listens to.
+MapInput parse_input(Ctx &ctx, const json &in, const std::string &at)
+{
+    MapInput input;
+    if (!require_object(ctx, in, at))
+        return input;
+    check_keys(ctx, in, at, { "key", "pad", "button", "not", "trigger" });
+    if (in.contains("not"))
+    {
+        if (in["not"].is_boolean())
+            input.not_held = in["not"].get<bool>();
+        else
+            ctx.fail(at + ".not", "expected true or false");
+    }
+    if (in.contains("key") && in["key"].is_string())
+        input.key = in["key"].get<std::string>();
+    if (in.contains("trigger"))
+    {
+        if (in["trigger"].is_string() && !in["trigger"].get<std::string>().empty())
+            input.trigger = in["trigger"].get<std::string>();
+        else
+            ctx.fail(at + ".trigger", "expected the name of one of the game's triggers");
+        if (in.contains("key") || in.contains("pad"))
+            ctx.fail(at, "a trigger, a key or a pad button, not two");
+    }
+    if (in.contains("pad"))
+    {
+        if (in["pad"].is_string() && in["pad"].get<std::string>() == "any")
+            input.pad = kAnyPad;
+        else if (in["pad"].is_number_integer() && in["pad"].get<int64_t>() >= 1 && in["pad"].get<int64_t>() <= 8)
+            input.pad = in["pad"].get<int>();
+        else
+            ctx.fail(at + ".pad", "expected 1 to 8, or \"any\"");
+        input.buttons = in.contains("button") && in["button"].is_string() ? pad_button_from_name(in["button"].get<std::string>()) : 0;
+        if (!input.buttons)
+            ctx.fail(at + ".button", "expected a pad button (A, B, X, Y, L, R, Start, Select, Up, Down, Left, Right)");
+    }
+    return input;
+}
+
 void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
 {
     if (!require_object(ctx, w, path))
         return;
     check_keys(ctx, w, path,
-               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "voice", "instrument", "at_load", "window",
-                 "while", "while_not" });
+               { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "voice", "instrument", "at_load",
+                 "turns_true", "turns_false", "window", "while",
+                 "while_not" });
 
     int kinds = 0;
-    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "at_load" })
+    for (auto key : { "once_at_frame", "every_frames", "chance_per_frame", "hotkey", "every_notes", "at_load", "turns_true", "turns_false" })
         kinds += w.contains(key);
     if (kinds != 1)
     {
-        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, every_notes, at_load");
+        ctx.fail(path, "needs exactly one of once_at_frame, every_frames, chance_per_frame, hotkey, every_notes, at_load, turns_true, turns_false");
         return;
     }
 
@@ -447,6 +489,15 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
         t.type = TriggerType::AtLoad;
         if (!w["at_load"].is_boolean() || !w["at_load"].get<bool>())
             ctx.fail(path + ".at_load", "expected true");
+    }
+    else if (w.contains("turns_true") || w.contains("turns_false"))
+    {
+        std::string key = w.contains("turns_true") ? "turns_true" : "turns_false";
+        t.type = key == "turns_true" ? TriggerType::TurnsTrue : TriggerType::TurnsFalse;
+        if (w[key].is_string() && !w[key].get<std::string>().empty())
+            t.turns = w[key].get<std::string>();
+        else
+            ctx.fail(path + "." + key, "expected a memory trigger's name");
     }
     else if (w.contains("once_at_frame"))
     {
@@ -499,6 +550,8 @@ void parse_when(Ctx &ctx, const json &w, const std::string &path, Trigger &t)
                     ctx.fail(path + "." + key, "expected a memory trigger's name");
                 else if (t.type == TriggerType::AtLoad)
                     ctx.fail(path + "." + key, "at_load fires before the game runs: it can't wait for a trigger");
+                else if (t.on_turn())
+                    ctx.fail(path + "." + key, "it fires on a trigger already: it can't wait for another");
                 else
                 {
                     t.only_while = w[key].get<std::string>();
@@ -733,47 +786,7 @@ std::optional<Rule> parse_rule(Ctx &ctx, const json &r, size_t index, const Regi
                         ctx.fail(at + ".by", "expected firing or byte");
                 }
                 if (e.contains("input"))
-                {
-                    auto &in = e["input"];
-                    if (!in.is_object())
-                        ctx.fail(at + ".input", "expected an object");
-                    else
-                    {
-                        check_keys(ctx, in, at + ".input", { "key", "pad", "button", "not", "trigger" });
-                        if (in.contains("not"))
-                        {
-                            if (in["not"].is_boolean())
-                                entry.input.not_held = in["not"].get<bool>();
-                            else
-                                ctx.fail(at + ".input.not", "expected true or false");
-                        }
-                        if (in.contains("key") && in["key"].is_string())
-                            entry.input.key = in["key"].get<std::string>();
-                        if (in.contains("trigger"))
-                        {
-                            if (in["trigger"].is_string() && !in["trigger"].get<std::string>().empty())
-                                entry.input.trigger = in["trigger"].get<std::string>();
-                            else
-                                ctx.fail(at + ".input.trigger", "expected the name of one of the game's triggers");
-                            if (in.contains("key") || in.contains("pad"))
-                                ctx.fail(at + ".input", "a trigger, a key or a pad button, not two");
-                        }
-                        if (in.contains("pad"))
-                        {
-                            if (in["pad"].is_string() && in["pad"].get<std::string>() == "any")
-                                entry.input.pad = kAnyPad;
-                            else if (in["pad"].is_number_integer() && in["pad"].get<int>() >= 1 && in["pad"].get<int>() <= 8)
-                                entry.input.pad = in["pad"].get<int>();
-                            else
-                                ctx.fail(at + ".input.pad", "expected 1 to 8, or \"any\"");
-                            entry.input.buttons = in.contains("button") && in["button"].is_string()
-                                                      ? pad_button_from_name(in["button"].get<std::string>())
-                                                      : 0;
-                            if (!entry.input.buttons)
-                                ctx.fail(at + ".input.button", "expected a pad button (A, B, X, Y, L, R, Start, Select, Up, Down, Left, Right)");
-                        }
-                    }
-                }
+                    entry.input = parse_input(ctx, e["input"], at + ".input");
                 if (e.contains("change"))
                 {
                     auto change = e["change"].is_string() ? map_change_from_name(e["change"].get<std::string>()) : std::nullopt;
@@ -981,6 +994,26 @@ ojson op_json(const Op &op)
     return o;
 }
 
+ojson input_json(const MapInput &input)
+{
+    ojson in = ojson::object();
+    if (!input.trigger.empty())
+        in["trigger"] = input.trigger;
+    else if (!input.key.empty())
+        in["key"] = input.key;
+    else if (input.is_pad())
+    {
+        if (input.pad == kAnyPad)
+            in["pad"] = "any";
+        else
+            in["pad"] = input.pad;
+        in["button"] = pad_button_name(input.buttons);
+    }
+    if (input.not_held)
+        in["not"] = true;
+    return in;
+}
+
 ojson when_json(const Trigger &t)
 {
     ojson w = ojson::object();
@@ -998,10 +1031,12 @@ ojson when_json(const Trigger &t)
             w["instrument"] = t.note.instrument;
         break;
     case TriggerType::AtLoad: w["at_load"] = true; break;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse: w[trigger_name(t.type)] = t.turns; break;
     }
     if (t.window)
         w["window"] = ojson::array({ t.window->start, t.window->end });
-    if (!t.only_while.empty() && t.type != TriggerType::AtLoad)
+    if (!t.only_while.empty() && t.type != TriggerType::AtLoad && !t.on_turn())
         w[t.only_while_not ? "while_not" : "while"] = t.only_while;
     return w;
 }
@@ -1137,6 +1172,8 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
     check_keys(ctx, doc, "recipe", { "format", "name", "notes", "game", "seed", "intensity", "anchor_state", "rules", "areas",
                                      "patches", "pins", "switches", "changes", "protect", "crash_policy", "rom_policy", "instant_revert", "test_first",
                                      "reset_at_start",
+                                     "reset_on",
+                                     "script",
                                      "crash_detection" });
 
     if (!doc.contains("format") || !doc["format"].is_number_integer() || doc["format"].get<int>() != Recipe::kFormat)
@@ -1171,7 +1208,9 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
     if (doc.contains("seed"))
     {
         const json &s = doc["seed"];
-        if (s.is_number_unsigned())
+        if (s.is_string() && s.get<std::string>() == "new")
+            recipe.new_seed = true; // UX-42
+        else if (s.is_number_unsigned())
             recipe.seed = s.get<uint64_t>();
         else if (auto n = get_int(ctx, s, "recipe.seed"))
             recipe.seed = uint64_t(*n);
@@ -1509,6 +1548,32 @@ ParseResult parse_recipe(std::string_view json_text, const Regions &regions)
             ctx.fail("recipe.rom_policy", "expected revert or reroll");
     }
 
+    // A list of lines, as it is written, or one text (UX-41).
+    if (doc.contains("script"))
+    {
+        auto &s = doc["script"];
+        bool lines = s.is_array() && std::all_of(s.begin(), s.end(), [](const json &l) { return l.is_string(); });
+        if (lines)
+            for (auto &l : s)
+                recipe.script += (&l == &s.front() ? "" : "\n") + l.get<std::string>();
+        else if (s.is_string())
+            recipe.script = s.get<std::string>();
+        else
+            ctx.fail("recipe.script", "expected a list of lines");
+        ScriptError error;
+        if (!TriggerScript::parse(recipe.script, error))
+            ctx.fail("recipe.script", (error.line ? "line " + std::to_string(error.line) + ": " : "") + error.what);
+    }
+    if (doc.contains("reset_on"))
+    {
+        if (!doc["reset_on"].is_array())
+            ctx.fail("recipe.reset_on", "expected a list of inputs");
+        else
+            for (size_t j = 0; j < doc["reset_on"].size(); j++)
+                recipe.reset_on.push_back(parse_input(ctx, doc["reset_on"][j], "recipe.reset_on[" + std::to_string(j) + "]"));
+        if (auto err = validate_inputs(recipe.reset_on))
+            ctx.fail("recipe.reset_on", *err);
+    }
     if (doc.contains("reset_at_start"))
     {
         if (doc["reset_at_start"].is_boolean())
@@ -1636,7 +1701,10 @@ std::string write_recipe(const Recipe &recipe)
         doc["notes"] = recipe.notes;
     if (!recipe.game.title.empty() || !recipe.game.sha256.empty() || !recipe.game.crc32.empty())
         doc["game"] = { { "title", recipe.game.title }, { "sha256", recipe.game.sha256 }, { "crc32", recipe.game.crc32 } };
-    doc["seed"] = recipe.seed;
+    if (recipe.new_seed)
+        doc["seed"] = "new"; // the one it has now is only this run's
+    else
+        doc["seed"] = recipe.seed;
     if (recipe.intensity != 1.0)
         doc["intensity"] = recipe.intensity;
     if (!recipe.anchor_state.empty())
@@ -1761,6 +1829,24 @@ std::string write_recipe(const Recipe &recipe)
     }
     if (!recipe.reset_at_start)
         doc["reset_at_start"] = false;
+    if (!recipe.script.empty())
+    {
+        auto lines = ojson::array();
+        for (size_t p = 0; p < recipe.script.size();)
+        {
+            size_t e = std::min(recipe.script.find('\n', p), recipe.script.size());
+            lines.push_back(recipe.script.substr(p, e - p));
+            p = e + 1;
+        }
+        doc["script"] = lines;
+    }
+    if (!recipe.reset_on.empty())
+    {
+        auto list = ojson::array();
+        for (auto &input : recipe.reset_on)
+            list.push_back(input_json(input));
+        doc["reset_on"] = list;
+    }
     if (recipe.crash_policy)
         doc["crash_policy"] = policy_name(*recipe.crash_policy);
     if (recipe.rom_policy)
@@ -1798,22 +1884,7 @@ std::string write_recipe(const Recipe &recipe)
             auto map = ojson::array();
             for (auto &e : r.strength_map)
             {
-                ojson in = ojson::object();
-                if (!e.input.trigger.empty())
-                    in["trigger"] = e.input.trigger;
-                else if (!e.input.key.empty())
-                    in["key"] = e.input.key;
-                else if (e.input.is_pad())
-                {
-                    if (e.input.pad == kAnyPad)
-                        in["pad"] = "any";
-                    else
-                        in["pad"] = e.input.pad;
-                    in["button"] = pad_button_name(e.input.buttons);
-                }
-                if (e.input.not_held)
-                    in["not"] = true;
-                ojson entry = { { "input", in }, { "change", map_change_name(e.change) }, { "value", e.value } };
+                ojson entry = { { "input", input_json(e.input) }, { "change", map_change_name(e.change) }, { "value", e.value } };
                 if (is_revert(e.change))
                     entry["by"] = e.by == RevertBy::Byte ? "byte" : "firing";
                 map.push_back(entry);
@@ -1956,7 +2027,7 @@ TriggersResult parse_triggers(std::string_view json_text, const Regions &regions
         size_t before = ctx.errors.size();
         if (!require_object(ctx, entry, path))
             continue;
-        check_keys(ctx, entry, path, { "target", "range", "bit", "is", "above", "below", "notes" });
+        check_keys(ctx, entry, path, { "target", "range", "bit", "is", "above", "below", "any_of", "notes" });
         if (auto err = validate_region_name(name))
             ctx.fail(path, "its name: " + *err);
         MemoryTrigger t;
@@ -1987,8 +2058,27 @@ TriggersResult parse_triggers(std::string_view json_text, const Regions &regions
                 if (auto v = get_int_in(ctx, entry[trigger_test_name(test)], path + "." + trigger_test_name(test), 0, 0xFFFF))
                     t.value = uint32_t(*v);
             }
+        if (entry.contains("any_of"))
+        {
+            tests++;
+            t.test = TriggerTest::AnyOf;
+            std::string at = path + ".any_of";
+            auto &list = entry["any_of"];
+            if (!list.is_array() || list.empty() || list.size() > kMaxListedValues)
+                ctx.fail(at, "expected a list of values, such as [ 11, 12, [ 15, 19 ] ]");
+            else
+                for (auto &v : list)
+                {
+                    bool range = v.is_array() && v.size() == 2;
+                    auto first = get_int_in(ctx, range ? v[0] : v, at, 0, 0xFFFF);
+                    auto last = range ? get_int_in(ctx, v[1], at, 0, 0xFFFF) : first;
+                    if (first && last)
+                        t.values.emplace_back(uint32_t(*first), uint32_t(*last));
+                }
+            t.values = tidy(std::move(t.values));
+        }
         if (tests != 1)
-            ctx.fail(path, "needs exactly one of is, above, below");
+            ctx.fail(path, "needs exactly one of is, above, below, any_of");
         if (ctx.errors.size() != before)
             continue;
         if (auto err = validate_memory_trigger(t, nominal))
@@ -2018,7 +2108,15 @@ std::string write_triggers(const MemoryTriggers &triggers, const std::map<std::s
             j["range"] = range_json(t.where);
         if (t.bit >= 0)
             j["bit"] = t.bit;
-        j[trigger_test_name(t.test)] = t.value;
+        if (t.test == TriggerTest::AnyOf)
+        {
+            auto list = ojson::array();
+            for (auto &[first, last] : t.values)
+                list.push_back(first == last ? ojson(first) : ojson::array({ first, last }));
+            j["any_of"] = list;
+        }
+        else
+            j[trigger_test_name(t.test)] = t.value;
         if (auto it = notes.find(name); it != notes.end() && !it->second.empty())
             j["notes"] = it->second;
         all[name] = j;

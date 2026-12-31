@@ -286,6 +286,23 @@ TEST_CASE("the instant revert switch round-trips, and is left out when unset")
     CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"instant_revert":"yes"})", {}).recipe);
 }
 
+TEST_CASE("a new seed every start: \"new\" in the file, and what this run rolled isn't written (UX-42)")
+{
+    auto r = parse_recipe(R"({"format":1,"rules":[],"seed":"new"})", {});
+    REQUIRE(r.recipe);
+    CHECK(r.recipe->new_seed);
+    auto text = write_recipe(*r.recipe);
+    CHECK(text.find(R"("seed": "new")") != std::string::npos);
+    r.recipe->seed = 1234;
+    CHECK(write_recipe(*r.recipe) == text); // so a run doesn't make the recipe look edited
+    r.recipe->new_seed = false;
+    auto kept = parse_recipe(write_recipe(*r.recipe), {});
+    REQUIRE(kept.recipe);
+    CHECK(kept.recipe->seed == 1234);
+    CHECK_FALSE(kept.recipe->new_seed);
+    CHECK_FALSE(parse_recipe(R"({"format":1,"rules":[],"seed":"old"})", {}).recipe);
+}
+
 TEST_CASE("reset_at_start: on unless the recipe says no, and only written then (UX-34)")
 {
     auto plain = parse_recipe(R"({"format":1,"rules":[]})", {});

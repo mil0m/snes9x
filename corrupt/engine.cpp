@@ -3,8 +3,8 @@
 #include "recipe_areas.h"
 
 #include <algorithm>
-#include <utility>
 #include <cmath>
+#include <utility>
 
 namespace corrupt
 {
@@ -24,6 +24,9 @@ bool keeps_record(const Rule &rule)
 void Engine::set_recipe(Recipe recipe)
 {
     current = std::move(recipe);
+    ScriptError ignored; // a recipe file with a mistake in it doesn't load
+    script = TriggerScript::parse(current.script, ignored).value_or(TriggerScript{});
+    script_edit++;
     detach_stray_rules(current); // a rule is on an area only while it's where the area is
     ids.clear();
     for (size_t i = 0; i < current.rules.size(); i++)
@@ -177,10 +180,12 @@ uint64_t Engine::rule_id(size_t index) const
     return index < ids.size() ? ids[index] : 0;
 }
 
-void Engine::set_active(bool on)
+void Engine::set_active(bool on, std::optional<uint64_t> fresh)
 {
     if (on && !is_active)
     {
+        if (current.new_seed && fresh)
+            current.seed = *fresh;
         reset_strengths();
         restart();
     }
@@ -259,6 +264,21 @@ void Engine::rename_region(const std::string &from, const std::string &to)
 void Engine::rename_trigger(const std::string &from, const std::string &to)
 {
     rename_trigger_in(current, from, to);
+    ScriptError ignored;
+    if (auto same = TriggerScript::parse(current.script, ignored))
+        script = std::move(*same); // its variables go on
+}
+
+void Engine::move_region(const std::string &name, const Region &where)
+{
+    for (size_t i = 0; i < current.rules.size(); i++)
+    {
+        if (name.empty() || current.rules[i].region != name || place_of(current.rules[i]).same_place(where))
+            continue;
+        Rule moved = current.rules[i];
+        set_place(moved, where);
+        replace_rule(i, std::move(moved));
+    }
 }
 
 void Engine::put_area(RecipeArea area)
@@ -431,6 +451,7 @@ void Engine::restart()
     held_firings.clear();
     held_bytes.clear();
     left_put_backs.clear();
+    before = {};
     rom_extent.clear();
     land_through = 0;
     code_writes = CodeWrites::Land; // whoever holds them says so before the run's first frame
@@ -948,6 +969,7 @@ EngineTimeline Engine::fork() const
     t.held_bytes = held_bytes;
     t.land_through = land_through;
     t.left_put_backs = left_put_backs;
+    t.before = before;
     return t;
 }
 
@@ -969,6 +991,7 @@ void Engine::swap_timeline(EngineTimeline &t)
     std::swap(held_bytes, t.held_bytes);
     std::swap(land_through, t.land_through);
     std::swap(left_put_backs, t.left_put_backs);
+    std::swap(before, t.before);
     std::swap(rom_extent, t.rom_extent);
 }
 
@@ -988,10 +1011,25 @@ void Engine::on_frame(MemoryAccess &real)
     // frame before left the memory: read once, so every rule and map sees the same answer
     // whatever an earlier rule writes this frame.
     std::map<std::string, bool> triggers_now;
-    for (auto &name : named_triggers())
-        if (auto it = memory_triggers.find(name); it != memory_triggers.end())
-            triggers_now[name] = trigger_true(it->second, real);
+    auto read_triggers = [&](const std::vector<std::string> &names) {
+        for (auto &name : names)
+            if (auto it = memory_triggers.find(name); it != memory_triggers.end())
+                triggers_now[name] = trigger_true(it->second, real);
+    };
+    read_triggers(named_triggers());
+    read_triggers(script.game_triggers());
+    // The script (UX-41) next: what it makes of them counts this very frame.
+    if (before.script_edit != script_edit)
+    {
+        before.script = script.start();
+        before.script_edit = script_edit;
+    }
+    script.step(before.script, triggers_now, frame);
+    for (size_t i = 0; i < script.own_triggers().size(); i++)
+        triggers_now[script.own_triggers()[i]] = before.script.on[i]; // over one of the game's of that name
+    auto triggers_were = std::exchange(before.triggers, triggers_now);
     step_strength_maps(triggers_now);
+    watch_reset_inputs(triggers_were);
     const uint16_t pressed = pending_hotkeys;
     pending_hotkeys = 0;
     // The notes that started since the last frame (#99), counted also while a rule can't fire, so
@@ -1151,7 +1189,7 @@ void Engine::on_frame(MemoryAccess &real)
             continue;
         if (frame <= mutes[i])
             continue;
-        if (!gate_open(rule.when, triggers_now))
+        if (!gate_open(rule.when, triggers_now, triggers_were))
             continue;
         bool code = is_code_memory(rule.range.target);
         if (code && code_writes == CodeWrites::Drop)
@@ -1428,7 +1466,7 @@ void Engine::drop_vetoes_through(uint64_t at)
 
 EngineSnapshot Engine::snapshot() const
 {
-    return { frame, ids, runtimes, held_firings, land_through, left_put_backs };
+    return { frame, ids, runtimes, held_firings, land_through, left_put_backs, before };
 }
 
 void Engine::restore(const EngineSnapshot &snap)
@@ -1439,6 +1477,7 @@ void Engine::restore(const EngineSnapshot &snap)
     land_through = snap.land_through;
     rebuild_held_bytes();
     left_put_backs = snap.left_put_backs;
+    before = snap.before;
     for (size_t j = 0; j < snap.rule_ids.size() && j < snap.runtimes.size(); j++)
         if (!index_of(snap.rule_ids[j])) // edited or removed since
             leave_put_backs(snap.runtimes[j]);
@@ -1514,14 +1553,17 @@ void Engine::set_rule_strength_reset(size_t index, int reset)
         current.rules[index].strength_reset = std::clamp(reset, -1, 100);
 }
 
-bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &now) const
+bool Engine::gate_open(const Trigger &when, const std::map<std::string, bool> &now, const std::map<std::string, bool> &was)
 {
-    if (when.only_while.empty())
+    if (when.named().empty())
         return true;
-    auto it = now.find(when.only_while);
+    auto it = now.find(when.named());
     if (it == now.end())
         return false; // a trigger the game doesn't have: never, whichever way it is asked
-    return it->second != when.only_while_not;
+    if (!when.on_turn())
+        return it->second != when.only_while_not;
+    auto then = was.find(when.turns);
+    return then != was.end() && then->second != it->second && it->second == (when.type == TriggerType::TurnsTrue);
 }
 
 std::vector<std::string> Engine::named_triggers() const
@@ -1533,18 +1575,22 @@ std::vector<std::string> Engine::named_triggers() const
     };
     for (auto &rule : current.rules)
     {
-        add(rule.when.only_while);
+        add(rule.when.named());
         for (auto &e : rule.strength_map)
             add(e.input.trigger);
     }
+    for (auto &input : current.reset_on)
+        add(input.trigger);
     return out;
 }
 
 std::vector<std::string> Engine::missing_triggers() const
 {
     std::vector<std::string> out;
-    for (auto &name : named_triggers())
-        if (!memory_triggers.count(name))
+    auto names = named_triggers();
+    names.insert(names.end(), script.game_triggers().begin(), script.game_triggers().end());
+    for (auto &name : names)
+        if (!memory_triggers.count(name) && !script.owns(name) && std::find(out.begin(), out.end(), name) == out.end())
             out.push_back(name);
     return out;
 }
@@ -1569,6 +1615,53 @@ void Engine::step_strength_maps(const std::map<std::string, bool> &triggers)
         state = step_strength_map(rule.strength_map, held_bits(rule.strength_map, held_inputs), state);
         rule.intensity = state.now / 100.0;
     }
+}
+
+namespace
+{
+uint32_t down_bits(const std::vector<MapInput> &inputs, const HeldInputs &held)
+{
+    uint32_t bits = 0;
+    for (size_t j = 0; j < inputs.size() && j < kMaxMapEntries; j++)
+        if (input_down(inputs[j], held))
+            bits |= uint32_t(1) << j;
+    return bits;
+}
+} // namespace
+
+void Engine::watch_reset_inputs(const std::map<std::string, bool> &triggers_were)
+{
+    before.reset_asked.clear();
+    uint32_t down = down_bits(current.reset_on, held_inputs);
+    uint32_t pressed = down & ~before.reset_held.value_or(down_bits(current.reset_on, last_inputs)); // as the maps start
+    before.reset_held = down;
+    for (size_t j = 0; j < current.reset_on.size() && j < kMaxMapEntries && before.reset_asked.empty(); j++)
+    {
+        auto &input = current.reset_on[j];
+        bool new_here = !input.trigger.empty() && !triggers_were.count(input.trigger); // it hasn't turned: nobody asked before
+        if ((pressed >> j & 1) && !new_here)
+            before.reset_asked = describe_input(input);
+    }
+}
+
+bool Engine::set_script(const std::string &text)
+{
+    ScriptError ignored;
+    auto parsed = TriggerScript::parse(text, ignored);
+    if (!parsed)
+        return false;
+    script = std::move(*parsed);
+    current.script = text;
+    script_edit++;
+    edit_count++;
+    return true;
+}
+
+void Engine::set_reset_on(std::vector<MapInput> inputs)
+{
+    current.reset_on = std::move(inputs);
+    before.reset_held = down_bits(current.reset_on, held_inputs);
+    edit_count++;
 }
 
 EngineStatus Engine::status() const

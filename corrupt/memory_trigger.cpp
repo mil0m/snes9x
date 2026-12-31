@@ -1,7 +1,11 @@
 #include "memory_trigger.h"
 #include "recipe_json.h"
 
+#include <algorithm>
 #include <cctype>
+#include <charconv>
+#include <cstdio>
+
 
 namespace corrupt
 {
@@ -21,13 +25,18 @@ std::optional<uint32_t> trigger_reads(const MemoryTrigger &t, const MemoryAccess
 bool trigger_true(const MemoryTrigger &t, const MemoryAccess &mem)
 {
     auto v = trigger_reads(t, mem);
-    if (!v)
-        return false;
+    return v && test_holds(t, *v);
+}
+
+bool test_holds(const MemoryTrigger &t, uint32_t reads)
+{
     switch (t.test)
     {
-    case TriggerTest::Is: return *v == t.value;
-    case TriggerTest::Above: return *v > t.value;
-    case TriggerTest::Below: return *v < t.value;
+    case TriggerTest::Is: return reads == t.value;
+    case TriggerTest::Above: return reads > t.value;
+    case TriggerTest::Below: return reads < t.value;
+    case TriggerTest::AnyOf:
+        return std::any_of(t.values.begin(), t.values.end(), [&](auto &v) { return reads >= v.first && reads <= v.second; });
     }
     return false;
 }
@@ -41,6 +50,19 @@ std::optional<std::string> validate_memory_trigger(const MemoryTrigger &t, const
     if (t.bit < -1 || t.bit > 7)
         return "a trigger's bit is 0 to 7";
     uint32_t max = t.bit >= 0 ? 1 : t.where.length() == 2 ? 0xFFFF : 0xFF;
+    if (t.test == TriggerTest::AnyOf)
+    {
+        if (t.bit >= 0)
+            return "a bit is 0 or 1: it needs no list";
+        if (t.values.empty())
+            return "the list of values is empty";
+        if (t.values.size() > kMaxListedValues)
+            return "a list holds up to " + std::to_string(kMaxListedValues) + " values or ranges";
+        for (auto &[first, last] : t.values)
+            if (last > max || first > last)
+                return "a value is past what the place can hold (" + std::to_string(max) + ")";
+        return std::nullopt;
+    }
     if (t.value > max)
         return "the value is past what the place can hold (" + std::to_string(max) + ")";
     return std::nullopt;
@@ -49,7 +71,8 @@ std::optional<std::string> validate_memory_trigger(const MemoryTrigger &t, const
 bool same_condition(const MemoryTrigger &a, const MemoryTrigger &b)
 {
     return a.where.target == b.where.target && a.where.first == b.where.first && a.where.last == b.where.last &&
-           a.bit == b.bit && a.test == b.test && a.value == b.value;
+           a.bit == b.bit && a.test == b.test &&
+           (a.test == TriggerTest::AnyOf ? tidy(a.values) == tidy(b.values) : a.value == b.value);
 }
 
 const char *trigger_test_name(TriggerTest test)
@@ -59,8 +82,84 @@ const char *trigger_test_name(TriggerTest test)
     case TriggerTest::Is: return "is";
     case TriggerTest::Above: return "above";
     case TriggerTest::Below: return "below";
+    case TriggerTest::AnyOf: return "any_of";
     }
     return "is";
+}
+
+ValueList tidy(ValueList values)
+{
+    for (auto &[first, last] : values)
+        if (last < first)
+            std::swap(first, last);
+    std::sort(values.begin(), values.end());
+    values.erase(std::unique(values.begin(), values.end()), values.end());
+    return values;
+}
+
+std::string values_text(const ValueList &values)
+{
+    std::string text;
+    for (auto &[first, last] : values)
+    {
+        const char *form = last > 0xFF ? "$%04X" : "$%02X";
+        char buf[16];
+        snprintf(buf, sizeof(buf), form, unsigned(first));
+        text += (text.empty() ? "" : ", ") + std::string(buf);
+        if (last != first)
+        {
+            snprintf(buf, sizeof(buf), form, unsigned(last));
+            text += "-" + std::string(buf);
+        }
+    }
+    return text;
+}
+
+std::optional<ValueList> typed_values(std::string_view text)
+{
+    size_t at = 0;
+    auto blank = [&] {
+        while (at < text.size() && std::isspace(uint8_t(text[at])))
+            at++;
+    };
+    auto one = [&]() -> std::optional<uint32_t> {
+        blank();
+        if (at < text.size() && text[at] == '#') // the assembler's way
+            at++;
+        int base = 10;
+        if (at < text.size() && text[at] == '$')
+            base = 16, at++;
+        else if (at + 1 < text.size() && text[at] == '0' && (text[at + 1] == 'x' || text[at + 1] == 'X'))
+            base = 16, at += 2;
+        uint32_t v = 0;
+        auto [end, err] = std::from_chars(text.data() + at, text.data() + text.size(), v, base);
+        if (err != std::errc() || v > 0xFFFF)
+            return std::nullopt;
+        at = size_t(end - text.data());
+        return at < text.size() && std::isalnum(uint8_t(text[at])) ? std::nullopt : std::optional(v); // "0B" is no number
+    };
+    ValueList out;
+    for (blank(); at < text.size(); blank())
+    {
+        auto first = one();
+        if (!first)
+            return std::nullopt;
+        auto last = first;
+        blank();
+        if (at < text.size() && text[at] == '-')
+        {
+            at++;
+            if (!(last = one()))
+                return std::nullopt;
+        }
+        out.emplace_back(*first, *last);
+        blank();
+        if (at < text.size() && text[at] == ',')
+            at++;
+    }
+    if (out.empty())
+        return std::nullopt;
+    return tidy(std::move(out));
 }
 
 std::string describe_memory_trigger(const MemoryTrigger &t)
@@ -71,6 +170,8 @@ std::string describe_memory_trigger(const MemoryTrigger &t)
         text += ".." + hex_address(t.where.last, t.where.target);
     if (t.bit >= 0)
         text += " bit " + std::to_string(t.bit);
+    if (t.test == TriggerTest::AnyOf)
+        return text + " is one of " + values_text(t.values);
     text += t.test == TriggerTest::Is ? " is " : t.test == TriggerTest::Above ? " is above " : " is below ";
     return text + std::to_string(t.value);
 }
@@ -81,53 +182,6 @@ int single_bit(uint8_t bits)
         if (bits == uint8_t(1u << b))
             return b;
     return -1;
-}
-
-std::optional<uint32_t> typed_address(std::string_view text, Target target)
-{
-    while (!text.empty() && std::isspace((unsigned char)text.front()))
-        text.remove_prefix(1);
-    while (!text.empty() && std::isspace((unsigned char)text.back()))
-        text.remove_suffix(1);
-    auto hex = [](std::string_view s, size_t most) -> std::optional<uint32_t> {
-        if (s.empty() || s.size() > most)
-            return std::nullopt;
-        uint32_t v = 0;
-        for (char c : s)
-        {
-            if (!std::isxdigit((unsigned char)c))
-                return std::nullopt;
-            v = v * 16 + uint32_t(c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10);
-        }
-        return v;
-    };
-    std::optional<uint32_t> at;
-    if (auto colon = text.find(':'); colon != std::string_view::npos)
-    {
-        auto bank_text = text.substr(0, colon);
-        if (!bank_text.empty() && bank_text.front() == '$')
-            bank_text.remove_prefix(1);
-        auto bank = hex(bank_text, 2), low = hex(text.substr(colon + 1), 4);
-        if (!bank || !low || target != Target::WRAM)
-            return std::nullopt;
-        if ((*bank & 0x7F) < 0x40 && *low < 0x2000) // work RAM's first 8 KB, seen from the other banks
-            at = *low;
-        else if (*bank == 0x7E || *bank == 0x7F)
-            at = ((*bank - 0x7E) << 16) | *low;
-    }
-    else if (auto n = parse_number(text))
-    {
-        if (*n >= 0 && *n <= 0xFFFFFF)
-            at = uint32_t(*n);
-    }
-    else
-        at = hex(text, 6); // "7E0072"
-    if (at && target == Target::WRAM && *at >= 0x7E0000 && *at < 0x800000)
-        *at -= 0x7E0000;
-    LargestMemory largest;
-    if (!at || *at >= largest.size(target))
-        return std::nullopt;
-    return at;
 }
 
 } // namespace corrupt

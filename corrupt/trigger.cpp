@@ -18,6 +18,8 @@ bool should_fire(const Trigger &t, uint64_t frame, Rng &rng, uint16_t pressed_ho
     case TriggerType::Hotkey: return (pressed_hotkeys & hotkey_bit(t.hotkey)) != 0;
     case TriggerType::Note: return (pressed_hotkeys & kNoteBit) != 0;
     case TriggerType::AtLoad: return false;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse: return true; // the engine has looked
     }
     return false;
 }
@@ -51,6 +53,13 @@ std::optional<std::string> validate_trigger(const Trigger &t)
             return "every_notes must be at least 1";
         break;
     case TriggerType::AtLoad: break;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse:
+        if (t.turns.empty())
+            return std::string(trigger_name(t.type)) + " needs a trigger's name";
+        if (!t.only_while.empty())
+            return "it fires on a trigger already: it can't wait for another";
+        break;
     }
     if (t.only_while.empty() && t.only_while_not)
         return "while_not needs a trigger's name";
@@ -69,6 +78,8 @@ const char *trigger_name(TriggerType t)
     case TriggerType::Hotkey: return "hotkey";
     case TriggerType::Note: return "every_notes";
     case TriggerType::AtLoad: return "at_load";
+    case TriggerType::TurnsTrue: return "turns_true";
+    case TriggerType::TurnsFalse: return "turns_false";
     }
     return "?";
 }
@@ -76,7 +87,8 @@ const char *trigger_name(TriggerType t)
 std::optional<TriggerType> parse_trigger(std::string_view name)
 {
     for (auto t : { TriggerType::OnceAtFrame, TriggerType::EveryFrames,
-                    TriggerType::ChancePerFrame, TriggerType::Hotkey, TriggerType::Note, TriggerType::AtLoad })
+                    TriggerType::ChancePerFrame, TriggerType::Hotkey, TriggerType::Note, TriggerType::AtLoad,
+                    TriggerType::TurnsTrue, TriggerType::TurnsFalse })
         if (name == trigger_name(t))
             return t;
     return std::nullopt;

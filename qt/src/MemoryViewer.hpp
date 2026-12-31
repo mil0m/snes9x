@@ -43,6 +43,7 @@ struct MemorySource
     virtual std::array<size_t, corrupt::kTargetCount> sizes() = 0;
     virtual corrupt::Regions regions() = 0;
     virtual corrupt::MemoryTriggers triggers() { return {}; } // the game's memory triggers (#90)
+    virtual std::vector<std::string> scriptTriggers() { return {}; } // the recipe's script's (UX-41)
     virtual std::vector<std::pair<uint32_t, std::string>> scriptChoices() { return {}; } // the script engines found (#44)
     virtual std::vector<std::pair<uint32_t, std::string>> stateChoices() { return {}; }  // the jumps state variables pick for (#33)
     virtual std::vector<uint8_t> ramKinds() { return {}; } // each byte's RamKind (#96); empty: not known yet

@@ -4,6 +4,7 @@
 #include "UiKit.hpp"
 #include "corrupt/chips.h"
 #include "corrupt/rule_text.h"
+#include "corrupt/typed_place.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -75,8 +76,8 @@ constexpr OpType kOps[] = { OpType::Random, OpType::Add,   OpType::Bitflip, OpTy
                             OpType::BranchFlip, OpType::NopOut, OpType::PointerSwap, OpType::Kill,
                             OpType::ScriptSwap, OpType::ScriptNudge, OpType::StateJump };
 constexpr TriggerType kTriggers[] = { TriggerType::EveryFrames, TriggerType::ChancePerFrame,
-                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::Note,
-                                      TriggerType::AtLoad };
+                                      TriggerType::OnceAtFrame, TriggerType::Hotkey, TriggerType::Note, TriggerType::AtLoad,
+                                      TriggerType::TurnsTrue }; // TurnsFalse is picked on its page
 
 QString qs(const std::string &s)
 {
@@ -267,6 +268,8 @@ QString trigger_label(TriggerType t)
     case TriggerType::Hotkey: return QObject::tr("When I press a button");
     case TriggerType::Note: return QObject::tr("On a note");
     case TriggerType::AtLoad: return QObject::tr("Once, when the run starts (classic ROM)");
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse: return QObject::tr("Once, each time a trigger turns true or false");
     }
     return {};
 }
@@ -528,18 +531,50 @@ std::optional<int64_t> number(const QLineEdit *e, const char *what, int64_t lo, 
     return n;
 }
 
-// UX-3: on leaving an address field, a number past the memory's end becomes its last
-// byte and one below its start its first, so the mistake is fixed where it was made.
-// Text that isn't a number is left for the error line; so is a memory the game lacks.
-void clamp_address(QLineEdit *e, Target t, const MemoryAccess &sizes)
+std::optional<TypedPlace> place_in(const QLineEdit *e, Target t, const MemoryAccess &sizes)
 {
-    auto n = parse_number(e->text().toStdString());
+    return typed_place(e->text().toStdString(), t, sizes.size(t));
+}
+
+// An address field's offset in `t` (UX-35): a plain number, or as a RAM map writes it. Of a
+// range, `last` says which end.
+std::optional<int64_t> address(QLineEdit *e, const char *what, Target t, const MemoryAccess &sizes, QString &error, bool last = false)
+{
+    auto place = place_in(e, t, sizes);
+    if (!place)
+        return number(e, what, 0, UINT32_MAX, error);
+    if (place->target == t)
+        return last ? place->last : place->first;
+    if (error.isEmpty())
+        error = QObject::tr("%1: %2 is in %3, not in %4").arg(what, e->text().trimmed(), target_name(place->target), target_name(t));
+    return std::nullopt;
+}
+
+// UX-3: on leaving an address field, a number past the memory's end becomes its last
+// byte and one below its start its first, so the mistake is fixed where it was made. An
+// address from a RAM map becomes the offset the rest of the app shows (UX-35), and a range
+// fills `first` and `last` when the field is one of the two.
+// Text that isn't a number is left for the error line; so is a memory the game lacks.
+void settle_address(QLineEdit *e, Target t, const MemoryAccess &sizes, QLineEdit *first = nullptr, QLineEdit *last = nullptr)
+{
     size_t size = sizes.size(t);
-    if (!n || size == 0)
+    auto plain = parse_number(e->text().toStdString());
+    auto place = place_in(e, t, sizes);
+    if (size == 0 || (!plain && !place) || (place && place->target != t))
         return;
-    int64_t clamped = std::clamp<int64_t>(*n, 0, int64_t(size) - 1);
-    if (clamped != *n)
-        e->setText(hexa(uint32_t(clamped), t));
+    auto put = [&](QLineEdit *field, int64_t n) {
+        int64_t clamped = std::clamp<int64_t>(n, 0, int64_t(size) - 1);
+        if (field != e || !plain || clamped != *plain)
+            field->setText(hexa(uint32_t(clamped), t));
+    };
+    if (place && place->range && first && last)
+    {
+        put(first, place->first);
+        if (last->isEnabled()) // not a rectangle's, which follows from its size
+            put(last, place->last);
+    }
+    else
+        put(e, place ? int64_t(place->first) : *plain);
 }
 
 } // namespace
@@ -669,7 +704,9 @@ void RuleEditor::buildForm()
     range_row->addWidget(first_edit);
     range_row->addWidget(new QLabel(tr("to"), where_box));
     range_row->addWidget(last_edit);
-    first_edit->setToolTip(tr("The first byte, as an offset into the memory (0x1A00, or a plain number). "
+    first_edit->setToolTip(tr("The first byte: counted from the memory's start (0x1A00, or a plain number), or as a RAM map "
+                              "writes it ($7E1A00). A range fills To as well: paste $7E160E-$7E1619, or $7E160E+12 "
+                              "for 12 bytes. "
                               "Choosing a memory fills in its first byte; past its end becomes its last byte."));
     last_edit->setToolTip(tr("The last byte (included). Choosing a memory fills in its last byte; "
                              "past its end becomes its last byte."));
@@ -1248,7 +1285,8 @@ void RuleEditor::buildForm()
                                tr("Fires each time you press a button in the panel or on the remote page"),
                                tr("Fires as the game's music or a sound effect starts a note, so the rule moves in time "
                                   "with what you hear"),
-                               tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed.") });
+                               tr("Fires once as the run starts. On the ROM that's classic corruption: the game boots changed."),
+                               tr("Fires once each time one of the game's triggers turns true (or false): once a jump, once a hit") });
     when_combo->setToolTip(tr("When the rule fires. 60 frames are about a second"));
     when->addLayout(ui::row(when_combo));
     when_pages = new PageStack(when_box);
@@ -1311,6 +1349,11 @@ void RuleEditor::buildForm()
                                       "resetting the game is unticked."),
                                    when_box);
     when_page({}, at_load_note);
+    turns_combo = combo(when_box, "turns");
+    turns_combo->setToolTip(tr("Fires once in the frame this memory trigger turns true (or false): once a jump, not every "
+                               "frame in the air. Triggers are made on the Workshop's Triggers page, or on Find for a "
+                               "place you don't know yet."));
+    when_page(tr("Trigger"), turns_combo);
 
     auto window_row = new QHBoxLayout;
     window_enabled = new QCheckBox(tr("Only from frame"), when_box);
@@ -1334,7 +1377,7 @@ void RuleEditor::buildForm()
     while_row->addWidget(while_label);
     while_row->addWidget(while_combo, 1);
     when->addLayout(while_row);
-    fillTriggers({});
+    fillTriggers({}, {});
     auto frames_hint = hint_label(tr("Frames count from turning the recipe on; 60 is about a second."), when_box);
     window_enabled->setToolTip(tr("Only fire between these two frames of the run"));
     window_start->setToolTip(tr("The first frame it may fire at"));
@@ -1456,7 +1499,7 @@ void RuleEditor::buildForm()
     // UX-6: these take only numbers; a byte's value past 255 becomes 255 on leaving (the
     // addresses clamp to their memory below, UX-3).
     for (auto e : { first_edit, last_edit, swap_a, swap_b, copy_first, copy_last, follow_at, stamp_from })
-        ui::numbersOnly(e);
+        ui::addressesOnly(e); // UX-35
     for (auto e : { fill_value, freeze_value, shift_fill, bitflip_mask })
         ui::numberField(e, 0, 255);
 
@@ -1496,12 +1539,35 @@ void RuleEditor::buildForm()
 
     // UX-3: address fields stay inside their memory, and picking another memory under Where
     // (by hand, not when a rule or a named region loads) starts with all of it.
-    for (auto e : { first_edit, last_edit, swap_a, swap_b, stamp_from })
-        connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(target_combo), sizes); });
-    for (auto e : { copy_first, copy_last })
-        connect(e, &QLineEdit::editingFinished, this, [this, e] { clamp_address(e, target_of(copy_target), sizes); });
+    for (auto e : { swap_a, swap_b, stamp_from })
+        connect(e, &QLineEdit::editingFinished, this, [this, e] { settle_address(e, target_of(target_combo), sizes); });
     connect(follow_at, &QLineEdit::editingFinished, this,
-            [this] { clamp_address(follow_at, target_of(follow_target), sizes); });
+            [this] { settle_address(follow_at, target_of(follow_target), sizes); });
+    // UX-35: a range typed in either field of a pair fills both. An address in work RAM ($7E160E)
+    // moves the pair there, from all of it, and a pasted one is settled at once.
+    auto pair = [this](QLineEdit *first, QLineEdit *last, QComboBox *memory) {
+        for (auto e : { first, last })
+        {
+            auto settle = [=, this] { settle_address(e, target_of(memory), sizes, first, last); };
+            connect(e, &QLineEdit::editingFinished, this, settle);
+            connect(e, &QLineEdit::textEdited, this, [=, this, length = qsizetype(0)](const QString &text) mutable {
+                bool pasted = text.size() > length + 1 && text.size() > 2;
+                length = text.size();
+                auto place = place_in(e, target_of(memory), sizes);
+                size_t size = place ? sizes.size(place->target) : 0;
+                if (size && place->target != target_of(memory))
+                {
+                    auto other = e == first ? last : first;
+                    select(memory, target_name(place->target));
+                    other->setText(hexa(e == first ? uint32_t(size - 1) : 0, place->target));
+                }
+                if (pasted)
+                    settle();
+            });
+        }
+    };
+    pair(first_edit, last_edit, target_combo);
+    pair(copy_first, copy_last, copy_target);
     connect(target_combo, &QComboBox::activated, this, [this] {
         auto t = target_of(target_combo);
         if (auto where = chosenPlace(); where && where->target != t) // away from the area or setting picked
@@ -1705,7 +1771,7 @@ void RuleEditor::load(const Rule &r)
     }
 
     const Trigger &t = r.when;
-    select(when_combo, trigger_name(t.type));
+    select(when_combo, trigger_name(t.on_turn() ? TriggerType::TurnsTrue : t.type));
     every_frames->setValue(int(std::min<uint64_t>(t.every, INT_MAX)));
     chance->setValue(t.chance * 100.0);
     once_frame->setValue(int(std::min<uint64_t>(t.frame, INT_MAX)));
@@ -1716,7 +1782,8 @@ void RuleEditor::load(const Rule &r)
     window_enabled->setChecked(t.window.has_value());
     window_start->setValue(t.window ? int(std::min<uint64_t>(t.window->start, INT_MAX)) : 0);
     window_end->setValue(t.window ? int(std::min<uint64_t>(t.window->end, INT_MAX)) : 3600);
-    fillTriggers(t);
+    auto key = [](const std::string &name, bool negated) { return name.empty() ? QString() : (negated ? "!" : "") + qs(name); };
+    fillTriggers(key(t.only_while, t.only_while_not), key(t.turns, t.type == TriggerType::TurnsFalse));
 
     for (auto [k, check] : kind_checks)
         check->setChecked(r.behaviour & kind_bit(k));
@@ -1760,46 +1827,65 @@ void RuleEditor::selectBits(uint8_t bits)
     bits_combo->setCurrentIndex(i);
 }
 
-// "Only while": always, then each of the game's triggers, true and not. A trigger the rule
-// names that the game doesn't have stays listed, saying so. Data: the name, "!" before it for not.
-void RuleEditor::fillTriggers(const Trigger &chosen)
+// The two places a rule names a memory trigger, "Only while" and "each time it turns": each of
+// the game's triggers, true and not. One the rule names that the game doesn't have stays listed,
+// saying so. Data: the name, "!" before it for not.
+void RuleEditor::fillTriggers(const QString &gate, const QString &turning)
 {
-    QSignalBlocker quiet(while_combo);
+    auto fill = [this](QComboBox *box, const QString &chosen, const QString &yes, const QString &no, const QString &yes_tip,
+                       const QString &no_tip) {
+        auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
+            QString text = (negated ? no : yes).arg(qs(name));
+            if (missing)
+                text = tr("%1 (this game has no such trigger)").arg(text);
+            box->addItem(text, (negated ? "!" : "") + qs(name));
+            box->setItemData(box->count() - 1, tip, Qt::ToolTipRole);
+        };
+        auto own = [&](const std::string &name) { return std::find(scripted.begin(), scripted.end(), name) != scripted.end(); };
+        for (auto &name : scripted) // first: made for this recipe
+        {
+            QString what = tr("the recipe's script has %1 on").arg(qs(name));
+            add(name, false, yes_tip.arg(what), false);
+            add(name, true, no_tip.arg(what), false);
+        }
+        for (auto &[name, t] : triggers)
+        {
+            if (own(name))
+                continue; // the script's goes before the game's
+            QString what = qs(describe_memory_trigger(t));
+            add(name, false, yes_tip.arg(what), false);
+            add(name, true, no_tip.arg(what), false);
+        }
+        bool negated = chosen.startsWith('!');
+        std::string name = chosen.mid(negated ? 1 : 0).toStdString();
+        if (!name.empty() && !triggers.count(name) && !own(name))
+            add(name, negated,
+                tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page or in "
+                   "the script, or pick another."),
+                true);
+        if (!name.empty())
+            select(box, chosen);
+    };
+    QSignalBlocker quiet(while_combo), still(turns_combo);
     while_combo->clear();
     while_combo->addItem(tr("Always (no trigger)"), QString());
     while_combo->setItemData(0, tr("The rule fires on its own timing, whatever the game is doing"), Qt::ToolTipRole);
-    auto add = [&](const std::string &name, bool negated, const QString &tip, bool missing) {
-        QString text = negated ? tr("Not %1").arg(qs(name)) : qs(name);
-        if (missing)
-            text = tr("%1 (this game has no such trigger)").arg(text);
-        while_combo->addItem(text, (negated ? "!" : "") + qs(name));
-        while_combo->setItemData(while_combo->count() - 1, tip, Qt::ToolTipRole);
-    };
-    for (auto &[name, t] : triggers)
+    fill(while_combo, gate, "%1", tr("Not %1"), tr("Only in frames where %1"), tr("Only in frames where it is not so that %1"));
+    turns_combo->clear();
+    fill(turns_combo, turning, tr("%1 turns true"), tr("%1 turns false"), tr("Fires in the first frame where %1"),
+         tr("Fires in the first frame where it is no longer so that %1"));
+    if (!turns_combo->count())
     {
-        QString what = qs(describe_memory_trigger(t));
-        add(name, false, tr("Only in frames where %1").arg(what), false);
-        add(name, true, tr("Only in frames where it is not so that %1").arg(what), false);
+        turns_combo->addItem(tr("This game has no triggers yet"), QString());
+        turns_combo->setItemData(0, tr("Make one on the Workshop's Triggers page, then come back"), Qt::ToolTipRole);
     }
-    if (!chosen.only_while.empty() && !triggers.count(chosen.only_while))
-        add(chosen.only_while, chosen.only_while_not,
-            tr("The rule names a trigger this game doesn't have: it never fires. Make it on the Triggers page, or "
-               "pick another."),
-            true);
-    if (!chosen.only_while.empty())
-        select(while_combo, (chosen.only_while_not ? "!" : "") + qs(chosen.only_while));
 }
 
-void RuleEditor::setTriggers(const MemoryTriggers &list)
+void RuleEditor::setTriggers(const MemoryTriggers &list, const std::vector<std::string> &from_script)
 {
     triggers = list;
-    Trigger chosen;
-    QString key = while_combo->currentData().toString();
-    chosen.only_while_not = key.startsWith('!');
-    chosen.only_while = key.mid(chosen.only_while_not ? 1 : 0).toStdString();
-    if (chosen.only_while.empty())
-        chosen = original.when;
-    fillTriggers(chosen);
+    scripted = from_script;
+    fillTriggers(while_combo->currentData().toString(), turns_combo->currentData().toString());
     refresh();
 }
 
@@ -1865,7 +1951,8 @@ std::optional<Region> RuleEditor::chosenPlace() const
 const ChipSetting *RuleEditor::chipSetting() const
 {
     auto t = target_of(target_combo);
-    auto first = parse_number(first_edit->text().toStdString()), last = parse_number(last_edit->text().toStdString());
+    QString quiet;
+    auto first = address(first_edit, "", t, sizes, quiet), last = address(last_edit, "", t, sizes, quiet);
     if (!is_chip(t) || !first || !last || *first != *last || *first < 0 || size_t(*first) >= chip_settings(t).size())
         return nullptr;
     return &chip_settings(t)[size_t(*first)];
@@ -1948,7 +2035,7 @@ RuleEditor::Built RuleEditor::build() const
     }
     else if (shape_combo->currentData() == "rect")
     {
-        auto first = number(first_edit, "from", 0, UINT32_MAX, err);
+        auto first = address(first_edit, "from", r.range.target, sizes, err);
         set_rect(r, r.range.target, uint32_t(first.value_or(0)),
                  Rect{ uint32_t(rect_row->value()), uint32_t(rect_width->value()), uint32_t(rect_height->value()) });
         r.bits = uint8_t(bits_combo->currentData().toInt());
@@ -1956,8 +2043,10 @@ RuleEditor::Built RuleEditor::build() const
     else
     {
         r.region.clear();
-        auto first = number(first_edit, "from", 0, UINT32_MAX, err);
-        auto last = number(last_edit, "to", 0, UINT32_MAX, err);
+        // A range typed in one of the two is both, before it's left too (UX-35).
+        auto is_range = [&](QLineEdit *e) { auto p = place_in(e, r.range.target, sizes); return p && p->range; };
+        auto first = address(is_range(last_edit) ? last_edit : first_edit, "from", r.range.target, sizes, err);
+        auto last = address(is_range(first_edit) ? first_edit : last_edit, "to", r.range.target, sizes, err, true);
         r.range.first = uint32_t(first.value_or(0));
         r.range.last = uint32_t(last.value_or(0));
         // A shape (UX-17) can't be drawn here yet: it stays while its memory and ends do.
@@ -1990,15 +2079,16 @@ RuleEditor::Built RuleEditor::build() const
         op.width = swap_width->currentData().toInt();
         if (swap_mode->currentData() == "fixed")
         {
-            op.a = uint32_t(number(swap_a, "address A", 0, UINT32_MAX, err).value_or(0));
-            op.b = uint32_t(number(swap_b, "address B", 0, UINT32_MAX, err).value_or(0));
+            op.a = uint32_t(address(swap_a, "address A", r.range.target, sizes, err).value_or(0));
+            op.b = uint32_t(address(swap_b, "address B", r.range.target, sizes, err).value_or(0));
         }
         break;
     case OpType::Copy:
     {
         AddressRange from{ target_of(copy_target), 0, 0 };
-        from.first = uint32_t(number(copy_first, "copy from", 0, UINT32_MAX, err).value_or(0));
-        from.last = uint32_t(number(copy_last, "copy to", 0, UINT32_MAX, err).value_or(0));
+        auto is_range = [&](QLineEdit *e) { auto p = place_in(e, from.target, sizes); return p && p->range; };
+        from.first = uint32_t(address(is_range(copy_last) ? copy_last : copy_first, "copy from", from.target, sizes, err).value_or(0));
+        from.last = uint32_t(address(is_range(copy_first) ? copy_first : copy_last, "copy to", from.target, sizes, err, true).value_or(0));
         op.from = from;
         op.length = uint32_t(copy_length->value());
         break;
@@ -2069,7 +2159,7 @@ RuleEditor::Built RuleEditor::build() const
         op.kernel = parse_kernel(filter_kernel->currentData().toString().toStdString()).value_or(Kernel::Blur);
         break;
     case OpType::Stamp:
-        op.source = uint32_t(number(stamp_from, "copy from", 0, UINT32_MAX, err).value_or(0));
+        op.source = uint32_t(address(stamp_from, "copy from", r.range.target, sizes, err).value_or(0));
         break;
     case OpType::Fill:
         if (auto v = number(fill_value, "value", 0, 255, err))
@@ -2127,10 +2217,17 @@ RuleEditor::Built RuleEditor::build() const
         t.note = { note_voice->currentData().toInt(), note_instrument->value() };
         break;
     case TriggerType::AtLoad: break;
+    case TriggerType::TurnsTrue:
+    case TriggerType::TurnsFalse:
+        if (QString on = turns_combo->currentData().toString(); on.startsWith('!'))
+            t = { .type = TriggerType::TurnsFalse, .turns = on.mid(1).toStdString() };
+        else
+            t.turns = on.toStdString();
+        break;
     }
     if (window_enabled->isChecked() && t.type != TriggerType::AtLoad)
         t.window = FrameWindow{ uint64_t(window_start->value()), uint64_t(window_end->value()) };
-    if (QString gate = while_combo->currentData().toString(); !gate.isEmpty() && t.type != TriggerType::AtLoad)
+    if (QString gate = while_combo->currentData().toString(); !gate.isEmpty() && t.type != TriggerType::AtLoad && !t.on_turn())
     {
         t.only_while_not = gate.startsWith('!');
         t.only_while = gate.mid(t.only_while_not ? 1 : 0).toStdString();
@@ -2511,7 +2608,8 @@ void RuleEditor::refresh()
         check->setEnabled(class_mode->currentData() != "all");
     bool at_load = when_combo->currentData() == QString(trigger_name(TriggerType::AtLoad));
     window_enabled->setEnabled(!at_load); // the run's start isn't a frame
-    while_combo->setEnabled(!at_load);    // nor has the game run yet
+    bool on_turn = when_combo->currentData() == QString(trigger_name(TriggerType::TurnsTrue));
+    while_combo->setEnabled(!at_load && !on_turn); // nor has the game run yet; and one trigger is enough
     bool code = is_code_memory(target_of(target_combo));
     test_first_combo->setEnabled(code && !at_load);
     test_first_combo->setToolTip(

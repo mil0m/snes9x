@@ -114,7 +114,7 @@ class ToneKeeper : public QObject
     }
 };
 
-const QStringList kIcons = { "alert-circle", "alert-triangle", "arrow-back-up", "arrow-forward-up", "bolt", "chevron-down", "circle-check", "copy",
+const QStringList kIcons = { "alert-circle", "alert-triangle", "arrow-back-up", "arrow-forward-up", "bolt", "chevron-down", "circle-check", "code", "copy",
                              "device-floppy", "dice-5", "eraser", "file-export", "file-plus", "folder-open",
                              "grid-dots", "help-circle", "history", "info-circle", "pencil", "pin", "pinned-off", "power", "shield", "eye", "adjustments-horizontal", "clock",
                              "player-stop", "player-play", "player-pause", "device-gamepad", "star", "thumb-up", "thumb-down", "compass", "external-link", "plus", "refresh", "restore", "search", "tag", "trash", "zoom-in",
@@ -676,6 +676,12 @@ void numbersOnly(QLineEdit *field, bool negative)
     static const QRegularExpression plain(R"(\s*(0[xX][0-9A-Fa-f]{0,16}|\$[0-9A-Fa-f]{0,16}|[0-9]{0,20})\s*)");
     static const QRegularExpression with_minus(R"(\s*-?(0[xX][0-9A-Fa-f]{0,16}|\$[0-9A-Fa-f]{0,16}|[0-9]{0,20})\s*)");
     field->setValidator(new QRegularExpressionValidator(negative ? with_minus : plain, field));
+}
+
+void addressesOnly(QLineEdit *field)
+{
+    static const QRegularExpression parts(QString::fromUtf8(R"([\s0-9A-Fa-fxX$:.,+()toTObyesBYES–—-]{0,80})"));
+    field->setValidator(new QRegularExpressionValidator(parts, field));
 }
 
 void numberField(QLineEdit *field, qint64 lo, qint64 hi)

@@ -10,10 +10,12 @@
 
 class ButtonsBar;
 class IntensitySlider;
+class QCheckBox;
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QToolButton;
 class QTableWidget;
 class QTimer;
 class RecipeActions;
@@ -90,10 +92,14 @@ class Cockpit : public QWidget
     QPushButton *back_button;
     QPushButton *here_button; // Normal, Stay Here (#70)
     QPushButton *reset_button; // Reset to Normal and Continue Corrupting (UX-33)
+    QToolButton *reset_map;    // the inputs that press it (UX-40)
+    int shown_resets = -1;
+    void openResetInputs();
     QPushButton *keep_button; // Keep This Moment, or Stop Playing while one plays (#47)
     QString shown_keep;
     IntensitySlider *chaos_slider;
     QLineEdit *seed_edit;
+    QCheckBox *new_seed_check;
     QPushButton *reroll_button;
     QWidget *run_controls;
     class QCheckBox *reset_check; // UX-34

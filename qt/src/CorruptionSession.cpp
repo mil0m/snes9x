@@ -537,6 +537,7 @@ std::string CorruptionSession::removeKept(const KeptItem &item)
         return {};
     }
     case KeptItem::Kind::Paint: clearPatches(); return {};
+    case KeptItem::Kind::Script: setScript({}); return {};
     case KeptItem::Kind::Chip: chipBack(Target(item.at)); return {};
     }
     return {};
@@ -949,6 +950,8 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     if (!problems.empty())
         return problems;
 
+    if (recipe.new_seed)
+        recipe.seed = random_seed(); // loaded while corrupting: that is a start too
     bool was_active = engine.active();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
@@ -982,7 +985,7 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
         else if (auto state = load_anchor(path.parent_path() / recipe.anchor_state, error))
         {
             control.request_start_from(std::move(*state));
-            engine.set_active(true);
+            engine.set_active(true, random_seed());
             player.stop(); // as when corruption is turned on: a kept moment playing ends here
             play_pending.reset();
             note("Starting from its saved moment");
@@ -1289,10 +1292,19 @@ std::string CorruptionSession::saveRegion(const std::string &name, const Region 
     std::lock_guard lock(mutex);
     if (!game_loaded || library_root.empty())
         return "load a game and choose a library folder first";
-    auto err = Library(library_root).set_region(game, name, where);
-    if (err.empty())
-        note("Named " + name + ". Recipes using it get its range when they're loaded.");
-    return err;
+    Library library(library_root);
+    loadTriggers();
+    if (auto err = check_library_area(engine.recipe(), engine.game_triggers(), name, where, memory))
+        return *err;
+    if (auto err = library.set_region(game, name, where); !err.empty())
+        return err;
+    engine.move_region(name, where); // the running recipe follows; the others get it when they're loaded
+    loadTriggers();
+    rules_generation++;
+    if (!recipe_path.empty())
+        recipesRewritten(library, { recipe_path }); // its file now means the new place too
+    note("Named " + name + ". Recipes using it get its range when they're loaded.");
+    return {};
 }
 
 std::string CorruptionSession::renameRegion(const std::string &from, const std::string &to)
@@ -1393,7 +1405,7 @@ bool CorruptionSession::blankLocked() const
         return false;
     auto &r = engine.recipe();
     return r.rules.empty() && r.patches.empty() && r.pins.empty() && r.switches.empty() && r.protects.empty() &&
-           r.changes.empty() && r.areas.empty();
+           r.changes.empty() && r.areas.empty() && r.script.empty() && r.reset_on.empty();
 }
 
 void CorruptionSession::newRecipeLocked(const std::string &name)
@@ -1470,7 +1482,7 @@ std::string CorruptionSession::removeRule(size_t index)
 void CorruptionSession::setActive(bool active)
 {
     std::lock_guard lock(mutex);
-    engine.set_active(active && has_recipe && game_loaded && !blankLocked());
+    engine.set_active(active && has_recipe && game_loaded && !blankLocked(), random_seed());
     if (engine.active())
     {
         player.stop(); // corrupting again: the playback of a kept moment ends where it is
@@ -1482,7 +1494,7 @@ bool CorruptionSession::toggleActive()
 {
     std::lock_guard lock(mutex);
     bool on = !engine.active() && has_recipe && game_loaded && !blankLocked();
-    engine.set_active(on);
+    engine.set_active(on, random_seed());
     if (on)
     {
         player.stop();
@@ -1503,9 +1515,17 @@ uint64_t CorruptionSession::reroll()
     return seed;
 }
 
+void CorruptionSession::setNewSeed(bool on)
+{
+    std::lock_guard lock(mutex);
+    if (has_recipe)
+        engine.set_new_seed(on);
+}
+
 void CorruptionSession::setSeed(uint64_t seed)
 {
     std::lock_guard lock(mutex);
+    engine.set_new_seed(false); // this one is wanted, also at the next start
     engine.reroll(seed);
 }
 
@@ -1555,6 +1575,17 @@ void CorruptionSession::setKeyHeld(const std::string &key, bool down)
         held_keys.insert(key);
     else
         held_keys.erase(key);
+}
+
+std::string CorruptionSession::setResetInputs(const std::vector<MapInput> &inputs)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return "no recipe";
+    if (auto err = validate_inputs(inputs))
+        return *err;
+    engine.set_reset_on(inputs);
+    return {};
 }
 
 double CorruptionSession::stepIntensity(double delta)
@@ -1848,6 +1879,10 @@ CorruptionSession::Status CorruptionSession::status()
     }
     s.rom_at_start = rom_at_start(engine.recipe());
     s.reset_at_start = engine.recipe().reset_at_start;
+    s.new_seed = engine.recipe().new_seed;
+    s.reset_on = engine.recipe().reset_on;
+    s.script = !engine.recipe().script.empty();
+    s.script_triggers = engine.trigger_script().own_triggers();
     s.policy = guard.get_policy();
     s.policy_overridden = policy_override.has_value();
     s.detection_enabled = detection_enabled;
@@ -1951,11 +1986,12 @@ void CorruptionSession::resetNow()
         sound_sets.clear(); // the sliders on the Sound page went back too
         guard_dirty = true; // functions switched off are on again
     }
-    if (done.again)
-        return; // the guard has just said why
+    if (done.again || (!done.input.empty() && !done.bytes))
+        return; // the guard has just said why; or a level loaded and there was nothing to put back
     auto bytes = std::to_string(done.bytes) + (done.bytes == 1 ? " byte" : " bytes");
     if (done.all)
-        note("Back to normal, and corrupting on", bytes + " went back; the rules go on from here");
+        note("Back to normal, and corrupting on",
+             (done.input.empty() ? "" : done.input + ": ") + bytes + " went back; the rules go on from here");
     else if (done.bytes)
         note("\"" + done.rule + "\" is back to normal", bytes + " it changed went back; the rule goes on from here");
     else
@@ -3281,7 +3317,7 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
         newRecipeLocked({});
     if (!engine.active())
     {
-        engine.set_active(true);
+        engine.set_active(true, random_seed());
         player.stop();
         play_pending.reset();
     }
@@ -3627,7 +3663,9 @@ void CorruptionSession::keepPending()
     std::string what = rom_name;
     if (has_recipe && !blankLocked())
     {
-        m->recipe = recipeJson(engine.recipe());
+        Recipe played = engine.recipe();
+        played.new_seed = false; // a moment is one run: its dice stay (UX-42)
+        m->recipe = recipeJson(played);
         m->recipe_name = engine.recipe().name;
         m->seed = engine.recipe().seed;
         m->triggers = triggers_of(engine.recipe(), engine.game_triggers()); // for the explorer (UX-26)
@@ -3970,6 +4008,36 @@ MemoryTriggers CorruptionSession::triggers()
     std::lock_guard lock(mutex);
     loadTriggers();
     return engine.game_triggers();
+}
+
+ScriptLook CorruptionSession::lookAtScript()
+{
+    std::lock_guard lock(mutex);
+    ScriptLook out;
+    if (!has_recipe)
+        return out;
+    out.text = engine.recipe().script;
+    auto &script = engine.trigger_script();
+    auto state = engine.script_state();
+    if (state.values.size() != script.variables().size() || state.on.size() != script.own_triggers().size())
+        state = script.start(); // nothing has run yet
+    for (size_t i = 0; i < script.variables().size(); i++)
+        out.variables.push_back({ script.variables()[i], state.values[i] });
+    for (size_t i = 0; i < script.own_triggers().size(); i++)
+        out.triggers.push_back({ script.own_triggers()[i], state.on[i] != 0, state.times[i] });
+    return out;
+}
+
+std::optional<ScriptError> CorruptionSession::setScript(const std::string &text)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return ScriptError{ 0, "no recipe" };
+    ScriptError error;
+    if (!TriggerScript::parse(text, error))
+        return error;
+    engine.set_script(text);
+    return std::nullopt;
 }
 
 std::vector<TriggerLook> CorruptionSession::lookAtTriggers()

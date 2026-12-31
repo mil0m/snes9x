@@ -1,10 +1,12 @@
 #pragma once
 #include "recipe.h"
+#include "trigger_script.h"
 
 #include <deque>
 #include <map>
 #include <span>
 #include <unordered_map>
+#include <utility>
 #include <functional>
 #include <optional>
 #include <set>
@@ -46,6 +48,20 @@ enum class CodeWrites : uint8_t
     Drop, // the rules don't fire: a test ahead plays one batch, not what comes after it
 };
 
+// What the engine remembers of the frame before, beside its rules' runtimes: in every snapshot
+// and timeline, so a rollback or a test ahead has it as it was.
+struct FrameMemory
+{
+    // The memory triggers as they were, those anything named then (UX-38). One that isn't here
+    // hasn't turned: the run, or whoever names it, has only just started.
+    std::map<std::string, bool> triggers;
+    // Recipe::reset_on (UX-40): bit j, input j counted as down; unset before the run's first frame.
+    std::optional<uint32_t> reset_held;
+    ScriptState script;       // the recipe's script's (UX-41)...
+    uint64_t script_edit = 0; // ...as of this edit of it; another now, and it starts over
+    std::string reset_asked; // the input just pressed, in words, until take_reset()
+};
+
 // The run state a rollback restores. Decisions (salts, mutes, intensity) are
 // deliberately not part of it: they are what a crash policy changes.
 struct EngineSnapshot
@@ -56,6 +72,7 @@ struct EngineSnapshot
     std::vector<HeldFiring> held;
     uint64_t land_through = 0;
     std::vector<RuleRuntime::PutBack> left_put_backs;
+    FrameMemory before;
 };
 
 struct EngineTimeline;
@@ -82,12 +99,15 @@ class Engine
 
     // Turning on (again) restarts the run from frame 0, which is what makes
     // "recipe + seed from activation" replayable.
-    void set_active(bool on);
     void forget_put_backs(); // the memory is another moment's now: nothing of a rule's is to come back on
     // Whether the change is in, also in a frame where a rule has its function off for a moment (#105).
     bool change_in(const Change &c, const MemoryAccess &mem) const;
     // In a copy of the ROM: what rules turned off for a while is on again, as it will be when its time is up.
     void undo_put_backs(std::span<uint8_t> rom) const;
+    // `fresh`: the seed a start uses when the recipe wants a new one each time (UX-42). The engine
+    // has no chance of its own, so whoever starts it brings the number.
+    void set_active(bool on, std::optional<uint64_t> fresh = std::nullopt);
+    void set_new_seed(bool on) { current.new_seed = on; } // counts from the next start
     bool active() const { return is_active; }
     uint64_t current_frame() const { return frame; }
 
@@ -101,6 +121,17 @@ class Engine
     // whoever tests is given it separately (ahead_config).
     void set_test_first(double seconds);
     void set_reset_at_start(bool on) { current.reset_at_start = on; } // UX-34; counts from the next start
+    // The recipe's script (UX-41). No restart; its variables start over. One with a mistake isn't
+    // taken: false, and the one there was goes on.
+    bool set_script(const std::string &text);
+    const TriggerScript &trigger_script() const { return script; }
+    // Its variables, and whether its own triggers are true, as of the frame that ran.
+    ScriptState script_state() const { return before.script_edit == script_edit ? before.script : script.start(); }
+    // The inputs that put everything back (UX-40). No restart; one held right now isn't a press.
+    void set_reset_on(std::vector<MapInput> inputs);
+    // Which of them was pressed in the frame that ran, in words; empty: none. Once: LiveReset asks,
+    // between frames.
+    std::string take_reset() { return std::exchange(before.reset_asked, {}); }
     void set_anchor_state(std::string file);            // the saved moment's file name; no restart
     void rename_region(const std::string &from, const std::string &to); // empty `to`: unnamed; no restart
     void rename_trigger(const std::string &from, const std::string &to); // gates and map inputs follow (UX-25)
@@ -109,6 +140,7 @@ class Engine
     void put_area(RecipeArea area);                                   // adds it, or moves the one of that name with its rules
     void rename_area(const std::string &from, const std::string &to); // its rules follow
     void remove_area(const std::string &name);                        // its rules keep their place, unnamed
+    void move_region(const std::string &name, const Region &where);   // a named area of the game moved: the rules on it follow
     void set_rule_area(size_t index, const std::string &area);        // puts a rule that is at the area's place on it
     void area_to_region(const std::string &name);                     // it became a named area of the game: rules point there
     // Reordering (UX-16), live: rules fire top to bottom. `to` is where it ends up (past the end:
@@ -395,13 +427,18 @@ class Engine
     uint64_t frame = 0;
     uint16_t pending_hotkeys = 0;
     MemoryTriggers memory_triggers;
-    // Whether the rule's gate lets it fire this frame: no gate, or its trigger as `now` has it.
-    bool gate_open(const Trigger &when, const std::map<std::string, bool> &now) const;
+    FrameMemory before;
+    // Whether the rule's memory trigger lets it fire this frame: none, or as `now` has it (and
+    // `was`, for one that fires when it turns).
+    static bool gate_open(const Trigger &when, const std::map<std::string, bool> &now, const std::map<std::string, bool> &was);
     HeldInputs held_inputs;
     HeldInputs last_inputs; // the frame before's: a map that starts counts presses from them
     // At the start of a frame, with the triggers as read then (#91).
     void step_strength_maps(const std::map<std::string, bool> &triggers);
-    std::vector<std::string> named_triggers() const; // by gates and map inputs, each once
+    std::vector<std::string> named_triggers() const; // by rules' When, map inputs and the reset, each once
+    TriggerScript script;
+    uint64_t script_edit = 1;
+    void watch_reset_inputs(const std::map<std::string, bool> &triggers_were);
     bool hold = false;
     bool released = false;
     std::function<std::span<const uint8_t>()> code_flags;
@@ -460,6 +497,7 @@ struct EngineTimeline
     std::unordered_map<uint64_t, uint8_t> held_bytes;
     uint64_t land_through = 0;
     std::vector<RuleRuntime::PutBack> left_put_backs;
+    FrameMemory before;
     RomExtent rom_extent; // the test's own, from nothing: what it changes never happened
 };
 

@@ -145,6 +145,43 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## Done
 
+### UX-42: a new seed every start
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a tick beside **Seed**, *Always new*. Each firing already had dice of its own, from the seed, the
+  rule and how many times it fired; what repeated was the whole run, since every start used the recipe's seed. Ticked,
+  each start (Corrupt, or loading the recipe) rolls another. Kept in the recipe as `"seed": "new"`. Unticking keeps the
+  seed that is showing, so a good run can still be saved; typing a seed unticks it. Not a new seed at each firing, as
+  Erik first put it: a run would look no different, and the crash guard, the test ahead and kept moments play frames
+  again and need the same dice. QA 103.
+
+### UX-38 to UX-41: triggers that do more, and a small script
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a rule can fire once each time a trigger turns true or false (UX-38); a trigger can be true on several
+  values, `$0B, $0F-$13` (UX-39); a trigger, the game pad or a key can reset the whole recipe while it corrupts,
+  **Map** beside the big reset button (UX-40); and the Workshop has a **Script** page, with variables, `if` and
+  triggers of its own (UX-41). Plan: [trigger scripts](./2026-12-31-trigger-scripts-plan.md). QA 99 to 102.
+
+### UX-37: type an area's size to resize it
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** in the Areas list, a double-click on the size opens it for typing: `12`, `$C`, `64 KB`, or `16 x 8` for a
+  rectangle. The first byte stays, the rules follow, paint stays where it is, and too big stops at the memory's end.
+  It works on the selection, the recipe's areas, places rules share (they become an area) and the game's kept areas.
+  Those ask when recipes use them, change only on Return, and refuse a size that a trigger reading them can't have.
+  Flags (one bit) and drawn shapes have no size to type. QA 98.
+
+### UX-36: the Areas list's size isn't a second name field
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a double-click on an area's size ("2 bytes") opened a text field, and what was typed there renamed the area.
+  Only the name opens for typing now. QA 97.
+
+### UX-35: paste addresses from a RAM map
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** the Memory page's **Go to** and the rule editor's address fields read `$7E160E`, `7E:160E` and ranges of them
+  (`$7E160E-$7E1619`, `$7E160E+12`, `$7E160E 12 bytes`). Go to picks the place (it only scrolled), ready to be an area
+  or get a rule; From or To takes a range for both. An address in work RAM switches the memory. The Memory page shows
+  work RAM's bytes in that form too. Before, the rule editor took `$7E160E` for the last byte of memory. CPU addresses in
+  the ROM (`$00:A37B`) aren't read. QA 96.
+
 ### UX-34: corrupt without resetting the game
 - **Who:** Erik, with Claude (2026-12-29)
 - **What:** a recipe that changes the ROM as it starts (paint, kept lines, *Once, when the run starts* on the ROM) resets
