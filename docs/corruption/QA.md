@@ -1947,5 +1947,13 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] The game is as it was, and the changes are gone from the recipe.
 7. Give one a name, close the app and open it again.
    - [ ] The knobs are there at once, with the name. **Find More** somewhere else adds to them.
-8. With a friend on the same library:
+8. **Surprise Me** a few times, having turned one yourself.
+   - [ ] Others are turned each time, the last ones are back, and yours stays. The game goes on.
+9. Pause the game and move a slider.
+   - [ ] It stays where you put it, and counts when the game goes on.
+10. Turn one, turn corruption off, then **All Back**.
+   - [ ] The game is as it was.
+11. With no library chosen: find knobs, name one, then choose a library folder.
+   - [ ] They're still there, and in the folder. What that folder already had is too.
+12. With a friend on the same library:
    - [ ] Their knobs show, with their name for one in grey, and turning one works.

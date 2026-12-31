@@ -447,7 +447,7 @@ void Engine::restart()
     run_low_risk_taken = false;
     flips.clear();
     frame = 0;
-    passed = 0;
+    undone.clear();
     pending_hotkeys = 0;
     vetoed.clear(); // frames of the previous run
     held_firings.clear();
@@ -635,6 +635,20 @@ void Engine::flip_bytes(Flip f)
 {
     if (is_active && !f.on.empty() && f.on.size() == f.off.size())
         flips.push_back(std::move(f));
+}
+
+void Engine::went_back(uint64_t reached)
+{
+    for (auto &c : current.changes)
+        if (c.after && c.after >= frame && c.after < reached)
+            undone[c.at]++;
+}
+
+void Engine::took_out(const std::vector<uint32_t> &rom_bytes)
+{
+    for (auto &c : current.changes)
+        if (c.after && std::any_of(rom_bytes.begin(), rom_bytes.end(), [&](uint32_t at) { return at >= c.at && at < c.at + c.value.size(); }))
+            undone[c.at] = kTimesDue;
 }
 
 void Engine::add_change(const Change &c)
@@ -1077,7 +1091,7 @@ void Engine::on_frame(MemoryAccess &real)
     for (auto &c : current.changes)
         timed(flip_of(c), c.every, c.for_frames);
     for (auto &c : current.changes)
-        if (c.after && c.start_on && c.gate.empty() && !c.every && frame - 1 == c.after && c.after >= passed)
+        if (c.after && c.start_on && c.gate.empty() && !c.every && frame - 1 == c.after && (!undone.count(c.at) || undone.at(c.at) < kTimesDue))
             flipping.push_back(flip_of(c, Flip::How::On, true));
     // Those that follow a trigger (#110): sent as it turns, and once as it's first seen. In between they
     // stay as they are, so what the crash guard put back stays out until the trigger turns again.

@@ -294,6 +294,20 @@ TEST_SUITE("named regions")
         REQUIRE(all.others.size() == 1);
         CHECK(all.others[0].first == "erik");
         CHECK(all.others[0].second.size() == 1);
+        // Yours of another version of the game aren't shown, and aren't lost at the next save either.
+        CHECK(lib.save_knobs(game, "mikael", { good, other }).empty());
+        all = lib.load_knobs(game, "mikael", clean);
+        CHECK(all.mine.size() == 1);
+        CHECK(all.elsewhere.size() == 1);
+        // Damaged in part: what can be read stays, the file as it was is kept beside.
+        std::ofstream(lib.knobs_path(game, "mikael")) << R"({"format":"snes9x-knobs","version":1,"knobs":[{"at":256,"value":24,"data":true},"?"]})";
+        all = lib.load_knobs(game, "mikael", clean);
+        CHECK(all.mine.size() == 1);
+        REQUIRE(all.errors.size() == 1);
+        CHECK(all.errors[0].find("kept as damaged-") != std::string::npos);
+        all = lib.load_knobs(game, "mikael", clean);
+        CHECK(all.errors.empty());
+        CHECK(all.mine.size() == 1);
         std::ofstream(lib.knobs_path(game, "erik")) << "<<<<<<< HEAD";
         all = lib.load_knobs(game, "mikael", clean);
         CHECK(all.errors.size() == 1);

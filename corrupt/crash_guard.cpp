@@ -259,6 +259,7 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
     {
         auto acted = bytes->act(restored, through, consecutive, verdict.heuristic);
         out.rom_blamed = std::move(acted.offsets);
+        engine.took_out(out.rom_blamed);
         out.rom_action = std::move(acted.text);
         e.rom_blamed = out.rom_blamed;
         e.rom_action = out.rom_action;

@@ -604,7 +604,7 @@ void CorruptionSession::gameLoaded()
     cast_state = { .looks = cast_state.looks + 1 };
     sound_sets.clear();
     recorder.reset();
-    dressed_before.reset();
+    dressed.clear();
     keep_left = false;
     player.stop();
     play_pending.reset();
@@ -954,7 +954,15 @@ void CorruptionSession::setLibraryRoot(const fs::path &root)
     std::lock_guard lock(mutex);
     if (game_loaded && crash_map.unsaved())
         saveCrashMap(); // to the old library, before switching
+    bool same = library_root == root;
+    auto named = library_root.empty() ? names.mine : NameList{};
     library_root = root;
+    if (game_loaded && !same) // at once: the next one kept writes the whole file
+    {
+        moveKnobs();
+        loadNames();
+        names.mine.insert(named.begin(), named.end());
+    }
     if (game_loaded)
     {
         loadCrashMap();
@@ -994,9 +1002,7 @@ std::vector<std::string> CorruptionSession::loadRecipe(const Recipe &given, cons
     if (recipe.new_seed)
         recipe.seed = random_seed(); // loaded while corrupting: that is a start too
     bool was_active = engine.active();
-    dressed_before.emplace(); // what ran until now was the other one's (#125)
-    dressMoment(*dressed_before);
-    dressed_until = recorder.frames_begun();
+    dressBefore();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
     live_reset.forget();
@@ -1462,6 +1468,7 @@ void CorruptionSession::newRecipeLocked(const std::string &name)
     recipe.game = game;
     recipe.seed = random_seed();
     bool was_active = engine.active();
+    dressBefore();
     engine.set_recipe(recipe);
     engine.set_active(was_active);
     control.forget_anchor();
@@ -1527,6 +1534,8 @@ std::string CorruptionSession::removeRule(size_t index)
 void CorruptionSession::setActive(bool active)
 {
     std::lock_guard lock(mutex);
+    if (active && !engine.active())
+        dressBefore(); // it may start with another seed
     engine.set_active(active && has_recipe && game_loaded && !blankLocked(), random_seed());
     if (engine.active())
     {
@@ -1539,6 +1548,8 @@ bool CorruptionSession::toggleActive()
 {
     std::lock_guard lock(mutex);
     bool on = !engine.active() && has_recipe && game_loaded && !blankLocked();
+    if (on)
+        dressBefore();
     engine.set_active(on, random_seed());
     if (on)
     {
@@ -1556,6 +1567,7 @@ uint64_t CorruptionSession::reroll()
 {
     std::lock_guard lock(mutex);
     uint64_t seed = random_seed();
+    dressBefore();
     engine.reroll(seed);
     return seed;
 }
@@ -1570,6 +1582,7 @@ void CorruptionSession::setNewSeed(bool on)
 void CorruptionSession::setSeed(uint64_t seed)
 {
     std::lock_guard lock(mutex);
+    dressBefore();
     engine.set_new_seed(false); // this one is wanted, also at the next start
     engine.reroll(seed);
 }
@@ -3956,6 +3969,9 @@ std::string CorruptionSession::turnTo(const std::vector<Change> &changes)
         if (c.value != c.was)
             if (auto why = changeInTheWay(c, true); !why.empty())
                 return why;
+        for (auto &k : engine.recipe().changes) // yours, of another length: its other bytes would be nobody's
+            if (k.at == c.at && (k.value.size() != c.value.size() || k.kind != c.kind))
+                return "another change there is in the way: put that back first";
     }
     bool any = std::any_of(changes.begin(), changes.end(), [](const Change &c) { return c.value != c.was; });
     if (any && !has_recipe)
@@ -3972,19 +3988,34 @@ std::string CorruptionSession::turnTo(const std::vector<Change> &changes)
         auto it = std::find_if(kept.begin(), kept.end(), [&](const Change &k) { return k.at == c.at; });
         if (c.value == c.was)
         {
+            Change out = it != kept.end() ? *it : c;
             if (it == kept.end())
+                for (size_t i = 0; i < c.value.size(); i++) // out of the recipe, and still in the game
+                    out.value[i] = memory.read(Target::ROM, uint32_t(c.at + i));
+            else
+                engine.remove_change(c.at);
+            if (engine.active())
+            {
+                engine.flip_bytes(Engine::flip_of(out, Engine::Flip::How::Off));
                 continue;
-            Change out = *it;
-            engine.remove_change(c.at);
-            engine.flip_bytes(Engine::flip_of(out, Engine::Flip::How::Off));
+            }
+            std::vector<std::pair<uint32_t, uint8_t>> back; // nothing flips while corruption is off
+            for (size_t i = 0; i < c.was.size(); i++)
+                back.push_back({ uint32_t(c.at + i), c.was[i] });
+            rom.settle(back);
         }
         else
         {
             Change in = c;
-            if (it != kept.end()) // its button stays
-                in.hotkey = it->hotkey;
+            if (it != kept.end()) // its button, its timer, what it follows and your note stay
+            {
+                in = *it, in.value = c.value;
+                if (in.note.empty() || in.note == "speed" || in.note == "place")
+                    in.note = c.note;
+            }
             engine.add_change(in);
-            engine.flip_bytes(Engine::flip_of(in, Engine::Flip::How::On));
+            if (in.gate.empty() && !in.every) // those go in at their time
+                engine.flip_bytes(Engine::flip_of(in, Engine::Flip::How::On));
         }
         guard_dirty = true;
     }
@@ -4265,6 +4296,27 @@ std::vector<uint8_t> CorruptionSession::romBytes(uint32_t at, size_t n, bool cle
     return out;
 }
 
+// The ROM as it will be after the next frame: a paused game holds what was asked for meanwhile.
+std::vector<uint8_t> CorruptionSession::romSoon(uint32_t at, size_t n)
+{
+    auto out = romBytes(at, n, false);
+    std::lock_guard lock(mutex);
+    for (auto &f : engine.pending_flips())
+        for (size_t i = 0; f.how != Engine::Flip::How::Toggle && i < f.on.size() && i < f.off.size(); i++)
+            if (uint32_t b = uint32_t(f.at + i); b >= at && b - at < out.size())
+                out[b - at] = f.how == Engine::Flip::How::On ? f.on[i] : f.off[i];
+    return out;
+}
+
+std::set<uint32_t> CorruptionSession::keptChanges()
+{
+    std::lock_guard lock(mutex);
+    std::set<uint32_t> out;
+    for (auto &c : engine.recipe().changes)
+        out.insert(c.at);
+    return out;
+}
+
 std::optional<std::vector<uint8_t>> CorruptionSession::redirectBytes(const ChangeOption &o, uint32_t entry)
 {
     std::lock_guard lock(mutex);
@@ -4426,15 +4478,23 @@ void CorruptionSession::leaving(const std::string &why, bool still_there)
     if (!recorder.set_aside(why, still_there ? &memory : nullptr))
         return;
     auto &left = *recorder.left();
-    // Another recipe opened since: the moment is the one's that ran for most of it.
-    uint64_t half = left.at - left.moment.frames.size() / 2;
-    if (dressed_before && dressed_until > half)
+    // Another recipe or seed since: the moment is the one's that ran for most of it.
+    uint64_t from = left.at - std::min<uint64_t>(left.at, left.moment.frames.size()), most = 0;
+    const Dressed *whose = nullptr;
+    for (auto &d : dressed)
+        if (d.until > from)
+        {
+            if (d.until - from > most)
+                most = d.until - from, whose = &d;
+            from = d.until;
+        }
+    if (whose && most >= left.at - std::min(left.at, from))
     {
-        left.moment.recipe = dressed_before->recipe;
-        left.moment.recipe_name = dressed_before->recipe_name;
-        left.moment.seed = dressed_before->seed;
-        left.moment.triggers = dressed_before->triggers;
-        left.moment.name = dressed_before->name;
+        left.moment.recipe = whose->moment.recipe;
+        left.moment.recipe_name = whose->moment.recipe_name;
+        left.moment.seed = whose->moment.seed;
+        left.moment.triggers = whose->moment.triggers;
+        left.moment.name = whose->moment.name;
     }
     else
         dressMoment(left.moment);
@@ -4442,6 +4502,18 @@ void CorruptionSession::leaving(const std::string &why, bool still_there)
     left.moment.made_by = user_name();
     left.moment.made_at = local_time("%Y-%m-%d %H:%M:%S");
     left.moment.name += ", " + short_stamp();
+}
+
+void CorruptionSession::dressBefore()
+{
+    if (!game_loaded)
+        return;
+    Dressed d;
+    dressMoment(d.moment);
+    d.until = recorder.frames_begun();
+    dressed.push_back(std::move(d));
+    if (dressed.size() > 16)
+        dressed.erase(dressed.begin());
 }
 
 // The recipe it was made with, and the start of its name.
@@ -5025,7 +5097,7 @@ void CorruptionSession::loadKnobs()
     if (library_root.empty())
     {
         if (knobs_of != game.sha256)
-            game_knobs = {};
+            game_knobs = {}, knobs_unkept = false;
         knobs_of = game.sha256;
         return; // those found meanwhile are only in memory
     }
@@ -5035,11 +5107,54 @@ void CorruptionSession::loadKnobs()
         note("Knobs skipped: " + e);
 }
 
+// Another library is open: its knobs, at once, or the next save would write the last one's over them. What was
+// found and named without a library comes along.
+void CorruptionSession::moveKnobs()
+{
+    auto had = knobs_unkept ? std::move(game_knobs.mine) : std::vector<Knob>{};
+    knobs_unkept = false;
+    game_knobs = {};
+    loadKnobs();
+    if (library_root.empty() || had.empty())
+        return;
+    for (auto &k : had)
+    {
+        keepPicture(k, k.picture);
+        auto &mine = game_knobs.mine;
+        auto it = std::find_if(mine.begin(), mine.end(), [&](const Knob &m) { return m.at == k.at; });
+        if (it == mine.end())
+            mine.push_back(std::move(k));
+        else if (it->name.empty())
+            it->name = k.name;
+    }
+    if (auto err = saveKnobs(); !err.empty())
+        note("Couldn't save the knobs: " + err);
+}
+
+// Its picture beside the others in the library; without one, where the search left it.
+void CorruptionSession::keepPicture(Knob &k, const fs::path &picture)
+{
+    k.picture = library_root.empty() ? picture.string() : std::string();
+    if (library_root.empty() || picture.empty())
+        return;
+    std::error_code ec;
+    auto dir = Library(library_root).knob_pictures(game);
+    fs::create_directories(dir, ec);
+    fs::copy_file(picture, dir / picture.filename(), fs::copy_options::overwrite_existing, ec);
+    if (!ec)
+        k.picture = picture.filename().string();
+}
+
 std::string CorruptionSession::saveKnobs()
 {
     if (library_root.empty())
+    {
+        knobs_unkept = true;
         return "Choose a library folder (More) to keep knobs and share them";
-    return Library(library_root).save_knobs(game, user_name(), game_knobs.mine);
+    }
+    auto all = game_knobs.mine;
+    all.insert(all.end(), game_knobs.elsewhere.begin(), game_knobs.elsewhere.end());
+    return Library(library_root).save_knobs(game, user_name(), all);
 }
 
 std::vector<KnobShown> CorruptionSession::knobs()
@@ -5067,18 +5182,9 @@ std::string CorruptionSession::foundKnob(const Knob &found, const fs::path &pict
     if (!game_loaded || !fits(found, rom.clean()))
         return "it isn't one of this game's numbers";
     Knob k = found;
-    k.picture = library_root.empty() ? picture.string() : std::string();
+    keepPicture(k, picture);
     auto &mine = game_knobs.mine;
     auto it = std::find_if(mine.begin(), mine.end(), [&](const Knob &m) { return m.at == k.at; });
-    if (!library_root.empty() && !picture.empty())
-    {
-        std::error_code ec;
-        auto dir = Library(library_root).knob_pictures(game);
-        fs::create_directories(dir, ec);
-        fs::copy_file(picture, dir / picture.filename(), fs::copy_options::overwrite_existing, ec);
-        if (!ec)
-            k.picture = picture.filename().string();
-    }
     if (it != mine.end())
     {
         k.name = it->name; // found again: as it is now, by the name it has

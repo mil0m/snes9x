@@ -162,8 +162,8 @@ struct FakeFunctions : FunctionSource
     }
     std::string foundKnob(const Knob &k, const std::filesystem::path &) override
     {
-        if (std::none_of(known.mine.begin(), known.mine.end(), [&](const Knob &m) { return m.at == k.at; }))
-            known.mine.push_back(k);
+        std::erase_if(known.mine, [&](const Knob &m) { return m.at == k.at; });
+        known.mine.push_back(k);
         return {};
     }
     std::string nameKnob(const std::vector<uint32_t> &at, const std::string &name) override
@@ -178,13 +178,18 @@ struct FakeFunctions : FunctionSource
         std::erase_if(known.mine, [&](const Knob &k) { return std::find(at.begin(), at.end(), k.at) != at.end(); });
         return {};
     }
+    std::set<uint32_t> kept_at;
+    std::set<uint32_t> keptChanges() override { return kept_at; }
     std::string turnTo(const std::vector<Change> &changes) override
     {
         turned_to.push_back(changes);
         if (turn_error.empty())
             for (auto &c : changes)
+            {
+                c.value == c.was ? void(kept_at.erase(c.at)) : void(kept_at.insert(c.at));
                 for (size_t i = 0; i < c.value.size(); i++)
                     now[c.at + i] = c.value[i];
+            }
         return turn_error;
     }
     WhatIfState what_if; // #117

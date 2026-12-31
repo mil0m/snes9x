@@ -44,6 +44,8 @@ class KnobsWindow : public QDialog
         QPushButton *back, *forget;
         std::string my_name;
         bool has_picture = false;
+        bool in_recipe = false;
+        std::optional<int> surprised; // where Surprise Me turned it
     };
     void find();
     void sync(); // the rows, to what is known of the game
@@ -53,7 +55,10 @@ class KnobsWindow : public QDialog
     void forget(Row &r);
     void showValue(Row &r);
     void turn(Row &r, int steps);
+    void putBack(Row &r); // also when the slider is there already
     std::optional<int> now(const Row &r) const; // where the game has it; nothing: somewhere else
+    std::vector<corrupt::Change> changesFor(const Row &r, int steps) const;
+    void surprise();
     void allBack();
     void say(const QString &text, int tone);
 
@@ -64,11 +69,13 @@ class KnobsWindow : public QDialog
     int shown_search = 0;
     std::string game;  // the one the search is in
     std::string shown; // what the rows were made from
+    std::string rows_of; // the game they're of
     QTimer *timer;
     ui::StatusLine *news, *message;
     QScrollArea *scroll;
     QVBoxLayout *list;
     QLabel *none;
     QCheckBox *places;
-    QPushButton *find_button, *back_button;
+    QPushButton *find_button, *surprise_button, *back_button;
+    corrupt::Rng dice;
 };

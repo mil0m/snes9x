@@ -451,15 +451,28 @@ GameKnobs Library::load_knobs(const GameId &game, const std::string &user, std::
         auto name = path.filename().string();
         auto text = read_file(path);
         std::string error = "couldn't read it";
-        auto knobs = text ? decode_knobs(*text, error) : std::nullopt;
+        size_t unread = 0;
+        auto knobs = text ? decode_knobs(*text, error, &unread) : std::nullopt;
         if (!knobs)
         {
             out.errors.push_back(name + ": " + error + (name == mine ? set_aside(path) : ""));
             continue;
         }
+        if (unread) // the next save writes the rest: yours is kept as it was beside
+            out.errors.push_back(name + ": " + std::to_string(unread) + " of its knobs couldn't be read" + (name == mine ? set_aside(path) : ""));
+        if (name == mine)
+            std::copy_if(knobs->begin(), knobs->end(), std::back_inserter(out.elsewhere), [&](const Knob &k) { return !fits(k, clean); });
         std::erase_if(*knobs, [&](const Knob &k) { return !fits(k, clean); });
         if (name == mine)
+        {
             out.mine = std::move(*knobs);
+            if (unread) // the file is gone from its place: what could be read goes back there
+            {
+                auto keep = out.mine;
+                keep.insert(keep.end(), out.elsewhere.begin(), out.elsewhere.end());
+                write_file_atomic(path, encode_knobs(keep));
+            }
+        }
         else
             out.others.push_back({ name.substr(6, name.size() - 6 - 5), std::move(*knobs) }); // knobs.<who>.json
     }

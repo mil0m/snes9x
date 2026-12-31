@@ -1,6 +1,7 @@
 #pragma once
 #include "cast_probe.h"
 #include "patches.h"
+#include "rng.h"
 
 #include <array>
 #include <cstdint>
@@ -92,19 +93,31 @@ bool turn_together(const Knob &a, const Knob &b);
 // The same number between them, in step with them, is one of them too: a way you didn't walk. `read`: a number of the clean ROM.
 void fill_in(std::vector<Knob> &together, const std::function<uint32_t(uint32_t at, int width)> &read);
 
+// Surprise Me (#128): which to turn, and by how many quarters. Of `speeds` (a knob each: is it a speed?) at least one speed
+// and up to half of them, then places up to `many` in all. A speed is never turned to next to nothing: standing still is no surprise.
+struct Turn
+{
+    size_t which = 0;
+    int steps = 0;
+};
+constexpr int kLeastTurn = -8, kMostTurn = 12; // the other way round, to four times as much
+std::vector<Turn> surprise_turns(const std::vector<bool> &speeds, size_t many, Rng &rng);
+
 std::string encode_knob(const Knob &k); // one line
 std::optional<Knob> decode_knob(const std::string &line);
 
 // Kept with the game and shared (#127): knobs.<you>.json, a line for each, in the order they were found. Those
 // that aren't numbers of this ROM (another version's, a damaged line) are dropped.
 std::string encode_knobs(const std::vector<Knob> &knobs);
-std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error);
+constexpr size_t kMostKnobs = 2000; // of a file: more is a damaged one
+std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error, size_t *unread = nullptr); // `unread`: entries left out
 bool fits(const Knob &k, std::span<const uint8_t> clean);
 
 // Everyone's: yours, the only ones you write, and the others'.
 struct GameKnobs
 {
     std::vector<Knob> mine;
+    std::vector<Knob> elsewhere; // yours too, of another version of the game: not shown, and saved with the others
     std::vector<std::pair<std::string, std::vector<Knob>>> others; // by who, in file order
     std::vector<std::string> errors;
 };

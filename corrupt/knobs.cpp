@@ -2,6 +2,7 @@
 #include "safe_json.h"
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <cstdlib>
 
@@ -220,6 +221,32 @@ bool turn_together(const Knob &a, const Knob &b)
            std::abs(signed_value(a.value, a.width)) == std::abs(signed_value(b.value, b.width)) && (a.at > b.at ? a.at - b.at : b.at - a.at) <= 32;
 }
 
+std::vector<Turn> surprise_turns(const std::vector<bool> &speeds, size_t many, Rng &rng)
+{
+    std::vector<size_t> fast, rest;
+    for (size_t i = 0; i < speeds.size(); i++)
+        (speeds[i] ? fast : rest).push_back(i);
+    auto draw = [&](std::vector<size_t> &from) {
+        size_t n = size_t(rng.range(0, int64_t(from.size()) - 1));
+        size_t i = from[n];
+        from.erase(from.begin() + long(n));
+        return i;
+    };
+    std::vector<Turn> turns;
+    size_t most_fast = std::min(many, (fast.size() + 1) / 2);
+    size_t of_fast = most_fast ? size_t(rng.range(1, int64_t(most_fast))) : 0;
+    while (turns.size() < many && (of_fast || !rest.empty()))
+    {
+        bool speed = of_fast > 0;
+        Turn t{ draw(speed ? fast : rest), 0 };
+        while (!t.steps || (speed && std::abs(t.steps + 4) <= 1))
+            t.steps = int(rng.range(kLeastTurn, kMostTurn));
+        turns.push_back(t);
+        of_fast -= speed;
+    }
+    return turns;
+}
+
 std::string encode_knob(const Knob &k)
 {
     return nlohmann::ordered_json{ { "at", k.at }, { "width", k.width }, { "value", k.value }, { "data", k.data }, { "function", k.function },
@@ -238,7 +265,7 @@ std::optional<Knob> knob_of(const nlohmann::json &j)
     k.at = whole("at"), k.width = whole("width") == 2 ? 2 : 1, k.value = whole("value"), k.function = whole("function");
     k.data = json_bool(j, "data"), k.speed = json_bool(j, "speed");
     k.score = json_number(j, "score"), k.pixels = json_number(j, "pixels");
-    k.where = json_text(j, "where"), k.picture = json_text(j, "picture"), k.name = json_text(j, "name");
+    k.where = json_text(j, "where"), k.picture = json_text(j, "picture"), k.name = json_text(j, "name").substr(0, 200);
     return k.data || k.at ? std::optional(k) : std::nullopt;
 }
 } // namespace
@@ -256,7 +283,7 @@ std::string encode_knobs(const std::vector<Knob> &knobs)
     return out + (knobs.empty() ? "]}\n" : "\n]}\n");
 }
 
-std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error)
+std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error, size_t *unread)
 {
     auto j = parse_json(file);
     if (!j.is_object() || json_text(j, "format") != "snes9x-knobs" || !j.contains("knobs") || !j["knobs"].is_array())
@@ -264,10 +291,17 @@ std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::stri
         error = "not a knobs file";
         return std::nullopt;
     }
+    if (json_number(j, "version") > 1)
+    {
+        error = "it's from a newer version of the app";
+        return std::nullopt;
+    }
     std::vector<Knob> out;
     for (auto &e : j["knobs"])
-        if (auto k = knob_of(e))
+        if (auto k = out.size() < kMostKnobs ? knob_of(e) : std::nullopt)
             out.push_back(std::move(*k));
+    if (unread)
+        *unread = j["knobs"].size() - out.size();
     return out;
 }
 
@@ -281,20 +315,20 @@ bool fits(const Knob &k, std::span<const uint8_t> clean)
 std::vector<KnownKnob> known_knobs(const GameKnobs &all)
 {
     std::vector<KnownKnob> out;
-    auto had = [&](uint32_t at) { return std::find_if(out.begin(), out.end(), [&](const KnownKnob &k) { return k.knob.at == at; }); };
+    std::map<uint32_t, size_t> place;
     for (auto &k : all.mine)
-        if (had(k.at) == out.end())
+        if (place.try_emplace(k.at, out.size()).second)
             out.push_back({ k, {}, true, false });
     for (auto &[who, knobs] : all.others)
         for (auto &k : knobs)
         {
-            auto it = had(k.at);
-            if (it == out.end())
+            auto [at, fresh] = place.try_emplace(k.at, out.size());
+            if (fresh)
             {
                 out.push_back({ k, {}, false, true });
-                it = out.end() - 1;
-                it->knob.name.clear();
+                out.back().knob.name.clear();
             }
+            auto it = &out[at->second];
             it->theirs = true;
             if (!k.name.empty() && k.name != it->knob.name)
                 it->others_name += (it->others_name.empty() ? "" : " · ") + k.name + " (" + who + ")";

@@ -25,6 +25,7 @@
 // meanwhile, then "normal best <score> <new functions> <silenced> <new code>".
 // Plans: docs/corruption/2026-11-05-explorer-plan.md, 2026-11-06-normal-play-plan.md.
 #include "headless_core.h"
+#include "pseudo_player.h"
 #include "png_out.h"
 #include "showing.h"
 #include "state_diag.h"
@@ -856,6 +857,135 @@ int main(int argc, char **argv)
         printf("numbers  %zu in the code, %zu in data, %zu of them read once, %zu to try here\n", in_code, in_all - in_code, in_all - first, mine.size());
         std::error_code ec;
         fs::create_directories(knobs_dir, ec);
+
+        // For measuring (#128): how long a game goes on with SNES9X_KNOBS_MANY (8) of its numbers turned at once, a minute of
+        // someone walking around: its knobs (this file's), turned as far; its other numbers that move something; and those with any value.
+        if (auto file = getenv("SNES9X_KNOBS_LAST"))
+        {
+            const size_t many = getenv("SNES9X_KNOBS_MANY") ? size_t(atoi(getenv("SNES9X_KNOBS_MANY"))) : 8;
+            const int runs = variants > 0 ? int(variants) : 20;
+            std::vector<Knob> found, others;
+            std::ifstream in(file);
+            for (std::string line; std::getline(in, line);)
+                if (line.starts_with("knob "))
+                    if (auto k = decode_knob(line.substr(5)))
+                        found.push_back(*k);
+            auto is_knob = [&](const Knob &n) {
+                return std::any_of(found.begin(), found.end(), [&](const Knob &k) { return n.at < k.at + uint32_t(k.width) && k.at < n.at + uint32_t(n.width); });
+            };
+            Rng pick(uint64_t(part) + 128);
+            for (size_t i = numbers.size(); i > 1; i--)
+                std::swap(numbers[i - 1], numbers[size_t(pick.range(0, int64_t(i) - 1))]);
+            for (auto &n : numbers)
+            {
+                if (others.size() >= std::max<size_t>(found.size(), many * 3))
+                    break;
+                if (is_knob(n))
+                    continue;
+                auto r = play(&n, knob_steps(n.value, n.width).more, {}, nullptr);
+                if (!halted && first_difference(base, r) < base.size())
+                    others.push_back(n);
+            }
+            printf("last     %zu knobs, %zu others that move something\n", found.size(), others.size());
+            const size_t minute = 3600;
+            base_play.frames.resize(minute);
+            struct Lived
+            {
+                bool goes_on = false;
+                size_t stood = 0; // since which frame, if it stopped
+                std::vector<Picture> pictures;
+            };
+            auto live_through = [&](const std::vector<std::pair<Knob, uint32_t>> &set) {
+                Moment m = base_play;
+                std::map<uint32_t, uint8_t> put(m.rom.begin(), m.rom.end());
+                for (auto &[k, v] : set)
+                    for (int b = 0; b < k.width; b++)
+                        put[k.at + uint32_t(b)] = uint8_t(v >> (8 * b));
+                m.rom.assign(put.begin(), put.end());
+                Lived l;
+                uint64_t last = 0;
+                uint32_t reboots = core_access.sample().reboots;
+                bool stopped = false;
+                core_access.begin_unseen();
+                if (player.start(std::move(m), core_access, memory, clean))
+                    for (uint32_t f = 0; player.before_frame(core_access, memory); f++)
+                    {
+                        bool look = f % 15 == 14;
+                        core_access.run_unseen_frame(look || f % 15 == 13);
+                        auto s = core_access.sample();
+                        if (s.cpu_halted || s.emulation_stopped || s.reboots != reboots)
+                        {
+                            stopped = true;
+                            break;
+                        }
+                        if (!look)
+                            continue;
+                        Picture p;
+                        core_access.picture(p, false);
+                        uint64_t h = 1469598103934665603ULL;
+                        for (auto c : p.rgb)
+                            h = (h ^ uint64_t(c)) * 1099511628211ULL;
+                        if (h != last)
+                            l.stood = f, last = h;
+                        l.pictures.push_back(std::move(p));
+                    }
+                player.stop();
+                core_access.end_unseen();
+                l.goes_on = !stopped && l.stood + 300 > minute;
+                return l;
+            };
+            const char *names[] = { "knobs", "others", "any value", "surprise" };
+            std::vector<std::vector<Knob>> groups; // as the window has them, for Surprise Me
+            std::vector<bool> speeds;
+            for (auto &k : found)
+            {
+                auto g = std::find_if(groups.begin(), groups.end(), [&](auto &g) { return std::any_of(g.begin(), g.end(), [&](const Knob &p) { return turn_together(p, k); }); });
+                g == groups.end() ? (groups.push_back({ k }), speeds.push_back(k.speed)) : g->push_back(k);
+            }
+            int goes[4] = {}, seen[4] = {}, swamped[4] = {}, plain_goes = 0;
+            for (int r = 0; r < runs && !stop_asked; r++)
+            {
+                PseudoPlayer hands(uint64_t(9000 + r + 100 * part));
+                hands.menus = false;
+                for (auto &f : base_play.frames)
+                    f.pads = hands.next();
+                auto plain = live_through({});
+                plain_goes += plain.goes_on;
+                for (int arm = getenv("SNES9X_KNOBS_SURPRISE") ? 3 : 0; arm < 4; arm++)
+                {
+                    auto from = arm ? others : found;
+                    std::vector<std::pair<Knob, uint32_t>> set;
+                    std::string said;
+                    for (size_t i = 0; arm < 3 && i < many && !from.empty(); i++)
+                    {
+                        size_t n = size_t(pick.range(0, int64_t(from.size()) - 1));
+                        Knob k = from[n];
+                        from.erase(from.begin() + long(n));
+                        int steps = int(pick.range(-8, 11));
+                        steps += steps >= 0;
+                        uint32_t v = arm == 2 ? uint32_t(pick.range(0, k.width == 2 ? 65535 : 255)) : turned(k.value, k.width, steps);
+                        char text[40];
+                        snprintf(text, sizeof text, " %x=%x", k.at, v);
+                        said += text;
+                        set.push_back({ k, v });
+                    }
+                    for (auto &t : arm == 3 ? surprise_turns(speeds, many, pick) : std::vector<Turn>{})
+                        for (auto &k : groups[t.which])
+                            set.push_back({ k, turned(k.value, k.width, t.steps) }), said += " " + k.where + "*" + std::to_string(t.steps);
+                    auto l = live_through(set);
+                    double apart = 0;
+                    size_t both = std::min(l.pictures.size(), plain.pictures.size());
+                    for (size_t i = 0; i < both; i++)
+                        apart += differing_share(l.pictures[i], plain.pictures[i]) / double(both);
+                    goes[arm] += l.goes_on, seen[arm] += l.goes_on && apart > 0.02, swamped[arm] += l.goes_on && apart > 0.5;
+                    printf("  run %d %-9s %s after %4.1f s, %4.1f%% differs:%s\n", r, names[arm], l.goes_on ? "goes on" : "STOPPED", double(l.stood) / 60, 100 * apart, said.c_str());
+                }
+            }
+            printf("last     untouched: %d of %d go on\n", plain_goes, runs);
+            for (int arm = 0; arm < 4; arm++)
+                printf("last     %-9s %d of %d go on, %d of them look different, %d over half the picture\n", names[arm], goes[arm], runs, seen[arm], swamped[arm]);
+            return 0;
+        }
 
         size_t tried = 0, moves = 0, knobs = 0;
         auto t0 = std::chrono::steady_clock::now();

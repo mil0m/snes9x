@@ -62,6 +62,14 @@
   [
    "18:36",
    "18:36 Knobs (#126): the app finds a game's speeds by itself and gives you sliders for them"
+  ],
+  [
+   "18:51",
+   "18:51 Knobs are kept with the game, named and shared, and they watch the backgrounds' scroll. Next: do turned knobs bend a game where other numbers break it?"
+  ],
+  [
+   "19:05",
+   "19:05 Surprise Me for knobs: 59 of 60 tries still going after a minute. And twelve review findings on today's last three pieces, all fixed"
   ]
  ],
  "entries": [
@@ -465,6 +473,36 @@
    "body": "## How it finds them\n\nMost numbers in a game are addresses and flags, and changing one breaks something. A speed is different: a little less and things go a little less far, a little more and they go a little further. So the app plays **your last eight seconds again, unseen**, with one number turned down and up at a time, and looks at where everything on the screen goes.\n\nThat turned out to be nearly a yes or no question. Of 1,246 numbers in eight seconds of Goof Troop, 53 are knobs, and four of those are speeds.\n\n## How you use it\n\n1. Walk, jump and shoot for a few seconds.\n2. Workshop, Functions, **Knobs**, **Find Knobs**. About a minute; you play on.\n3. Turn. Left of the middle is slower, then nothing at all, then **the other way round**.\n\nNumbers that belong together turn as one, like the speeds for left and right.\n\n## Good to know\n\nIt finds what moved in those seconds, so do a lot in them. It looks at characters and things, not at backgrounds or timers. In a dialogue or a menu there are no speeds to find. Knobs are kept with the game: they're there next time, with the names you give them, and Erik sees yours.",
    "ask": "Should knobs be able to move by themselves too, slowly up and down while you play?",
    "at": "18:36"
+  },
+  {
+   "id": "knobs-surprise",
+   "kind": "rom",
+   "state": "works",
+   "title": "Surprise Me, the mild way",
+   "say": "One press turns up to eight of the game's own knobs at random. The game bends, and goes on.",
+   "videos": [
+    [
+     "surprise-pocky.mp4",
+     "Pocky & Rocky, the plain game on the left. Eight knobs turned at once, the walking speed among them"
+    ],
+    [
+     "surprise-goof.mp4",
+     "Goof Troop: eight more. Goofy walks so fast that he's in another conversation"
+    ],
+    [
+     "surprise-link.mp4",
+     "Zelda: Link, faster"
+    ]
+   ],
+   "shots": [
+    [
+     "knobs-surprise.png",
+     "After one press: eight turned, each with its own way back"
+    ]
+   ],
+   "body": "## Do knobs really bend a game instead of breaking it?\n\nI turned eight at once, at random, and let someone press buttons for a minute. Twenty times on each of three games:\n\n| Still going after a minute | of 60 |\n|---|---|\n| The game untouched | 60 |\n| **Eight knobs turned** | **58** |\n| Eight other numbers, turned as far | 21 |\n| Eight other numbers, any value | 22 |\n\nSome of that is because a knob was already tried for a few seconds when it was found.\n\nBut half of those sets hardly showed, since most knobs only say where a small piece is drawn. So the button always takes a **speed** too. That way 59 of 60 went on, and 46 looked clearly different.\n\n## How you use it\n\nKnobs window, **Surprise Me**. Press again: those go back and eight others are turned. What you turned yourself stays.\n\n## Good to know\n\nA turned knob is a change in your recipe, so it can have a button or follow a trigger, like *twice as fast while B is held*. Turning it again now keeps that.",
+   "ask": "Is eight at once right, or would you like more and wilder?",
+   "at": "19:05"
   }
  ]
 }

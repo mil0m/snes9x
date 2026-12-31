@@ -16,12 +16,14 @@
 
 #include <algorithm>
 #include <cmath>
+#include <random>
 
 using namespace corrupt;
 
 namespace
 {
-constexpr int kLeast = -8, kMost = 12; // quarters: the other way round, to four times as much
+constexpr int kLeast = kLeastTurn, kMost = kMostTurn; // quarters
+constexpr size_t kSurprise = 8; // knobs turned at once: measured to go on for a minute (#128)
 constexpr QSize kThumb{ 92, 80 };
 
 // The three pictures cut to where the first and the last differ, side by side.
@@ -60,7 +62,7 @@ QPixmap three_of(const QString &file, double dpr)
 }
 } // namespace
 
-KnobsWindow::KnobsWindow(FunctionSource &source, QWidget *parent) : QDialog(parent), source(source)
+KnobsWindow::KnobsWindow(FunctionSource &source, QWidget *parent) : QDialog(parent), source(source), dice(std::random_device{}())
 {
     setObjectName("knobs_window");
     setWindowTitle(tr("Knobs"));
@@ -120,6 +122,9 @@ KnobsWindow::KnobsWindow(FunctionSource &source, QWidget *parent) : QDialog(pare
     find_button = button("search", tr("Find Knobs"), "find", tr("Look for knobs in what you did in the last eight seconds. About a minute; you can play on, and they come as they're "
                                                                 "found. While it looks: stop."),
                          &KnobsWindow::find);
+    surprise_button = button("dice-5", tr("Surprise Me"), "surprise", tr("Turn up to eight knobs at random, speeds among them. Again: those go back and others are turned. "
+                                                                       "What you turned yourself stays."),
+                             &KnobsWindow::surprise);
     back_button = button("arrow-back-up", tr("All Back"), "all_back", tr("Every knob here to where the game had it, out of the game and the recipe"), &KnobsWindow::allBack);
     buttons->addStretch(1);
     auto close_button = new QPushButton(tr("Close"), this);
@@ -185,13 +190,14 @@ void KnobsWindow::refresh()
             say(tr("Not kept: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
     }
     sync();
+    auto kept = source.keptChanges();
     int speeds = 0, others = 0;
     bool any_turned = false;
     for (auto &r : rows)
     {
         bool speed = r->parts[0].speed;
         speed ? speeds++ : others++;
-        r->widget->setVisible(speed || places->isChecked());
+        r->widget->setVisible(speed || places->isChecked() || r->surprised);
         if (!r->slider->isSliderDown())
         {
             QSignalBlocker quiet(r->slider);
@@ -199,11 +205,14 @@ void KnobsWindow::refresh()
                 r->slider->setValue(*at);
             showValue(*r);
         }
-        any_turned |= r->slider->value() != 0;
+        r->in_recipe = std::any_of(r->parts.begin(), r->parts.end(), [&](const Knob &k) { return kept.count(k.data ? k.at : k.at - 1); });
+        r->back->setEnabled(r->slider->value() != 0 || r->in_recipe);
+        any_turned |= r->back->isEnabled();
     }
     places->setText(tr("Also show the %1 that only say where a piece is drawn").arg(others));
     places->setVisible(others > 0);
     back_button->setEnabled(any_turned);
+    surprise_button->setEnabled(!rows.empty());
     find_button->setText(runner->running() ? tr("Stop") : rows.empty() ? tr("Find Knobs") : tr("Find More"));
     find_button->setIcon(ui::icon(runner->running() ? "player-stop" : "search"));
     if (runner->running())
@@ -224,16 +233,24 @@ void KnobsWindow::refresh()
 void KnobsWindow::sync()
 {
     auto all = source.knobs();
-    std::string now;
+    std::string game_now = source.gameKey(), now = game_now;
     for (auto &k : all)
-        now += std::to_string(k.known.knob.at) + '/' + std::to_string(k.known.knob.width) + (k.known.mine ? 'm' : 't') + (k.known.theirs ? 't' : ' ') + k.known.knob.name + '/' +
+        now += std::to_string(k.known.knob.at) + '/' + std::to_string(k.known.knob.width) + (k.known.knob.speed ? 's' : 'p') + std::to_string(k.known.knob.value) + (k.known.mine ? 'm' : 't') + (k.known.theirs ? 't' : ' ') + k.known.knob.name + '/' +
                k.known.others_name + '/' + k.known.knob.picture + '\n';
     if (now == shown)
         return;
     shown = now;
-    auto known = [&](uint32_t at) { return std::any_of(all.begin(), all.end(), [&](const KnobShown &k) { return k.known.knob.at == at; }); };
+    // One found again may be a speed now, or of two bytes: a row of its own then. And another game's are gone.
+    bool other_game = std::exchange(rows_of, game_now) != game_now;
+    auto known = [&](const Row &r, uint32_t at) {
+        auto part = std::find_if(r.parts.begin(), r.parts.end(), [&](const Knob &p) { return p.at == at; });
+        return !other_game && part != r.parts.end() && std::any_of(all.begin(), all.end(), [&](const KnobShown &k) {
+            auto &n = k.known.knob;
+            return n.at == at && n.width == part->width && n.value == part->value && n.speed == part->speed && n.data == part->data;
+        });
+    };
     std::erase_if(rows, [&](auto &r) {
-        std::erase_if(r->known, [&](uint32_t at) { return !known(at); });
+        std::erase_if(r->known, [&](uint32_t at) { return !known(*r, at); });
         if (r->known.empty())
             r->widget->hide(), r->widget->deleteLater();
         return r->known.empty();
@@ -309,7 +326,7 @@ KnobsWindow::Row &KnobsWindow::addRow(const KnobShown &k)
     grid->setColumnStretch(1, 1);
     Row *row = r.get();
     connect(r->slider, &QSlider::valueChanged, this, [this, row](int v) { turn(*row, v); });
-    connect(r->back, &QPushButton::clicked, this, [row] { row->slider->setValue(0); });
+    connect(r->back, &QPushButton::clicked, this, [this, row] { putBack(*row); });
     connect(r->name, &QLineEdit::editingFinished, this, [this, row] { rename(*row); });
     connect(r->forget, &QPushButton::clicked, this, [this, w = r->widget] { // the bin is in the row it removes
         QTimer::singleShot(0, this, [this, w] {
@@ -381,7 +398,7 @@ void KnobsWindow::rename(Row &r)
 
 void KnobsWindow::forget(Row &r)
 {
-    r.slider->setValue(0); // out of the game too: there would be nothing left to turn it back with
+    putBack(r); // out of the game too: there would be nothing left to turn it back with
     if (auto err = source.forgetKnob(r.known); !err.empty())
         say(QString::fromStdString(err), int(ui::Tone::Warning));
     refresh();
@@ -390,7 +407,7 @@ void KnobsWindow::forget(Row &r)
 std::optional<int> KnobsWindow::now(const Row &r) const
 {
     auto &k = r.parts[0];
-    auto b = source.romNow(k.at, size_t(k.width));
+    auto b = source.romSoon(k.at, size_t(k.width));
     if (b.size() < size_t(k.width))
         return std::nullopt;
     uint32_t is = uint32_t(b[0] | (k.width == 2 ? b[1] << 8 : 0));
@@ -408,7 +425,7 @@ void KnobsWindow::showValue(Row &r)
 {
     auto &k = r.parts[0];
     int was = signed_value(k.value, k.width), is = signed_value(turned(k.value, k.width, r.slider->value()), k.width);
-    r.back->setEnabled(r.slider->value() != 0);
+    r.back->setEnabled(r.slider->value() != 0 || r.in_recipe);
     if (!now(r))
         r.value->setText(tr("changed by something else"));
     else if (!r.slider->value())
@@ -417,7 +434,7 @@ void KnobsWindow::showValue(Row &r)
         r.value->setText(was ? tr("%1 → %2 (×%3)").arg(was).arg(is).arg(double(is) / was, 0, 'g', 3) : tr("0 → %1").arg(is));
 }
 
-void KnobsWindow::turn(Row &r, int steps)
+std::vector<Change> KnobsWindow::changesFor(const Row &r, int steps) const
 {
     std::vector<Change> changes;
     for (auto &k : r.parts)
@@ -431,17 +448,89 @@ void KnobsWindow::turn(Row &r, int steps)
             c.note = !r.my_name.empty() ? r.my_name : k.speed ? "speed" : "place";
         changes.push_back(std::move(c));
     }
+    return changes;
+}
+
+void KnobsWindow::turn(Row &r, int steps)
+{
     message->hide();
-    if (auto err = source.turnTo(changes); !err.empty())
+    if (auto err = source.turnTo(changesFor(r, steps)); !err.empty())
         say(tr("It can't be turned: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
+    r.in_recipe = steps != 0;
     showValue(r);
     back_button->setEnabled(std::any_of(rows.begin(), rows.end(), [](auto &x) { return x->slider->value() != 0; }));
+}
+
+void KnobsWindow::putBack(Row &r)
+{
+    QSignalBlocker quiet(r.slider);
+    r.surprised.reset();
+    r.slider->setValue(0);
+    turn(r, 0);
+}
+
+void KnobsWindow::surprise()
+{
+    message->hide();
+    std::vector<std::pair<Row *, int>> to;
+    std::vector<Row *> free;
+    std::vector<bool> speeds;
+    for (auto &r : rows)
+    {
+        auto at = now(*r);
+        bool ours = r->surprised && at == r->surprised;
+        r->surprised.reset();
+        if (!at || (*at && !ours)) // somebody's: yours, or another change's
+            continue;
+        if (ours)
+            to.push_back({ r.get(), 0 });
+        free.push_back(r.get());
+        speeds.push_back(r->parts[0].speed);
+    }
+    size_t turned = 0;
+    for (auto &t : surprise_turns(speeds, kSurprise, dice))
+    {
+        std::erase_if(to, [&](auto &x) { return x.first == free[t.which]; });
+        to.push_back({ free[t.which], t.steps });
+    }
+    std::vector<Change> all;
+    for (auto &[r, steps] : to)
+        for (auto &c : changesFor(*r, steps))
+            all.push_back(std::move(c));
+    std::string why = all.empty() ? "" : source.turnTo(all); // in one frame
+    bool one_by_one = !why.empty();                          // another change is in the way of one of them: the others then
+    QStringList names;
+    for (auto &[r, steps] : to)
+    {
+        if (one_by_one)
+            if (auto err = source.turnTo(changesFor(*r, steps)); !err.empty())
+            {
+                why = err;
+                continue;
+            }
+        QSignalBlocker quiet(r->slider);
+        r->slider->setValue(steps);
+        if (!steps)
+            continue;
+        turned++;
+        r->surprised = steps;
+        if (!r->my_name.empty())
+            names << QString::fromStdString(r->my_name);
+    }
+    refresh();
+    if (!turned)
+        say(why.empty() ? tr("Every knob here is turned by you already.") : tr("None could be turned: %1.").arg(QString::fromStdString(why)), int(ui::Tone::Warning));
+    else
+        say((names.isEmpty() ? tr("%n turned.", nullptr, int(turned)) : tr("%n turned, with %1.", nullptr, int(turned)).arg(names.join(", "))) + ' ' +
+                tr("Press again for others, or All Back."),
+            int(ui::Tone::Ok));
 }
 
 void KnobsWindow::allBack()
 {
     for (auto &r : rows)
-        r->slider->setValue(0);
+        if (r->slider->value() || r->in_recipe)
+            putBack(*r);
 }
 
 void KnobsWindow::say(const QString &text, int tone)

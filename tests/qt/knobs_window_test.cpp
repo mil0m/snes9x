@@ -116,6 +116,49 @@ TEST_SUITE("knobs (#126)")
         rows()[0]->setValue(2);
         child<QPushButton>(w, "all_back")->click();
         CHECK(src.now == src.clean);
+        // Back to Normal leaves the change in the recipe: it can still be taken out of it from here.
+        rows()[0]->setValue(2);
+        src.now = src.clean;
+        w.refresh();
+        CHECK(rows()[0]->value() == 0);
+        CHECK(child<QPushButton>(w, "all_back")->isEnabled());
+        child<QPushButton>(w, "all_back")->click();
+        CHECK(src.kept_at.empty());
+        CHECK_FALSE(child<QPushButton>(w, "all_back")->isEnabled());
+
+        // Surprise Me: some are turned in one go, also of those behind the checkbox; again, and those go back. Yours stays.
+        places->setChecked(false);
+        rows()[0]->setValue(4);
+        auto yours = src.kept_at;
+        for (int i = 0; i < 20; i++)
+        {
+            size_t before = src.turned_to.size();
+            child<QPushButton>(w, "surprise")->click();
+            CHECK(src.turned_to.size() == before + 1);
+            CHECK(rows()[0]->value() == 4);
+            CHECK(src.kept_at.size() > yours.size());
+            CHECK(rows().size() == (src.now[0x200] != 5 ? 3 : 2)); // one that's turned is shown
+            CHECK(child<ui::StatusLine>(w, "message")->text().contains("turned"));
+        }
+        child<QPushButton>(w, "all_back")->click();
+        CHECK(src.now == src.clean);
+        CHECK(src.kept_at.empty());
+        places->setChecked(true);
+
+        // Found again, a speed this time: its row says so.
+        auto as_speed = [&](bool speed) {
+            auto k = *std::find_if(src.known.mine.begin(), src.known.mine.end(), [](const Knob &m) { return m.at == 0x200; });
+            k.speed = speed;
+            src.foundKnob(k, {});
+            w.refresh();
+            QApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        };
+        CHECK(places->isVisible());
+        as_speed(true);
+        CHECK_FALSE(places->isVisible());
+        CHECK(rows().size() == 3);
+        as_speed(false);
+        CHECK(places->isVisible());
         src.turn_error = "another change there is in the way: put that back first";
         rows()[0]->setValue(1);
         CHECK(child<ui::StatusLine>(w, "message")->text().contains("in the way"));

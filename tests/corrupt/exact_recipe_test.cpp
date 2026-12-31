@@ -136,6 +136,20 @@ TEST_SUITE("exact recipe (#124)")
         CHECK(out.recipe.rules[0].enabled);
         REQUIRE(out.recipe.changes.size() == 1);
         CHECK(out.recipe.changes[0].at == 0x700);
+
+        // With another that leaves them off: only what went back and forth is the flicker's.
+        flicker.op.put_back = 0;
+        recipe.rules.push_back(flicker);
+        bodies[0x600].code = { { 0x600, 1 } };
+        run.frames[20].during = { rom(0x600, 0x60) };
+        run.frames[50].during = { rom(0x600, 0x11) };
+        run.frames[80].during = { rom(0x600, 0x60) };
+        out = exact_recipe(recipe, run, clean, flags, lorom_addresses(clean.size()), bodies, {});
+        CHECK(out.recipe.rules[0].enabled);
+        CHECK_FALSE(out.recipe.rules[1].enabled);
+        REQUIRE(out.recipe.changes.size() == 2);
+        CHECK(out.recipe.changes[0].at == 0x500);
+        CHECK(out.recipe.changes[1].at == 0x700);
     }
 
     TEST_CASE("a line in a function that is painted too stands alone, so the paint isn't cleaned away; it stops at the most")
@@ -196,8 +210,8 @@ TEST_SUITE("exact recipe (#124)")
         for (int f = 0; f < 10; f++)
             e.on_frame(mem);
         CHECK(mem.of(Target::ROM)[0x500] == 0x20);
-        // Gone back to before its time by the guard: it was in, so whether it stays is the guard's to say. A test
-        // ahead goes back too, and the change is still due.
+        // Gone back to before its time by the guard, and the ROM with it: due again, three times at most, and not when it's
+        // what the guard blamed. A test ahead goes back too, as often as it likes.
         e.set_active(false);
         e.set_active(true);
         auto start = e.snapshot();
@@ -209,13 +223,27 @@ TEST_SUITE("exact recipe (#124)")
         for (int f = 0; f < 5; f++)
             e.on_frame(mem);
         CHECK(mem.of(Target::ROM)[0x500] == 0x21);
-        mem.of(Target::ROM)[0x500] = 0x20;
-        uint64_t reached = e.current_frame();
-        e.restore(start);
-        e.went_back(reached);
+        auto again = [&](bool blamed) {
+            mem.of(Target::ROM)[0x500] = 0x20;
+            uint64_t reached = e.current_frame();
+            e.restore(start);
+            e.went_back(reached);
+            if (blamed)
+                e.took_out({ 0x4FF, 0x500 });
+            for (int f = 0; f < 5; f++)
+                e.on_frame(mem);
+            return mem.of(Target::ROM)[0x500] == 0x21;
+        };
+        CHECK(again(false));
+        CHECK(again(false));
+        CHECK_FALSE(again(false));
+        e.set_active(false);
+        e.set_active(true); // another run
+        start = e.snapshot();
         for (int f = 0; f < 5; f++)
             e.on_frame(mem);
-        CHECK(mem.of(Target::ROM)[0x500] == 0x20);
+        CHECK(again(false));
+        CHECK_FALSE(again(true));
         CHECK_FALSE(parse_recipe(R"({"format":1,"name":"x","changes":[{"function":"0x500","at":"0x500","kind":"data","value":"21","was":"20","after":3,"while":"night"}],"rules":[]})", {}).recipe);
     }
 }

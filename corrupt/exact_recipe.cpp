@@ -12,6 +12,7 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
 {
     ExactRecipe out;
     out.recipe = recipe;
+    bool for_good = false; // a rule that turns functions off and leaves them off
     for (auto &rule : out.recipe.rules)
         if (rule.range.target == Target::ROM) // off, not gone: the dice of the others go by their place in the list
         {
@@ -19,7 +20,7 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
             if (rule.enabled && is_function_op(rule.op.type) && rule.op.put_back)
                 out.rolls = true;
             else
-                rule.enabled = false;
+                for_good |= rule.enabled && is_function_op(rule.op.type), rule.enabled = false;
         }
 
     // Each byte as the run left it, and the frames played before it got there.
@@ -27,6 +28,7 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
     {
         uint8_t value = 0;
         uint32_t after = 0;
+        bool came_back = false; // to the game's own, at some time
     };
     std::map<uint32_t, Byte> bytes;
     auto put = [&](uint32_t at, uint8_t value, uint32_t after) {
@@ -34,7 +36,7 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
             return;
         auto [it, fresh] = bytes.try_emplace(at, Byte{ value, after });
         if (!fresh && it->second.value != value)
-            it->second = { value, after };
+            it->second = { value, after, it->second.came_back || value == clean[at] };
     };
     for (auto &[at, value] : run.rom)
         put(at, value, 0);
@@ -82,8 +84,12 @@ ExactRecipe exact_recipe(const Recipe &recipe, const Moment &run, std::span<cons
             for (size_t i = 0; i < n; i++)
                 own.insert(uint32_t(at + i));
     std::erase_if(bytes, [&](auto &b) { return own.count(b.first) || clean[b.first] == b.second.value; });
-    if (out.rolls) // what that rule had off as the run ended comes back on by itself
-        std::erase_if(bytes, [&](auto &b) { return (b.second.value == 0x60 || b.second.value == 0x6B) && bodies.count(b.first); });
+    // What that rule had off as the run ended comes back on by itself. With another beside it that leaves them off, only
+    // those that went back and forth are surely its.
+    if (out.rolls)
+        std::erase_if(bytes, [&](auto &b) {
+            return (b.second.value == 0x60 || b.second.value == 0x6B) && bodies.count(b.first) && (!for_good || b.second.came_back);
+        });
     out.written = bytes.size();
     std::erase_if(bytes, [&](auto &b) {
         bool idle = used && !used(b.first);

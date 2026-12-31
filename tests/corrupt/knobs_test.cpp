@@ -181,6 +181,50 @@ TEST_SUITE("knobs (#126)")
         CHECK(known[1].others_name == "walk (erik)");
     }
 
+    TEST_CASE("a surprise: at least one speed, never to a stop, no more than asked")
+    {
+        Rng rng(7);
+        std::vector<bool> speeds(30, false);
+        speeds[3] = speeds[9] = speeds[12] = true;
+        for (int i = 0; i < 500; i++)
+        {
+            auto turns = surprise_turns(speeds, 8, rng);
+            CHECK(turns.size() == 8);
+            std::set<size_t> which;
+            int fast = 0;
+            for (auto &t : turns)
+            {
+                which.insert(t.which);
+                CHECK((t.steps && t.steps >= kLeastTurn && t.steps <= kMostTurn));
+                fast += speeds[t.which];
+                if (speeds[t.which])
+                    CHECK((t.steps < -5 || t.steps > -3));
+            }
+            CHECK(which.size() == 8);
+            CHECK((fast == 1 || fast == 2));
+        }
+        CHECK(surprise_turns({}, 8, rng).empty());
+        CHECK(surprise_turns({ false, false }, 8, rng).size() == 2);
+        CHECK(surprise_turns({ true }, 8, rng).size() == 1);
+    }
+
+    TEST_CASE("a file that's damaged in part, newer, or far too long")
+    {
+        std::string error;
+        size_t unread = 9;
+        auto some = decode_knobs(R"({"format":"snes9x-knobs","version":1,"knobs":[{"at":5,"data":true},7,{"x":1}]})", error, &unread);
+        REQUIRE(some);
+        CHECK(some->size() == 1);
+        CHECK(unread == 2);
+        CHECK_FALSE(decode_knobs(R"({"format":"snes9x-knobs","version":2,"knobs":[]})", error));
+        CHECK(error.find("newer") != std::string::npos);
+        auto many = decode_knobs(encode_knobs(std::vector<Knob>(5000, Knob{ .at = 5, .data = true, .name = std::string(9000, 'x') })), error, &unread);
+        REQUIRE(many);
+        CHECK(many->size() == kMostKnobs);
+        CHECK(unread == 3000);
+        CHECK((*many)[0].name.size() == 200);
+    }
+
     TEST_CASE("a line for each, and one that's damaged is none")
     {
         Knob k{ .at = 0x18DFC, .width = 2, .value = 384, .data = true, .speed = true, .score = 0.95, .pixels = 9.8, .where = "$83:8DFC", .picture = "018DFC.png" };

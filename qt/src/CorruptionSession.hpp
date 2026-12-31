@@ -319,6 +319,8 @@ class CorruptionSession
     std::string pickWhatIf(size_t i);
     std::string gameKey();
     std::string justPlayed(const std::filesystem::path &file, JustPlayed &out); // #126
+    std::vector<uint8_t> romSoon(uint32_t at, size_t n);
+    std::set<uint32_t> keptChanges();
     std::string turnTo(const std::vector<corrupt::Change> &changes);
     std::vector<KnobShown> knobs(); // #127
     std::string foundKnob(const corrupt::Knob &k, const std::filesystem::path &picture);
@@ -396,6 +398,9 @@ class CorruptionSession
     std::string knobs_of;          // the game they are
     void loadKnobs();
     std::string saveKnobs();
+    void moveKnobs();
+    void keepPicture(corrupt::Knob &k, const std::filesystem::path &picture);
+    bool knobs_unkept = false; // some were found or named without a library
     void rebuildGuard(); // the functions in play's bodies to the engine; cleans them; the overlay
     std::string guardedBy(uint32_t offset) const; // "$C0:9000 (gravity)", for messages
     void applyPaintLocked();                      // on the emulation thread, or while it's idle
@@ -553,8 +558,13 @@ class CorruptionSession
     void keepThis(corrupt::Moment &m, const corrupt::Memories *end, bool checkable);
     bool leftStands() const;
     bool keep_left = false; // asked for, waiting for the frame to end
-    std::optional<corrupt::Moment> dressed_before; // the recipe before another was opened, and
-    uint64_t dressed_until = 0;                    // the recorder's frame it ran until
+    struct Dressed
+    {
+        corrupt::Moment moment; // what would be said of one kept then: recipe, seed, triggers, name
+        uint64_t until = 0;     // the recorder's frame it ran until
+    };
+    std::vector<Dressed> dressed; // the recipes and seeds before this one, oldest first (#125)
+    void dressBefore();           // another recipe or seed is about to take over
     corrupt::RomAddresses rom_where;        // for disassembly in the viewer
     std::vector<uint8_t> code_shown;        // everyone's map, copied between frames while the viewer shows the ROM
     std::vector<uint8_t> code_for_aim;      // everyone's map as aimed rules saw it when this run started

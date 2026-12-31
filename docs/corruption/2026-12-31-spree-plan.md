@@ -456,6 +456,39 @@ A knob is something known about a game, like a function's name. So each player h
 beside, and everyone sees everyone's. You can call one *walking speed*; the others see it as *walking speed (you)*. **Find More** adds to the list
 instead of starting over. A knob whose number isn't in the loaded ROM (another version's) is left out.
 
+## #128 Bends rather than breaks
+
+The claim behind the knobs is that a game goes on with them turned. Measured: eight at once, each turned at random between *the other way round* and four times as much,
+then a minute of someone pressing buttons, 20 times a game. Beside them eight other numbers that also move something, turned as far, and the same with any value.
+
+| Goes on for a minute, of 20 | Goof Troop | Zelda | Pocky & Rocky | Together |
+|---|---|---|---|---|
+| Untouched | 20 | 20 | 20 | 60 of 60 |
+| **Eight knobs** | 20 | 18 | 20 | **58 of 60** |
+| Eight other numbers, turned as far | 5 | 11 | 5 | 21 of 60 |
+| Eight other numbers, any value | 7 | 9 | 6 | 22 of 60 |
+
+- Part of it is that a knob has been tried: four of its values went on for eight seconds when it was found. The other numbers had one try.
+- Drawn like that, most sets changed little to look at (27 of 60 differ on over 2% of the picture): places turn up more often than speeds, and many are on screen for a moment.
+- So **Surprise Me** in the Knobs window always takes a speed, up to half of those there are, and fills up to eight with places. That way **59 of 60 go on and 46 look
+  different**. A speed is never turned to about nothing: standing still is no surprise. Pressed again, those go back and others are turned; what you turned yourself stays.
+- Measure: `SNES9X_KNOBS_LAST=<a search's output>` with `--knobs`, `SNES9X_KNOBS_MANY`, `SNES9X_KNOBS_SURPRISE=1` for the button's own way.
+
+## Review of #125 to #127
+
+Twelve findings by a second pair of eyes, all fixed:
+
+- **Another library opened with a game loaded** got the last one's knobs written over its own at the next find or name, and knobs found without a library were lost. It's read at once
+  now, and what was found comes along. Names of functions had the same hole.
+- **A timed change was gone for good** after any rollback past its time, also when a RAM rule was to blame. It's due again now, three times at most, and not when the guard blames it.
+- **Paused, a knob's slider jumped back**, because the change was still waiting for the next frame. **With corruption off**, putting one back took it out of the recipe and left it in the
+  game. **After Back to Normal** it was still in the recipe with no way to take it out from here.
+- **Turning a number that has a change of yours** threw away its timer, its trigger and your note.
+- **A moment left behind by Reroll or New Recipe** was kept with the next one's seed, or without a recipe.
+- **A knob found again as a speed** stayed among the places until the app was restarted.
+- **A recipe with two function rules**, one that puts them back and one that doesn't: the second's were lost in *Keep as Recipe*.
+- **Knobs files**: one far too long is cut at 2,000, yours that's damaged in part is kept beside before the next save, and your knobs of another version of the game stay in the file.
+
 ## Review of #118 to #124
 
 Ten findings, nine of them about what can go wrong with #124's recipes and with files from others. All real, all fixed:

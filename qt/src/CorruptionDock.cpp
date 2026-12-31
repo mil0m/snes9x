@@ -234,6 +234,8 @@ struct SessionFunctions : FunctionSource
     std::string foundKnob(const Knob &k, const std::filesystem::path &picture) override { return s.foundKnob(k, picture); }
     std::string nameKnob(const std::vector<uint32_t> &at, const std::string &name) override { return s.nameKnob(at, name); }
     std::string forgetKnob(const std::vector<uint32_t> &at) override { return s.forgetKnob(at); }
+    std::vector<uint8_t> romSoon(uint32_t at, size_t n) override { return s.romSoon(at, n); }
+    std::set<uint32_t> keptChanges() override { return s.keptChanges(); }
     std::string turnTo(const std::vector<Change> &changes) override { return s.turnTo(changes); }
     std::string rot(int seconds) override { return s.rot(seconds); }
     std::string mendRot(bool all) override { return s.mendRot(all); }
@@ -1547,6 +1549,22 @@ void CorruptionDock::tour(const QString &dir)
         auto w = knobs->data();
         w->refresh();
         log(QString("knobs: all back, %1").arg(w->findChild<QPushButton *>("all_back")->isEnabled() ? "BUT ONE IS STILL TURNED" : "none turned"));
+        w->findChild<QPushButton *>("surprise")->click();
+    });
+    steps->push_back([=, this] { // turned, then corruption off: they go back all the same (#128)
+        auto w = knobs->data();
+        w->refresh();
+        shot(w, "17z2-knobs-surprise");
+        log("knobs: surprise: " + dynamic_cast<ui::StatusLine *>(w->findChild<QWidget *>("message"))->text() + QString(" %1 in the recipe").arg(CorruptionSession::get().keptChanges().size()));
+        CorruptionSession::get().setActive(false);
+    });
+    steps->push_back([=, this] {
+        auto w = knobs->data();
+        w->refresh();
+        w->findChild<QPushButton *>("all_back")->click();
+        w->refresh();
+        log(QString("knobs: stopped, then all back: %1, %2 in the recipe").arg(w->findChild<QPushButton *>("all_back")->isEnabled() ? "BUT ONE IS STILL TURNED" : "none turned").arg(CorruptionSession::get().keptChanges().size()));
+        CorruptionSession::get().setActive(true);
         w->setAttribute(Qt::WA_DeleteOnClose);
         w->close();
     });

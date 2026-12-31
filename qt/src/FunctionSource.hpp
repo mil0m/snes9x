@@ -16,6 +16,7 @@
 #include <utility>
 
 #include <memory>
+#include <set>
 #include <optional>
 #include <string>
 #include <vector>
@@ -221,6 +222,8 @@ struct FunctionSource
     virtual std::string nameKnob(const std::vector<uint32_t> & /*at*/, const std::string & /*name*/) { return {}; }
     virtual std::string forgetKnob(const std::vector<uint32_t> & /*at*/) { return {}; }
     // These numbers in the game and the recipe to these values, or out of both where the value is the clean one (#126). Error or empty.
+    virtual std::vector<uint8_t> romSoon(uint32_t at, size_t n) { return romNow(at, n); } // with what a paused game still has to do
+    virtual std::set<uint32_t> keptChanges() { return {}; }                                // where the recipe has a change
     virtual std::string turnTo(const std::vector<corrupt::Change> & /*changes*/) { return "there's no game here"; }
     // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.
     virtual std::string watchWrites(uint32_t /*first*/, uint32_t /*last*/) { return "it can't be watched here"; }

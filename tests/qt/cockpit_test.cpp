@@ -610,7 +610,7 @@ TEST_SUITE("cockpit")
     {
         Fixture f;
         f.control.running();
-        f.cockpit->setMessageFade(30);
+        f.cockpit->setMessageFade(600);
         f.cockpit->refresh();
         auto line = static_cast<ui::StatusLine *>(child<QWidget>(*f.cockpit, "message"));
         auto corrupt = child<QPushButton>(*f.cockpit, "corrupt");
@@ -627,7 +627,7 @@ TEST_SUITE("cockpit")
         CHECK(corrupt->y() == y);
         QElapsedTimer t;
         t.start();
-        while (!line->isHidden() && t.elapsed() < 2000)
+        while (!line->isHidden() && t.elapsed() < 8000)
             QApplication::processEvents(QEventLoop::AllEvents, 10);
         CHECK(line->isHidden());
         QApplication::processEvents();

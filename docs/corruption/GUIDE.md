@@ -1198,6 +1198,12 @@ place of the game adds to them. The bin takes one out of your list.
 
 **Also show the … that only say where a piece is drawn** adds the places: a head, a shadow, a letter. Turn a few and a character comes apart.
 
+**Surprise Me** turns up to eight at random, at least one speed among them. Again: those go back and others are turned. What you turned yourself stays. It's a mild
+way to corrupt a game: of sixty tries, fifty-nine were still going after a minute.
+
+A knob you turned is a change in your recipe, so what changes can do it can do too: on the Recipe page, give it a button, a time, or a trigger to follow, like *twice as
+fast while the button is held*. Turning it again keeps that.
+
 ## Changing how a function works
 
 Turning gravity off is one thing; changing it is more fun. Select a function and **Change
