@@ -49,6 +49,7 @@ struct PanelStatus
 
     bool rom_at_start = false;       // the recipe changes the ROM as it starts (UX-34)...
     bool reset_at_start = true;      // ...and resets the game then, to boot from it
+    std::vector<corrupt::MapInput> reset_on; // what puts everything back while corrupting (UX-40)
 
     // Crash guard.
     corrupt::PolicyKind policy = corrupt::PolicyKind::Reroll;
@@ -167,6 +168,8 @@ class CorruptionControl
     // Back to normal while corrupting (UX-33): one rule's changes, or everything as normalHere does.
     virtual void resetRule(size_t index) = 0;
     virtual void resetAndContinue() = 0;
+    // The inputs that do that by themselves (UX-40), the recipe's. Live. Empty when it worked.
+    virtual std::string setResetInputs(const std::vector<corrupt::MapInput> &) { return "No game loaded"; }
     virtual uint64_t reroll() = 0; // the new seed
     virtual void setSeed(uint64_t seed) = 0;
     virtual void pressButton(int key) = 0;

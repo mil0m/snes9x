@@ -188,7 +188,7 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     setWindowTitle(tr("Strength Map: %1").arg(rule_name));
     auto layout = new QVBoxLayout(this);
 
-    auto intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength, or put its changes back, while you corrupt. "
+    intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength, or put its changes back, while you corrupt. "
                                "A game pad input or a trigger replays with a kept moment; a key doesn't.")
                                 .arg(rule_name.toHtmlEscaped()),
                             this);
@@ -237,7 +237,7 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     auto head = new QHBoxLayout;
     head->addWidget(ui::heading(tr("Inputs"), this));
     head->addStretch(1);
-    auto add = new QPushButton(ui::icon("plus"), tr("Input"), this);
+    add = new QPushButton(ui::icon("plus"), tr("Input"), this);
     add->setObjectName("add_input");
     add->setAutoDefault(false);
     add->setToolTip(tr("Adds an input to the map: pick what it is in its first column"));
@@ -272,7 +272,7 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     ui::setTone(empty, ui::Tone::Secondary);
     layout->addWidget(empty);
 
-    auto box = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    box = new QDialogButtonBox(QDialogButtonBox::Close, this);
     box->button(QDialogButtonBox::Close)->setToolTip(tr("Closes the map; every change is already in the recipe"));
     connect(box, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(box);
@@ -289,12 +289,36 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     rebuild();
 }
 
+StrengthMapDialog::StrengthMapDialog(const std::vector<MapInput> &inputs, QWidget *parent)
+    : StrengthMapDialog(QString(), {}, -1, 0, Target::ROM, parent)
+{
+    only_inputs = true;
+    for (auto &input : inputs)
+        entries.push_back({ .input = input, .change = MapChange::Set });
+    setObjectName("reset_inputs");
+    setWindowTitle(tr("What Resets the Recipe"));
+    intro->setText(tr("Each press of one of these does what <b>Reset to Normal and Continue Corrupting</b> does: "
+                      "everything goes back, paint too, and the rules start again from there. A trigger's press is "
+                      "the moment it turns true, such as a level that starts to load."));
+    for (QWidget *w : std::initializer_list<QWidget *>{ reset_on, reset_slider, reset_value })
+        w->hide();
+    add->setToolTip(tr("Adds an input: pick what it is in its first column"));
+    table->horizontalHeaderItem(kInput)->setToolTip(tr("What puts everything back: a key or button, the game pad's, or one of the game's triggers"));
+    table->horizontalHeaderItem(kNot)->setToolTip(tr("Ticked: letting go resets; for a trigger, turning false"));
+    table->setToolTip(tr("The inputs that reset the recipe: any of them does"));
+    table->setColumnHidden(kChange, true);
+    table->setColumnHidden(kValue, true);
+    box->button(QDialogButtonBox::Close)->setToolTip(tr("Closes the list; every change is already in the recipe"));
+    resize(520, 300);
+    rebuild();
+}
+
 void StrengthMapDialog::addEntry()
 {
     if (entries.size() >= kMaxMapEntries)
         return;
     entries.push_back({});
-    if (entries.size() == 1 && base < 0)
+    if (entries.size() == 1 && base < 0 && !only_inputs)
     {
         QSignalBlocker block(reset_on); // one change, not two
         reset_on->setChecked(true);
@@ -348,6 +372,14 @@ QString notHeldTip(const MapInput &input)
 }
 } // namespace
 
+QString StrengthMapDialog::tipForNot(const MapInput &input) const
+{
+    if (!only_inputs)
+        return notHeldTip(input);
+    return input.trigger.empty() ? tr("Resets when you let go instead of when you press")
+                                 : tr("Resets when the trigger turns false instead of when it turns true");
+}
+
 QString StrengthMapDialog::rowText(const MapInput &input) const
 {
     QString text = inputText(input, false);
@@ -375,7 +407,7 @@ void StrengthMapDialog::showInput(int row)
             labelChanges(change, input);
     if (auto cell = table->cellWidget(row, kNot))
         if (auto not_held = cell->findChild<QCheckBox *>(QString("not_held_%1").arg(row)))
-            not_held->setToolTip(notHeldTip(input));
+            not_held->setToolTip(tipForNot(input));
     fitColumns();
 }
 
@@ -462,6 +494,15 @@ void StrengthMapDialog::fitColumns()
 
 void StrengthMapDialog::changed()
 {
+    if (only_inputs)
+    {
+        std::vector<MapInput> inputs;
+        for (auto &e : entries)
+            inputs.push_back(e.input);
+        if (onInputs)
+            onInputs(inputs);
+        return;
+    }
     if (onChanged)
         onChanged(entries, base);
 }
@@ -477,7 +518,9 @@ void StrengthMapDialog::rebuild()
         auto input = new QPushButton(rowText(e.input), table);
         input->setObjectName(QString("input_%1").arg(i));
         input->setAutoDefault(false);
-        input->setToolTip(tr("What moves the strength: click to map a key or button, the game pad's, or a trigger"));
+        input->setToolTip(only_inputs
+                              ? tr("What puts everything back: click to pick a key or button, the game pad's, or a trigger")
+                              : tr("What moves the strength: click to map a key or button, the game pad's, or a trigger"));
         auto menu = new QMenu(input);
         menu->setToolTipsVisible(true);
         auto key = menu->addAction(tr("Map to a Key or Button…"), this, [this, i] { listenFor(i); });
@@ -523,7 +566,7 @@ void StrengthMapDialog::rebuild()
         auto not_held = new QCheckBox(not_box);
         not_held->setObjectName(QString("not_held_%1").arg(i));
         not_held->setChecked(e.input.not_held);
-        not_held->setToolTip(notHeldTip(e.input));
+        not_held->setToolTip(tipForNot(e.input));
         not_held->setAccessibleName(tr("Not held"));
         connect(not_held, &QCheckBox::toggled, this, [this, i](bool on) {
             entries[size_t(i)].input.not_held = on;
@@ -619,7 +662,9 @@ void StrengthMapDialog::rebuild()
         value_row->addWidget(spin);
         table->setCellWidget(i, kValue, value_box);
 
-        auto bin = ui::rowBin(tr("Removes this input from the map"), table);
+        auto bin = ui::rowBin(only_inputs ? tr("Removes this input: it doesn't reset anything any more")
+                                          : tr("Removes this input from the map"),
+                              table);
         bin->setObjectName(QString("remove_input_%1").arg(i));
         connect(
             bin, &QPushButton::clicked, this,

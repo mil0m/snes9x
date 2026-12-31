@@ -1,6 +1,7 @@
 #include "explore.h"
 
 #include "code_map.h"
+#include "live_reset.h"
 #include "rng.h"
 #include "rule_text.h"
 
@@ -403,6 +404,7 @@ RunRecord play_variant(ExploreRig &rig, const ExploreStart &start, const Recipe 
     if (loaded)
     {
         CrashDetector detector(rig.detector);
+        LiveReset reset;
         size_t next_keep = 0;
         out.thumbs.reserve(start.pads.size());
         for (uint32_t f = 0; f < start.pads.size(); f++)
@@ -411,6 +413,8 @@ RunRecord play_variant(ExploreRig &rig, const ExploreStart &start, const Recipe 
             if (options.before_frame)
                 options.before_frame(f);
             core.run_unseen_frame(true);
+            if (recipe)
+                reset.between_frames(engine, rom); // what its own inputs reset (UX-40)
             Picture t;
             core.picture(t, true);
             out.hashes.push_back(picture_hash(t));

@@ -925,6 +925,7 @@ void Engine::on_frame(MemoryAccess &real)
             triggers_now[name] = trigger_true(it->second, real);
     auto triggers_were = std::exchange(before.triggers, triggers_now);
     step_strength_maps(triggers_now);
+    watch_reset_inputs(triggers_were);
     uint16_t hotkeys = pending_hotkeys;
     pending_hotkeys = 0;
     std::vector<Flip> flipping;
@@ -1433,6 +1434,8 @@ std::vector<std::string> Engine::named_triggers() const
         for (auto &e : rule.strength_map)
             add(e.input.trigger);
     }
+    for (auto &input : current.reset_on)
+        add(input.trigger);
     return out;
 }
 
@@ -1465,6 +1468,40 @@ void Engine::step_strength_maps(const std::map<std::string, bool> &triggers)
         state = step_strength_map(rule.strength_map, held_bits(rule.strength_map, held_inputs), state);
         rule.intensity = state.now / 100.0;
     }
+}
+
+namespace
+{
+uint32_t down_bits(const std::vector<MapInput> &inputs, const HeldInputs &held)
+{
+    uint32_t bits = 0;
+    for (size_t j = 0; j < inputs.size() && j < kMaxMapEntries; j++)
+        if (input_down(inputs[j], held))
+            bits |= uint32_t(1) << j;
+    return bits;
+}
+} // namespace
+
+void Engine::watch_reset_inputs(const std::map<std::string, bool> &triggers_were)
+{
+    before.reset_asked.clear();
+    uint32_t down = down_bits(current.reset_on, held_inputs);
+    uint32_t pressed = down & ~before.reset_held.value_or(down_bits(current.reset_on, last_inputs)); // as the maps start
+    before.reset_held = down;
+    for (size_t j = 0; j < current.reset_on.size() && j < kMaxMapEntries && before.reset_asked.empty(); j++)
+    {
+        auto &input = current.reset_on[j];
+        bool new_here = !input.trigger.empty() && !triggers_were.count(input.trigger); // it hasn't turned: nobody asked before
+        if ((pressed >> j & 1) && !new_here)
+            before.reset_asked = describe_input(input);
+    }
+}
+
+void Engine::set_reset_on(std::vector<MapInput> inputs)
+{
+    current.reset_on = std::move(inputs);
+    before.reset_held = down_bits(current.reset_on, held_inputs);
+    edit_count++;
 }
 
 EngineStatus Engine::status() const

@@ -256,7 +256,17 @@ Cockpit::Cockpit(CorruptionControl &control, RecipeActions &actions, QWidget *pa
                                 "corruption running: the rules start messing it up again from clean. The game isn't "
                                 "reset, and the strengths stay where they are. What it did to RAM stays until the "
                                 "game writes over it."));
-    run_row->addWidget(reset_button, 2, 0, 1, 2);
+    // What presses it by itself (UX-40), as a rule's Map button is for its strength.
+    reset_map = new QToolButton(this);
+    reset_map->setObjectName("reset_inputs_button");
+    reset_map->setText(tr("Map"));
+    reset_map->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+    reset_map->setAccessibleName(tr("What resets the recipe by itself"));
+    auto reset_row = new QHBoxLayout;
+    reset_row->addWidget(reset_button, 1);
+    reset_row->addWidget(reset_map);
+    run_row->addLayout(reset_row, 2, 0, 1, 2);
+    connect(reset_map, &QToolButton::clicked, this, [this] { openResetInputs(); });
     run_row->setColumnStretch(0, 1);
     run_row->setColumnStretch(1, 1);
     layout->addLayout(run_row);
@@ -587,6 +597,17 @@ void Cockpit::refresh()
 
     save_button->setEnabled(usable && (status.edited || status.new_moment || status.recipe_path.empty()));
     run_controls->setVisible(usable); // hidden rather than greyed out
+    reset_map->setEnabled(usable);
+    QStringList resets;
+    for (auto &input : status.reset_on)
+        if (input.assigned())
+            resets << StrengthMapDialog::inputText(input);
+    if (int(resets.size()) != shown_resets)
+        reset_map->setIcon(resets.isEmpty() ? QIcon() : ui::icon("device-gamepad"));
+    shown_resets = int(resets.size());
+    reset_map->setToolTip(resets.isEmpty() ? tr("Let a key, a button, the game pad or a trigger do this for you: everything "
+                                                "back to normal each time a level loads, say")
+                                           : tr("Everything also goes back to normal on: %1").arg(resets.join(", ")));
     reset_check->setVisible(status.rom_at_start); // for the others a start never resets
     reset_check->setChecked(status.reset_at_start);
     mark_button->setVisible(usable);
@@ -928,6 +949,23 @@ void Cockpit::openStrengthMap(int row)
             showMessage(qs(err), true);
     };
     strength_map->open(); // over the panel, so the rules can't move under it
+}
+
+void Cockpit::openResetInputs()
+{
+    if (strength_map)
+        strength_map->close();
+    strength_map = new StrengthMapDialog(control.status().reset_on, this);
+    strength_map->setAttribute(Qt::WA_DeleteOnClose);
+    strength_map->setTriggers(control.triggers());
+    strength_map->listen = listenForInput;
+    strength_map->stopListening = stopListening;
+    strength_map->onInputs = [this](const std::vector<corrupt::MapInput> &inputs) {
+        auto err = control.setResetInputs(inputs);
+        if (!err.empty())
+            showMessage(qs(err), true);
+    };
+    strength_map->open();
 }
 
 StrengthMapDialog *Cockpit::strengthMap() const

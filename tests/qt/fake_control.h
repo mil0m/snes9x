@@ -88,6 +88,12 @@ struct FakeControl : CorruptionControl
     {
         call("strength " + std::to_string(i) + " " + std::to_string(int(v * 100)));
     }
+    std::string setResetInputs(const std::vector<corrupt::MapInput> &inputs) override
+    {
+        call("reset inputs " + std::to_string(inputs.size()));
+        s.reset_on = inputs;
+        return {};
+    }
     std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map, int reset) override
     {
         call("strength map " + std::to_string(i) + " " + std::to_string(map.size()));

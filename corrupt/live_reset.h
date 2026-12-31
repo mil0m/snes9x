@@ -34,7 +34,9 @@ class LiveReset
         bool again = false;   // after a rollback: nobody pressed anything
         size_t bytes = 0;     // went back
         std::string rule;     // its name, for one rule
+        std::string input;    // the recipe's input that asked (UX-40), in words
     };
+    // Also does what the recipe's own inputs asked for (Engine::take_reset).
     // Between frames, after the run's start and before the guard: its checkpoint has the reset in.
     Done between_frames(Engine &engine, RomKeeper &rom);
     void after_guard(const GuardOutcome &out);

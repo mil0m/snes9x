@@ -1521,6 +1521,17 @@ void CorruptionSession::setKeyHeld(const std::string &key, bool down)
         held_keys.erase(key);
 }
 
+std::string CorruptionSession::setResetInputs(const std::vector<MapInput> &inputs)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe)
+        return "no recipe";
+    if (auto err = validate_inputs(inputs))
+        return *err;
+    engine.set_reset_on(inputs);
+    return {};
+}
+
 double CorruptionSession::stepIntensity(double delta)
 {
     std::lock_guard lock(mutex);
@@ -1810,6 +1821,7 @@ CorruptionSession::Status CorruptionSession::status()
     }
     s.rom_at_start = rom_at_start(engine.recipe());
     s.reset_at_start = engine.recipe().reset_at_start;
+    s.reset_on = engine.recipe().reset_on;
     s.policy = guard.get_policy();
     s.policy_overridden = policy_override.has_value();
     s.detection_enabled = detection_enabled;
@@ -1913,11 +1925,12 @@ void CorruptionSession::resetNow()
         sound_sets.clear(); // the sliders on the Sound page went back too
         guard_dirty = true; // functions switched off are on again
     }
-    if (done.again)
-        return; // the guard has just said why
+    if (done.again || (!done.input.empty() && !done.bytes))
+        return; // the guard has just said why; or a level loaded and there was nothing to put back
     auto bytes = std::to_string(done.bytes) + (done.bytes == 1 ? " byte" : " bytes");
     if (done.all)
-        note("Back to normal, and corrupting on", bytes + " went back; the rules go on from here");
+        note("Back to normal, and corrupting on",
+             (done.input.empty() ? "" : done.input + ": ") + bytes + " went back; the rules go on from here");
     else if (done.bytes)
         note("\"" + done.rule + "\" is back to normal", bytes + " it changed went back; the rule goes on from here");
     else

@@ -51,6 +51,9 @@ struct Recipe
     // When the recipe changes the ROM as it starts (rom_at_start, run_control.h): reset the game, so it
     // boots from the changed ROM. False: the changes go in under the running game (UX-34).
     bool reset_at_start = true;
+    // Pressing one of these puts everything back to normal while the corruption goes on (UX-40),
+    // as the panel's button does.
+    std::vector<MapInput> reset_on;
 
     // Unset means "use the session's choice" (default policy, default detection).
     std::optional<PolicyKind> crash_policy;
@@ -65,7 +68,8 @@ struct Recipe
     std::optional<DetectorConfig> crash_detection;
 };
 
-// Whether a rule names this memory trigger (#90): in its gate, or as a strength map's input.
+// Whether the recipe names this memory trigger (#90): a rule's When, a strength map's input, or
+// what resets it.
 inline bool uses_trigger(const Recipe &recipe, const std::string &name)
 {
     for (auto &rule : recipe.rules)
@@ -76,6 +80,9 @@ inline bool uses_trigger(const Recipe &recipe, const std::string &name)
             if (e.input.trigger == name)
                 return true;
     }
+    for (auto &input : recipe.reset_on)
+        if (!name.empty() && input.trigger == name)
+            return true;
     return false;
 }
 
@@ -91,6 +98,9 @@ inline void rename_trigger_in(Recipe &recipe, const std::string &from, const std
             if (e.input.trigger == from)
                 e.input.trigger = to;
     }
+    for (auto &input : recipe.reset_on)
+        if (input.trigger == from)
+            input.trigger = to;
 }
 
 // The triggers of `all` the recipe names, to send along with it (UX-26): their named areas as
