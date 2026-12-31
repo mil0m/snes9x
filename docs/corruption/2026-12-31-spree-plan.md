@@ -516,6 +516,34 @@ Do they last? Each of 231 pictures from scenes that go on by themselves was play
 seconds 197 and 192 still looked different from the untouched game. Most of those that didn't were FF6's two soldiers (kept: 55 of 75 went on), in a
 scene that waits for them to walk. (Two more of Lufia's scenes stand still by themselves, so nothing could be told there.)
 
+## #131 What could it do?
+
+#130 changes the numbers of one character. The other half is the code: *What If…* (#117) for **the one you picked**. The same search, the same window, with another idea of what is
+worth a picture: at least 40% of what differs is where that one stands (or within 20 pixels), no more than 12% of the screen differs, and two small differences in one spot are two
+pictures when they look different (in *What If…* they're one).
+
+### How it went
+
+Fifteen characters in Goof Troop, Lufia and FF6, 120 tries each: **143 pictures of what happens to that one**; of the pictures *What If…* finds in as many tries, 58 do. In the app 18
+come in 11 to 30 s. Goofy walks on the sea or becomes a stack of pieces, Lufia's people lose
+or swap their upper halves or turn pale, FF6's soldiers are gone from their armour.
+
+**The code that handles this one, first: measured and not built.** For twenty unseen frames every instruction that read or wrote one of the character's bytes was noted, and the functions
+they are in were tried first. That found the functions (1 to 38 of them), and no more pictures: 132 to 143 in the same tries. Sticking to them altogether was worse in Goof Troop (56 to
+84, by a wider net). Most of what changes somebody is in data and in code that never touches those bytes: what draws, what copies tiles, what says how far a step goes.
+
+## Review of #128 to #130
+
+An independent read of the three found nine things, all fixed:
+
+- **The live picture on the Characters page showed the looks' unseen frames** while anything was being tried. The screen is now put back after every unseen frame, for everybody.
+- While the characters were looked for again, the boxes were worked out from the new places with the old list. Both change together now, and nobody can be picked up meanwhile.
+- Arrow keys pressed faster than frames, or while paused, only counted once. They add up, and the game plays for a moment.
+- *Undo Last* (#130) found its rule by name, wrote into a kept moment playing, and put old numbers back after a loaded state. It knows the rule itself now, and forgets when time jumps.
+- A run started by a picked picture, a knob or a surprise could give the moment left behind (#125) the new recipe. The old one is noted first.
+- A frame played again by the instant revert lost an arrow key's step; loading a state or rewinding didn't let go of who was held; #130 tried on the ROM with a flickering function
+  as it was that frame; and it flipped bits where it should have written the number, so a number that moved meanwhile gave another picture than its caption.
+
 ## Review of #125 to #127
 
 Twelve findings by a second pair of eyes, all fixed:

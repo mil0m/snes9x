@@ -1712,6 +1712,10 @@ Goof Troop, first beach (or any scene with people in it). Workshop, **Characters
    - [ ] It happens in the game. The second adds a rule to the recipe, named for the character.
 12. **Undo Last** twice.
    - [ ] The rule is gone, and he is himself again or nearly: what the game did meanwhile stays.
+13. Pick yourself, **What Could It Do?…** (#131).
+   - [ ] The window says "What could you do?", and the pictures differ where you stand, not all over.
+   - [ ] **Make It Happen**: it does, and the change is in the recipe.
+   - [ ] Close it, then **What If…** on the Functions page: it's about anything again.
 
 ## 111. Skipped beats (#105)
 FF6's opening (or any game with text), then **Functions** in the Workshop, corruption on.

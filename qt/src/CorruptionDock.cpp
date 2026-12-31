@@ -224,6 +224,7 @@ struct SessionFunctions : FunctionSource
     std::string surprise() override { return s.surprise(); }
     SurpriseState surprised() override { return s.surprised(); }
     std::string whatIf(bool more) override { return s.whatIf(more); }
+    std::string whatIfAbout(std::optional<size_t> who) override { return s.whatIfAbout(who); }
     void stopWhatIf() override { s.stopWhatIf(); }
     WhatIfState whatIfs() override { return s.whatIfs(); }
     std::string pickWhatIf(size_t i) override { return s.pickWhatIf(i); }
@@ -400,6 +401,7 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
             if (app.window)
                 app.window->runUnfocused(on);
         };
+        workshop->castPage()->onWhatIf = [this](size_t who) { workshop->functionsPage()->openWhatIf(who); };
         workshop->sharingPage()->lookForRecipes = [this] { refreshRecipes(); };
         // As big as it was last time, never smaller than its pages need.
         auto &config = *app.config;
@@ -1309,6 +1311,32 @@ void CorruptionDock::tour(const QString &dir)
         w->findChild<QPushButton *>("undo")->click();
         log(QString("selves: taken back, %1 rules, %2 in").arg(CorruptionSession::get().status().rules.size()).arg(CorruptionSession::get().selves().in));
         w->close();
+        cast_click("cast_does");
+        looking_since->start();
+        *self_looks = 0;
+    });
+    // And what could it do (#131)?
+    auto until_does = std::make_shared<std::function<void()>>();
+    *until_does = [=, this] {
+        if (CorruptionSession::get().whatIfs().looking && ++*self_looks < 160)
+            steps->insert(steps->begin(), *until_does);
+    };
+    steps->push_back(*until_does);
+    steps->push_back([=, this] {
+        auto w = workshop->functionsPage()->findChild<QDialog *>("what_if_window");
+        auto s = CorruptionSession::get().whatIfs();
+        log(QString("does: about %1, %2 tried, %3 pictures, %4 s %5").arg(qs(s.about)).arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+        if (!w)
+            return log("does: NO WINDOW");
+        if (auto list = w->findChild<QListWidget *>("pictures"); list->count())
+            list->setCurrentRow(list->count() / 2);
+    });
+    steps->push_back([=, this] {
+        if (auto w = workshop->functionsPage()->findChild<QDialog *>("what_if_window"))
+        {
+            shot(w, "17o5-does");
+            w->close();
+        }
         openWorkshop(WorkshopPage::Functions);
     });
     // A rule that picks from the functions that show finds them out by itself (#107).
@@ -1546,8 +1574,8 @@ void CorruptionDock::tour(const QString &dir)
             log("what if audit: " + issue);
     };
     steps->push_back([=, this] {
-        *what_if = new WhatIfWindow(*function_source, workshop);
-        (*what_if)->show();
+        workshop->functionsPage()->openWhatIf({});
+        *what_if = dynamic_cast<WhatIfWindow *>(workshop->functionsPage()->findChild<QDialog *>("what_if_window"));
         looking_since->start();
     });
     for (int round = 0; round < 2; round++)

@@ -3,6 +3,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QTimer>
 
 namespace
 {
@@ -21,6 +22,13 @@ CastStage::CastStage(QWidget *parent) : QWidget(parent)
     setFocusPolicy(Qt::StrongFocus);
     setMinimumSize(256, 224);
     clock.start();
+    plays = new QTimer(this);
+    plays->setSingleShot(true);
+    plays->setInterval(400);
+    connect(plays, &QTimer::timeout, this, [this] {
+        if (onInside && !underMouse() && holding < 0)
+            onInside(false);
+    });
 }
 
 QRectF CastStage::area() const
@@ -205,4 +213,7 @@ void CastStage::keyPressEvent(QKeyEvent *event)
         onDrag(dx, dy);
     if (onDrop)
         onDrop(0, 0);
+    if (onInside)
+        onInside(true);
+    plays->start();
 }

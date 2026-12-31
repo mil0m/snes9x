@@ -165,7 +165,16 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
     do_row->addStretch(1);
     layout->addLayout(do_row);
     auto place_row = new QHBoxLayout;
-    selves_button = button("eye", tr("What Else Could It Be?…"),
+    does_button = button("code", tr("What Could It Do?…"),
+                         tr("Pictures of what this one does when a line of the game's code is another: stand still, walk through walls, come apart. "
+                            "Pick one and it goes into the game and your recipe."),
+                         "cast_does");
+    place_row->addWidget(does_button);
+    connect(does_button, &QPushButton::clicked, this, [this] {
+        if (int i = selected(); i >= 0 && onWhatIf)
+            onWhatIf(size_t(i));
+    });
+    selves_button = button("users", tr("What Else Could It Be?…"),
                            tr("Pictures of what this one turns into when the numbers beside its position are others: another pose, another "
                               "person, a monster. Pick one and it happens."),
                            "cast_selves");
@@ -344,6 +353,7 @@ void CastPage::show(const CastState &state)
         known |= c.you;
     for (auto [b, what] : doers)
         b->setEnabled(game_loaded && i >= 0 && !state.looking && (!cast_needs_you(what) || (known && !shown[size_t(i)].you)));
+    does_button->setEnabled(game_loaded && i >= 0 && !state.looking);
     selves_button->setEnabled(game_loaded && i >= 0 && !state.looking);
     follow_button->setEnabled(game_loaded && i >= 0);
     memory_button->setEnabled(game_loaded && i >= 0);

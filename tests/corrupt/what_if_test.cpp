@@ -53,6 +53,15 @@ TEST_SUITE("what could happen here (#117)")
         CHECK_FALSE(w.take(shows(screen(0)))); // black, again
         CHECK_FALSE(w.take(shows(screen(40)))); // as it is
         CHECK(w.size() == 4);
+        CHECK(share_inside(sign_of(p, screen(40)), 40, 40, 80, 80) > 0.9);
+        CHECK(share_inside(sign_of(p, screen(40)), 40, 56, 80, 80) == doctest::Approx(0.45).epsilon(0.1));
+        CHECK(share_inside(sign_of(p, screen(40)), 100, 40, 180, 80) == 0);
+        CHECK(share_inside(PictureSign{}, 0, 0, 256, 224) == 0);
+        CHECK(happens_at(shows(p), 44, 44, 60, 60));
+        CHECK_FALSE(happens_at(shows(p), 140, 100, 156, 116));
+        auto scene = shows(screen(0));
+        scene.apart = 0.9;
+        CHECK_FALSE(happens_at(scene, 0, 0, 256, 224));
         // One little thing, twice: a sprite that looks different again, next to where it was. Not one elsewhere.
         WhatIfs small;
         auto s1 = screen(40), s2 = screen(40), s3 = screen(40);
@@ -61,6 +70,11 @@ TEST_SUITE("what could happen here (#117)")
         box(s3, 200, 100, 16, 16, 200);
         CHECK(small.take(shows(s1)));
         CHECK_FALSE(small.take(shows(s2)));
+        WhatIfs one; // all about who is in that spot
+        one.spots = false;
+        CHECK(one.take(shows(s1)));
+        CHECK(one.take(shows(s2)));
+        CHECK_FALSE(one.take(shows(s2)));
         CHECK(small.take(shows(s3)));
         CHECK(small.take(shows(p))); // a large one there is something else
         // Only what goes on and shows.

@@ -204,6 +204,13 @@ struct FakeFunctions : FunctionSource
         what_if.looking = true, what_if.tried = 0, what_if.news.clear();
         return {};
     }
+    std::string whatIfAbout(std::optional<size_t> who) override
+    {
+        if (!what_if_error.empty())
+            return what_if_error;
+        what_if = { .gallery = what_if.gallery + 1, .about = who ? "character " + std::to_string(*who + 1) : std::string() };
+        return {};
+    }
     void stopWhatIf() override { what_if.looking = false; }
     WhatIfState whatIfs() override { return what_if; }
     std::string pickWhatIf(size_t i) override

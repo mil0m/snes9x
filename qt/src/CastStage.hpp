@@ -9,6 +9,8 @@
 #include <functional>
 #include <vector>
 
+class QTimer;
+
 // The game's screen with whoever was found on it, each to be picked up with the mouse, dragged and thrown (#129).
 class CastStage : public QWidget
 {
@@ -55,4 +57,5 @@ class CastStage : public QWidget
     };
     std::deque<Was> path; // of the mouse, the last tenth of a second
     QElapsedTimer clock;
+    QTimer *plays; // a while after a key
 };

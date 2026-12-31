@@ -78,6 +78,10 @@
   [
    "20:09",
    "20:09 What else could it be: a window of pictures of what a character could turn into. 209 of 231 kept ones still run after twenty seconds."
+  ],
+  [
+   "20:51",
+   "20:51 What could it do: What If… about one character. 143 pictures of it where What If… gave 58. An independent review of the last three pieces found nine things; all fixed."
   ]
  ],
  "entries": [
@@ -575,6 +579,40 @@
    "body": "## How you use it\n\n1. Workshop, **Characters**, **Who Is Here?**\n2. Pick somebody, then **What Else Could It Be?…**\n3. Pictures come in while the game plays on, about 18 in 7 to 10 seconds in Goof Troop.\n4. **Do It Once** writes the number and lets the game go on from there. **Keep It So** makes it a rule in the recipe. **Undo Last** takes it back.\n\n## How it works\n\nRight beside where a character is, the game keeps who it is, what it does and how it's drawn. The app tries other numbers there, one at a time, unseen. First it borrows from the others on the screen, then it goes a step up and down, then anything. You only see the ones that look unlike the rest.\n\n## Does the game survive?\n\nMostly. I played 231 of these for twenty seconds each with buttons pressed. **216 went on when written once, 209 when kept by a rule.** Most of them still looked different after five seconds.\n\n## Good to know\n\nSome give a real other character, many give a mess of pieces. In FF6's first scene nothing happened at all, whatever I tried.",
    "ask": "Do you want to be able to do this to everyone on the screen at once?",
    "at": "20:09"
+  },
+  {
+   "id": "does",
+   "kind": "rom",
+   "state": "works",
+   "title": "What could it do?",
+   "say": "Pick a character and see what the game's own code could make it do. Choose a picture and it's in your recipe.",
+   "videos": [
+    [
+     "does-goof.mp4",
+     "Goof Troop, on yourself: one changed line or byte after another. The second one walks on the sea"
+    ],
+    [
+     "does-lufia.mp4",
+     "Lufia: in front of the shop"
+    ],
+    [
+     "does-ff6.mp4",
+     "FF6: the soldiers and their armour"
+    ]
+   ],
+   "shots": [
+    [
+     "does.png",
+     "The window, about the man in the hat. The one picked turns him pink"
+    ],
+    [
+     "characters-page.png",
+     "Both windows open from the Characters page"
+    ]
+   ],
+   "body": "## How you use it\n\n1. Workshop, **Characters**, **Who Is Here?**, and pick somebody. You can pick yourself.\n2. **What Could It Do?…**\n3. Pick a picture, then **Make It Happen**. The change goes into the game and your recipe.\n\nThis changes the game's **code and data**. *What else could it be?* changes the numbers of that one character.\n\n## How it works\n\nIt is *What If…* pointed at one character. The app changes one line of code or one byte of data, plays two and a half seconds unseen, and shows you only what happened where that one stands.\n\nFifteen characters in three games, 120 tries each: **143 pictures of the one I picked, where What If… gave 58.** A full page takes 11 to 30 seconds.\n\n## What didn't help\n\nI also had the app find the code that handles the character and try that first. It found the code, but not more pictures, so I took it out again.\n\n## Good to know\n\nCharacters often share code. Turn one pink and the others may turn pink too.",
+   "ask": "Should a change be able to hit only the one you picked, even when the others share its code?",
+   "at": "20:51"
   }
  ]
 }

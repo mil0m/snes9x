@@ -27,7 +27,8 @@ class CastPage : public QWidget
     void refresh(const PanelStatus &status);
 
     std::function<void(uint32_t first, uint32_t last)> onShowInMemory;
-    std::function<void(bool)> onPlay; // the mouse is in the picture: the game plays though its window isn't in front
+    std::function<void(bool)> onPlay;
+    std::function<void(size_t who)> onWhatIf; // what could that one do (#131) // the mouse is in the picture: the game plays though its window isn't in front
     std::function<void(const corrupt::Rule &)> makeRule; // Follow It…: opens the rule editor on it
 
   private:
@@ -49,7 +50,7 @@ class CastPage : public QWidget
     ui::StatusLine *count_line, *message;
     QTableWidget *table;
     std::vector<std::pair<QPushButton *, corrupt::CastDo>> doers;
-    QPushButton *selves_button, *follow_button, *memory_button;
+    QPushButton *does_button, *selves_button, *follow_button, *memory_button;
     SelvesWindow *selves = nullptr;
     std::vector<CastLook> shown;
     unsigned shown_looks = 0;

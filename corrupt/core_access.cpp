@@ -626,6 +626,12 @@ void SnesCoreAccess::begin_unseen()
     before_unseen.reads = S9xWramReads;
     before_unseen.writes = S9xWramWrites;
     S9xWramReads = S9xWramWrites = nullptr;
+    auto &b = before_unseen;
+    b.w = IPPU.RenderedScreenWidth, b.h = IPPU.RenderedScreenHeight;
+    b.screen.clear();
+    if (GFX.Screen && b.w > 0 && b.h > 0)
+        for (int y = 0; y < b.h; y++)
+            b.screen.insert(b.screen.end(), GFX.Screen + y * GFX.RealPPL, GFX.Screen + y * GFX.RealPPL + b.w);
     S9xSetSoundUnheard(TRUE);
     notes_go_unseen();
     unseen_now = rom_trace::nobody_sees = true;
@@ -745,7 +751,12 @@ void SnesCoreAccess::end_unseen()
     if (!unseen_now)
         return;
     IPPU.RenderThisFrame = before_unseen.render;
-    drawing = before_unseen.drawing; // the screen still holds the last real frame
+    drawing = before_unseen.drawing;
+    auto &b = before_unseen; // the last real frame is on the screen again
+    IPPU.RenderedScreenWidth = b.w, IPPU.RenderedScreenHeight = b.h;
+    if (!b.screen.empty())
+        for (int y = 0; y < b.h; y++)
+            std::copy_n(b.screen.begin() + y * b.w, b.w, GFX.Screen + y * GFX.RealPPL);
     GFX.InfoStringTimeout = before_unseen.info_timeout;
     reset_watch::count = before_unseen.reboots;
     S9xWramReads = before_unseen.reads;

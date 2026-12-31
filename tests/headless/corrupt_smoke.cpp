@@ -4815,6 +4815,12 @@ int run_cast(int frames, int tries)
     PseudoPlayer p(getenv("CORRUPT_PLAYER") ? uint32_t(atoi(getenv("CORRUPT_PLAYER"))) : 100);
     int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
     double menus = getenv("CORRUPT_CLIP_MENUS") ? atof(getenv("CORRUPT_CLIP_MENUS")) : 0.5;
+    // CORRUPT_DOES=<dir>: what could this one do (#131)?
+    CodeMap does_map(getenv("CORRUPT_DOES") ? Memory.CalculatedSize : 0);
+    CallKeeper does_calls;
+    RomTracer does_tracer;
+    if (getenv("CORRUPT_DOES"))
+        does_tracer.start(does_map, nullptr, &does_calls.mine());
     for (int n = 0, i = 0; n < tries; n++)
     {
         for (int until = lead + n * frames; i < until; i++)
@@ -4822,6 +4828,7 @@ int run_cast(int frames, int tries)
             p.menus = i < int(lead * menus);
             access.set_pads(p.next());
             headless::run_frames(1);
+            does_calls.end_frame();
         }
         if (const char *dir = getenv("CORRUPT_STEER_PNG"))
         {
@@ -4860,6 +4867,95 @@ int run_cast(int frames, int tries)
         }
         for (auto &c : r.cast)
         {
+            if (auto dir = getenv("CORRUPT_DOES"))
+            {
+                if (&c - &r.cast[0] > 2)
+                    continue;
+                does_tracer.rest(true);
+                auto where = SnesCoreAccess::rom_addresses();
+                const auto &clean = rom.clean();
+                auto functions = does_calls.functions();
+                auto bodies = function_bodies(clean, does_map.flags(), functions, where);
+                std::span<uint8_t> live(Memory.ROM, Memory.CalculatedSize);
+                auto here = access.save_state();
+                std::vector<uint8_t> now(live.begin(), live.end());
+                auto sizes = SnesCoreAccess::sprite_sizes();
+                auto spot = spot_of(c, position_of(c, ram), position_of(c, ram), SnesCoreAccess::scrolls(), SnesCoreAccess::scrolls(), read_sprites(SnesCoreAccess::sprite_table()));
+                for (int arm = 0; arm < 2; arm++)
+                {
+                    WhatIfPicker picker{ uint64_t(n) * 13 + 5 };
+                    picker.data_share = 1.0 / 3;
+                    WhatIfPicker::Game game{ functions, bodies, clean, does_map.flags(), where, rom.locked_mask(), {} };
+                    picker.start(game);
+                    WhatIfs seen;
+                    seen.spots = !arm;
+                    std::vector<WhatIf> asked, its_own;
+                    EffectProbe probe;
+                    size_t shows = 0, about = 0, breaks = 0, whole = 0;
+                    auto more = [&]() -> std::vector<FunctionToTry> {
+                        auto idea = asked.size() < 120 ? picker.next(game) : std::nullopt;
+                        if (!idea)
+                            return {};
+                        asked.push_back(*idea);
+                        return { { idea->change.at, idea->change.value } };
+                    };
+                    probe.on_base = [&] {
+                        picker.read(data_bytes(does_map.flags(), [&](uint32_t at) { return probe.rom_used(at); }));
+                    };
+                    probe.on_effect = [&](FunctionEffect &e) {
+                        breaks += e.kind == FunctionEffect::Crashes || e.kind == FunctionEffect::Freezes;
+                        // Mostly where this one stands: within a body's width of it?
+                        bool its = happens_at(e, spot.left, spot.top, spot.right + sizes[2], spot.bottom + sizes[3]);
+                        if (arm && !its)
+                            ;
+                        else if (seen.take(e))
+                        {
+                            picker.was_new(asked[probe.effects.size() - 1]);
+                            shows++, about += its, whole += e.apart > 0.3;
+                            its_own.push_back(asked[probe.effects.size() - 1]);
+                            char name[90];
+                            snprintf(name, sizeof name, "/%d-%zu-%d-%03zu%s.png", n + 1, size_t(&c - &r.cast[0]) + 1, arm, shows, its ? "-its" : "");
+                            headless::write_png(dir + std::string(name), e.with);
+                        }
+                        e.with = e.without = {};
+                        probe.try_next(more());
+                    };
+                    auto t1 = std::chrono::steady_clock::now();
+                    if (probe.start(access, more(), now) && probe.of())
+                        while (!probe.step(access, live, {}, 1000000))
+                            ;
+                    headless::load_state(here);
+                    // CORRUPT_DOES_FILM=<moment>:<one>: each of the first ten from the same moment, two and a half seconds.
+                    if (int moment = 0, who = 0; arm && getenv("CORRUPT_DOES_FILM") && sscanf(getenv("CORRUPT_DOES_FILM"), "%d:%d", &moment, &who) == 2 &&
+                                                 n + 1 == moment && &c == &r.cast[size_t(who - 1)])
+                    {
+                        int frame = 0;
+                        for (size_t i = 0; i < its_own.size() && i < 10; i++)
+                        {
+                            auto &w = its_own[i].change;
+                            for (size_t b = 0; b < w.value.size(); b++)
+                                rom.write(Target::ROM, w.at + uint32_t(b), w.value[b]);
+                            for (uint32_t f = 0; f < 150; f++, frame++)
+                            {
+                                access.set_pads(effect_buttons(f));
+                                headless::run_frames(1);
+                                Picture pic;
+                                access.picture(pic, false);
+                                char name[40];
+                                snprintf(name, sizeof name, "/f%04d.png", frame);
+                                headless::write_png(dir + std::string(name), pic);
+                            }
+                            rom.restore_clean();
+                            headless::load_state(here);
+                        }
+                        return 0;
+                    }
+                    printf("  %-22s %3zu tried, %3zu pictures, %3zu of them mostly it, %2zu the whole screen; %zu break the game, %.1f s\n", arm ? "what happens to it" : "anything", asked.size(),
+                           shows, about, whole, breaks, std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count());
+                }
+                does_tracer.rest(false);
+                continue;
+            }
             // CORRUPT_SELVES=<dir>: what else could this one be (#130)? The bytes around its position, each to what the others
             // hold there, a step up and down, and by chance; what looks unlike the rest is a picture.
             if (auto dir = getenv("CORRUPT_SELVES"))

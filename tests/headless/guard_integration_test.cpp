@@ -394,6 +394,39 @@ TEST_CASE("a text box isn't a crash while it still answers to A")
     }
 }
 
+TEST_CASE("a drawn frame nobody sees leaves the screen's picture as it was")
+{
+    Harness h(testrom::build_text_box(), harmless_noise(), PolicyKind::Skip);
+    h.run(30);
+    SnesCoreAccess access;
+    Picture before, unseen, after;
+    REQUIRE(access.picture(before, false));
+    auto state = headless::save_state();
+    access.begin_unseen();
+    Rng rng(3); // a picture of its own: noise in mode 7
+    for (int i = 0; i < 0x8000; i++)
+        Memory.VRAM[i] = uint8_t(rng.range(0, 255));
+    for (int i = 0; i < 256; i++)
+    {
+        S9xSetPPU(uint8_t(i), 0x2121);
+        S9xSetPPU(uint8_t(rng.range(0, 255)), 0x2122);
+        S9xSetPPU(uint8_t(rng.range(0, 127)), 0x2122);
+    }
+    S9xSetPPU(7, 0x2105);
+    S9xSetPPU(1, 0x212C);
+    for (uint16_t reg : { 0x211B, 0x211E })
+        S9xSetPPU(0, reg), S9xSetPPU(1, reg);
+    S9xSetPPU(0x0F, 0x2100);
+    access.run_unseen_frame(true);
+    access.run_unseen_frame(true);
+    REQUIRE(access.picture(unseen, false));
+    REQUIRE(headless::load_state(state));
+    access.end_unseen();
+    REQUIRE(access.picture(after, false));
+    CHECK(unseen.rgb != before.rgb);
+    CHECK(after.rgb == before.rgb);
+}
+
 TEST_CASE("mode 7 with mosaic in double width: the same picture, and nothing past its end")
 {
     // A corrupted game turned all three on: each block's rows were drawn twice as far down.

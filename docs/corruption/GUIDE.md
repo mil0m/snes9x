@@ -461,6 +461,10 @@ Or pick one and press what it should do:
 - **Sticks to You** stands where you stand.
 - **Holds Still** never leaves the spot. **Trembles** can't stand still. Both work on you too.
 
+**What Could It Do?…** The app changes one line of the game's code or one byte of its data at a time, unseen, and shows only what happens to the one you picked:
+walking on water, coming apart, all pink, gone. **Make It Happen** puts the change in the game and your recipe. Characters often share code, so the others
+may do it too.
+
 **What Else Could It Be?…** Beside a character's position a game keeps who it is, what it does and how it's drawn. The app tries other numbers there, unseen, and
 shows a picture of each thing that came of it: a soldier as a chocobo, a man in pieces, somebody else altogether. **Do It Once** writes the number and lets the
 game go on from there. **Keep It So** adds a rule that holds it. **Undo Last** takes it back.

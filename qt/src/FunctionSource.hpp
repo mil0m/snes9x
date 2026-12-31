@@ -114,6 +114,7 @@ struct WhatIfState
     std::string news; // why it stopped, when something is to be said
     std::vector<std::shared_ptr<const WhatIfPicture>> found;
     std::vector<std::string> in; // what you picked and is in the game now, the first one first
+    std::string about;           // one of the characters, by name (#131); empty: whatever can happen
 };
 
 // Who sets a value (#112): one line of the game's code that writes the watched place.
@@ -208,6 +209,8 @@ struct FunctionSource
     // Tries one change after another unseen, from now on, and keeps those that look unlike all the others: a new
     // gallery, or more for the one there is; stopped after a page of them (#117). Error or empty.
     virtual std::string whatIf(bool /*more*/) { return "there's no game here"; }
+    // Only what happens to that one of the characters found (#131), or anything again; the pictures go. Then whatIf(false).
+    virtual std::string whatIfAbout(std::optional<size_t> /*who*/) { return "there's no game here"; }
     virtual void stopWhatIf() {}
     virtual WhatIfState whatIfs() { return {}; }
     // That picture's change goes into the game and the recipe, and a new gallery begins on top of it; or the last one goes out again.

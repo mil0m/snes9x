@@ -81,6 +81,33 @@ TEST_SUITE("what could happen here (#117)")
         CHECK_FALSE(src.what_if.looking); // it doesn't go on unseen
     }
 
+    TEST_CASE("about one of the characters, then about anything again (#131)")
+    {
+        FakeFunctions src;
+        WhatIfWindow w(src);
+        w.open(2);
+        auto heading = child<QLabel>(w, "heading");
+        CHECK(src.what_if.looking);
+        CHECK(heading->text() == "What could character 3 do?");
+        src.could("one", 60);
+        w.refresh();
+        CHECK(child<QListWidget>(w, "pictures")->count() == 1);
+        w.open(0); // another one, while it's open
+        CHECK(heading->text() == "What could character 1 do?");
+        CHECK(src.what_if.looking);
+        CHECK(child<QListWidget>(w, "pictures")->count() == 0);
+        w.open({});
+        CHECK(heading->text() == "What could happen here?");
+        CHECK(src.what_if.looking);
+        src.could("two", 60);
+        w.refresh();
+        w.open({}); // it is, already
+        CHECK(child<QListWidget>(w, "pictures")->count() == 1);
+        src.what_if_error = "they are gone from the list: look again";
+        w.open(7);
+        CHECK(child<ui::StatusLine>(w, "message")->text().contains("gone from the list"));
+    }
+
     TEST_CASE("says why it can't, and why it stopped")
     {
         FakeFunctions src;

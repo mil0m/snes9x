@@ -100,6 +100,8 @@ class SnesCoreAccess : public CoreAccess
         uint32_t info_timeout = 0;
         uint32_t reboots = 0;
         uint32_t *reads = nullptr, *writes = nullptr;
+        int w = 0, h = 0;             // the screen's picture: a drawn frame nobody sees goes over it
+        std::vector<uint16_t> screen;
     } before_unseen;
 };
 

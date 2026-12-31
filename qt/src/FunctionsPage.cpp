@@ -562,15 +562,7 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
             return say(tr("No surprise: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
         updateSurprise();
     });
-    connect(what_if_button, &QPushButton::clicked, this, [this] {
-        if (!what_if)
-        {
-            what_if = new WhatIfWindow(this->source, this);
-            what_if->setAttribute(Qt::WA_DeleteOnClose);
-        }
-        what_if->show();
-        what_if->raise();
-    });
+    connect(what_if_button, &QPushButton::clicked, this, [this] { openWhatIf({}); });
     connect(knobs_button, &QPushButton::clicked, this, [this] {
         if (!knobs)
             knobs = new KnobsWindow(this->source, this); // kept: what it found is there again
@@ -601,6 +593,16 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     table->installEventFilter(this);
     message->hide();
     refresh();
+}
+
+void FunctionsPage::openWhatIf(std::optional<size_t> who)
+{
+    if (!what_if)
+    {
+        what_if = new WhatIfWindow(source, this);
+        what_if->setAttribute(Qt::WA_DeleteOnClose);
+    }
+    static_cast<WhatIfWindow *>(what_if.data())->open(who);
 }
 
 void FunctionsPage::showEvent(QShowEvent *event)

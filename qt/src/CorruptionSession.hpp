@@ -323,6 +323,7 @@ class CorruptionSession
     std::string surprise(); // a few lines changed that do something (#109)
     SurpriseState surprised();
     std::string whatIf(bool more); // what could happen here (#117)
+    std::string whatIfAbout(std::optional<size_t> who); // or to one of the characters (#131)
     void stopWhatIf();
     WhatIfState whatIfs();
     std::string pickWhatIf(size_t i);
@@ -480,6 +481,7 @@ class CorruptionSession
     bool surprise_searched = false;                // the functions were tried for this one already
     // What could happen here (#117). The picker and what looks new are of one gallery; the copies are the game as
     // it was when the look began.
+    bool happensToIt(const corrupt::FunctionEffect &e) const;
     void whatIfStep(std::chrono::milliseconds time);
     void whatIfLooked(const std::string &news);
     std::string whatIfWords(const corrupt::Change &c);
@@ -488,6 +490,16 @@ class CorruptionSession
     corrupt::WhatIfPicker what_picker;
     corrupt::WhatIfs what_seen;
     WhatIfState what_state;
+    struct WhatIfAbout // one of the characters, as they were found: the page may look again meanwhile
+    {
+        std::vector<corrupt::CastMember> cast;
+        size_t who = 0;
+        std::vector<uint8_t> ram;
+        std::array<uint16_t, 8> scroll{};
+        std::array<int, 4> sizes{};
+        corrupt::CastSpot spot{}; // where, as this look began
+    };
+    std::optional<WhatIfAbout> what_about;
     size_t what_page = 0; // found when this look is enough
     std::vector<corrupt::WhatIf> what_tried;
     std::vector<corrupt::Function> what_functions;
@@ -511,16 +523,23 @@ class CorruptionSession
     CastState cast_state;
     std::vector<uint8_t> cast_ram; // work RAM and the backgrounds' scroll as it began to look: where they stood then
     std::array<uint16_t, 8> cast_scroll{};
+    struct CastStart // the same of the look that goes on: `cast` is still the one before
+    {
+        std::array<int, 4> sizes{};
+        std::vector<uint8_t> ram;
+        std::array<uint16_t, 8> scroll{};
+    } cast_start;
     struct Hand // one of them held (#129)
     {
         size_t who = 0;
         std::vector<corrupt::HeldPlace> from;
-        double dx = 0, dy = 0;
+        double dx = 0, dy = 0, ox = 0, oy = 0; // moved, and by the grabs before that no frame has seen yet
+        bool written = false;
         bool let_go = false; // written once more, then it flies
         bool flying = false;
         corrupt::Flight flight;
     };
-    std::optional<Hand> hand;
+    std::optional<Hand> hand, hand_before; // before the frame that ran: it may be played again (#51)
     void handStep(); // right before a frame
     SelvesState selves_state; // what else one of them could be (#130)
     corrupt::EffectProbe selves_probe;
@@ -532,9 +551,12 @@ class CorruptionSession
     struct Became
     {
         corrupt::SelfTry idea;
-        std::string rule; // the one that holds it; empty: it was written once
+        uint64_t rule = 0; // the id of the one that holds it; 0: it was written once
+        uint64_t recipe = 0;
+        bool here = true; // the game didn't jump to another time since: what it was can be put back
     };
     std::vector<Became> became;
+    void castJumped(); // a state loaded, a rewind, back to normal, a run started
     void selvesStep(std::chrono::milliseconds time);
     void selvesLooked(const std::string &news);
     std::vector<corrupt::CastMember> cast;

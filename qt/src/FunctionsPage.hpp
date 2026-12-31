@@ -36,6 +36,7 @@ class FunctionsPage : public QWidget
     ~FunctionsPage() override;
     void refresh();    // reload, busiest now first
     void updateRows(); // the same rows, their numbers and states now (the timer, twice a second)
+    void openWhatIf(std::optional<size_t> who); // the pictures window: whatever can happen, or to that character (#131)
     void rename(int row, const QString &name); // your name for that row's function; empty removes it
 
     // Show in ROM: the memory viewer on the ROM, the Functions overlay, these bytes selected.

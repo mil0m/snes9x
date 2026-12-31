@@ -190,7 +190,7 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
         {
             auto flip = [&](uint32_t at, const std::vector<uint8_t> &bits) {
                 for (size_t i = 0; i < bits.size(); i++)
-                    ram[at + i] ^= bits[i];
+                    ram[at + i] = f->set ? bits[i] : uint8_t(ram[at + i] ^ bits[i]);
             };
             flip(f->entry, f->bytes);
             for (auto &[at, bytes] : f->also)

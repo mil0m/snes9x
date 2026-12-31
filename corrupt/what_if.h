@@ -46,6 +46,10 @@ struct PictureSign
 PictureSign sign_of(const Picture &with, const Picture &without);
 // Two small differences in about the same spot: one little thing, twice, whatever each looks like.
 bool same_spot(const PictureSign &a, const PictureSign &b);
+// Of the blocks that differ, the share inside a box in the screen's pixels (256 across, 224 down), 0..1 (#131).
+double share_inside(const PictureSign &s, int left, int top, int right, int bottom);
+// Whether it happens to whoever stands in that box: there and close around, and not to the scene.
+bool happens_at(const FunctionEffect &e, int left, int top, int right, int bottom);
 // Of the blocks different in either, the share that are different in the same way in both, 0..1.
 double alike(const PictureSign &a, const PictureSign &b);
 
@@ -60,6 +64,7 @@ class WhatIfs
   public:
     double too_alike = 0.5; // and it isn't new
     size_t least = 3;       // blocks that differ
+    bool spots = true;      // two small ones in one spot are the same; not when it's all about who is there (#131)
 
     // Whether that's something new; then it is remembered.
     bool take(const FunctionEffect &e);

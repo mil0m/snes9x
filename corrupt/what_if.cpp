@@ -50,6 +50,23 @@ bool same_spot(const PictureSign &a, const PictureSign &b)
            b.top <= a.bottom + kNear;
 }
 
+double share_inside(const PictureSign &s, int left, int top, int right, int bottom)
+{
+    size_t in = 0;
+    for (int y = 0; y < PictureSign::H; y++)
+        for (int x = 0; x < PictureSign::W; x++)
+            in += s.cells[size_t(y) * PictureSign::W + size_t(x)] && x * 4 + 2 >= left && x * 4 + 2 < right && y * 4 + 2 >= top && y * 4 + 2 < bottom;
+    return s.differs ? double(in) / double(s.differs) : 0;
+}
+
+bool happens_at(const FunctionEffect &e, int left, int top, int right, int bottom)
+{
+    constexpr double kScene = 0.12; // of the picture: somebody is about 0.01, somebody big 0.05
+    constexpr int kAround = 20;
+    return e.kind == FunctionEffect::Shows && e.apart <= kScene &&
+           share_inside(sign_of(e.with, e.without), left - kAround, top - kAround, right + kAround, bottom + kAround) >= 0.4;
+}
+
 double alike(const PictureSign &a, const PictureSign &b)
 {
     size_t either = 0, same = 0;
@@ -80,7 +97,7 @@ bool WhatIfs::take(const FunctionEffect &e)
     if (e.kind != FunctionEffect::Shows || e.lands)
         return false;
     auto sign = sign_of(e.with, e.without);
-    if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return same_spot(s, sign) || alike(s, sign) > too_alike; }))
+    if (sign.differs < least || std::any_of(seen.begin(), seen.end(), [&](const PictureSign &s) { return (spots && same_spot(s, sign)) || alike(s, sign) > too_alike; }))
         return false;
     seen.push_back(sign);
     return true;

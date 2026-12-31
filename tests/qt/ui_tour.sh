@@ -68,7 +68,7 @@ EOF
     SNES9X_UI_TOUR="$out" SNES9X_UI_TOUR_PART="$part" SNES9X_UI_TOUR_BACKEND="$backend" XDG_CONFIG_HOME="$scratch/config" \
         QT_QPA_PLATFORM="${TOUR_PLATFORM:-offscreen}" QT_SCALE_FACTOR="$scale" "$app" $dark "$copy" > "$scratch/log.txt" 2>&1 &
     pid=$!
-    for _ in $(seq 400); do # 200 s: a part waits half a second a step; the third also for searches in the running game
+    for _ in $(seq 600); do # 300 s: a part waits half a second a step; the third also for searches in the running game
         [ -f "$out/done$part" ] && break
         kill -0 $pid 2>/dev/null || break
         sleep 0.5

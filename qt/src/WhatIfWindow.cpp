@@ -50,10 +50,10 @@ WhatIfWindow::WhatIfWindow(FunctionSource &source, QWidget *parent) : QDialog(pa
     setWindowTitle(tr("What Could Happen Here?"));
     resize(820, 780);
     auto layout = new QVBoxLayout(this);
-    layout->addWidget(ui::heading(tr("What could happen here?"), this));
-    auto intro = new QLabel(tr("The app changes one line of the game's running code, or one byte of the data it reads, and plays the next seconds "
-                               "unseen. Each picture is something else that came of it. Pick one and it happens; the next pictures are tried on top of it."),
-                            this);
+    heading = ui::heading(tr("What could happen here?"), this);
+    heading->setObjectName("heading");
+    layout->addWidget(heading);
+    intro = new QLabel(this);
     intro->setWordWrap(true);
     ui::setTone(intro, ui::Tone::Secondary);
     layout->addWidget(intro);
@@ -117,6 +117,19 @@ WhatIfWindow::WhatIfWindow(FunctionSource &source, QWidget *parent) : QDialog(pa
     connect(pictures, &QListWidget::itemSelectionChanged, this, &WhatIfWindow::selectionChanged);
     connect(pictures, &QListWidget::itemDoubleClicked, this, &WhatIfWindow::pick);
     selectionChanged();
+    refresh();
+}
+
+void WhatIfWindow::open(std::optional<size_t> who)
+{
+    bool same = !who && isVisible() && source.whatIfs().about.empty(); // it is open and goes on
+    auto err = same ? std::string() : source.whatIfAbout(who);
+    if (!same && err.empty() && isVisible())
+        look(false);
+    show();
+    raise();
+    if (!err.empty() && who)
+        say(tr("It can't look: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
 }
 
 void WhatIfWindow::showEvent(QShowEvent *event)
@@ -160,6 +173,12 @@ void WhatIfWindow::refresh()
         item->setToolTip(QString::fromStdString(p.words) + ".\n" + effect_long(*p.effect));
         item->setData(Qt::AccessibleTextRole, QString::fromStdString(p.words) + ", " + effect_short(*p.effect));
     }
+    auto about = QString::fromStdString(state.about);
+    heading->setText(about.isEmpty() ? tr("What could happen here?") : tr("What could %1 do?").arg(about));
+    intro->setText(about.isEmpty() ? tr("The app changes one line of the game's running code, or one byte of the data it reads, and plays the next seconds "
+                                        "unseen. Each picture is something else that came of it. Pick one and it happens; the next pictures are tried on top of it.")
+                                   : tr("The app changes one line of the game's running code, or one byte of the data it reads, and plays the next seconds unseen. "
+                                        "Shown is only what happens where this one stands. Code is often shared: the others may do the same."));
     int found = pictures->count();
     if (state.looking)
         news->setMessage(tr("%1 changes tried, %2 different pictures. %3").arg(state.tried).arg(found)

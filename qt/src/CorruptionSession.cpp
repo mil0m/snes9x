@@ -164,6 +164,7 @@ void CorruptionSession::betweenFrames()
             ram_writes_seen = recorded.work_ram_writes();
         }
         player.stop();
+        castJumped();
         guard.reset();
         instant.drop();
         live_reset.forget();
@@ -190,6 +191,7 @@ void CorruptionSession::betweenFrames()
     if (caught)
     {
         recorder.redo_frame(access.timeline()); // the frame is played again: recorded again (#47)
+        hand = hand_before;
         ram_watch.skip();
         auto entry = journal_entry(*caught);
         entry.recipe = engine.recipe().name;
@@ -225,6 +227,7 @@ void CorruptionSession::betweenFrames()
     {
     case RunControl::Started::FromAnchor:
         guard.reset(); // its checkpoints belong to the timeline we just left
+        castJumped();
         instant.drop();
         note("Started from the recipe's saved moment");
         S9xSetInfoString("Corruption: back to the saved moment");
@@ -484,6 +487,7 @@ void CorruptionSession::stateLoaded()
     instant.drop();
     access.set_notes_waiting({}); // of the moment before
     call_log.forget_now(); // what ran a moment ago is from another moment of the game
+    castJumped();
     RomTracer::forget_state_reads();
     ram_watch.skip();
     ram_touched = false; // the game's own again, as far as anyone can tell
@@ -591,6 +595,7 @@ void CorruptionSession::gameLoaded()
     rotting = {};
     what_probe.stop();
     what_state = { .gallery = what_state.gallery + 1 };
+    what_about.reset();
     what_in.clear();
     what_queued.clear();
     what_seen.clear();
@@ -2272,9 +2277,9 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
     bool ok = true, done = false;
     if (!cast_probe.looking())
     {
-        cast_sizes = SnesCoreAccess::sprite_sizes();
-        cast_ram.assign(ram.begin(), ram.end());
-        cast_scroll = SnesCoreAccess::scrolls();
+        cast_start.sizes = SnesCoreAccess::sprite_sizes();
+        cast_start.ram.assign(ram.begin(), ram.end());
+        cast_start.scroll = SnesCoreAccess::scrolls();
         hand.reset();
         if (selves_state.looking)
             selvesLooked("Stopped: the characters are looked for again.");
@@ -2317,6 +2322,9 @@ void CorruptionSession::castStep(std::chrono::milliseconds time)
     cast_asked = cast_state.looking = false;
     cast_state.looks++;
     cast = cast_probe.cast;
+    cast_sizes = cast_start.sizes, cast_scroll = cast_start.scroll;
+    cast_ram.swap(cast_start.ram);
+    hand.reset();
     cast_state.cast.clear();
     size_t yours = 0;
     for (auto &c : cast)
@@ -2398,6 +2406,14 @@ std::string CorruptionSession::castGrab(size_t who)
         return "Look again: they are gone from the list";
     if (player.playing())
         return "A kept moment is playing";
+    if (cast_state.looking)
+        return "They are being looked for";
+    if (hand && hand->who == who && !hand->written) // the arrow keys, faster than the frames or while it's paused
+    {
+        hand->ox = hand->dx, hand->oy = hand->dy;
+        hand->let_go = false;
+        return {};
+    }
     hand.emplace();
     hand->who = who;
     hand->from = take_hold(cast[who], { Memory.RAM, memory.size(Target::WRAM) });
@@ -2408,7 +2424,7 @@ void CorruptionSession::castDrag(double dx, double dy)
 {
     std::lock_guard lock(mutex);
     if (hand && !hand->let_go)
-        hand->dx = dx, hand->dy = dy;
+        hand->dx = hand->ox + dx, hand->dy = hand->oy + dy;
 }
 
 void CorruptionSession::castDrop(double vx, double vy)
@@ -2423,6 +2439,7 @@ void CorruptionSession::castDrop(double vx, double vy)
 
 void CorruptionSession::handStep()
 {
+    hand_before = hand;
     if (!hand)
         return;
     if (player.playing() || hand->who >= cast.size())
@@ -2435,6 +2452,7 @@ void CorruptionSession::handStep()
     }
     for (auto [at, value] : moved_bytes(hand->from, hand->dx, hand->dy))
         recorded.write(Target::WRAM, at, value);
+    hand->written = true;
     hand->flying |= hand->let_go;
     if (hand->flying && hand->flight.over())
         hand.reset();
@@ -2447,6 +2465,8 @@ std::string CorruptionSession::castSelves(size_t who, bool more)
         return "No game loaded";
     if (who >= cast.size())
         return "Look again: they are gone from the list";
+    if (cast_state.looking)
+        return "They are being looked for";
     if (more && selves_state.gallery && selves_cast != cast_state.looks)
         return "The characters were looked for again since: pick one there";
     selves_probe.stop();
@@ -2503,7 +2523,7 @@ void CorruptionSession::selvesStep(std::chrono::milliseconds time)
         if (!idea)
             return {};
         selves_tried.push_back(*idea);
-        return { { .entry = idea->offset, .bytes = { uint8_t(idea->was ^ idea->value) }, .ram = true } };
+        return { { .entry = idea->offset, .bytes = { idea->value }, .ram = true, .set = true } };
     };
     if (!selves_probe.looking())
     {
@@ -2534,7 +2554,7 @@ void CorruptionSession::selvesStep(std::chrono::milliseconds time)
         auto first = next();
         if (first.empty())
             return selvesLooked("The game reads nothing near where this one is kept. Try another one.");
-        if (!selves_probe.start(access, std::move(first), bytes))
+        if (!selves_probe.start(access, std::move(first), romBeneath()))
             selvesLooked("The game's state couldn't be saved just now. Try again.");
         return;
     }
@@ -2569,16 +2589,18 @@ std::string CorruptionSession::castBecome(size_t i, bool keep)
         r.op = { .type = OpType::Freeze, .value = idea.value };
         if (auto err = validate_rule(r, memory))
             return *err;
+        if (!engine.active())
+            dressBefore();
         if (!has_recipe)
             newRecipeLocked({});
-        engine.add_rule(r);
+        b.rule = engine.rule_id(engine.add_rule(r));
+        b.recipe = recipe_generation;
         rules_generation++;
         if (!engine.active())
         {
             engine.set_active(true, random_seed());
             play_pending.reset();
         }
-        b.rule = r.name;
         note("Added the rule " + r.name);
     }
     recorded.write(Target::WRAM, idea.offset, idea.value);
@@ -2592,21 +2614,27 @@ std::string CorruptionSession::castWasBefore()
     std::lock_guard lock(mutex);
     if (!game_loaded || became.empty())
         return "there's nothing to take back";
+    if (player.playing())
+        return "a kept moment is playing";
     auto b = became.back();
     became.pop_back();
-    if (!b.rule.empty())
+    if (b.rule)
     {
-        auto &rules = engine.recipe().rules;
-        for (size_t i = rules.size(); i-- > 0;)
-            if (rules[i].name == b.rule)
-            {
-                engine.remove_rule(i);
-                rules_generation++;
-                break;
-            }
+        auto i = b.recipe == recipe_generation ? engine.rule_index(b.rule) : std::nullopt;
+        if (!i)
+            return "you changed its rule, took it out or opened another recipe since";
+        engine.remove_rule(*i);
+        rules_generation++;
     }
-    recorded.write(Target::WRAM, b.idea.offset, b.idea.was);
+    if (b.here)
+        recorded.write(Target::WRAM, b.idea.offset, b.idea.was);
     return {};
+}
+
+void CorruptionSession::castJumped()
+{
+    hand.reset();
+    std::erase_if(became, [](Became &b) { return b.here = false, !b.rule; }); // whoever is kept there now isn't who it was
 }
 
 bool CorruptionSession::findUndo()
@@ -4053,6 +4081,8 @@ void CorruptionSession::surpriseStep(std::chrono::milliseconds time)
     }
     if (line_mix.chosen.empty())
         return nothing("None of the lines tried did something and let the game go on. Try again, or play on first.");
+    if (!engine.active())
+        dressBefore(); // what's kept of before is of the recipe of then
     if (!has_recipe)
         newRecipeLocked({});
     if (!engine.active())
@@ -4096,6 +4126,25 @@ std::string CorruptionSession::whatIf(bool more)
     return {};
 }
 
+std::string CorruptionSession::whatIfAbout(std::optional<size_t> who)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "no game loaded";
+    if (who && (*who >= cast.size() || cast_state.looking))
+        return "they are gone from the list: look again";
+    what_probe.stop();
+    what_about.reset();
+    what_state = { .gallery = what_state.gallery + 1 };
+    what_seen.clear();
+    if (who)
+    {
+        what_about = { cast, *who, cast_ram, cast_scroll, cast_sizes, {} };
+        what_state.about = *who < cast_state.cast.size() && cast_state.cast[*who].you ? "you" : "character " + std::to_string(*who + 1);
+    }
+    return {};
+}
+
 void CorruptionSession::lookWhatIf(bool more)
 {
     what_probe.stop();
@@ -4109,6 +4158,7 @@ void CorruptionSession::lookWhatIf(bool more)
     if (what_recipe != recipe_generation)
         what_in.clear(); // another recipe's
     what_recipe = recipe_generation;
+    what_seen.spots = !what_about;
     what_state.looking = true;
     what_state.tried = 0;
     what_state.news.clear();
@@ -4169,6 +4219,8 @@ std::string CorruptionSession::pickWhatIf(size_t i)
         return "another recipe is open now: look again";
     if (!lineIsFree(c, romBeneath()))
         return "something else changes that code now";
+    if (!engine.active())
+        dressBefore(); // what's kept of before is of the recipe of then
     if (!has_recipe)
         newRecipeLocked({});
     if (!engine.active())
@@ -4228,6 +4280,8 @@ std::string CorruptionSession::turnTo(const std::vector<Change> &changes)
                 return "another change there is in the way: put that back first";
     }
     bool any = std::any_of(changes.begin(), changes.end(), [](const Change &c) { return c.value != c.was; });
+    if (any && !engine.active())
+        dressBefore(); // what's kept of before is of the recipe of then
     if (any && !has_recipe)
         newRecipeLocked({});
     if (any && !engine.active())
@@ -4293,6 +4347,15 @@ std::string CorruptionSession::undoWhatIf()
     return {};
 }
 
+// Mostly where that one is, or a body's width around: not the whole scene.
+bool CorruptionSession::happensToIt(const FunctionEffect &e) const
+{
+    if (!what_about)
+        return true;
+    auto &s = what_about->spot;
+    return happens_at(e, s.left, s.top, s.right + what_about->sizes[2], s.bottom + what_about->sizes[3]);
+}
+
 void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
 {
     if (!game_loaded || checking || running_ahead)
@@ -4331,6 +4394,15 @@ void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
         what_tried.clear();
         WhatIfPicker::Game game{ what_functions, bodies, rom.clean(), what_flags, rom_where, rom.locked_mask(), {} };
         what_picker.start(game);
+        if (what_about)
+        {
+            auto &a = *what_about;
+            std::span<const uint8_t> ram{ Memory.RAM, memory.size(Target::WRAM) };
+            auto &one = a.cast[a.who];
+            a.spot = spot_of(one, position_of(one, a.ram), position_of(one, ram), a.scroll, SnesCoreAccess::scrolls(), read_sprites(SnesCoreAccess::sprite_table()));
+            if (!a.spot.shown)
+                return whatIfLooked("It isn't on the screen now. Go where it is, or look for the characters again.");
+        }
         what_probe.take_derail = instant.is_enabled() ? takeLandings() : nullptr; // it would take back what lands where no code is
         what_probe.on_base = [this] {
             what_picker.read(data_bytes(what_flags, [this](uint32_t at) { return what_probe.rom_used(at); }));
@@ -4338,7 +4410,7 @@ void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
         what_probe.on_effect = [this, next](FunctionEffect &e) {
             auto &idea = what_tried[what_probe.effects.size() - 1];
             what_state.tried++;
-            if (what_seen.take(e))
+            if (happensToIt(e) && what_seen.take(e))
             {
                 what_picker.was_new(idea);
                 what_state.found.push_back(std::make_shared<const WhatIfPicture>(WhatIfPicture{ idea, std::make_shared<const FunctionEffect>(e), whatIfWords(idea.change) }));
@@ -4356,6 +4428,7 @@ void CorruptionSession::whatIfStep(std::chrono::milliseconds time)
     if (!timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return what_probe.step(access, bytes, flags, frames); }, true))
         return;
     whatIfLooked(!what_state.tried ? "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place."
+                 : what_state.found.empty() && what_about ? "Nothing tried changes it. Show More goes on, or pick another one."
                  : what_state.found.empty() ? "Nothing tried here changes what you see. Play on to where more is going on, and look again."
                                             : "");
 }
@@ -4666,6 +4739,7 @@ void CorruptionSession::timeJumped(const std::string &why, bool reset)
     player.stop();
     ahead->cancel(rom); // a test of the moment before; what it held is tested from here
     instant.drop();     // the frame start it kept is from before, too
+    castJumped();
     RomTracer::forget_state_reads();
     ram_watch.skip();
     if (reset)

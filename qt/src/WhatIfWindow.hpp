@@ -3,6 +3,8 @@
 
 #include <QDialog>
 
+#include <optional>
+
 class EffectView;
 class QLabel;
 class QListWidget;
@@ -19,6 +21,7 @@ class WhatIfWindow : public QDialog
 {
   public:
     explicit WhatIfWindow(FunctionSource &source, QWidget *parent = nullptr);
+    void open(std::optional<size_t> who); // whatever can happen, or to that one of the characters (#131)
     void refresh();
 
   protected:
@@ -38,6 +41,7 @@ class WhatIfWindow : public QDialog
     int gallery = -1; // the one shown
     QTimer *timer;
     ui::StatusLine *news, *message;
+    QLabel *heading, *intro;
     QLabel *in;
     QListWidget *pictures;
     EffectView *view;

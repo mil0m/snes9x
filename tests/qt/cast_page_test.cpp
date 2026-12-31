@@ -199,6 +199,9 @@ TEST_SUITE("cast page (#104)")
         QApplication::sendEvent(stage, &left);
         CHECK(control.dx == -8);
         CHECK(control.calls.size() == calls + 2);
+        CHECK(plays); // for a moment, though the mouse isn't here
+        wait(600);
+        CHECK_FALSE(plays);
         mouse(stage, QEvent::MouseButtonPress, stage->boxOf(0).topLeft().toPoint() - QPoint(12, 12));
         CHECK(stage->held() == -1);
         control.grab_error = "A kept moment is playing";
