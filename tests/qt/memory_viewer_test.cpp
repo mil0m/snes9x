@@ -2454,6 +2454,14 @@ TEST_SUITE("typing an area's size (UX-37)")
         CHECK(t.v->selectedPlace()->first == 0x5000u);
         CHECK(t.v->selectedPlace()->last == 0x500Fu);
         CHECK(t.size("Area 1") == "16 bytes");
+        CHECK(t.status().contains("$7E5000-$7E500F"));
+        // The column grows with what it says: nothing is cut off.
+        child<PixelView>(*t.v, "pixels")->select(0x5000, 0x5000);
+        int narrow = t.tree->columnWidth(1);
+        t.type("Area 1", "4096");
+        CHECK(t.size("Area 1").contains("096 bytes"));
+        CHECK(t.tree->columnWidth(1) > narrow);
+        CHECK(t.tree->columnWidth(1) >= t.tree->fontMetrics().horizontalAdvance(t.size("Area 1")));
         CHECK(t.src.recipe().areas.empty()); // still only the selection
 
         child<QSpinBox>(*t.v, "row_width")->setValue(64);

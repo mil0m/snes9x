@@ -98,6 +98,7 @@ class Tree : public QTreeWidget
     }
 
   public:
+    int columnWish(int column) const { return sizeHintForColumn(column); }
     bool typing() const { return state() == QAbstractItemView::EditingState; }
     // Closes the name or size being typed and returns what was typed so far.
     QString stopTyping()
@@ -755,6 +756,9 @@ void AreasList::updateTexts()
             }
         }
     }
+    // A longer size than the column was made for ("64 bytes" where "1 byte" was) isn't cut off.
+    if (static_cast<Tree *>(tree)->columnWish(1) > tree->columnWidth(1))
+        tree->resizeColumnToContents(1);
     filling = false;
 }
 
@@ -990,7 +994,8 @@ QString AreasList::resizePick(const Pick &p, const QString &size)
             onShow(where); // the view selects it, and the list hears of it as of any selection
         else
             setSelection(where);
-        say(tr("The selection is %1 now").arg(now));
+        if (made.cut) // else the page's own line says it, addresses and all
+            say(tr("The selection is %1").arg(now));
         return {};
     }
     std::string name = p.name.toStdString(), error;
@@ -1038,7 +1043,8 @@ QString AreasList::resizePick(const Pick &p, const QString &size)
     }
     settling--;
     pickChanged();
-    say(tr("\"%1\" is %2 now").arg(qs(name), now));
+    if (made.cut || !still || !onShow) // else the page's own line says it, addresses and all
+        say(tr("\"%1\" is %2 now").arg(qs(name), now));
     return {};
 }
 
