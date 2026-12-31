@@ -97,6 +97,8 @@ class FunctionEditor : public QDialog
     std::optional<corrupt::Change> try_shown; // the change try_line answers for
     QPushButton *try_button;
     QLabel *math_label;
+    QWidget *write_row;
+    QComboBox *write; // a write to memory (#111): the sum the other way, not done, zero, another register; its data is the opcode
     QComboBox *repeat; // how many times the whole function runs
     QComboBox *call;
     std::vector<uint8_t> kept_call; // a kept redirect to a function that isn't in the list: its bytes

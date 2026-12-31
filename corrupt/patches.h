@@ -79,6 +79,7 @@ enum class ChangeKind : uint8_t
     Skip,     // a call becomes NOPs
     Redirect, // a call goes to another function (#35)
     Repeat,   // the whole function runs again at each call (#97), through a stub
+    Store,    // a write to memory: not done, a zero instead, or another register (#111)
 };
 struct Change
 {

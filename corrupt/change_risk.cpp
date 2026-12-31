@@ -16,6 +16,7 @@ const char *feed_name(Feed f)
     {
     case Feed::Variable: return "variable";
     case Feed::WholeFunction: return "whole-function";
+    case Feed::Write: return "write";
     case Feed::Scratch: return "scratch";
     case Feed::Hardware: return "hardware";
     case Feed::Index: return "index";
@@ -244,6 +245,15 @@ FeedReading feed_of(const ChangeOption &option, const FunctionBody &body, std::s
 
     switch (option.kind)
     {
+    case ChangeKind::Store: // what it feeds is the place it writes
+        if (auto s = step_at(option.at))
+        {
+            auto to = stored(*s);
+            if (to.feed != Feed::Scratch) // where it goes made no difference otherwise
+                to.feed = Feed::Write;
+            return to;
+        }
+        return { Feed::Unknown, "its bytes don't read as code" };
     case ChangeKind::Branch:
         return branch_reading(option, rom, flags, step_at);
     case ChangeKind::Skip:
@@ -454,6 +464,7 @@ int measured_failures(Feed f)
     case Feed::LoopBranch: return 10;    // 52
     case Feed::WaitLoop: return 10;      // 74
     case Feed::WidthPath: return 0;      // 12
+    case Feed::Write: return 5;          // 591, on the same three games
     case Feed::WholeFunction: return 6;  // 77, on four games, 20 s each (corrupt-smoke --repeat)
     case Feed::Unknown: return 10;       // 120
     case Feed::Scratch: return 16;       // 45
@@ -508,6 +519,8 @@ HotMask low_risk_mask(const FunctionBodies &bodies, std::span<const uint8_t> rom
     for (auto &[entry, body] : bodies)
         for (auto &o : change_options(body, rom, flags, where))
         {
+            if (o.kind == ChangeKind::Store) // no rule changes a store in place of a number or a decision
+                continue;
             if (risk_of(feed_of(o, body, rom, flags, where).feed) != Risk::Low)
                 continue;
             if (o.kind == ChangeKind::Number)

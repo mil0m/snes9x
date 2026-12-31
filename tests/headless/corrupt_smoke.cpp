@@ -1558,7 +1558,7 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
         FeedReading feed;
         Function in; // the function whose body it's in
     };
-    std::vector<Pick> by_kind[4]; // number, branch, math, skip
+    std::vector<Pick> by_kind[5]; // number, branch, math, skip, store
     std::set<std::pair<uint32_t, int>> seen_options;
     for (auto &f : busiest(calls.functions(), 64))
     {
@@ -1567,6 +1567,7 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
         {
             int k = o.kind == ChangeKind::Number ? 0 : o.kind == ChangeKind::Branch ? 1 : o.kind == ChangeKind::Math ? 2
                     : o.kind == ChangeKind::Skip                                     ? 3
+                    : o.kind == ChangeKind::Store                                    ? 4
                                                                                      : -1;
             if (k < 0 || !seen_options.insert({ o.at, k }).second)
                 continue;
@@ -1577,9 +1578,9 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
                 by_kind[k].push_back({ o, feed_of(o, body, clean, map.flags(), where), f });
         }
     }
-    printf("learned  %zu functions; options in the 64 busiest: %zu numbers, %zu branches, %zu math, %zu calls; "
+    printf("learned  %zu functions; options in the 64 busiest: %zu numbers, %zu branches, %zu math, %zu calls, %zu stores; "
            "%d changes, %d frames each\n",
-           calls.functions().size(), by_kind[0].size(), by_kind[1].size(), by_kind[2].size(), by_kind[3].size(), count,
+           calls.functions().size(), by_kind[0].size(), by_kind[1].size(), by_kind[2].size(), by_kind[3].size(), by_kind[4].size(), count,
            trial);
 
     // One run from the moment: the end picture, and whether the game is alive, frozen or dead.
@@ -1674,8 +1675,8 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
     };
     std::map<std::string, Tally> by_feed, by_kind_feed;
     Rng rng{ 0x5EED };
-    const char *kind_names[4] = { "number", "branch", "math", "skip" };
-    for (int k = 0; k < 4; k++)
+    const char *kind_names[5] = { "number", "branch", "math", "skip", "store" };
+    for (int k = 0; k < 5; k++)
     {
         auto &list = by_kind[k];
         std::vector<size_t> order(list.size());
@@ -1707,8 +1708,14 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
                 arms.push_back({ "opposite", branch_bytes(o, BranchTo::Opposite) });
             else if (k == 2)
                 arms.push_back({ "swap", math_bytes(o) });
-            else
+            else if (k == 3)
                 arms.push_back({ "skip", skip_bytes(o) });
+            else
+            {
+                arms.push_back({ "not written", no_write_bytes(o) });
+                for (auto op : store_partners(o.opcode))
+                    arms.push_back({ op_info(op).mnemonic == std::string_view("STZ") ? "zero" : "register", store_bytes(o, op) });
+            }
             for (auto &[arm, bytes] : arms)
             {
                 std::vector<std::pair<uint32_t, uint8_t>> writes;
@@ -1751,7 +1758,7 @@ int run_risk(int frames, int count, int trial, int only = -1, int mode = 0)
                             arm.c_str(), o.text.c_str(), feed_name(p.feed.feed), p.feed.why.c_str(), ran, out_name, differs,
                             p.in.entry, p.in.calls, p.in.callers, (unsigned long long)p.in.frames);
                 std::string feed = feed_name(p.feed.feed);
-                for (auto *t : { &by_feed[feed + (k == 0 ? " (" + arm + ")" : "")],
+                for (auto *t : { &by_feed[feed + (k == 0 || k == 4 ? " (" + arm + ")" : "")],
                                  &by_kind_feed[std::string(kind_names[k]) + " / " + arm] })
                 {
                     if (!ran)
@@ -4982,6 +4989,8 @@ int run_lines(int most)
         {
             auto &o = options[t.option];
             std::string what = change_kind_name(t.kind);
+            if (t.kind == ChangeKind::Store)
+                what = t.bytes[0] == 0xEA ? "no write" : op_info(t.bytes[0]).mnemonic == std::string_view("STZ") ? "zero" : "register";
             if (t.kind == ChangeKind::Number)
                 what = uint32_t(t.bytes[1] | (o.width == 2 ? t.bytes[2] << 8 : 0)) < o.value ? "less" : "more";
             tries.push_back({ entry, o, what, t.bytes });
@@ -6973,8 +6982,8 @@ int main(int argc, char **argv)
     if (argc > 5 && (std::string(argv[5]) == "--risk" || std::string(argv[5]) == "--foresee" || std::string(argv[5]) == "--try"))
     {
         int only = -1;
-        const char *kinds[4] = { "number", "branch", "math", "skip" };
-        for (int k = 0; argc > 8 && k < 4; k++)
+        const char *kinds[5] = { "number", "branch", "math", "skip", "store" };
+        for (int k = 0; argc > 8 && k < 5; k++)
             if (std::string(argv[8]) == kinds[k])
                 only = k;
         return run_risk(frames, argc > 6 ? atoi(argv[6]) : 200, argc > 7 ? atoi(argv[7]) : 1800, only,

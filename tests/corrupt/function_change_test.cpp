@@ -1,6 +1,7 @@
 #include "doctest/doctest.h"
 
 #include "corrupt/engine.h"
+#include "corrupt/change_risk.h"
 #include "corrupt/function_change.h"
 #include "corrupt/function_guard.h"
 #include "corrupt/recipe_json.h"
@@ -69,6 +70,52 @@ std::vector<ChangeOption> options_of(const Game &g, uint32_t entry)
 
 TEST_SUITE("function changes")
 {
+    TEST_CASE("a write to memory can be left out, or done with zero or another register (#111)")
+    {
+        Game g;
+        uint32_t o = g.put(0x200, { 0x85, 0x12 });  // STA $12: zero, X or Y
+        o = g.put(o, { 0x9D, 0x00, 0x0D });         // STA $0D00,X: zero
+        o = g.put(o, { 0x8F, 0x34, 0x12, 0x7E });   // STA $7E1234: nothing else has that form
+        o = g.put(o, { 0x9C, 0x00, 0x21 });         // STZ $2100: A, X or Y
+        o = g.put(o, { 0xE6, 0x20 });               // INC $20: DEC, or not at all
+        o = g.put(o, { 0xE8 });                     // INX: a register, nothing to leave out
+        o = g.put(o, { 0x65, 0x06 });               // ADC $06: only reads it
+        g.put(o, { 0x60 });
+        auto os = options_of(g, 0x200);
+        REQUIRE(os.size() == 7);
+        for (size_t i : { 0u, 1u, 2u, 3u })
+            CHECK(os[i].kind == ChangeKind::Store);
+        using Bytes = std::vector<uint8_t>;
+        CHECK(store_partners(0x85) == Bytes{ 0x64, 0x86, 0x84 });
+        CHECK(store_partners(0x9D) == Bytes{ 0x9E });
+        CHECK(store_partners(0x8F).empty());
+        CHECK(store_partners(0x9C) == Bytes{ 0x8D, 0x8E, 0x8C });
+        CHECK(store_partners(0xE6).empty());
+        CHECK(store_bytes(os[1], 0x9E) == Bytes{ 0x9E, 0x00, 0x0D });
+        CHECK(no_write_bytes(os[2]) == Bytes(4, 0xEA));
+        CHECK(writes_memory(os[3]));
+        CHECK(writes_memory(os[4]));
+        CHECK_FALSE(writes_memory(os[5]));
+        CHECK_FALSE(writes_memory(os[6]));
+        auto c = make_change(0x200, os[1], ChangeKind::Store, store_bytes(os[1], 0x9E), g.rom);
+        CHECK(change_words(c, g.rom, os[1].address) == "STA $0D00,X became STZ $0D00,X");
+        // It keeps its kind in a recipe.
+        Recipe r;
+        r.name = "stores";
+        r.changes.push_back(c);
+        auto back = parse_recipe(write_recipe(r), {});
+        REQUIRE(back.recipe);
+        CHECK(back.recipe->changes == r.changes);
+        // Where it writes says what it risks; no rule picks it as a low-risk place.
+        auto body = function_body(g.rom, g.flags, 0x200, g.where);
+        CHECK(feed_of(os[1], body, g.rom, g.flags, g.where).feed == Feed::Write);
+        CHECK(feed_of(os[3], body, g.rom, g.flags, g.where).feed == Feed::Write);
+        CHECK(feed_of(os[3], body, g.rom, g.flags, g.where).why.find("$2100") != std::string::npos);
+        CHECK(risk_of(Feed::Write) == Risk::Low);
+        CHECK(feed_of(os[0], body, g.rom, g.flags, g.where).feed == Feed::Scratch);
+        CHECK_FALSE(low_risk_mask({ { 0x200u, body } }, g.rom, g.flags, g.where).is_hot(Target::ROM, 0x202));
+    }
+
     TEST_CASE("the options: numbers as they ran, branches, math pairs, calls with their targets")
     {
         auto g = everything();

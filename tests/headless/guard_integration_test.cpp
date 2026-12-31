@@ -2277,10 +2277,10 @@ TEST_SUITE("function changes")
         uint8_t ram(uint32_t a) { return h.wram(a); }
     };
 
-    TEST_CASE("the step function's options: two numbers, CLC and INC to swap, its branch and its call")
+    TEST_CASE("the step function's options: two numbers, CLC and INC to swap, its write, its branch and its call")
     {
         Changing c;
-        REQUIRE(c.options.size() == 6);
+        REQUIRE(c.options.size() == 7);
         CHECK(c.at(0x62).kind == ChangeKind::Math); // CLC -> SEC
         CHECK(c.at(0x67).kind == ChangeKind::Number); // AND #$01
         CHECK(c.at(0x6B).kind == ChangeKind::Math); // INC $22 -> DEC
@@ -2290,6 +2290,26 @@ TEST_SUITE("function changes")
         CHECK(c.at(bd::kBeq).kind == ChangeKind::Branch);
         CHECK(c.at(bd::kCall).kind == ChangeKind::Skip);
         CHECK(c.at(bd::kCall).target == bd::kHelper);
+    }
+
+    TEST_CASE("its write left out, the counter stands still; put back, it counts on from there (#111)")
+    {
+        Changing c;
+        auto store = std::find_if(c.options.begin(), c.options.end(), [](auto &o) { return o.kind == ChangeKind::Store; });
+        REQUIRE(store != c.options.end());
+        CHECK(store->operand[0] == uint8_t(bd::kCounter));
+        c.h.run(5);
+        c.apply(*store, ChangeKind::Store, no_write_bytes(*store));
+        uint8_t before = c.ram(bd::kCounter);
+        c.h.run(10);
+        CHECK(c.ram(bd::kCounter) == before);
+        auto back = make_change(bd::kStep, *store, ChangeKind::Store, no_write_bytes(*store), c.h.rom.clean());
+        c.h.engine.flip_bytes({ back.at, back.value, back.was, Engine::Flip::How::Off });
+        c.h.run(5);
+        CHECK(c.ram(bd::kCounter) != before);
+        c.apply(*store, ChangeKind::Store, store_bytes(*store, store_partners(store->opcode).front())); // a zero
+        c.h.run(2);
+        CHECK(c.ram(bd::kCounter) == 0);
     }
 
     TEST_CASE("its number changed, the counter goes up by 3 a frame; as SBC it goes down")

@@ -34,10 +34,16 @@ std::vector<LineTry> line_tries(std::span<const ChangeOption> options)
         }
         case ChangeKind::Branch: add(o.kind, branch_bytes(o, BranchTo::Opposite)); break;
         case ChangeKind::Math: add(o.kind, math_bytes(o)); break;
+        case ChangeKind::Store:
+            for (auto op : store_partners(o.opcode))
+                add(o.kind, store_bytes(o, op));
+            break;
         case ChangeKind::Skip:
         case ChangeKind::Redirect: add(ChangeKind::Skip, skip_bytes(o)); break;
         case ChangeKind::Repeat: break; // all of it, not a line
         }
+        if (writes_memory(o))
+            add(ChangeKind::Store, no_write_bytes(o));
     }
     return out;
 }

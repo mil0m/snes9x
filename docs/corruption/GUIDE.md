@@ -1119,6 +1119,8 @@ that kind of change does to the game:
 - **a decision**: a branch becomes its opposite (*if on the ground* becomes *if in the air*),
   or *always*, or *never*;
 - **a sum**: `ADC` ⇄ `SBC`, `INC` ⇄ `DEC`, `ASL` ⇄ `LSR`…: the speed goes the other way;
+- **a write to memory**: left out, so what it moves, counts or remembers stands still; or a zero, or whatever
+  another register holds, written instead. In Pocky & Rocky one of them sends the camera up the road without you;
 - **a call**: skipped, or sent to another function of the game: the enemy runs the player's
   movement;
 - **the whole function** (the first line): it runs 2, 3 or 4 times each time the game calls it.
@@ -1155,7 +1157,7 @@ else in the game. It needs corruption on, like Apply, and runs while the game ru
 **What Does Each Line Do?** Trying lines one by one takes an evening. Go somewhere with something
 going on and press the button above the lines: the app plays the next 2.5 seconds unseen, once for
 each line with that line changed (a number at a quarter and at three times its size, a decision or a
-sum the other way, a call skipped), and presses some buttons for you. **Tried** then says how much of the picture
+sum the other way, a call skipped, a write left out or done with something else), and presses some buttons for you. **Tried** then says how much of the picture
 differed, *sounds different*, *stands still*, *crashes* or *the same*. Click its header to put the
 lines that do the most first. Select one to see both pictures side by side, with the value that did it already
 filled in: **Apply** and see for yourself. Hover a line for everything that was tried there. In tests about half

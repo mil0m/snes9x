@@ -35,6 +35,7 @@ enum class Feed : uint8_t
     ResultUsed,   // a skipped call whose result (A, X, Y, flags) the caller reads straight after
     ResultUnused, // a skipped call whose caller sets what it needs again
     WholeFunction,// the function runs again at each call (#97)
+    Write,        // a write to memory left out or done with something else (#111)
     Unknown,      // the trail goes cold (a branch, a jump, or too far)
 };
 

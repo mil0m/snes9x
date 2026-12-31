@@ -1779,3 +1779,12 @@ A game with a memory trigger (or make one: **Find**, *A flag*, search for someth
    - [ ] Full speed, not slow motion.
 2. Lid open: **Surprise Me** in a place you've been.
    - [ ] A few seconds.
+
+## 118. A write to memory (#111)
+**Functions**, **What Do They Do?**, pick one that does something, **Change It**.
+1. Pick a line that starts with STA, **Instead**: *Not at all*, Corrupt, **Apply**.
+   - [ ] What it wrote stands still, or nothing shows. **Put Back** ends it.
+2. The same line, *Write zero*, **Keep in Recipe**; close the window and open it again.
+   - [ ] The line says it's kept, and *Write zero* is chosen.
+3. A line with INC or DEC and a place in memory.
+   - [ ] It offers the other way and *Not at all*. INX and INY only the other way.

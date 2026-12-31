@@ -6,7 +6,8 @@
 #include <vector>
 
 // What does each line of a function do (#108)? What is tried for each: a number at a quarter and at three
-// times its size, a decision the other way, the other half of a pair, a call skipped.
+// times its size, a decision the other way, the other half of a pair, a call skipped, a write to memory left
+// out or done with something else.
 namespace corrupt
 {
 

@@ -70,3 +70,35 @@ through the remote page with the lid down.
 - *Surprise Me* in the app, Goof Troop, lid closed: 2.5 to 3.5 s.
 - The UI tour, which waits for the app all the way, now runs as three independent parts side by side
   (`TOUR_PARTS`): 5 minutes became 45 seconds, 78 pictures either way.
+
+## #111 A write to memory, changed
+
+*Change It* could change a number, a decision, a sum or a call. A quarter of a function's lines are
+none of those: they write to memory (`STA`, `STX`, `STY`, `STZ`). They say what moves, counts and
+is remembered, and what goes to the picture chip.
+
+- **Not at all**: NOPs over it, so the memory keeps what it held. Also for `INC`, `DEC` and the shifts
+  on memory, beside *the other way*.
+- **Zero**, or **another register**: the same place, the same length, another opcode. Only the forms the
+  65816 has (`STA $12,X` can be a zero or Y, `STA $7E1234` neither).
+- A kind of its own, `store`, in the recipe. An app from before it refuses such a recipe, as with `repeat`.
+- *What Does Each Line Do?* and *Surprise Me* try them too. Rules don't: they change bytes, not lines.
+
+### How it went
+
+- `corrupt-smoke --lines`, six games, at most 400 tries each. The list of things to try went from 1571 to 3284.
+
+  | Change | Tries | Shows or sounds, goes on | Picture stops | Crashes |
+  |---|---|---|---|---|
+  | not written | 303 | 38% | 3% | 1.0% |
+  | zero | 236 | 48% | 4% | 1.3% |
+  | another register | 542 | 45% | 4% | 1.8% |
+  | a number, less or more | 379 | 38% | 6% | 0.5% |
+  | a decision | 155 | 51% | 11% | 0.6% |
+  | a sum | 312 | 60% | 6% | 0.6% |
+
+- `--risk`, 30 seconds each, Goof Troop, Pocky & Rocky and FE4: 44 of 703 stopped the game (6%). Into a temporary
+  byte 12 of 112, anywhere else 32 of 591; where else made no difference. So the Risk column says Low, and
+  Medium for a temporary byte.
+- *Surprise Me* with them (`--mix`): 95 of 96 kept moving (93 before) and 66 were clearly different (66 before). More
+  kinds of surprise, not more visible ones.

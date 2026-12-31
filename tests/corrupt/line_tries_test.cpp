@@ -55,6 +55,22 @@ TEST_SUITE("line tries")
         CHECK(t[2].bytes == Bytes{ 0xEA, 0xEA, 0xEA });
         CHECK(t[2].kind == ChangeKind::Skip);
     }
+    TEST_CASE("a write to memory: left out, and each other thing it could write (#111)")
+    {
+        ChangeOption store, count;
+        store.kind = ChangeKind::Store, store.opcode = 0x8D, store.length = 3, store.operand = { 0x00, 0x21 };
+        count.kind = ChangeKind::Math, count.opcode = 0xE6, count.other = 0xC6, count.length = 2, count.operand = { 0x20 };
+        auto t = line_tries(std::vector{ store, count });
+        REQUIRE(t.size() == 6);
+        CHECK(t[0].bytes == Bytes{ 0x9C, 0x00, 0x21 });
+        CHECK(t[1].bytes == Bytes{ 0x8E, 0x00, 0x21 });
+        CHECK(t[2].bytes == Bytes{ 0x8C, 0x00, 0x21 });
+        CHECK(t[3].bytes == Bytes{ 0xEA, 0xEA, 0xEA });
+        CHECK(t[4].bytes == Bytes{ 0xC6 });
+        CHECK(t[4].kind == ChangeKind::Math);
+        CHECK(t[5].bytes == Bytes{ 0xEA, 0xEA });
+        CHECK(t[5].kind == ChangeKind::Store);
+    }
     TEST_CASE("the one that shows and goes on tells the most")
     {
         FunctionEffect little{ .kind = FunctionEffect::Shows, .apart = 0.01 }, much{ .kind = FunctionEffect::Shows, .apart = 0.3 };

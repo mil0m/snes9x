@@ -114,7 +114,7 @@ TEST_CASE("Change It lists the lines that can change and what each can become")
     CHECK(t->item(0, 2)->text() == "another number");
     CHECK(t->item(1, 2)->text() == "another number, or SBC");
     CHECK(t->item(2, 2)->text().contains("BNE"));
-    CHECK(t->item(3, 2)->text() == "DEC");
+    CHECK(t->item(3, 2)->text() == "DEC, or not done");
     CHECK(t->item(4, 2)->text().contains("another function"));
     CHECK(t->item(0, 5)->text().isEmpty()); // as the game has it
     // Hovering says what it means (#71): the instruction, its operand, and the change.
@@ -196,6 +196,38 @@ TEST_CASE("ADC # can swap to SBC with its number; a branch becomes its opposite,
     child<QPushButton>(*e.editor, "apply")->click();
     CHECK(e.src.applied.back().first.kind == ChangeKind::Math);
     CHECK(e.src.applied.back().first.value == std::vector<uint8_t>{ 0xC6 });
+}
+
+TEST_CASE("a write to memory: the other way, left out, or something else written (#111)")
+{
+    Editing e;
+    e.lines()->selectRow(3); // INC $20
+    auto write = child<QComboBox>(*e.editor, "write");
+    CHECK(write->isVisible());
+    REQUIRE(write->count() == 2);
+    write->setCurrentIndex(1);
+    child<QPushButton>(*e.editor, "apply")->click();
+    CHECK(e.src.applied.back().first.kind == ChangeKind::Store);
+    CHECK(e.src.applied.back().first.value == std::vector<uint8_t>{ 0xEA, 0xEA });
+    child<QPushButton>(*e.editor, "keep")->click();
+    e.lines()->selectRow(0);
+    e.lines()->selectRow(3);
+    CHECK(write->currentIndex() == 1); // as the recipe has it
+
+    Editing s;
+    s.src.stores = true;
+    s.editor = std::make_unique<FunctionEditor>(s.src, s.src.rows[0]);
+    s.editor->show();
+    s.lines()->selectRow(s.lines()->rowCount() - 1); // STA $0D00,X
+    write = child<QComboBox>(*s.editor, "write");
+    REQUIRE(write->count() == 2);
+    CHECK(write->itemText(0) == "Not at all");
+    CHECK(write->itemText(1).contains("zero"));
+    write->setCurrentIndex(1);
+    child<QPushButton>(*s.editor, "apply")->click();
+    CHECK(s.src.applied.back().first.kind == ChangeKind::Store);
+    CHECK(s.src.applied.back().first.value == std::vector<uint8_t>{ 0x9E, 0x00, 0x0D });
+    CHECK(ui::audit(s.editor.get()).join("\n") == "");
 }
 
 TEST_CASE("a call: skipped, or sent to a near function in its bank (#35)")

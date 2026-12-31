@@ -106,6 +106,7 @@ const char *change_words(ChangeKind k)
     case ChangeKind::Skip: return "a skipped call";
     case ChangeKind::Redirect: return "a call sent elsewhere";
     case ChangeKind::Repeat: return "runs again at each call";
+    case ChangeKind::Store: return "a write to memory";
     }
     return "a change";
 }

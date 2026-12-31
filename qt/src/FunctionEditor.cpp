@@ -55,6 +55,8 @@ QString cpu(std::optional<uint32_t> address, uint32_t offset)
     return QString("$%1:%2").arg(*address >> 16, 2, 16, QChar('0')).arg(*address & 0xFFFF, 4, 16, QChar('0')).toUpper();
 }
 
+constexpr int kNoWrite = 0xEA; // the NOP it becomes, as the choice's data
+
 QString mnemonic(uint8_t op)
 {
     return QString::fromLatin1(op_info(op).mnemonic);
@@ -69,12 +71,14 @@ QString becomes(const ChangeOption &o)
     case ChangeKind::Branch:
         return QObject::tr("the opposite (%1), always or never").arg(mnemonic(flipped_branch(o.opcode)));
     case ChangeKind::Math:
-        return mnemonic(o.other);
+        return writes_memory(o) ? QObject::tr("%1, or not done").arg(mnemonic(o.other)) : mnemonic(o.other);
     case ChangeKind::Skip:
     case ChangeKind::Redirect:
         return QObject::tr("skipped, or a call to another function");
     case ChangeKind::Repeat:
         return QObject::tr("run 2, 3 or 4 times");
+    case ChangeKind::Store:
+        return store_partners(o.opcode).empty() ? QObject::tr("not written") : QObject::tr("not written, or something else written");
     }
     return {};
 }
@@ -145,6 +149,7 @@ QString feed_words(Feed f)
     case Feed::WidthPath: return QObject::tr("the register width");
     case Feed::StackPath: return QObject::tr("the stack");
     case Feed::WholeFunction: return QObject::tr("it all runs again");
+    case Feed::Write: return QObject::tr("a write to memory");
     case Feed::Unknown: return QObject::tr("can't tell");
     }
     return {};
@@ -190,8 +195,8 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     auto layout = new QVBoxLayout(this);
     layout->addWidget(ui::heading(tr("Change %1").arg(function_label(row)), this));
     auto intro = new QLabel(tr("Its code, line by line, and what each line can become without breaking the shape of "
-                               "the code: another number, the opposite decision, the other half of a sum, or a call "
-                               "skipped or sent to another function. The first line is the whole function: it can run "
+                               "the code: another number, the opposite decision, the other half of a sum, a call "
+                               "skipped or sent to another function, or a write to memory left out. The first line is the whole function: it can run "
                                "more than once each time it's called. <b>Apply</b> changes it at the next frame; "
                                "<b>Put Back</b> undoes it. If a change breaks the game, the crash guard goes back to "
                                "before the game first ran it and puts it back. Nothing else corrupts this function while you change it. <b>Risk</b> says how often a change "
@@ -305,6 +310,17 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     math_label = new QLabel(math_page);
     math_label->setObjectName("math");
     math_layout->addWidget(math_label);
+    write_row = new QWidget(math_page);
+    write = new QComboBox(write_row);
+    write->setObjectName("write");
+    write->setAccessibleName(tr("What it does to the memory instead"));
+    write->setToolTip(tr("This line changes the game's memory. Leave the change out, or have something else written there"));
+    auto write_label = new QLabel(tr("&Instead"), write_row);
+    write_label->setBuddy(write);
+    auto write_form = ui::form(write_row);
+    write_form->setContentsMargins(0, 0, 0, 0);
+    write_form->addRow(write_label, ui::row(write));
+    math_layout->addWidget(write_row);
     pages->addWidget(math_page);
 
     auto call_page = new QWidget(pages);
@@ -471,6 +487,7 @@ FunctionEditor::FunctionEditor(FunctionSource &source, const FunctionRow &row, Q
     // Another choice: the try shown was for the old one.
     connect(number, &QSpinBox::valueChanged, this, &FunctionEditor::forgetTry);
     connect(swap_math, &QCheckBox::toggled, this, &FunctionEditor::forgetTry);
+    connect(write, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
     connect(branch, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
     connect(call, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
     connect(repeat, &QComboBox::currentIndexChanged, this, &FunctionEditor::forgetTry);
@@ -860,9 +877,33 @@ void FunctionEditor::selectionChanged()
             branch->setCurrentIndex(k->value[0] == 0x80 ? 1 : k->value[0] == 0xEA ? 2 : 0);
         break;
     case ChangeKind::Math:
+    case ChangeKind::Store:
         pages->setCurrentIndex(MathPage);
-        math_label->setText(tr("%1 becomes %2: the sum goes the other way.")
-                                .arg(QString::fromStdString(o.text), mnemonic(o.other)));
+        math_label->setText(o.kind == ChangeKind::Store ? tr("%1 writes to memory.").arg(QString::fromStdString(o.text))
+                                                        : tr("%1 becomes %2: the sum goes the other way.")
+                                                              .arg(QString::fromStdString(o.text), mnemonic(o.other)));
+        write->clear();
+        write_row->setVisible(writes_memory(o));
+        if (o.kind == ChangeKind::Math)
+        {
+            write->addItem(tr("The other way: %1").arg(mnemonic(o.other)), int(o.other));
+            write->setItemData(0, tr("What grew shrinks, what shrank grows"), Qt::ToolTipRole);
+        }
+        if (writes_memory(o))
+        {
+            write->addItem(tr("Not at all"), kNoWrite);
+            write->setItemData(write->count() - 1, tr("The memory keeps what it held: whatever this line moves, counts or remembers stands still"), Qt::ToolTipRole);
+            for (auto op : store_partners(o.opcode))
+            {
+                bool zero = mnemonic(op) == "STZ";
+                write->addItem(zero ? tr("Write zero (STZ)") : tr("Write register %1 instead (%2)").arg(mnemonic(op).last(1), mnemonic(op)), int(op));
+                write->setItemData(write->count() - 1, zero ? tr("Zero is written there, whatever it was going to be")
+                                                            : tr("What the processor has in %1 just then is written there: often a place in a list, or left over from before")
+                                                                  .arg(mnemonic(op).last(1)), Qt::ToolTipRole);
+            }
+            if (k && !k->value.empty())
+                write->setCurrentIndex(std::max(0, write->findData(int(k->value[0]))));
+        }
         break;
     case ChangeKind::Repeat:
         pages->setCurrentIndex(RepeatPage);
@@ -915,6 +956,8 @@ void FunctionEditor::selectionChanged()
         number->setValue(b->what.bytes[1] | (o.width == 2 ? b->what.bytes[2] << 8 : 0));
         swap_math->setChecked(b->what.kind == ChangeKind::Math);
     }
+    if (b && !k && b->effect->kind != FunctionEffect::Nothing && writes_memory(o) && !b->what.bytes.empty())
+        write->setCurrentIndex(std::max(0, write->findData(int(b->what.bytes[0]))));
     showLine(o);
     hotkey->setCurrentIndex(k ? k->hotkey : 0);
     start_on->setChecked(!k || k->start_on);
@@ -958,7 +1001,7 @@ void FunctionEditor::showLine(const ChangeOption &o)
 std::vector<double> FunctionEditor::choices() const
 {
     return { double(selectedRow() < 0 ? -1 : options[size_t(selectedRow())].at), double(number->value()), double(swap_math->isChecked()),
-             double(branch->currentIndex()), double(call->currentIndex()), double(repeat->currentIndex()), double(hotkey->currentIndex()),
+             double(branch->currentIndex()), double(write->currentIndex()), double(call->currentIndex()), double(repeat->currentIndex()), double(hotkey->currentIndex()),
              double(start_on->isChecked()), double(timer_check->isChecked()), timer_for->value(), timer_every->value(),
              double(gate->currentIndex()) };
 }
@@ -995,7 +1038,16 @@ std::optional<Change> FunctionEditor::wanted(QString &why) const
         value = branch_bytes(o, BranchTo(branch->currentData().toInt()));
         break;
     case ChangeKind::Math:
-        value = math_bytes(o);
+    case ChangeKind::Store:
+        if (!writes_memory(o))
+            value = math_bytes(o);
+        else if (int op = write->currentData().toInt(); op == kNoWrite)
+        {
+            kind = ChangeKind::Store;
+            value = no_write_bytes(o);
+        }
+        else
+            value = o.kind == ChangeKind::Math ? math_bytes(o) : store_bytes(o, uint8_t(op));
         break;
     case ChangeKind::Skip:
     case ChangeKind::Redirect:

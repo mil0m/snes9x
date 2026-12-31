@@ -50,7 +50,7 @@ TEST_SUITE("instruction help")
 
     TEST_CASE("every kind of change says what it does to the game")
     {
-        for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect })
+        for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store })
         {
             auto text = explain_change(k);
             CHECK(text.size() > 20);

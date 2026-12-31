@@ -49,7 +49,44 @@ constexpr std::array<std::pair<std::string_view, std::string_view>, 8> kMathPair
     { "AND", "ORA" },
 } };
 
+bool is_store_op(uint8_t op)
+{
+    std::string_view m = op_info(op).mnemonic;
+    return m == "STA" || m == "STX" || m == "STY" || m == "STZ";
+}
+
 } // namespace
+
+bool writes_memory(const ChangeOption &o)
+{
+    std::string_view m = op_info(o.opcode).mnemonic;
+    return o.kind == ChangeKind::Store ||
+           (o.kind == ChangeKind::Math && o.length > 1 && (m == "INC" || m == "DEC" || m == "ASL" || m == "LSR" || m == "ROL" || m == "ROR"));
+}
+
+std::vector<uint8_t> no_write_bytes(const ChangeOption &o)
+{
+    return std::vector<uint8_t>(o.length, 0xEA);
+}
+
+std::vector<uint8_t> store_partners(uint8_t op)
+{
+    std::vector<uint8_t> out;
+    if (!is_store_op(op))
+        return out;
+    for (std::string_view want : { "STZ", "STA", "STX", "STY" })
+        for (int o = 0; o < 256; o++)
+            if (o != op && op_info(uint8_t(o)).mnemonic == want && op_info(uint8_t(o)).mode == op_info(op).mode)
+                out.push_back(uint8_t(o));
+    return out;
+}
+
+std::vector<uint8_t> store_bytes(const ChangeOption &o, uint8_t op)
+{
+    std::vector<uint8_t> out{ op };
+    out.insert(out.end(), o.operand.begin(), o.operand.begin() + std::clamp(o.length - 1, 0, 3));
+    return out;
+}
 
 std::optional<uint8_t> math_partner(uint8_t op)
 {
@@ -80,6 +117,8 @@ std::vector<ChangeOption> change_options(const FunctionBody &body, std::span<con
         o.at = in.at;
         o.length = in.length;
         o.opcode = op;
+        for (size_t i = 0; i < 3 && in.at + 1 + i < rom.size(); i++)
+            o.operand[i] = rom[in.at + 1 + i];
         o.address = where.cpu_address(in.at);
         bool ran16 = (flag_at(flags, in.at) & codeflag::Op16) != 0;
         if (auto d = instruction_at(rom, flags, in.at, where))
@@ -105,6 +144,8 @@ std::vector<ChangeOption> change_options(const FunctionBody &body, std::span<con
             o.kind = ChangeKind::Math;
             o.other = *other;
         }
+        else if (is_store_op(op) && in.at + size_t(in.length) <= rom.size())
+            o.kind = ChangeKind::Store;
         else if ((op == callop::Jsr || op == callop::Jsl) && in.at + size_t(op == callop::Jsl ? 4 : 3) <= rom.size())
         {
             o.kind = ChangeKind::Skip;
@@ -204,13 +245,14 @@ const char *change_kind_name(ChangeKind k)
     case ChangeKind::Skip: return "skip";
     case ChangeKind::Redirect: return "redirect";
     case ChangeKind::Repeat: return "repeat";
+    case ChangeKind::Store: return "store";
     }
     return "number";
 }
 
 std::optional<ChangeKind> parse_change_kind(std::string_view name)
 {
-    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat })
+    for (auto k : { ChangeKind::Number, ChangeKind::Branch, ChangeKind::Math, ChangeKind::Skip, ChangeKind::Redirect, ChangeKind::Repeat, ChangeKind::Store })
         if (name == change_kind_name(k))
             return k;
     return std::nullopt;

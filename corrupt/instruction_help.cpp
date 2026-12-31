@@ -244,6 +244,9 @@ std::string explain_change(ChangeKind kind)
     case ChangeKind::Repeat:
         return "Runs the whole function again each time the game calls it: everything it does happens twice. Things "
                "fall faster, timers count double, enemies take two steps.";
+    case ChangeKind::Store:
+        return "Changes what is written to memory. Not written: what it sets stays as it was, so a thing never moves or "
+               "a counter never counts. Zero, or another register, instead: a value out of the blue.";
     }
     return {};
 }

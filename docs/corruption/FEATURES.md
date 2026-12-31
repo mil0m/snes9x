@@ -470,6 +470,13 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 - Tests: `tests/corrupt/timed_switch_test.cpp`; `guard_integration_test.cpp` ("a switch on a timer").
 - Docs: `function-changes-plan`; GUIDE; QA 36.
 
+**A write to memory, changed (#111)** - a line that stores (or counts in memory) left out, or storing a zero or another register.
+- Code: `ChangeKind::Store`, `writes_memory`, `no_write_bytes`, `store_partners`, `store_bytes`, `ChangeOption::operand` (`corrupt/function_change.{h,cpp}`); `Feed::Write` in `change_risk`; tried by `line_tries`, so also by Surprise Me. App: *Instead* (`write`) in `FunctionEditor`.
+- Tests: `tests/corrupt/{function_change,line_tries}_test.cpp`; `guard_integration_test.cpp` ("its write left out"); `function_editor_test.cpp`.
+- Measure: `corrupt-smoke ... --lines` and `--risk <count> <frames> store`.
+- Docs: `2026-12-31-spree-plan`; GUIDE "Changing how a function works"; QA 118.
+- Gotchas: rules aimed at low-risk places leave stores alone (`low_risk_mask`): they change single bytes.
+
 **Following a trigger (#110)** - a kill switch or a changed line that turns with a memory trigger (#90): on while it is true, or while it isn't.
 - Code: `Gate` on `Switch` and `Change` (`corrupt/patches.h`; `"while"` / `"while_not"` in the recipe, not beside a timer), `follow` in `Engine::on_frame` with `FrameMemory::gated` (what was last sent, so rollbacks keep it). App: `qt/src/TriggerChoices.{hpp,cpp}` (`TriggerList`, shared with the rule editor), *Follows* on the Functions page and in Change It.
 - Tests: `tests/corrupt/timed_switch_test.cpp`; `functions_page_test.cpp`, `function_editor_test.cpp`; the tour's `17q` and `17t`.

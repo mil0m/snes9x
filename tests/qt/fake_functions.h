@@ -180,6 +180,7 @@ struct FakeFunctions : FunctionSource
         put(0x19F2, { 0xF0, 0x02 });       // BEQ +2
         put(0x19F4, { 0xE6, 0x20 });       // INC $20
         put(0x19F6, { 0x20, 0x3C, 0x9D }); // JSR $9D3C
+        put(0x19F9, { 0x9D, 0x00, 0x0D }); // STA $0D00,X
         placed = true;
         std::vector<ChangeOption> os(5);
         os[0] = { .at = 0x19EE, .address = 0x8099EE, .length = 2, .opcode = 0xA9, .kind = ChangeKind::Number, .text = "LDA #$04", .width = 1, .value = 4 };
@@ -187,8 +188,11 @@ struct FakeFunctions : FunctionSource
         os[2] = { .at = 0x19F2, .address = 0x8099F2, .length = 2, .opcode = 0xF0, .kind = ChangeKind::Branch, .text = "BEQ $99F6", .value = 2 };
         os[3] = { .at = 0x19F4, .address = 0x8099F4, .length = 2, .opcode = 0xE6, .kind = ChangeKind::Math, .text = "INC $20", .other = 0xC6 };
         os[4] = { .at = 0x19F6, .address = 0x8099F6, .length = 3, .opcode = 0x20, .kind = ChangeKind::Skip, .text = "JSR $9D3C", .target = 0x1D3C, .call = CallType::Near };
+        if (stores)
+            os.push_back({ .at = 0x19F9, .address = 0x8099F9, .length = 3, .opcode = 0x9D, .operand = { 0x00, 0x0D }, .kind = ChangeKind::Store, .text = "STA $0D00,X" });
         return os;
     }
+    bool stores = false; // a line that writes to memory too (#111)
     std::vector<ChangeOption> changeOptions(uint32_t entry) override
     {
         return entry == 0x0019EE ? busy_options() : std::vector<ChangeOption>{};
@@ -197,11 +201,14 @@ struct FakeFunctions : FunctionSource
     {
         if (entry != 0x0019EE)
             return {};
-        return { { Feed::Variable, "stored into $7E:0020" },
+        std::vector<FeedReading> feeds{ { Feed::Variable, "stored into $7E:0020" },
                  { Feed::Argument, "the sum is handed to a call (JSR $9D3C)" },
                  { Feed::StackPath, "the skipped block leaves the stack deeper: a later pull or return finds the wrong value" },
                  { Feed::Variable, "changes the memory directly: stored into $7E:0020" },
                  { Feed::Unknown, "can't tell whether the caller uses the result" } };
+        if (stores)
+            feeds.push_back({ Feed::Variable, "stored into $7E:0D00 (an array)" });
+        return feeds;
     }
     // Running it again (#97): a jump in its first four bytes, the stub outside the fake ROM.
     bool repeats = false;
