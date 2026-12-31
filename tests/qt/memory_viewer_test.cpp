@@ -2332,3 +2332,52 @@ TEST_CASE("double-clicking a rule edits that rule, also when the selection's lin
     click(tree, tree->topLevelItem(2)->child(0), true);
     CHECK(edited == "rule 1");
 }
+
+TEST_CASE("a double-click on an area's size types nothing: only its name can be typed (UX-36)")
+{
+    FakeSource src;
+    src.named["Lives"] = Region(Target::WRAM, 0x2005, 0x2006);
+    MemoryViewer v(src);
+    v.resize(1000, 800);
+    v.show();
+    v.refresh();
+    child<PixelView>(v, "pixels")->select(0x5000, 0x50FF); // listed first, as Area 1: not kept yet
+    auto tree = child<QTreeWidget>(v, "areas");
+    auto list = v.areasList();
+    auto twice = [&](int row, int column) {
+        auto index = tree->model()->index(row, column);
+        QPointF at = tree->visualRect(index).center();
+        for (auto type : { QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease })
+        {
+            QMouseEvent e(type, at, tree->viewport()->mapToGlobal(at), Qt::LeftButton,
+                          type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(tree->viewport(), &e);
+        }
+    };
+    REQUIRE(tree->topLevelItem(0)->text(1) == "256 bytes");
+    for (int row : { 0, 1 })
+    {
+        CAPTURE(row);
+        twice(row, 1);
+        CHECK_FALSE(list->typingName());
+        // The edit key names the area, from the size too.
+        tree->setCurrentItem(tree->topLevelItem(row), 1);
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_F2, Qt::NoModifier);
+        QApplication::sendEvent(tree, &key);
+        if (list->typingName()) // F2 is the edit key everywhere but on a Mac
+        {
+            auto field = tree->viewport()->findChild<QLineEdit *>();
+            REQUIRE(field);
+            CHECK(field->text() == tree->topLevelItem(row)->text(0));
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            QApplication::sendEvent(field, &escape);
+            QApplication::processEvents();
+        }
+    }
+    CHECK(src.named.count("Lives"));
+    CHECK(src.recipe().areas.empty());
+    twice(1, 0);
+    CHECK(list->typingName());
+    REQUIRE(tree->viewport()->findChild<QLineEdit *>());
+    CHECK(tree->viewport()->findChild<QLineEdit *>()->text() == "Lives");
+}

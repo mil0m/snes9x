@@ -144,6 +144,11 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## Done
 
+### UX-36: the Areas list's size isn't a second name field
+- **Who:** Erik, with Claude (2026-12-31)
+- **What:** a double-click on an area's size ("2 bytes") opened a text field, and what was typed there renamed the area.
+  Only the name opens for typing now. QA 97.
+
 ### UX-35: paste addresses from a RAM map
 - **Who:** Erik, with Claude (2026-12-31)
 - **What:** the Memory page's **Go to** and the rule editor's address fields read `$7E160E`, `7E:160E` and ranges of them

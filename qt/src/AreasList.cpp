@@ -46,6 +46,15 @@ class Tree : public QTreeWidget
     std::function<void(QTreeWidgetItem *dragged, QTreeWidgetItem *onto, bool below)> dropped;
 
   protected:
+    // Only the name can be typed (UX-36). A line is editable or not as a whole, so a double-click
+    // on its size opened a field there, and what was typed became the name. The edit key means
+    // the name wherever on the line the last click was.
+    bool edit(const QModelIndex &index, EditTrigger trigger, QEvent *event) override
+    {
+        if (index.column() == 0)
+            return QTreeWidget::edit(index, trigger, event);
+        return trigger == EditKeyPressed && QTreeWidget::edit(index.siblingAtColumn(0), trigger, event);
+    }
     void dragEnterEvent(QDragEnterEvent *e) override
     {
         QTreeWidget::dragEnterEvent(e); // the auto-scroll and the line where it would go

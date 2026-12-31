@@ -1544,3 +1544,9 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
    - [ ] The line says it's past the end, then that it isn't an address. What was picked stays picked.
 4. Rule editor, **Memory** on *rom*, **Custom range**: paste `$7E160E-$7E1619` into **From**.
    - [ ] Memory becomes *wram*, From `0x0160E`, to `0x01619`, at once.
+
+## 97. An area's size isn't typed (UX-36)
+1. Memory page: pick a place, then double-click its size ("12 bytes") in **Areas**. The same on a named area.
+   - [ ] No text field opens.
+2. Double-click the name.
+   - [ ] It opens for typing, and Return renames the area.
