@@ -286,6 +286,8 @@ void CorruptionSession::betweenFrames()
         selvesStep(std::chrono::milliseconds(9));
     else if (mix_state.looking)
         mixStep(std::chrono::milliseconds(9));
+    else if (looks_state.looking)
+        looksStep(std::chrono::milliseconds(9));
     else if (bytes_state.trying)
         tryBytesStep(std::chrono::milliseconds(9));
     else if (bytes_state.looking)
@@ -631,6 +633,9 @@ void CorruptionSession::gameLoaded()
     mix_state = { .gallery = mix_state.gallery + 1 };
     mix_found.clear(), mixed.clear(), mix_from.clear(), mix_then.clear(), mix_seen.clear(), mix_path.clear();
     became.clear();
+    looks_probe.stop();
+    looks_state = { .gallery = looks_state.gallery + 1 };
+    looks_found.clear(), looks_before.clear(), looks_seen.clear();
     sound_sets.clear();
     recorder.reset();
     dressed.clear();
@@ -2820,6 +2825,126 @@ std::string CorruptionSession::mixOut()
     return {};
 }
 
+std::string CorruptionSession::findLooks(bool more)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    looks_probe.stop();
+    if (!more)
+    {
+        looks_seen.clear(), looks_found.clear();
+        looks_seen.spots = false; // they are all where somebody stands
+        looks_state.found.clear();
+        looks_state.gallery++;
+        looks_picker = LookPicker(random_seed());
+    }
+    looks_state.looking = true;
+    looks_state.tried = 0;
+    looks_state.news.clear();
+    looks_page = looks_found.size() + kWhatIfPage;
+    return {};
+}
+
+void CorruptionSession::stopLooks()
+{
+    std::lock_guard lock(mutex);
+    if (looks_state.looking)
+        looksLooked({});
+}
+
+FindsState CorruptionSession::looks()
+{
+    std::unique_lock lock(mutex);
+    probeWhilePaused(lock);
+    auto out = looks_state;
+    out.in = looks_before.size();
+    return out;
+}
+
+void CorruptionSession::looksLooked(const std::string &news)
+{
+    looks_probe.stop();
+    looks_state.looking = false;
+    looks_state.news = news;
+}
+
+void CorruptionSession::looksStep(std::chrono::milliseconds time)
+{
+    if (!game_loaded || checking || running_ahead)
+        return;
+    std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
+    auto next = [this]() -> std::vector<FunctionToTry> {
+        if (looks_found.size() >= looks_page || looks_state.tried >= kWhatIfMost)
+            return {};
+        auto look = looks_picker.next(int(memory.size(Target::ROM) / picture::kFarStep));
+        looks_tried.push_back(look);
+        return { { .settings = { { picture::SpriteNear, look.sprite_near }, { picture::SpriteFar, look.sprite_far },
+                                 { picture::LayerNear, look.layer_near }, { picture::LayerFar, look.layer_far } } } };
+    };
+    if (!looks_probe.looking())
+    {
+        if (looks_state.tried)
+            return looksLooked({});
+        looks_tried.clear();
+        looks_probe.set_setting = [this](uint32_t at, uint8_t value) { memory.write(Target::PICTURE, at, value); };
+        looks_probe.on_effect = [this, next](FunctionEffect &e) {
+            auto &look = looks_tried[looks_probe.effects.size() - 1];
+            looks_state.tried++;
+            if (looks_seen.take(e))
+            {
+                auto words = look.words();
+                looks_state.found.push_back(std::make_shared<const FindPicture>(FindPicture{ words, words, std::make_shared<const FunctionEffect>(e) }));
+                looks_found.push_back(look);
+            }
+            e.with = e.without = {};
+            looks_probe.try_next(next());
+        };
+        if (!looks_probe.start(access, next(), romBeneath()))
+            looksLooked("The game's state couldn't be saved just now. Try again.");
+        return;
+    }
+    if (!timedStep(time, [&](std::span<uint8_t> flags, uint32_t frames) { return looks_probe.step(access, bytes, flags, frames); }))
+        return;
+    looksLooked(!looks_state.tried ? "The game goes wrong by itself in the next seconds, so nothing can be told. Try again in another place."
+                : looks_found.empty() ? "The game sends no new pictures here. Go where somebody moves."
+                                      : "");
+}
+
+void CorruptionSession::setLook(const Look &look)
+{
+    paint_history.end_stroke();
+    paintLocked(Target::PICTURE, { { picture::SpriteNear, look.sprite_near }, { picture::SpriteFar, look.sprite_far },
+                                   { picture::LayerNear, look.layer_near }, { picture::LayerFar, look.layer_far } }, true);
+}
+
+std::string CorruptionSession::lookLike(size_t i)
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || i >= looks_found.size())
+        return "that picture isn't there any more";
+    if (player.playing())
+        return "a kept moment is playing";
+    auto now = [&](uint32_t at) { return memory.read(Target::PICTURE, at); };
+    looks_before.push_back({ now(picture::SpriteNear), now(picture::SpriteFar), now(picture::LayerNear), now(picture::LayerFar) });
+    setLook(looks_found[i]);
+    return {};
+}
+
+std::string CorruptionSession::lookBack()
+{
+    FrameGate::Outside between(gate);
+    std::lock_guard lock(mutex);
+    if (!game_loaded || looks_before.empty())
+        return "there's nothing to take back";
+    if (player.playing())
+        return "a kept moment is playing";
+    setLook(looks_before.back());
+    looks_before.pop_back();
+    return {};
+}
+
 std::string CorruptionSession::castWasBefore()
 {
     FrameGate::Outside between(gate);
@@ -3770,7 +3895,7 @@ std::string CorruptionSession::findEffectsLocked()
 // As in castState: between frames never comes while the game is paused.
 void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
 {
-    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || what_state.looking || selves_state.looking || mix_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
+    if (effects_posted || !(effects_asked || lines_state.looking || surprise_state.looking || what_state.looking || selves_state.looking || mix_state.looking || looks_state.looking || bytes_state.trying || bytes_state.looking) || !is_paused || !is_paused() || !on_emulation)
         return;
     effects_posted = true;
     lock.unlock();
@@ -3790,6 +3915,8 @@ void CorruptionSession::probeWhilePaused(std::unique_lock<std::mutex> &lock)
             selvesStep(std::chrono::milliseconds(80));
         else if (mix_state.looking)
             mixStep(std::chrono::milliseconds(80));
+        else if (looks_state.looking)
+            looksStep(std::chrono::milliseconds(80));
         else if (bytes_state.trying)
             tryBytesStep(std::chrono::milliseconds(80));
         else if (bytes_state.looking)

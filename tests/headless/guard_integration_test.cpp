@@ -45,6 +45,7 @@
 #include "snes9x.h"
 #include "memmap.h"
 #include "ppu.h"
+#include "dma.h"
 #include "apu/apu.h"
 #include "apu/bapu/snes/snes.hpp"
 void S9xSoftReset(void); // cpuexec.h pulls in the whole CPU core
@@ -3289,6 +3290,50 @@ TEST_SUITE("picture chip (#88)")
         REQUIRE(headless::load_state(s.start));
         headless::run_frames(301);
         CHECK(after_clear == headless::frame_hash());
+    }
+
+    TEST_CASE("sprites drawn from further on (#137): video memory gets other bytes, and the game can't tell")
+    {
+        REQUIRE(headless::init());
+        REQUIRE(headless::load_rom_memory(testrom::build_traced()));
+        CoreMemory memory;
+        clear_chips(memory);
+        auto start = headless::save_state();
+        auto run = [&](std::vector<std::pair<uint32_t, uint8_t>> set) {
+            REQUIRE(headless::load_state(start));
+            for (auto [at, v] : set)
+                memory.write(Target::PICTURE, at, v);
+            headless::run_frames(20);
+            // Where the last transfer went: the test game never says where, so they follow each other, and
+            // the address steps after the low byte, so each high one is a word further.
+            uint32_t first = PPU.VMA.Address - 16;
+            std::vector<uint8_t> sent;
+            for (uint32_t i = 0; i < 16; i++)
+            {
+                sent.push_back(memory.read(Target::VRAM, 2 * (first + i)));
+                sent.push_back(memory.read(Target::VRAM, 2 * (first + i + 1) + 1));
+            }
+            return std::tuple(sent, std::vector<uint8_t>(Memory.RAM, Memory.RAM + 0x20000), DMA[0].AAddress, DMA[0].ABank);
+        };
+        auto source = [](uint32_t from) { return std::vector<uint8_t>(Memory.ROM + from, Memory.ROM + from + 32); };
+        auto clean = run({});
+        CHECK(std::get<0>(clean) == source(testrom::traced::kDmaSource));
+        for (auto [near, far] : std::vector<std::pair<int, int>>{ { 1, 0 }, { 3, 0 }, { 0, 1 }, { 7, 2 }, { 255, 255 } })
+        {
+            CAPTURE(near);
+            CAPTURE(far);
+            auto other = run({ { picture::SpriteNear, uint8_t(near) }, { picture::SpriteFar, uint8_t(far) } });
+            uint32_t from = uint32_t((testrom::traced::kDmaSource + near * 32 + far * 8192) % Memory.CalculatedSize);
+            CHECK(std::get<0>(other) == source(from));
+            CHECK(std::get<1>(other) == std::get<1>(clean)); // work RAM
+            CHECK(std::get<2>(other) == std::get<2>(clean)); // and the channel, as if its own had gone
+            CHECK(std::get<3>(other) == std::get<3>(clean));
+        }
+        // The layers' own pair doesn't touch the sprites' part, and never the map of which tile goes where.
+        CHECK(std::get<0>(run({ { picture::LayerNear, 1 } })) == source(testrom::traced::kDmaSource));
+        clear_chips(memory);
+        CHECK(run({}) == clean);
+        CHECK(S9xPictureHook == nullptr);
     }
 
     TEST_CASE("a save state carries the lens; an older one has none; Snes9x's own leaves it be")

@@ -482,6 +482,13 @@ Or pick one and press what it should do:
 walking on water, coming apart, all pink, gone. **Make It Happen** puts the change in the game and your recipe. Characters often share code, so the others
 may do it too.
 
+**Draw Them as Others…** A game sends the pictures of its characters to the screen as they move.
+Here they come from further on: the next pose, the next character, a bush, or bytes that never
+were a picture. You get pictures of what that looks like in the game right now; *Draw It Like
+This* puts one in, and the recipe keeps it. The game goes on as ever, only drawn as something
+else. The four numbers behind it are on the Memory page under picture, *What things are drawn
+from*, and any rule can move them; the starter *Picture: somebody else* does.
+
 **What Else Could It Be?…** Beside a character's position a game keeps who it is, what it does and how it's drawn. The app tries other numbers there, unseen, and
 shows a picture of each thing that came of it: a soldier as a chocobo, a man in pieces, somebody else altogether. **Do It Once** writes the number and lets the
 game go on from there. **Keep It So** adds a rule that holds it. **Undo Last** takes it back.

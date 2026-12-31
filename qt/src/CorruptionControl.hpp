@@ -370,6 +370,12 @@ class CorruptionControl
     virtual FindsState mixes() { return {}; }
     virtual std::string mixIn(size_t /*i*/) { return "No game loaded"; }
     virtual std::string mixOut() { return "There's nothing to take back"; }
+    // Everything drawn as something else (#137): pictures of the game with its pictures read from other places; one goes into the recipe.
+    virtual std::string findLooks(bool /*more*/) { return "No game loaded"; }
+    virtual void stopLooks() {}
+    virtual FindsState looks() { return {}; }
+    virtual std::string lookLike(size_t /*i*/) { return "No game loaded"; }
+    virtual std::string lookBack() { return "There's nothing to take back"; }
     virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back
     virtual void findStop() {}

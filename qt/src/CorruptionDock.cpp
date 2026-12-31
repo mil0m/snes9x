@@ -1340,6 +1340,46 @@ void CorruptionDock::tour(const QString &dir)
         w->findChild<QPushButton *>("undo")->click();
         log(QString("selves: taken back, %1 rules, %2 in").arg(CorruptionSession::get().status().rules.size()).arg(CorruptionSession::get().selves().in));
         w->close();
+        cast_click("cast_looks");
+        looking_since->start();
+        *self_looks = 0;
+    });
+    // Everybody drawn as something else (#137): one put in, and taken back.
+    auto until_looks = std::make_shared<std::function<void()>>();
+    *until_looks = [=, this] {
+        if (CorruptionSession::get().looks().looking && ++*self_looks < 160)
+            steps->insert(steps->begin(), *until_looks);
+    };
+    steps->push_back(*until_looks);
+    steps->push_back([=, this] {
+        auto w = workshop->castPage()->findChild<QDialog *>("looks_window");
+        auto s = CorruptionSession::get().looks();
+        log(QString("looks: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+        if (auto list = w ? w->findChild<QListWidget *>("finds") : nullptr; list && list->count())
+            list->setCurrentRow(list->count() / 2);
+    });
+    steps->push_back([=, this] {
+        if (auto w = workshop->castPage()->findChild<QDialog *>("looks_window"))
+        {
+            shot(w, "17o4b-looks");
+            for (auto &issue : ui::audit(w))
+                log("looks audit: " + issue);
+            w->findChild<QPushButton *>("once")->click();
+        }
+    });
+    steps->push_back([=, this] {
+        if (auto w = workshop->castPage()->findChild<QDialog *>("looks_window"))
+        {
+            log(QString("looks: %1 in").arg(CorruptionSession::get().looks().in));
+            w->findChild<QPushButton *>("undo")->click();
+        }
+    });
+    steps->push_back([=, this] {
+        if (auto w = workshop->castPage()->findChild<QDialog *>("looks_window"))
+        {
+            log(QString("looks: taken back, %1 in").arg(CorruptionSession::get().looks().in));
+            w->close();
+        }
         cast_click("cast_does");
         looking_since->start();
         *self_looks = 0;

@@ -84,7 +84,7 @@ bool EffectProbe::begin(const FunctionToTry &f)
     found = { .entry = f.entry };
     now = {};
     begun = true, poked = false;
-    if (!f.ram && marks.empty()) // the core can't tell: from the start
+    if (!f.settings.empty() || (!f.ram && marks.empty())) // the core can't tell: from the start
     {
         now.state = origin;
         return true;
@@ -197,7 +197,10 @@ bool EffectProbe::step(CoreAccess &core, std::span<uint8_t> rom, std::span<uint8
             for (auto &[at, bytes] : f->also)
                 flip(at, bytes);
         }
-        bool in_rom = f && !f->ram;
+        if (f && !f->settings.empty() && set_setting && !std::exchange(poked, true))
+            for (auto [at, value] : f->settings)
+                set_setting(at, value);
+        bool in_rom = f && !f->ram && f->settings.empty();
         if (in_rom)
         {
             std::copy(f->bytes.begin(), f->bytes.end(), rom.begin() + f->entry);

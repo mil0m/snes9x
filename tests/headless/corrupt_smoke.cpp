@@ -106,6 +106,7 @@
 #include "corrupt/engine.h"
 #include "corrupt/hook.h"
 #include "corrupt/core_sound.h"
+#include "corrupt/looks.h"
 #include "corrupt/picture_chip.h"
 #include "corrupt/cast_probe.h"
 #include "corrupt/cast_hold.h"
@@ -3827,6 +3828,115 @@ int run_sounds(int frames)
                 printf(" %02X:%d", v, c);
         printf("\n");
     }
+    return 0;
+}
+
+// --pictures: what the game sends to video memory (#137), by size: how many different sources, from the ROM or work RAM, and how often.
+int run_pictures(int frames)
+{
+    struct Size
+    {
+        std::map<uint32_t, int> from;
+        int times = 0, frames = 0, last = -1, odd = 0;
+    };
+    static std::map<int, Size> sizes;
+    static int now;
+    S9xPictureHook = [](uint32 from, int count, uint32 to) -> uint32 {
+        if (getenv("CORRUPT_PICTURES_DUMP"))
+            printf("# %d %06X %d %04X %d\n", now, from, count, to, int(((to * 2 - PPU.OBJNameBase) & 0xFFFF) < 0x2000 || ((to * 2 - PPU.OBJNameBase - PPU.OBJNameSelect) & 0xFFFF) < 0x2000));
+        auto &s = sizes[count];
+        s.from[from]++;
+        s.times++;
+        s.frames += s.last != now;
+        s.last = now;
+        return from;
+    };
+    PseudoPlayer p(100);
+    for (now = 0; now < frames; now++)
+    {
+        p.menus = now < frames / 3;
+        access.set_pads(p.next());
+        headless::run_frames(1);
+    }
+    S9xPictureHook = nullptr;
+    if (getenv("CORRUPT_PICTURES_DUMP"))
+        for (auto &[n, s] : sizes)
+            for (auto &[from, times] : s.from)
+                printf("@ %d %06X %d\n", n, from, times);
+    std::vector<std::pair<int, int>> order;
+    for (auto &[n, s] : sizes)
+        order.push_back({ s.times, n });
+    std::sort(order.rbegin(), order.rend());
+    for (size_t i = 0; i < order.size() && i < 14; i++)
+    {
+        auto &s = sizes[order[i].second];
+        int rom = 0;
+        for (auto &[from, times] : s.from)
+            rom += (from >> 17) != 0x3F && !((from & 0x40FFFF) < 0x2000);
+        printf("%6d bytes: %6d times in %5d frames, from %4zu places, %4d in the ROM\n", order[i].second, s.times, s.frames, s.from.size(), rom);
+    }
+    return 0;
+}
+
+// --looks [tries=40]: everything drawn as something else (#137), as the app tries them. The pseudo-player
+// plays `warmup` frames; then `frames` with the same buttons clean and with each look on. How many
+// run on, with the same work RAM at the end as clean, and how much of the picture is another.
+int run_looks(int frames, int lead, int tries)
+{
+    PseudoPlayer player(100);
+    for (int i = 0; i < lead; i++)
+    {
+        player.menus = i < lead / 2;
+        access.set_pads(player.next());
+        headless::run_frames(1);
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(player.next());
+    std::vector<Picture> clean;
+    std::vector<uint8_t> ram;
+    LookPicker picker(7);
+    int on = 0, same = 0, differ = 0;
+    double apart = 0;
+    for (int t = 0; t <= tries; t++)
+    {
+        headless::load_state(start);
+        auto look = t ? picker.next(int(memory.size(Target::ROM) / picture::kFarStep)) : Look{};
+        memory.write(Target::PICTURE, picture::SpriteNear, look.sprite_near);
+        memory.write(Target::PICTURE, picture::SpriteFar, look.sprite_far);
+        memory.write(Target::PICTURE, picture::LayerNear, look.layer_near);
+        memory.write(Target::PICTURE, picture::LayerFar, look.layer_far);
+        uint32_t reboots = access.sample().reboots;
+        double most = 0;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            if (i % 30 != 29)
+                continue;
+            Picture p;
+            access.picture(p, false);
+            if (!t)
+                clean.push_back(std::move(p));
+            else
+                most = std::max(most, differing_share(clean[size_t(i / 30)], p));
+        }
+        auto end = access.sample();
+        std::vector<uint8_t> now(Memory.RAM, Memory.RAM + 0x20000);
+        if (!t)
+        {
+            ram = now;
+            continue;
+        }
+        on += !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots;
+        same += now == ram;
+        differ += most > 0.0005;
+        apart += most;
+    }
+    clear_chips(memory);
+    printf("looks    %d of %d run on, %d with the same work RAM as clean, %d look different, %.1f%% of the picture at most on average\n", on, tries, same, differ,
+           100 * apart / tries);
     return 0;
 }
 
@@ -8883,6 +8993,10 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--looks")
+        return run_looks(frames, warmup, argc > 6 ? atoi(argv[6]) : 40);
+    if (argc > 5 && std::string(argv[5]) == "--pictures")
+        return run_pictures(frames);
     if (argc > 5 && std::string(argv[5]) == "--sounds")
         return run_sounds(frames);
     if (argc > 5 && std::string(argv[5]) == "--sound-swaps")

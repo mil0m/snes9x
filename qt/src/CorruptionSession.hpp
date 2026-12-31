@@ -2,6 +2,7 @@
 #include "CorruptionControl.hpp"
 #include "BytesState.hpp"
 #include "FrameGate.hpp"
+#include "corrupt/looks.h"
 #include "corrupt/button_probe.h"
 #include "corrupt/core_access.h"
 #include "corrupt/core_memory.h"
@@ -275,6 +276,11 @@ class CorruptionSession
     FindsState mixes();
     std::string mixIn(size_t i);
     std::string mixOut();
+    std::string findLooks(bool more); // everything drawn as something else (#137)
+    void stopLooks();
+    FindsState looks();
+    std::string lookLike(size_t i);
+    std::string lookBack();
     std::string castBecome(size_t i, bool keep);
     std::string castWasBefore();
     bool findUndo();
@@ -582,6 +588,16 @@ class CorruptionSession
     size_t mix_page = 0;
     void mixStep(std::chrono::milliseconds time);
     void mixLooked(const std::string &news);
+    // Everything drawn as something else (#137).
+    FindsState looks_state;
+    corrupt::EffectProbe looks_probe;
+    corrupt::LookPicker looks_picker;
+    corrupt::WhatIfs looks_seen;
+    std::vector<corrupt::Look> looks_tried, looks_found, looks_before;
+    size_t looks_page = 0;
+    void looksStep(std::chrono::milliseconds time);
+    void looksLooked(const std::string &news);
+    void setLook(const corrupt::Look &look);
     void castJumped(); // a state loaded, a rewind, back to normal, a run started, a kept moment played
     void swapSounds(std::vector<corrupt::SoundSwap> swaps); // (#136)
     void soundsAsKept(); // a run has the recipe's swaps, whatever a state brought

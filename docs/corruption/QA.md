@@ -2046,3 +2046,17 @@ Goof Troop, Pocky & Rocky or Zelda, in the middle of the game, sound on.
    - [ ] Its own sounds at normal, the same mix after Corrupt.
 6. Mix, play for fifteen seconds, F8, and play the kept moment.
    - [ ] The moment has the mixed sounds.
+
+## 136. Everything drawn as something else (#137)
+FF6 with people on the screen, Fire Emblem's map, Pocky & Rocky or Goof Troop.
+1. Workshop, **Characters**, **Draw Them as Others…**.
+   - [ ] Pictures come within seconds, each unlike the others, while the game plays on.
+2. Pick one where you recognise somebody, **Draw It Like This**, and walk around.
+   - [ ] Everybody is drawn like that as they move. Walls, hits and talk are as ever.
+   - [ ] What was on the screen already changes when it moves or the place loads again.
+3. **Undo Last**.
+   - [ ] They come back as they were as they move.
+4. Put one in, save the recipe, Back to Normal, Corrupt.
+   - [ ] Normal, then the same look again.
+5. Starter **Picture: somebody else**.
+   - [ ] Somebody new every three seconds.

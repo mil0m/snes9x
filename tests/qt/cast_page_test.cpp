@@ -4,6 +4,8 @@
 #include "UiKit.hpp"
 #include "fake_control.h"
 
+#include <QListWidget>
+#include <QDialog>
 #include <QDir>
 #include <QPushButton>
 #include <QTableWidget>
@@ -228,5 +230,51 @@ TEST_SUITE("cast page (#104)")
         control.s.game_loaded = false;
         page.refresh(control.status());
         CHECK_FALSE(child<QPushButton>(page, "cast_look")->isEnabled());
+    }
+
+    TEST_CASE("drawn as others (#137): needs a game, not that anybody was found; the window looks, puts one in and takes it back")
+    {
+        struct Looks : CastControl
+        {
+            int in = 0, asked = 0;
+            std::string findLooks(bool) override { return asked++, std::string(); }
+            FindsState looks() override
+            {
+                FindsState st;
+                st.gallery = 1;
+                FunctionEffect e;
+                e.kind = FunctionEffect::Shows;
+                e.with.w = e.without.w = 64, e.with.h = e.without.h = 64;
+                e.with.rgb.assign(64 * 64 * 3, 200), e.without.rgb.assign(64 * 64 * 3, 0);
+                st.found.push_back(std::make_shared<const FindPicture>(FindPicture{ "sprites from 5.7 KB further on", "sprites from 5.7 KB further on", std::make_shared<const FunctionEffect>(e) }));
+                st.in = size_t(in);
+                return st;
+            }
+            std::string lookLike(size_t) override { return in++, std::string(); }
+            std::string lookBack() override { return in--, std::string(); }
+        } control;
+        control.running(1);
+        CastPage page(control);
+        static_cast<QWidget &>(page).show();
+        page.refresh(control.status());
+        auto button = child<QPushButton>(page, "cast_looks");
+        CHECK(button->isEnabled());
+        button->click();
+        CHECK(control.asked == 1);
+        auto w = page.findChild<QDialog *>("looks_window");
+        REQUIRE(w);
+        CHECK(w->isVisible());
+        CHECK(child<QPushButton>(*w, "once")->text() == "Draw It Like This");
+        CHECK_FALSE(child<QPushButton>(*w, "keep")->isVisible());
+        child<QListWidget>(*w, "finds")->setCurrentRow(0);
+        child<QPushButton>(*w, "once")->click();
+        CHECK(control.in == 1);
+        child<QPushButton>(*w, "undo")->click();
+        CHECK(control.in == 0);
+        CHECK(ui::audit(w).isEmpty());
+        w->close();
+        control.s.game_loaded = false;
+        page.refresh(control.status());
+        CHECK_FALSE(button->isEnabled());
     }
 }

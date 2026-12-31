@@ -99,7 +99,7 @@ so typos fail loudly.
 
 **`target`**: `wram` (128 KB), `sram` (battery save RAM; needs an explicit range), `vram`
 (64 KB), `oam` (544 B sprite table), `cgram` (512 B palette), `aram` (64 KB sound CPU RAM),
-`rom` (the game itself, up to 8 MB; needs an explicit range), `picture` (47 B: what the
+`rom` (the game itself, up to 8 MB; needs an explicit range), `picture` (51 B: what the
 picture chip is told, one setting a byte, 0 = as the game set it; used only while a frame
 is drawn, so it can't crash the game. A setting or group is named by its name as the
 `range`, e.g. `"range": "Whole picture: sideways"`, `"Slabs"`, `"Every setting"`; the names

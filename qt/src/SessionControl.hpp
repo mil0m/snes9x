@@ -87,6 +87,11 @@ class SessionControl : public CorruptionControl
     FindsState mixes() override;
     std::string mixIn(size_t i) override;
     std::string mixOut() override;
+    std::string findLooks(bool more) override;
+    void stopLooks() override;
+    FindsState looks() override;
+    std::string lookLike(size_t i) override;
+    std::string lookBack() override;
     std::string castBecome(size_t i, bool keep) override;
     std::string castWasBefore() override;
     bool findUndo() override;

@@ -33,6 +33,7 @@ struct SDMA
 extern struct SDMA	DMA[8];
 
 bool8 S9xDoDMA (uint8);
+extern uint32 (*S9xPictureHook)(uint32 from, int count, uint32 to); // null unless the corruption engine listens (#137)
 void S9xStartHDMA (void);
 uint8 S9xDoHDMA (uint8);
 void S9xResetDMA (void);

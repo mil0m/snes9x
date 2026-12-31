@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "name": "Picture: somebody else",
+  "notes": "Everybody is drawn as something else, and every three seconds as something new: another pose, another character, a piece of a tree. Works best where the characters move. Only the picture changes, never the game.",
+  "seed": 1137,
+  "rules": [
+    {
+      "name": "who",
+      "target": "picture",
+      "range": "Sprites drawn from: near",
+      "op": {
+        "type": "random",
+        "min": 1,
+        "max": 255
+      },
+      "when": {
+        "every_frames": 180
+      },
+      "count": 1
+    }
+  ]
+}

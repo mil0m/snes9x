@@ -22,6 +22,7 @@ constexpr ChipHeading kPictureHeadings[] = {
     { "Sprites: how they look", SpriteSize, SpriteTiles },
     { "Mode 7", M7Zoom, M7Mirror },
     { "More bends", WaveTall, Mirror },
+    { "What things are drawn from", SpriteNear, LayerFar },
 };
 
 std::string count(int n, const char *one, const char *many = nullptr)
@@ -68,6 +69,10 @@ std::string picture_value_text(uint32_t offset, int value)
     case WaveTall: return count(v, "row") + " up and down";
     case UpsideDown: return v & 1 ? "upside down" : "the right way up";
     case Mirror: return v & 1 ? "right to left" : "the right way round";
+    case SpriteNear:
+    case LayerNear: return std::to_string(v * int(kNearStep)) + " bytes further on";
+    case SpriteFar:
+    case LayerFar: return std::to_string(v * int(kFarStep / 1024)) + " KB further on";
     case Stretch: return way("steps squeezed", "steps stretched");
     case Mode: return "mode " + std::to_string((v - 1) & 7);
     case MainLayers:

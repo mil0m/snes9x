@@ -644,11 +644,12 @@ bytes by what the game does with them"; QA 81.
 
 ### The picture chip as a memory (#88)
 
-An eighth memory, **picture**: 47 one-byte settings of what the game tells the picture chip
+An eighth memory, **picture**: 51 one-byte settings of what the game tells the picture chip
 (0 = as the game set it), written by rules like any memory and held until written again.
 Whole picture shifted, slabs, lean, wave, mirror, upside down, stretch, wrong mode, layers
 shown, colour maths, mosaic, layers reading other maps and tiles, sprite sizes, mode 7.
-Used only while a frame is drawn, so the game never differs. Plan
+Used only while a frame is drawn, so the game never differs (the last four are #137's: they change
+what is sent to video memory, which the game doesn't read either). Plan
 `2026-12-15-picture-chip-plan.md`; GUIDE "Bending the picture"; QA 69.
 
 - `corrupt/memory.h`: `Target::PICTURE`, `can_crash(Target)` (false for it:
@@ -837,6 +838,10 @@ Plan for all: `safety-plan` (one section per item, each with "How it went").
 - Code: `snes9x-explore <rom> <moment> --strip FILE` (about 1 s for a 10 s moment); `qt/src/MomentPictures.*` (one at a time, niced, the picked moment first, only while the page shows); kept in `corruption-moment-pictures` beside the app's config, not in the library, and thrown away when unused for 60 days.
 - Tests: `workshop_test.cpp` (what is made and in which order, nothing twice, one that can't be made); the tour's `17c2`.
 - Docs: `2026-12-31-spree-plan.md`; GUIDE "Kept moments"; QA 126.
+
+**Everything drawn as something else (#137)** - *Draw Them as Others…* on the Characters page: pictures of the game with its own pictures read from further on in the ROM or work RAM; one goes into the recipe.
+- Code: four settings at the end of the picture chip's (`SpriteNear`, `SpriteFar`, `LayerNear`, `LayerFar`), used by `picture_hook` in `core_picture.cpp` through one hook in `dma.cpp` (`S9xPictureHook`: where a transfer to video memory reads from; null while all four are 0). `corrupt/looks.*` (`LookPicker`), `FunctionToTry::settings` in `EffectProbe`, session `findLooks`, `looksStep`, `lookLike`, `lookBack`, window `qt/src/FindsWindow.*`. Which tile goes where (the maps) is never touched. Starter `picture-somebody-else.json`.
+- Tests: `tests/corrupt/looks_test.cpp`, `tests/headless/guard_integration_test.cpp`, `tests/qt/cast_page_test.cpp`; tour `17o4b`. Measure: `--pictures` (what a game sends, by size), `--looks [tries]`. Plan `2026-12-31-spree-plan.md`; QA 136.
 
 **A kept moment mixed in (#132)** - pictures of the running game with pieces of a kept moment's work RAM in it; pick one and it happens. *Mix Into Now…* on the Moments page.
 - Code: `corrupt/moment_mix.*` (`MixPicker`), session `mixMoment`, `mixStep`, `mixIn`, `mixOut`; the window is `qt/src/FindsWindow.*`, shared with *What else could it be* (#130).

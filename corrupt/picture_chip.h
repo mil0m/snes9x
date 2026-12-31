@@ -43,11 +43,15 @@ enum : uint8_t
     M7Zoom, M7Turn, M7Lean, M7Mirror,
     WaveTall, // the wave, up and down
     Mirror,   // the drawn picture, left to right
+    // Not in the drawing: where the game's transfers to video memory read from (#137). What they
+    // leave there stays until the game sends that part again.
+    SpriteNear, SpriteFar, LayerNear, LayerFar,
     Count,
 };
+constexpr uint32_t kNearStep = 32, kFarStep = 8192; // bytes
 } // namespace picture
 
-constexpr size_t kPictureBytes = picture::Count; // 47: memory.cpp's nominal_size says the same
+constexpr size_t kPictureBytes = picture::Count; // 51: memory.cpp's nominal_size says the same
 using PictureBytes = std::array<uint8_t, kPictureBytes>;
 
 using PictureSetting = ChipSetting; // chips.h
@@ -68,6 +72,9 @@ int row_slide(const uint8_t *s, int y, int height);
 int picture_roll(const uint8_t *s, int height);
 // Whether each line is drawn right to left.
 bool mirrored(const uint8_t *s);
+
+// How many bytes further on the pictures for the sprites, or the layers' tiles, are read from.
+uint32_t picture_reach(const uint8_t *s, bool sprites);
 
 // The layers, through their scroll. How far background layer `layer` (0..3) is moved to
 // the right, and what is added to its own row for line `y` (0 normally): its up and down,

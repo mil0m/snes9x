@@ -5,6 +5,7 @@
 #include "memmap.h"
 #include "ppu.h"
 #include "gfx.h"
+#include "dma.h"
 
 #include <algorithm>
 #include <cstring>
@@ -20,7 +21,7 @@ namespace
 {
 
 PictureBytes lens{};
-bool lens_on = false; // a setting isn't 0
+bool lens_on = false; // a setting of the drawing isn't 0
 
 // What the hook changed in the core for the lines being drawn, to put back after them.
 struct Saved
@@ -210,11 +211,64 @@ unsigned char draw_hook(unsigned char before)
     return 1;
 }
 
+// Where in the ROM an address of the bus reads, or -1.
+int64_t rom_at(uint32 address)
+{
+    const uint8 *base = S9xGetBasePointer(address);
+    if (!base)
+        return -1;
+    int64_t at = int64_t(uintptr_t(base) + (address & 0xFFFF)) - int64_t(uintptr_t(Memory.ROM));
+    return at >= 0 && at < int64_t(Memory.CalculatedSize) ? at : -1;
+}
+
+constexpr int64_t kBlock = 0x8000; // the least that is one piece on the bus, however the ROM is mapped
+std::vector<uint32> rom_blocks;    // an address of each
+
+void find_blocks()
+{
+    rom_blocks.assign(size_t(Memory.CalculatedSize / kBlock) + 1, 0);
+    for (int half = 0x1FF; half >= 0; half--)
+        if (uint32 a = uint32(half) << 15; (a >> 17) != 0x3F)
+            if (int64_t at = rom_at(a); at >= 0 && at % kBlock == 0)
+                rom_blocks[size_t(at / kBlock)] = a;
+}
+
+// A transfer to video memory is about to read `count` bytes at `from` and put them at word `to`.
+uint32 picture_hook(uint32 from, int count, uint32 to)
+{
+    uint32 byte = (to * 2) & 0xFFFF;
+    bool sprites = ((byte - PPU.OBJNameBase) & 0xFFFF) < 0x2000 || ((byte - PPU.OBJNameBase - PPU.OBJNameSelect) & 0xFFFF) < 0x2000;
+    uint32 reach = picture_reach(lens.data(), sprites);
+    if (!reach)
+        return from;
+    if (!sprites) // which tile goes where stays the game's own: only the tiles' pictures are others
+    {
+        if (PPU.BGMode == 7 && byte < 0x8000)
+            return from;
+        for (auto &bg : PPU.BG)
+            if (((to - bg.SCBase) & 0x7FFF) < (bg.SCSize == 0 ? 0x400u : bg.SCSize == 3 ? 0x1000u : 0x800u))
+                return from;
+    }
+    if ((from >> 17) == 0x3F) // work RAM: where a game unpacks them
+        return 0x7E0000 | ((from + reach) & 0x1FFFF);
+    int64_t at = rom_at(from);
+    if (at < 0 || count > kBlock)
+        return from;
+    int64_t other = (at + reach) % Memory.CalculatedSize;
+    other = std::min(other, other / kBlock * kBlock + kBlock - count); // no transfer goes past its bank
+    uint32 block = rom_blocks[size_t(other / kBlock)];
+    return block ? block + uint32(other % kBlock) : from;
+}
+
 void lens_changed()
 {
-    lens_on = std::any_of(lens.begin(), lens.end(), [](uint8_t b) { return b != 0; });
+    lens_on = std::any_of(lens.begin(), lens.begin() + picture::SpriteNear, [](uint8_t b) { return b != 0; });
     if (lens_on)
         S9xCorruptDrawHook = &draw_hook;
+    bool from = picture_reach(lens.data(), true) || picture_reach(lens.data(), false);
+    if (from && !S9xPictureHook)
+        find_blocks();
+    S9xPictureHook = from ? &picture_hook : nullptr;
 }
 
 } // namespace
@@ -241,7 +295,7 @@ void set_picture_lens(const PictureBytes &bytes)
 void clear_picture_lens()
 {
     lens.fill(0);
-    lens_on = false;
+    lens_changed();
 }
 
 } // namespace corrupt

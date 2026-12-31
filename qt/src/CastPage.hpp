@@ -50,8 +50,9 @@ class CastPage : public QWidget
     ui::StatusLine *count_line, *message;
     QTableWidget *table;
     std::vector<std::pair<QPushButton *, corrupt::CastDo>> doers;
-    QPushButton *does_button, *selves_button, *follow_button, *memory_button;
+    QPushButton *looks_button, *does_button, *selves_button, *follow_button, *memory_button;
     FindsWindow *selves = nullptr;
+    FindsWindow *looks = nullptr;
     size_t selves_who = 0;
     std::vector<CastLook> shown;
     unsigned shown_looks = 0;

@@ -60,6 +60,10 @@ constexpr PictureSetting kSettings[kPictureBytes] = {
     { "Mode 7: mirror", "On a mode 7 picture: 1 mirrors it sideways, 2 upside down, 3 both", 1, 3 },
     { "Wave: up and down", "A wave in the layers: each line shows a row up to this many above or below its own (length and phase as for the wave)", 2, 24 },
     { "Mirror", "Odd values draw the picture right to left", 1, 1 },
+    { "Sprites drawn from: near", "The game's pictures for its sprites are read from further on in the ROM or work RAM, in steps of 32 bytes: another pose, another character. Shows as the game sends new ones", 1, 255 },
+    { "Sprites drawn from: far", "The same in steps of 8 KB: other parts of the game, and what was never a picture. Adds to near", 1, 40 },
+    { "Layers drawn from: near", "The tiles of the backgrounds, the text and the boxes are read from further on, in steps of 32 bytes. Many games send them only as a place loads", 1, 255 },
+    { "Layers drawn from: far", "The same in steps of 8 KB. Adds to near", 1, 40 },
 };
 // clang-format on
 
@@ -123,9 +127,16 @@ const std::map<std::string, Region> &picture_regions()
         group("Layers: tiles from", Bg1Tiles, Bg4Tiles);
         group("Layers: maps from", Bg1Map, Bg4Map);
         group("Mode 7", M7Zoom, M7Mirror);
+        group("Sprites drawn from", SpriteNear, SpriteFar);
+        group("Layers drawn from", LayerNear, LayerFar);
         return r;
     }();
     return regions;
+}
+
+uint32_t picture_reach(const uint8_t *s, bool sprites)
+{
+    return sprites ? s[SpriteNear] * kNearStep + s[SpriteFar] * kFarStep : s[LayerNear] * kNearStep + s[LayerFar] * kFarStep;
 }
 
 int row_slide(const uint8_t *s, int y, int height)

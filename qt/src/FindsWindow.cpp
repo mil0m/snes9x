@@ -88,7 +88,7 @@ FindsWindow::FindsWindow(FindsSource about, QWidget *parent) : QDialog(parent), 
         buttons->addWidget(b);
         return b;
     };
-    once_button = button("bolt", tr("Do It Once"), "once", source.once_tip, [this] { become(false); });
+    once_button = button("bolt", source.once.isEmpty() ? tr("Do It Once") : source.once, "once", source.once_tip, [this] { become(false); });
     keep_button = button("lock", tr("Keep It So"), "keep", source.keep_tip.isEmpty() ? source.once_tip : source.keep_tip, [this] { become(true); });
     keep_button->setVisible(!source.keep_tip.isEmpty());
     undo_button = button("arrow-back-up", tr("Undo Last"), "undo", source.undo_tip, &FindsWindow::undo);

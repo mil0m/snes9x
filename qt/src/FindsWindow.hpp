@@ -25,6 +25,7 @@ struct FindsSource
     std::function<FindsState()> state;
     std::function<std::string(size_t i, bool keep)> pick;
     std::function<std::string()> undo;
+    QString once; // what picking one is called; empty: Do It Once
     QString once_tip, keep_tip, undo_tip; // no keep_tip: picked once only
 };
 

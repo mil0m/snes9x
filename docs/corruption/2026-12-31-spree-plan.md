@@ -642,6 +642,41 @@ at all in the same places:
   sounds*, and only a random one changed a picture.
 - In FF6 the five it learned in the seconds measured never sounded different, and Lufia II had only two.
 
+## #137 Everything drawn as something else
+
+Words and sounds changed places without breaking anything (#133, #136). The third of a game's own things is its
+pictures: it sends them from the ROM, or from work RAM where it unpacked them, to video memory in small transfers,
+one for each piece of a character, each time the character takes another pose.
+
+**Design.** Add the same distance to where every transfer reads from. Pieces that lay beside each other still do, so
+a character comes out whole, as whoever is stored that much further on: in FF6 5792 bytes is the next person in the
+same pose. Two numbers, steps of 32 bytes and of 8 KB, for the sprites and two for the layers' tiles, as four more
+settings of the picture chip (#88): so rules, strength, recipes, kept moments and the Memory page have them at once.
+The maps of which tile goes where are left alone, or a place would fall apart. A person doesn't know the distance, and
+trying to find it from what the games send didn't work (what stood out was the step between two pieces of one
+character), so the app shows pictures to pick from, as What If does.
+
+**How it went.** Sixty tries a game, twenty seconds each with the same buttons as clean:
+
+| game | goes on | work RAM the same to the byte | looks different | most of the picture, on average |
+|---|---|---|---|---|
+| Goof Troop | 60 | 60 | 60 | 0.7% |
+| Pocky & Rocky | 60 | 60 | 48 | 1.1% |
+| FF6 | 60 | 60 | 60 | 24.1% |
+| Fire Emblem 4 | 60 | 60 | 59 | 6.2% |
+| Zelda | 60 | 60 | 48 | 0.4% |
+| Lufia II | 60 | 60 | 60 | 29.8% |
+
+The share is small where only a few sprites are on the screen: those are all different. In Fire Emblem the names of people
+and places are pictures too, so *Gandolf* of *Jungby* became *Papillon* of *Grutia*.
+
+What doesn't change: pictures a game sent when the place loaded, until it sends them again.
+
+The window first threw nearly everything away: 9 pictures of 400 tries on Goof Troop, in 32 seconds, and those the worst.
+What If counts two small changes in one spot as the same thing, and here every change is where somebody stands. Without
+that rule: 18 pictures of 18 to 22 tries, in 2.6 seconds. Work RAM is 128 KB, so sixteen steps of *far* is all the way
+round for a game that unpacks its pictures there.
+
 ## Review of #131 to #135
 
 A second pair of eyes read the five by itself and found eight things, each checked in the code and fixed:

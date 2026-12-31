@@ -49,7 +49,32 @@ static inline bool8 addCyclesInDMA (uint8 dma_channel)
 	return (TRUE);
 }
 
+// Corruption tooling: asked where a transfer to video memory reads from, when set (#137): the source, how many bytes, where to.
+uint32 (*S9xPictureHook)(uint32 from, int count, uint32 to) = nullptr;
+
+static bool8 DoDMA (uint8 Channel);
+
 bool8 S9xDoDMA (uint8 Channel)
+{
+	SDMA	*d = &DMA[Channel];
+	if (!S9xPictureHook || d->ReverseTransfer || d->AAddressFixed || d->AAddressDecrement || (d->BAddress != 0x18 && d->BAddress != 0x19))
+		return (DoDMA(Channel));
+
+	uint32	from = (d->ABank << 16) | d->AAddress;
+	int32	count = d->TransferBytes ? d->TransferBytes : 0x10000;
+	uint32	other = S9xPictureHook(from, count, PPU.VMA.Address);
+	if (other == from)
+		return (DoDMA(Channel));
+	d->ABank = other >> 16;
+	d->AAddress = other & 0xffff;
+	bool8	done = DoDMA(Channel);
+	// The game finds the channel as if its own had gone.
+	d->ABank = from >> 16;
+	d->AAddress = (from + count) & 0xffff;
+	return (done);
+}
+
+static bool8 DoDMA (uint8 Channel)
 {
 	CPU.InDMA = TRUE;
     CPU.InDMAorHDMA = TRUE;

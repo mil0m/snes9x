@@ -24,6 +24,8 @@ struct FunctionToTry
     // In work RAM instead (#114): the bytes are flipped by these bits, once, just before the first of them is read.
     bool ram = false;
     bool set = false; // and there they are values, not bits to flip (#130)
+    // The picture chip's settings instead (#137): on from the start, by set_setting.
+    std::vector<std::pair<uint32_t, uint8_t>> settings;
     std::vector<bool> stays; // which of `bytes` aren't written at all; empty: all are
 };
 
@@ -77,6 +79,7 @@ class EffectProbe
     size_t unused = 0;   // of the effects: their bytes weren't used in the time, so nothing was played
     // The instant revert's watch (#51), taken after each frame; none: `lands` is never set.
     std::function<std::optional<DerailWatch::Note>()> take_derail;
+    std::function<void(uint32_t, uint8_t)> set_setting; // for tries of settings; the core's states hold them
     // Work RAM, for tries that are in it; set before start. The first run then notes which bytes are read and when.
     std::span<uint8_t> ram;
     static constexpr uint8_t kNotRead = 0xFF;

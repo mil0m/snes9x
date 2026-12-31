@@ -150,6 +150,11 @@ std::string SessionControl::mixMoment(const std::filesystem::path &path, bool mo
 void SessionControl::stopMix() { session().stopMix(); }
 FindsState SessionControl::mixes() { return session().mixes(); }
 std::string SessionControl::mixIn(size_t i) { return session().mixIn(i); }
+std::string SessionControl::findLooks(bool more) { return session().findLooks(more); }
+void SessionControl::stopLooks() { session().stopLooks(); }
+FindsState SessionControl::looks() { return session().looks(); }
+std::string SessionControl::lookLike(size_t i) { return session().lookLike(i); }
+std::string SessionControl::lookBack() { return session().lookBack(); }
 std::string SessionControl::mixOut() { return session().mixOut(); }
 std::string SessionControl::castBecome(size_t i, bool keep) { return session().castBecome(i, keep); }
 std::string SessionControl::castWasBefore() { return session().castWasBefore(); }

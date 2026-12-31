@@ -28,9 +28,9 @@ PictureBytes with(std::initializer_list<std::pair<int, int>> set)
 
 TEST_SUITE("picture chip")
 {
-    TEST_CASE("the memory: 47 one-byte settings, each named and explained, at the documented offsets")
+    TEST_CASE("the memory: 51 one-byte settings, each named and explained, at the documented offsets")
     {
-        CHECK(kPictureBytes == 47);
+        CHECK(kPictureBytes == 51);
         CHECK(nominal_size(Target::PICTURE) == kPictureBytes);
         CHECK(std::string(target_name(Target::PICTURE)) == "picture");
         CHECK(parse_target("picture") == Target::PICTURE);
@@ -62,6 +62,8 @@ TEST_SUITE("picture chip")
         CHECK(picture::M7Zoom == 41);
         CHECK(picture::WaveTall == 45);
         CHECK(picture::Mirror == 46);
+        CHECK(picture::SpriteNear == 47);
+        CHECK(picture::LayerFar == 50);
     }
 
     TEST_CASE("the Memory page's map names every setting")

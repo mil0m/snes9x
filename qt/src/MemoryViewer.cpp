@@ -977,7 +977,7 @@ void MemoryViewer::hideEvent(QHideEvent *event)
 void MemoryViewer::targetChanged()
 {
     filterOverlays();
-    // The picture chip's 47 settings (#88) are numbers to read, not a picture: they open as
+    // The picture chip's 51 settings (#88) are numbers to read, not a picture: they open as
     // Hex, and leaving them goes back to how the other memories were shown.
     if (bool on_picture = target() == corrupt::Target::PICTURE; on_picture != on_picture_memory)
     {

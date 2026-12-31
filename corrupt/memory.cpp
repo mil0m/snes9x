@@ -46,7 +46,7 @@ size_t nominal_size(Target t)
     case Target::CGRAM: return 512;
     case Target::ARAM: return 0x10000;
     case Target::ROM: return 0x100000;
-    case Target::PICTURE: return 47; // kPictureBytes (picture_chip.h)
+    case Target::PICTURE: return 51; // kPictureBytes (picture_chip.h)
     case Target::SOUND: return 41;   // kSoundBytes (sound_chip.h)
     }
     return 0;

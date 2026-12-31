@@ -96,6 +96,37 @@ CastPage::CastPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                             "Best where you can walk: that is how it knows which one is you."),
                          "cast_look");
     top->addWidget(look_button);
+    looks_button = button("brush", tr("Draw Them as Others…"),
+                          tr("Pictures of the game with everybody drawn as something else: another pose, another character, a piece of the scenery. "
+                             "Only the pictures change, so it doesn't crash. Pick one and the recipe keeps it."),
+                          "cast_looks");
+    top->addWidget(looks_button);
+    connect(looks_button, &QPushButton::clicked, this, [this] {
+        if (!looks)
+        {
+            FindsSource about;
+            about.name = "looks_window";
+            about.title = tr("Draw Them as Others");
+            about.intro = tr("A game sends the pictures of its characters to the screen from its ROM, or from work RAM, as they move. Here they are "
+                             "taken from a little further on, or a lot: the next pose, the next character, the scenery, or something that never "
+                             "was a picture. The game itself goes on as ever. How far on is under each.");
+            about.tip = tr("The part of the screen that changed. Double-click one to have the game drawn like that.");
+            about.look = [this](bool more) { return this->control.findLooks(more); };
+            about.stop = [this] { this->control.stopLooks(); };
+            about.state = [this] { return this->control.looks(); };
+            about.pick = [this](size_t i, bool) { return this->control.lookLike(i); };
+            about.undo = [this] { return this->control.lookBack(); };
+            about.once = tr("Draw It Like This");
+            about.once_tip = tr("From now on, and the recipe keeps it: the settings are under Picture on the Memory page. What is on the screen "
+                                "already changes when the game draws it anew.");
+            about.undo_tip = tr("Back to how it was drawn before the last one");
+            looks = new FindsWindow(std::move(about), this);
+        }
+        looks->onPlay = onPlay;
+        looks->look(tr("Everybody drawn as something else"));
+        looks->show();
+        looks->raise();
+    });
     top->addStretch(1);
     layout->addLayout(top);
     count_line = new ui::StatusLine(this);
@@ -363,6 +394,7 @@ void CastPage::show(const CastState &state)
     if (state.looking != timer->isActive())
         state.looking ? timer->start() : timer->stop();
     look_button->setEnabled(game_loaded && !state.looking);
+    looks_button->setEnabled(game_loaded);
     look_button->setText(state.looks && !shown.empty() ? tr("Look Again") : tr("Who Is Here?"));
     int i = selected();
     bool known = false; // which one is you

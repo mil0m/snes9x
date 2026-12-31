@@ -321,7 +321,7 @@ QString targetTip(Target t)
     case Target::ROM: return QObject::tr("The game itself: code, data and graphics.\nThe app keeps the original and can put it back.");
     case Target::PICTURE:
         return QObject::tr("What the game tells the picture chip: where the picture is, which mode, which layers show.\n"
-                           "47 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
+                           "51 settings, each one byte; 0 leaves a setting as the game set it, and what a rule writes "
                            "stays until something writes again.\nUsed only while a frame is drawn: the game never "
                            "reads it back, so nothing here can crash it.");
     case Target::SOUND:

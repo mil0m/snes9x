@@ -20,7 +20,7 @@ enum class Target
     CGRAM, // 512 B palette, little-endian 15-bit colours
     ARAM,  // 64 KB sound CPU RAM
     ROM,   // the game itself, as a clean .sfc (no copier header), up to 6 MB
-    // What the game tells the picture chip, as a lens of 47 settings (picture_chip.h, #88):
+    // What the game tells the picture chip, as a lens of 51 settings (picture_chip.h, #88):
     // 0 leaves a setting as the game set it. Used only while a frame is drawn, so the game
     // never reads it back and nothing written here can crash it.
     PICTURE,
