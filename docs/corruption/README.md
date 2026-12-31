@@ -42,6 +42,7 @@ ROM title and the first 8 hex digits of its SHA-256, like `FF6 T-Edition 2016 [6
 | `states.<you>.json` | The state variables' raw notes: which bytes of work RAM the game picked its routines by, and the values they held; one file per person, merged like the others |
 | `jumps.<you>.json`, `calls.<you>.json` | The jump tables and the functions (call graph) the tracer learned; one file per person, everyone's merged when the game loads |
 | `names.<you>.json` | Your names for the game's functions (*gravity*); everyone's shown, with who named it |
+| `knobs.<you>.json` | The game's knobs you found (#126): numbers in the ROM that are speeds or places, with your names for them; their pictures are in `knobs/` |
 | `journal.<you>.jsonl` | Every crash, recovery and give-up, one JSON line each |
 | `save-backups/` | Copies of the game's battery save (git-ignored) |
 

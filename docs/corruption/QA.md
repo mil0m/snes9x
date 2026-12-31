@@ -1945,3 +1945,7 @@ In a place where something is going on, **Functions**, **What If…**, and play 
    - [ ] Something on the screen comes apart.
 6. **All Back**.
    - [ ] The game is as it was, and the changes are gone from the recipe.
+7. Give one a name, close the app and open it again.
+   - [ ] The knobs are there at once, with the name. **Find More** somewhere else adds to them.
+8. With a friend on the same library:
+   - [ ] Their knobs show, with their name for one in grey, and turning one works.

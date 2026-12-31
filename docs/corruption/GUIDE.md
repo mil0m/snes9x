@@ -1193,6 +1193,9 @@ way and a little further the other, it's a knob. The three pictures show the sam
 The marks on a slider are *none at all*, *the game's own*, *twice* and *three times* as much. All the way to the left is the other way round: walk left and
 you go right. Numbers that belong together, such as the speeds for left and right, turn as one.
 
+Give the good ones a name. Knobs are kept with the game, so they're there next time, and everyone who shares the library has them too. **Find More** in another
+place of the game adds to them. The bin takes one out of your list.
+
 **Also show the … that only say where a piece is drawn** adds the places: a head, a shadow, a letter. Turn a few and a character comes apart.
 
 ## Changing how a function works

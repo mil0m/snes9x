@@ -428,6 +428,51 @@ std::string Library::save_names(const GameId &game, const std::string &user, con
     return write_file_atomic(names_path(game, user), encode_names(names));
 }
 
+fs::path Library::knobs_path(const GameId &game, const std::string &user) const
+{
+    return game_dir(game) / ("knobs." + recipe_file_stem(user) + ".json");
+}
+
+GameKnobs Library::load_knobs(const GameId &game, const std::string &user, std::span<const uint8_t> clean) const
+{
+    GameKnobs out;
+    std::error_code ec;
+    auto mine = knobs_path(game, user).filename().string();
+    std::vector<fs::path> files;
+    for (auto &entry : fs::directory_iterator(game_dir(game), ec))
+    {
+        auto name = entry.path().filename().string();
+        if (name.rfind("knobs.", 0) == 0 && entry.path().extension() == ".json" && !is_sync_leftover(name))
+            files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end()); // the same order on every machine
+    for (auto &path : files)
+    {
+        auto name = path.filename().string();
+        auto text = read_file(path);
+        std::string error = "couldn't read it";
+        auto knobs = text ? decode_knobs(*text, error) : std::nullopt;
+        if (!knobs)
+        {
+            out.errors.push_back(name + ": " + error + (name == mine ? set_aside(path) : ""));
+            continue;
+        }
+        std::erase_if(*knobs, [&](const Knob &k) { return !fits(k, clean); });
+        if (name == mine)
+            out.mine = std::move(*knobs);
+        else
+            out.others.push_back({ name.substr(6, name.size() - 6 - 5), std::move(*knobs) }); // knobs.<who>.json
+    }
+    return out;
+}
+
+std::string Library::save_knobs(const GameId &game, const std::string &user, const std::vector<Knob> &knobs) const
+{
+    if (auto err = ensure_game_dir(game); !err.empty())
+        return err;
+    return write_file_atomic(knobs_path(game, user), encode_knobs(knobs));
+}
+
 namespace
 {
 
@@ -473,7 +518,7 @@ std::string Library::others_stamp(const GameId &game, const std::string &user) c
 {
     std::string me = "." + recipe_file_stem(user) + ".";
     return stamp_of(game_dir(game), [&](const std::string &name) {
-        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "states.", "names." })
+        for (auto prefix : { "crashmap.", "codemap.", "jumps.", "calls.", "scripts.", "states.", "names.", "knobs." })
             if (name.rfind(prefix, 0) == 0)
                 return name.find(me) != std::string(prefix).size() - 1;
         return false;

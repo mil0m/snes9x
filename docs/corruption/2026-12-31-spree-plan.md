@@ -448,6 +448,12 @@ Better than I thought: the measure is nearly yes or no. On scenes with someone w
 - Sixteen-bit numbers in tables are told by turning the high byte too: it goes the same way, much further.
 - Only what sprites show is found. A timer, a scroll or a count of lives isn't.
 
+## #127 Knobs are kept, named and shared
+
+A knob is something known about a game, like a function's name. So each player has a file with theirs in the game's folder, `knobs.<you>.json`, with the pictures
+beside, and everyone sees everyone's. You can call one *walking speed*; the others see it as *walking speed (you)*. **Find More** adds to the list
+instead of starting over. A knob whose number isn't in the loaded ROM (another version's) is left out.
+
 ## Review of #118 to #124
 
 Ten findings, nine of them about what can go wrong with #124's recipes and with files from others. All real, all fixed:

@@ -3,6 +3,7 @@
 #include "corrupt/change_risk.h"
 #include "corrupt/effect_probe.h"
 #include "corrupt/function_change.h"
+#include "corrupt/knobs.h"
 #include "corrupt/patches.h"
 #include "corrupt/stand_in.h"
 #include "corrupt/try_change.h"
@@ -18,6 +19,13 @@
 #include <optional>
 #include <string>
 #include <vector>
+
+// A knob of the game (#126), whoever found it.
+struct KnobShown
+{
+    corrupt::KnownKnob known;
+    std::filesystem::path picture; // may not be there
+};
 
 // The last seconds of the game, written to a file, and what else a search in them needs (#126).
 struct JustPlayed
@@ -206,6 +214,12 @@ struct FunctionSource
     virtual std::string undoWhatIf() { return "there's nothing to take back"; }
     virtual std::string gameKey() { return {}; } // which game is loaded; empty: none
     virtual std::string justPlayed(const std::filesystem::path & /*file*/, JustPlayed & /*out*/) { return "there's no game here"; }
+    // The knobs known for this game, everyone's (#127); one just found, with its picture; your name for one (these places
+    // are one knob; empty: none); and out of your list. Errors or empty.
+    virtual std::vector<KnobShown> knobs() { return {}; }
+    virtual std::string foundKnob(const corrupt::Knob & /*k*/, const std::filesystem::path & /*picture*/) { return {}; }
+    virtual std::string nameKnob(const std::vector<uint32_t> & /*at*/, const std::string & /*name*/) { return {}; }
+    virtual std::string forgetKnob(const std::vector<uint32_t> & /*at*/) { return {}; }
     // These numbers in the game and the recipe to these values, or out of both where the value is the clean one (#126). Error or empty.
     virtual std::string turnTo(const std::vector<corrupt::Change> & /*changes*/) { return "there's no game here"; }
     // Watches one place in work RAM (one or two bytes) while the game runs, in place of the last one (#112). Error or empty.

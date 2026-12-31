@@ -200,13 +200,14 @@ bool turn_together(const Knob &a, const Knob &b)
 std::string encode_knob(const Knob &k)
 {
     return nlohmann::ordered_json{ { "at", k.at }, { "width", k.width }, { "value", k.value }, { "data", k.data }, { "function", k.function },
-                                   { "speed", k.speed }, { "score", k.score }, { "pixels", k.pixels }, { "where", k.where }, { "picture", k.picture } }
-        .dump();
+                                   { "speed", k.speed }, { "score", k.score }, { "pixels", k.pixels }, { "where", k.where }, { "picture", k.picture }, { "name", k.name } }
+        .dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
 }
 
-std::optional<Knob> decode_knob(const std::string &line)
+namespace
 {
-    auto j = parse_json(line);
+std::optional<Knob> knob_of(const nlohmann::json &j)
+{
     if (!j.is_object())
         return std::nullopt;
     Knob k;
@@ -214,8 +215,68 @@ std::optional<Knob> decode_knob(const std::string &line)
     k.at = whole("at"), k.width = whole("width") == 2 ? 2 : 1, k.value = whole("value"), k.function = whole("function");
     k.data = json_bool(j, "data"), k.speed = json_bool(j, "speed");
     k.score = json_number(j, "score"), k.pixels = json_number(j, "pixels");
-    k.where = json_text(j, "where"), k.picture = json_text(j, "picture");
+    k.where = json_text(j, "where"), k.picture = json_text(j, "picture"), k.name = json_text(j, "name");
     return k.data || k.at ? std::optional(k) : std::nullopt;
+}
+} // namespace
+
+std::optional<Knob> decode_knob(const std::string &line)
+{
+    return knob_of(parse_json(line));
+}
+
+std::string encode_knobs(const std::vector<Knob> &knobs)
+{
+    std::string out = "{\"format\": \"snes9x-knobs\", \"version\": 1, \"knobs\": [";
+    for (size_t i = 0; i < knobs.size(); i++)
+        out += (i ? ",\n  " : "\n  ") + encode_knob(knobs[i]);
+    return out + (knobs.empty() ? "]}\n" : "\n]}\n");
+}
+
+std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error)
+{
+    auto j = parse_json(file);
+    if (!j.is_object() || json_text(j, "format") != "snes9x-knobs" || !j.contains("knobs") || !j["knobs"].is_array())
+    {
+        error = "not a knobs file";
+        return std::nullopt;
+    }
+    std::vector<Knob> out;
+    for (auto &e : j["knobs"])
+        if (auto k = knob_of(e))
+            out.push_back(std::move(*k));
+    return out;
+}
+
+bool fits(const Knob &k, std::span<const uint8_t> clean)
+{
+    if (k.at >= clean.size() || size_t(k.width) > clean.size() - k.at || (!k.data && !k.at))
+        return false;
+    return k.value == uint32_t(clean[k.at] | (k.width == 2 ? clean[k.at + 1] << 8 : 0));
+}
+
+std::vector<KnownKnob> known_knobs(const GameKnobs &all)
+{
+    std::vector<KnownKnob> out;
+    auto had = [&](uint32_t at) { return std::find_if(out.begin(), out.end(), [&](const KnownKnob &k) { return k.knob.at == at; }); };
+    for (auto &k : all.mine)
+        if (had(k.at) == out.end())
+            out.push_back({ k, {}, true, false });
+    for (auto &[who, knobs] : all.others)
+        for (auto &k : knobs)
+        {
+            auto it = had(k.at);
+            if (it == out.end())
+            {
+                out.push_back({ k, {}, false, true });
+                it = out.end() - 1;
+                it->knob.name.clear();
+            }
+            it->theirs = true;
+            if (!k.name.empty() && k.name != it->knob.name)
+                it->others_name += (it->others_name.empty() ? "" : " · ") + k.name + " (" + who + ")";
+        }
+    return out;
 }
 
 KnobSteps knob_steps(uint32_t value, int width)

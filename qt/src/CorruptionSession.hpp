@@ -320,6 +320,10 @@ class CorruptionSession
     std::string gameKey();
     std::string justPlayed(const std::filesystem::path &file, JustPlayed &out); // #126
     std::string turnTo(const std::vector<corrupt::Change> &changes);
+    std::vector<KnobShown> knobs(); // #127
+    std::string foundKnob(const corrupt::Knob &k, const std::filesystem::path &picture);
+    std::string nameKnob(const std::vector<uint32_t> &at, const std::string &name);
+    std::string forgetKnob(const std::vector<uint32_t> &at);
     std::string undoWhatIf();
     std::string rot(int seconds); // one more line every so often (#113); 0: stops
     std::string mendRot(bool all);
@@ -388,6 +392,10 @@ class CorruptionSession
     void findJumpTables(const corrupt::CodeMap &all); // when the log or the map grew since last time
     void findBodies(const corrupt::CodeMap &all);     // the same for function bodies (#58)
     void loadNames();
+    corrupt::GameKnobs game_knobs; // #127
+    std::string knobs_of;          // the game they are
+    void loadKnobs();
+    std::string saveKnobs();
     void rebuildGuard(); // the functions in play's bodies to the engine; cleans them; the overlay
     std::string guardedBy(uint32_t offset) const; // "$C0:9000 (gravity)", for messages
     void applyPaintLocked();                      // on the emulation thread, or while it's idle

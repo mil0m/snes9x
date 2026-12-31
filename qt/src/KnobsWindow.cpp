@@ -5,6 +5,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
@@ -69,7 +70,7 @@ KnobsWindow::KnobsWindow(FunctionSource &source, QWidget *parent) : QDialog(pare
     layout->addWidget(ui::heading(tr("The game's own knobs"), this));
     auto intro = new QLabel(tr("Among the game's numbers are its speeds, its gravity and where things go. The app plays your last eight seconds again, "
                                "unseen, with one number turned up and down at a time: where things go a little further one way and a little less the "
-                               "other, it's a knob. Walk, jump and shoot first, then press Find Knobs."),
+                               "other, it's a knob. Walk, jump and shoot first, then press Find Knobs. What's found is kept with the game and shared."),
                             this);
     intro->setWordWrap(true);
     ui::setTone(intro, ui::Tone::Secondary);
@@ -123,7 +124,7 @@ KnobsWindow::KnobsWindow(FunctionSource &source, QWidget *parent) : QDialog(pare
     buttons->addStretch(1);
     auto close_button = new QPushButton(tr("Close"), this);
     close_button->setAutoDefault(false);
-    close_button->setToolTip(tr("Close the window. What you turned stays turned, and the knobs are here when you come back."));
+    close_button->setToolTip(tr("Close the window. What you turned stays turned."));
     connect(close_button, &QPushButton::clicked, this, &QDialog::close);
     buttons->addWidget(close_button);
     layout->addLayout(buttons);
@@ -174,15 +175,16 @@ void KnobsWindow::refresh()
         message->hide();
     }
     if (shown_search != runner->search())
+        shown_search = runner->search(), taken = fresh = 0;
+    for (; taken < runner->found().size(); taken++)
     {
-        shown_search = runner->search();
-        for (auto &r : rows)
-            r->widget->deleteLater();
-        rows.clear();
-        taken = 0;
+        auto &f = runner->found()[taken];
+        auto had = source.knobs();
+        fresh += std::none_of(had.begin(), had.end(), [&](const KnobShown &k) { return k.known.knob.at == f.knob.at; });
+        if (auto err = source.foundKnob(f.knob, f.picture.toStdString()); !err.empty())
+            say(tr("Not kept: %1.").arg(QString::fromStdString(err)), int(ui::Tone::Warning));
     }
-    while (taken < runner->found().size())
-        take(runner->found()[taken++]);
+    sync();
     int speeds = 0, others = 0;
     bool any_turned = false;
     for (auto &r : rows)
@@ -202,48 +204,73 @@ void KnobsWindow::refresh()
     places->setText(tr("Also show the %1 that only say where a piece is drawn").arg(others));
     places->setVisible(others > 0);
     back_button->setEnabled(any_turned);
-    find_button->setText(runner->running() ? tr("Stop") : rows.empty() ? tr("Find Knobs") : tr("Find Again"));
+    find_button->setText(runner->running() ? tr("Stop") : rows.empty() ? tr("Find Knobs") : tr("Find More"));
     find_button->setIcon(ui::icon(runner->running() ? "player-stop" : "search"));
     if (runner->running())
-        news->setMessage(runner->of() ? tr("%1 of %2 numbers tried, %3 knobs. Keep playing.").arg(runner->tried()).arg(runner->of()).arg(speeds + others)
+        news->setMessage(runner->of() ? tr("%1 of %2 numbers tried, %3 knobs, %4 of them new. Keep playing.").arg(runner->tried()).arg(runner->of()).arg(runner->found().size()).arg(fresh)
                                       : tr("Playing your last seconds again to see which numbers the game used. Keep playing."));
     else if (!runner->error().isEmpty())
         news->setMessage(tr("It stopped: %1").arg(runner->error()), ui::Tone::Warning);
     else if (runner->of())
-        news->setMessage(tr("%1 numbers tried: %2 speeds, %3 places.").arg(runner->tried()).arg(speeds).arg(others), speeds ? ui::Tone::Ok : ui::Tone::Normal);
+        news->setMessage(tr("%1 numbers tried: %2 knobs, %3 of them new.").arg(runner->tried()).arg(runner->found().size()).arg(fresh), fresh ? ui::Tone::Ok : ui::Tone::Normal);
     else
         news->setMessage({});
     none->setVisible(speeds == 0 && (others == 0 || !places->isChecked()));
     none->setText(runner->running() ? tr("The first ones take some seconds.")
                   : !runner->of()   ? tr("Nothing found yet. Do something in the game where a lot moves, then press Find Knobs.")
-                                    : tr("No speeds in those seconds. It finds what moved: walk both ways, jump, shoot, then press Find Again."));
+                                    : tr("No speeds in those seconds. It finds what moved: walk both ways, jump, shoot, then press Find More."));
 }
 
-void KnobsWindow::take(const KnobRunner::Found &f)
+void KnobsWindow::sync()
 {
-    for (auto &r : rows)
-        if (std::any_of(r->parts.begin(), r->parts.end(), [&](const Knob &k) { return k.at == f.knob.at; }))
-            return;
-        else if (std::any_of(r->parts.begin(), r->parts.end(), [&](const Knob &k) { return turn_together(k, f.knob); }))
+    auto all = source.knobs();
+    std::string now;
+    for (auto &k : all)
+        now += std::to_string(k.known.knob.at) + '/' + std::to_string(k.known.knob.width) + (k.known.mine ? 'm' : 't') + (k.known.theirs ? 't' : ' ') + k.known.knob.name + '/' +
+               k.known.others_name + '/' + k.known.knob.picture + '\n';
+    if (now == shown)
+        return;
+    shown = now;
+    auto known = [&](uint32_t at) { return std::any_of(all.begin(), all.end(), [&](const KnobShown &k) { return k.known.knob.at == at; }); };
+    std::erase_if(rows, [&](auto &r) {
+        std::erase_if(r->known, [&](uint32_t at) { return !known(at); });
+        if (r->known.empty())
+            r->widget->hide(), r->widget->deleteLater();
+        return r->known.empty();
+    });
+    for (auto &k : all)
+    {
+        auto has = [&](const Row &r) { return std::find(r.known.begin(), r.known.end(), k.known.knob.at) != r.known.end(); };
+        if (std::any_of(rows.begin(), rows.end(), [&](auto &r) { return has(*r); }))
+            continue;
+        auto with = std::find_if(rows.begin(), rows.end(), [&](auto &r) {
+            return std::any_of(r->parts.begin(), r->parts.end(), [&](const Knob &p) { return p.at == k.known.knob.at || turn_together(p, k.known.knob); });
+        });
+        if (with == rows.end())
         {
-            r->parts.push_back(f.knob);
-            fill_in(r->parts, [this](uint32_t at, int width) {
-                auto b = source.romClean(at, size_t(width));
-                return b.size() < size_t(width) ? 0u : uint32_t(b[0] | (width == 2 ? b[1] << 8 : 0));
-            });
-            int s = r->slider->value();
-            describe(*r);
-            if (s) // turned already: the new ones too
-                turn(*r, s);
-            return;
+            addRow(k);
+            continue;
         }
-    addRow(f);
+        Row &r = **with;
+        std::erase_if(r.parts, [&](const Knob &p) { return p.at == k.known.knob.at; }); // it was filled in
+        r.parts.push_back(k.known.knob);
+        r.known.push_back(k.known.knob.at);
+        fill_in(r.parts, [this](uint32_t at, int width) {
+            auto b = source.romClean(at, size_t(width));
+            return b.size() < size_t(width) ? 0u : uint32_t(b[0] | (width == 2 ? b[1] << 8 : 0));
+        });
+        if (int s = r.slider->value()) // turned already: the new ones too
+            turn(r, s);
+    }
+    for (auto &r : rows)
+        describe(*r, all);
 }
 
-void KnobsWindow::addRow(const KnobRunner::Found &f)
+KnobsWindow::Row &KnobsWindow::addRow(const KnobShown &k)
 {
     auto r = std::make_unique<Row>();
-    r->parts = { f.knob };
+    r->parts = { k.known.knob };
+    r->known = { k.known.knob.at };
     r->widget = new QWidget(scroll->widget());
     r->widget->setObjectName("knob_row");
     auto grid = new QGridLayout(r->widget);
@@ -251,50 +278,113 @@ void KnobsWindow::addRow(const KnobRunner::Found &f)
     r->picture = new QLabel(r->widget);
     r->picture->setFixedSize(kThumb.width() * 3 + 8, kThumb.height());
     r->picture->setToolTip(tr("The same instant three times: turned down, as it is, turned up"));
-    if (auto p = three_of(f.picture, devicePixelRatioF()); !p.isNull())
-        r->picture->setPixmap(p);
     r->picture->setAccessibleName(tr("Turned down, as it is, turned up"));
-    grid->addWidget(r->picture, 0, 0, 2, 1);
+    grid->addWidget(r->picture, 0, 0, 3, 1);
+    r->name = new QLineEdit(r->widget);
+    r->name->setObjectName("name");
+    r->name->setToolTip(tr("Your name for it, like \"walking speed\". Kept in the library (knobs.<you>.json), so everyone who shares it sees it."));
+    grid->addWidget(r->name, 0, 1, 1, 2);
+    r->forget = ui::rowBin(tr("this knob from your list"), r->widget);
+    grid->addWidget(r->forget, 0, 3);
     r->words = new QLabel(r->widget);
     r->words->setWordWrap(true);
-    grid->addWidget(r->words, 0, 1, 1, 3);
+    ui::setTone(r->words, ui::Tone::Secondary);
+    grid->addWidget(r->words, 1, 1, 1, 3);
     r->slider = new QSlider(Qt::Horizontal, r->widget);
     r->slider->setRange(kLeast, kMost);
     r->slider->setPageStep(4);
     r->slider->setTickPosition(QSlider::TicksBelow);
     r->slider->setTickInterval(4);
-    grid->addWidget(r->slider, 1, 1);
+    grid->addWidget(r->slider, 2, 1);
     r->value = new QLabel(r->widget);
     r->value->setMinimumWidth(fontMetrics().horizontalAdvance("-65536 → -65536 (×-1.75)"));
-    grid->addWidget(r->value, 1, 2);
+    grid->addWidget(r->value, 2, 2);
     r->back = new QPushButton(ui::icon("restore"), QString(), r->widget);
+    r->back->setObjectName("back");
     r->back->setFlat(true);
     r->back->setAutoDefault(false);
     r->back->setAccessibleName(tr("Back to the game's number"));
     r->back->setToolTip(tr("Back to the game's own number"));
-    grid->addWidget(r->back, 1, 3);
+    grid->addWidget(r->back, 2, 3);
     grid->setColumnStretch(1, 1);
-    list->insertWidget(int(rows.size()) + 1, r->widget);
     Row *row = r.get();
     connect(r->slider, &QSlider::valueChanged, this, [this, row](int v) { turn(*row, v); });
     connect(r->back, &QPushButton::clicked, this, [row] { row->slider->setValue(0); });
-    describe(*row);
-    rows.push_back(std::move(r));
+    connect(r->name, &QLineEdit::editingFinished, this, [this, row] { rename(*row); });
+    connect(r->forget, &QPushButton::clicked, this, [this, w = r->widget] { // the bin is in the row it removes
+        QTimer::singleShot(0, this, [this, w] {
+            for (auto &x : rows)
+                if (x->widget == w)
+                    return forget(*x);
+        });
+    });
+    // The speeds first, each in the order they were found: nothing moves but what is below.
+    auto at = k.known.knob.speed ? std::find_if(rows.begin(), rows.end(), [](auto &x) { return !x->parts[0].speed; }) : rows.end();
+    list->insertWidget(int(at - rows.begin()) + 1, r->widget);
+    return **rows.insert(at, std::move(r));
 }
 
-void KnobsWindow::describe(Row &r)
+void KnobsWindow::describe(Row &r, const std::vector<KnobShown> &all)
 {
     auto &k = r.parts[0];
+    QString others, name;
+    bool mine = false, theirs = false;
     QStringList where;
-    for (auto &p : r.parts)
-        if (!p.where.empty())
-            where << QString::fromStdString(p.where);
+    for (auto &s : all)
+    {
+        if (std::find(r.known.begin(), r.known.end(), s.known.knob.at) == r.known.end())
+            continue;
+        mine |= s.known.mine, theirs |= s.known.theirs;
+        where << QString::fromStdString(s.known.knob.where);
+        if (name.isEmpty())
+            name = QString::fromStdString(s.known.knob.name);
+        if (others.isEmpty())
+            others = QString::fromStdString(s.known.others_name);
+        if (!r.has_picture && !s.picture.empty())
+            if (auto p = three_of(QString::fromStdString(s.picture.string()), devicePixelRatioF()); !p.isNull())
+                r.picture->setPixmap(p), r.has_picture = true;
+    }
+    r.my_name = name.toStdString();
+    if (!r.name->hasFocus() || !r.name->isModified())
+        r.name->setText(name);
     QString what = k.speed ? tr("How fast something goes") : tr("Where something is drawn");
-    QString more = r.parts.size() > 1 ? tr("%1 numbers that belong together, at %2").arg(r.parts.size()).arg(where.join(", ")) : tr("At %1").arg(where[0]);
-    r.words->setText("<b>" + what.toHtmlEscaped() + "</b><br>" + more.toHtmlEscaped());
-    r.slider->setAccessibleName(what + ", " + where[0]);
-    r.slider->setToolTip(tr("Turns it in the running game and your recipe. The middle marks are none at all, the game's own, twice and three times as much; "
-                            "all the way left it goes the other way round. Starts corrupting if it's off."));
+    r.name->setPlaceholderText(others.isEmpty() ? what : others);
+    QStringList words;
+    if (!name.isEmpty() || !others.isEmpty())
+        words << what;
+    if (!name.isEmpty() && !others.isEmpty())
+        words << others;
+    words << (r.parts.size() > 1 ? tr("%1 numbers that belong together, at %2").arg(r.parts.size()).arg(where.join(", ")) : tr("At %1").arg(where.value(0)));
+    r.words->setTextFormat(Qt::PlainText); // names are anyone's
+    r.words->setText(words.join(" · "));
+    QString called = !name.isEmpty() ? name : !others.isEmpty() ? others : what;
+    r.name->setAccessibleName(tr("Name of the knob at %1").arg(where.value(0)));
+    r.slider->setAccessibleName(called + ", " + where.value(0));
+    r.slider->setToolTip(tr("Turns it in the running game and your recipe. The marks are the other way round, none at all, the game's own, twice, three and four "
+                            "times as much. Starts corrupting if it's off."));
+    r.forget->setVisible(mine);
+    r.forget->setEnabled(!theirs);
+    if (theirs)
+        r.forget->setToolTip(tr("Somebody else has it in their list, so it would stay"));
+}
+
+void KnobsWindow::rename(Row &r)
+{
+    auto name = r.name->text().trimmed();
+    r.name->setModified(false);
+    if (name.toStdString() == r.my_name)
+        return;
+    r.my_name = name.toStdString();
+    if (auto err = source.nameKnob(r.known, r.my_name); !err.empty())
+        say(QString::fromStdString(err), int(ui::Tone::Warning));
+}
+
+void KnobsWindow::forget(Row &r)
+{
+    r.slider->setValue(0); // out of the game too: there would be nothing left to turn it back with
+    if (auto err = source.forgetKnob(r.known); !err.empty())
+        say(QString::fromStdString(err), int(ui::Tone::Warning));
+    refresh();
 }
 
 std::optional<int> KnobsWindow::now(const Row &r) const
@@ -338,7 +428,7 @@ void KnobsWindow::turn(Row &r, int steps)
             continue;
         auto c = turned_change(k, steps, clean);
         if (steps)
-            c.note = k.speed ? "speed" : "place";
+            c.note = !r.my_name.empty() ? r.my_name : k.speed ? "speed" : "place";
         changes.push_back(std::move(c));
     }
     message->hide();

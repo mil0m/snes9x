@@ -125,6 +125,40 @@ TEST_SUITE("knobs (#126)")
         CHECK(c.value == c.was);
     }
 
+    TEST_CASE("a game's knobs: yours first, the others' beside, those of another version left out")
+    {
+        std::vector<uint8_t> clean(0x200, 0);
+        clean[0x100] = 24, clean[0x110] = 0x80, clean[0x111] = 1;
+        Knob walk{ .at = 0x100, .value = 24, .data = true, .speed = true, .name = "walk" };
+        Knob run{ .at = 0x110, .width = 2, .value = 0x180, .data = true, .speed = true, .name = "run \xFF" }; // not UTF-8
+        std::string error;
+        auto again = decode_knobs(encode_knobs({ walk, run }), error);
+        REQUIRE(again);
+        REQUIRE(again->size() == 2);
+        CHECK((*again)[0].name == "walk");
+        CHECK(fits((*again)[0], clean));
+        CHECK(fits((*again)[1], clean));
+        CHECK_FALSE(fits(Knob{ .at = 0x100, .value = 25, .data = true }, clean));
+        CHECK_FALSE(fits(Knob{ .at = 0x1FF, .width = 2, .data = true }, clean));
+        CHECK_FALSE(fits(Knob{ .at = 0xFFFFFFFF, .width = 2, .data = true }, clean));
+        CHECK_FALSE(decode_knobs("{}", error));
+        CHECK(decode_knobs(R"({"format":"snes9x-knobs","knobs":[1,{"at":-5},{"at":3,"value":7}]})", error)->size() == 1);
+
+        GameKnobs all;
+        all.mine = { run };
+        Knob his = run;
+        his.name = "sprint";
+        all.others = { { "erik", { walk, his } } };
+        auto known = known_knobs(all);
+        REQUIRE(known.size() == 2);
+        CHECK(known[0].mine);
+        CHECK(known[0].theirs);
+        CHECK(known[0].others_name == "sprint (erik)");
+        CHECK_FALSE(known[1].mine);
+        CHECK(known[1].knob.name.empty()); // his name isn't yours
+        CHECK(known[1].others_name == "walk (erik)");
+    }
+
     TEST_CASE("a line for each, and one that's damaged is none")
     {
         Knob k{ .at = 0x18DFC, .width = 2, .value = 384, .data = true, .speed = true, .score = 0.95, .pixels = 9.8, .where = "$83:8DFC", .picture = "018DFC.png" };

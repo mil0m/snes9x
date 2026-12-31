@@ -274,6 +274,34 @@ TEST_SUITE("named regions")
         }
     };
 
+    TEST_CASE("knobs (#127): one file each, kept, shared, and only those of this ROM")
+    {
+        auto root = fs::temp_directory_path() / "corrupt-knobs-test";
+        fs::remove_all(root);
+        Library lib(root);
+        GameId game;
+        game.title = "GAME", game.sha256 = "abcdef0123";
+        std::vector<uint8_t> clean(0x200, 0);
+        clean[0x100] = 24;
+        Knob good{ .at = 0x100, .value = 24, .data = true, .name = "walk" }, other{ .at = 0x100, .value = 9, .data = true };
+        CHECK(lib.save_knobs(game, "erik", { good, other }).empty());
+        auto stamp = lib.others_stamp(game, "mikael");
+        CHECK(!stamp.empty()); // seen as somebody else's news
+        CHECK(lib.save_knobs(game, "mikael", { good }).empty());
+        CHECK(lib.others_stamp(game, "mikael") == stamp);
+        auto all = lib.load_knobs(game, "mikael", clean);
+        CHECK(all.mine.size() == 1);
+        REQUIRE(all.others.size() == 1);
+        CHECK(all.others[0].first == "erik");
+        CHECK(all.others[0].second.size() == 1);
+        std::ofstream(lib.knobs_path(game, "erik")) << "<<<<<<< HEAD";
+        all = lib.load_knobs(game, "mikael", clean);
+        CHECK(all.errors.size() == 1);
+        CHECK(all.others.empty());
+        CHECK(all.mine.size() == 1);
+        fs::remove_all(root);
+    }
+
     TEST_CASE("region names")
     {
         CHECK_FALSE(validate_region_name("player stats"));

@@ -58,6 +58,10 @@
   [
    "17:30",
    "17:30 Keep What You Left (#125) is in, and ten review findings on #118 to #124 are fixed"
+  ],
+  [
+   "18:36",
+   "18:36 Knobs (#126): the app finds a game's speeds by itself and gives you sliders for them"
   ]
  ],
  "entries": [
@@ -427,6 +431,40 @@
    "body": "**Keep What You Left** shows in the panel after Back to Normal, a new run, a loaded save, a rewind or a reset. It keeps the seconds from *before* that, for three minutes of play. F8 right after going back does the same.\n\nIt only comes when corruption had done something, so plain play never pushes a good one out. After Back to Normal it is checked like any other: in the test on Goof Troop, 20 s left behind play back exactly. After a load or a rewind it can't be checked, and says so.\n\nThe same evening a second pair of eyes went through today's later work and found ten faults, most in *Keep as Recipe*. All are fixed, and 250 of 252 finds still do it again.",
    "ask": "Is three minutes long enough, or should it stay until you leave something else behind?",
    "at": "17:30"
+  },
+  {
+   "id": "knobs",
+   "kind": "rom",
+   "state": "works",
+   "title": "The game's own knobs",
+   "say": "The app finds the numbers in a game that are speeds, and gives you a slider for each. Turn one while you play.",
+   "videos": [
+    [
+     "knob-goof.mp4",
+     "Goof Troop, the plain game on the left. On the right the four walking speeds turned up to two and a half times"
+    ],
+    [
+     "knob-link.mp4",
+     "Zelda: how fast Link walks, three times as much. The app found that number by itself"
+    ]
+   ],
+   "shots": [
+    [
+     "knobs.png",
+     "The Knobs window: turned down, as it is, turned up, and a slider"
+    ],
+    [
+     "knob-pocky.png",
+     "Pocky & Rocky: one number, less and more"
+    ],
+    [
+     "knob-ff6.png",
+     "FF6: turn where the pieces are drawn and the machines come apart"
+    ]
+   ],
+   "body": "## How it finds them\n\nMost numbers in a game are addresses and flags, and changing one breaks something. A speed is different: a little less and things go a little less far, a little more and they go a little further. So the app plays **your last eight seconds again, unseen**, with one number turned down and up at a time, and looks at where everything on the screen goes.\n\nThat turned out to be nearly a yes or no question. Of 1,246 numbers in eight seconds of Goof Troop, 53 are knobs, and four of those are speeds.\n\n## How you use it\n\n1. Walk, jump and shoot for a few seconds.\n2. Workshop, Functions, **Knobs**, **Find Knobs**. About a minute; you play on.\n3. Turn. Left of the middle is slower, then nothing at all, then **the other way round**.\n\nNumbers that belong together turn as one, like the speeds for left and right.\n\n## Good to know\n\nIt finds what moved in those seconds, so do a lot in them. It looks at characters and things, not at backgrounds or timers. In a dialogue or a menu there are no speeds to find.",
+   "ask": "Should knobs be able to move by themselves too, slowly up and down while you play?",
+   "at": "18:36"
   }
  ]
 }

@@ -2,6 +2,7 @@
 #include "code_map.h"
 #include "calls.h"
 #include "function_names.h"
+#include "knobs.h"
 #include "jump_tables.h"
 #include "script_engines.h"
 #include "state_vars.h"
@@ -128,6 +129,13 @@ class Library
     std::filesystem::path names_path(const GameId &game, const std::string &user) const;
     FunctionNames load_names(const GameId &game, const std::string &user) const;
     std::string save_names(const GameId &game, const std::string &user, const NameList &names) const;
+
+    // The game's knobs (#127): knobs.<user>.json, everyone's loaded, only the user's written; those that don't fit
+    // the ROM left out. Their pictures are in the folder knobs, one for everybody.
+    std::filesystem::path knobs_path(const GameId &game, const std::string &user) const;
+    std::filesystem::path knob_pictures(const GameId &game) const { return game_dir(game) / "knobs"; }
+    GameKnobs load_knobs(const GameId &game, const std::string &user, std::span<const uint8_t> clean) const;
+    std::string save_knobs(const GameId &game, const std::string &user, const std::vector<Knob> &knobs) const;
 
     // Playing together live (#62). Conflict copies a sync left in the game's folder and its
     // recipes (relative paths, sorted), for the panel to mention.

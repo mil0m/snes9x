@@ -406,7 +406,8 @@ Plan: `rom-corruption-plan` (six phases, each with "Phase N in detail"). QA 20-2
 
 **The game's own knobs (#126)** - *Knobs* on the Functions page: finds the numbers in the code and its tables that are speeds, gravity or places, and gives each a slider that turns it in the running game.
 - Code: `corrupt/knobs.{h,cpp}` (`measure_knob`: the sprite table frame by frame of five runs, as it is, a step less and more, three steps less and more. A knob's two directions move things opposite ways and three steps go on the same way; `grows` tells a speed, which adds up, from a place. `turned`: quarters of its size, signs kept; `turn_together`, `fill_in`: a table's equal numbers are one). `snes9x-explore <rom> <moment> --knobs DIR [--part K/N] [--seconds 8]`. `qt/src/KnobRunner.*` (three niced processes), `qt/src/KnobsWindow.*`, session `justPlayed` (the recorder's last seconds) and `turnTo` (ordinary recipe changes).
-- Tests: `tests/corrupt/knobs_test.cpp`, `tests/qt/knobs_window_test.cpp`; the tour's `17z`.
+- Kept, named and shared (#127): `Library::load_knobs/save_knobs` (`knobs.<you>.json`, pictures in `knobs/`), `known_knobs` merges everyone's, `fits` leaves out those of another ROM; session `knobs`, `foundKnob`, `nameKnob`, `forgetKnob`. The window's rows follow that list.
+- Tests: `tests/corrupt/knobs_test.cpp`, `library_test.cpp`, `tests/qt/knobs_window_test.cpp`; the tour's `17z`.
 - Measure: `SNES9X_KNOBS_ALL=1` says what every number did, `SNES9X_KNOBS_CLEAN=1` takes the moment's changes out, `SNES9X_KNOBS_WALK=1` plays it with someone walking and pressing buttons, `SNES9X_KNOBS_SET=<hex offset>:<width>:<steps>,...` writes the moment with those turned (for films). Numbers in the plan.
 - Docs: `2026-12-31-spree-plan`; GUIDE "The game's own knobs"; QA 130.
 - Gotchas: only what sprites show: a timer, the scroll of a background or a count of lives isn't found. Only what moved in those seconds. In a moment full of corruption it finds little.

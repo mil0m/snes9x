@@ -77,6 +77,7 @@ struct Knob
     double pixels = 0;
     std::string where;   // for people: "$C1:8DF6"
     std::string picture; // a file beside: turned down, as it is, turned up
+    std::string name;    // what somebody calls it: "walking speed"
 };
 constexpr double kAddsUp = 2.5; // KnobMeasure::grows from which it's a speed
 
@@ -92,5 +93,27 @@ void fill_in(std::vector<Knob> &together, const std::function<uint32_t(uint32_t 
 
 std::string encode_knob(const Knob &k); // one line
 std::optional<Knob> decode_knob(const std::string &line);
+
+// Kept with the game and shared (#127): knobs.<you>.json, a line for each, in the order they were found. Those
+// that aren't numbers of this ROM (another version's, a damaged line) are dropped.
+std::string encode_knobs(const std::vector<Knob> &knobs);
+std::optional<std::vector<Knob>> decode_knobs(const std::string &file, std::string &error);
+bool fits(const Knob &k, std::span<const uint8_t> clean);
+
+// Everyone's: yours, the only ones you write, and the others'.
+struct GameKnobs
+{
+    std::vector<Knob> mine;
+    std::vector<std::pair<std::string, std::vector<Knob>>> others; // by who, in file order
+    std::vector<std::string> errors;
+};
+struct KnownKnob
+{
+    Knob knob;               // its name is yours
+    std::string others_name; // "walking speed (erik)"
+    bool mine = false;       // in your list
+    bool theirs = false;     // in somebody else's
+};
+std::vector<KnownKnob> known_knobs(const GameKnobs &all); // yours first, each number once
 
 } // namespace corrupt

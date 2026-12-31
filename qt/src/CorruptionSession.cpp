@@ -758,6 +758,7 @@ void CorruptionSession::loadCodeMap(bool same_game)
     findScriptEngines();
     state_shown = state_marks(state_log.variables(), memory.size(Target::WRAM));
     loadNames();
+    loadKnobs();
     names.mine.insert(learned_names.begin(), learned_names.end()); // saved with the next name
     loadTriggers();
     if (!library_root.empty())
@@ -5017,6 +5018,103 @@ std::vector<std::string> CorruptionSession::triggerUsers(const std::string &name
         std::find(users.begin(), users.end(), engine.recipe().name) == users.end())
         users.push_back(engine.recipe().name);
     return users;
+}
+
+void CorruptionSession::loadKnobs()
+{
+    if (library_root.empty())
+    {
+        if (knobs_of != game.sha256)
+            game_knobs = {};
+        knobs_of = game.sha256;
+        return; // those found meanwhile are only in memory
+    }
+    knobs_of = game.sha256;
+    game_knobs = Library(library_root).load_knobs(game, user_name(), rom.clean());
+    for (auto &e : game_knobs.errors)
+        note("Knobs skipped: " + e);
+}
+
+std::string CorruptionSession::saveKnobs()
+{
+    if (library_root.empty())
+        return "Choose a library folder (More) to keep knobs and share them";
+    return Library(library_root).save_knobs(game, user_name(), game_knobs.mine);
+}
+
+std::vector<KnobShown> CorruptionSession::knobs()
+{
+    std::lock_guard lock(mutex);
+    std::vector<KnobShown> out;
+    if (!game_loaded)
+        return out;
+    for (auto &k : known_knobs(game_knobs))
+    {
+        fs::path picture;
+        // The name is a file's in our own folder, whatever the shared file says.
+        if (auto name = fs::path(k.knob.picture).filename(); !name.empty() && !library_root.empty())
+            picture = Library(library_root).knob_pictures(game) / name;
+        else if (!name.empty())
+            picture = k.knob.picture; // no library: where the search left it
+        out.push_back({ std::move(k), std::move(picture) });
+    }
+    return out;
+}
+
+std::string CorruptionSession::foundKnob(const Knob &found, const fs::path &picture)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded || !fits(found, rom.clean()))
+        return "it isn't one of this game's numbers";
+    Knob k = found;
+    k.picture = library_root.empty() ? picture.string() : std::string();
+    auto &mine = game_knobs.mine;
+    auto it = std::find_if(mine.begin(), mine.end(), [&](const Knob &m) { return m.at == k.at; });
+    if (!library_root.empty() && !picture.empty())
+    {
+        std::error_code ec;
+        auto dir = Library(library_root).knob_pictures(game);
+        fs::create_directories(dir, ec);
+        fs::copy_file(picture, dir / picture.filename(), fs::copy_options::overwrite_existing, ec);
+        if (!ec)
+            k.picture = picture.filename().string();
+    }
+    if (it != mine.end())
+    {
+        k.name = it->name; // found again: as it is now, by the name it has
+        *it = std::move(k);
+    }
+    else
+        mine.push_back(std::move(k));
+    auto err = saveKnobs();
+    return library_root.empty() ? std::string() : err; // without a library it is here until the app closes
+}
+
+std::string CorruptionSession::nameKnob(const std::vector<uint32_t> &at, const std::string &name)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    for (auto &k : known_knobs(game_knobs))
+        if (std::find(at.begin(), at.end(), k.knob.at) != at.end())
+        {
+            auto &mine = game_knobs.mine;
+            auto it = std::find_if(mine.begin(), mine.end(), [&](const Knob &m) { return m.at == k.knob.at; });
+            if (it == mine.end()) // somebody else found it: yours too, now that you have a name for it
+                it = mine.insert(mine.end(), k.knob);
+            it->name = name;
+        }
+    return saveKnobs();
+}
+
+std::string CorruptionSession::forgetKnob(const std::vector<uint32_t> &at)
+{
+    std::lock_guard lock(mutex);
+    if (!game_loaded)
+        return "No game loaded";
+    std::erase_if(game_knobs.mine, [&](const Knob &k) { return std::find(at.begin(), at.end(), k.at) != at.end(); });
+    auto err = saveKnobs();
+    return library_root.empty() ? std::string() : err;
 }
 
 void CorruptionSession::loadNames()

@@ -3,6 +3,7 @@
 #include "FunctionSource.hpp"
 
 #include <fstream>
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -148,6 +149,33 @@ struct FakeFunctions : FunctionSource
     {
         std::ofstream(file) << "moment";
         out = { game_key, "/tmp/a.sfc", {}, "mikael" };
+        return {};
+    }
+    GameKnobs known; // #127
+    std::vector<KnobShown> knobs() override
+    {
+        std::vector<KnobShown> out;
+        if (game_key == "a")
+            for (auto &k : known_knobs(known))
+                out.push_back({ k, k.knob.picture });
+        return out;
+    }
+    std::string foundKnob(const Knob &k, const std::filesystem::path &) override
+    {
+        if (std::none_of(known.mine.begin(), known.mine.end(), [&](const Knob &m) { return m.at == k.at; }))
+            known.mine.push_back(k);
+        return {};
+    }
+    std::string nameKnob(const std::vector<uint32_t> &at, const std::string &name) override
+    {
+        for (auto &k : known.mine)
+            if (std::find(at.begin(), at.end(), k.at) != at.end())
+                k.name = name;
+        return {};
+    }
+    std::string forgetKnob(const std::vector<uint32_t> &at) override
+    {
+        std::erase_if(known.mine, [&](const Knob &k) { return std::find(at.begin(), at.end(), k.at) != at.end(); });
         return {};
     }
     std::string turnTo(const std::vector<Change> &changes) override

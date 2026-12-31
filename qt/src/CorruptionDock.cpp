@@ -230,6 +230,10 @@ struct SessionFunctions : FunctionSource
     std::string undoWhatIf() override { return s.undoWhatIf(); }
     std::string gameKey() override { return s.gameKey(); }
     std::string justPlayed(const std::filesystem::path &file, JustPlayed &out) override { return s.justPlayed(file, out); }
+    std::vector<KnobShown> knobs() override { return s.knobs(); }
+    std::string foundKnob(const Knob &k, const std::filesystem::path &picture) override { return s.foundKnob(k, picture); }
+    std::string nameKnob(const std::vector<uint32_t> &at, const std::string &name) override { return s.nameKnob(at, name); }
+    std::string forgetKnob(const std::vector<uint32_t> &at) override { return s.forgetKnob(at); }
     std::string turnTo(const std::vector<Change> &changes) override { return s.turnTo(changes); }
     std::string rot(int seconds) override { return s.rot(seconds); }
     std::string mendRot(bool all) override { return s.mendRot(all); }

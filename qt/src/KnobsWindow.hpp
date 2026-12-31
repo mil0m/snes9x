@@ -8,6 +8,7 @@
 
 class QCheckBox;
 class QLabel;
+class QLineEdit;
 class QPushButton;
 class QScrollArea;
 class QSlider;
@@ -36,15 +37,20 @@ class KnobsWindow : public QDialog
     {
         std::vector<corrupt::Knob> parts; // turned as one
         QWidget *widget;
+        std::vector<uint32_t> known; // of those, the ones in the list; the rest were filled in
         QLabel *picture, *words, *value;
+        QLineEdit *name;
         QSlider *slider;
-        QPushButton *back;
-        bool shown_picture = false;
+        QPushButton *back, *forget;
+        std::string my_name;
+        bool has_picture = false;
     };
     void find();
-    void take(const KnobRunner::Found &f);
-    void addRow(const KnobRunner::Found &f);
-    void describe(Row &r);
+    void sync(); // the rows, to what is known of the game
+    Row &addRow(const KnobShown &k);
+    void describe(Row &r, const std::vector<KnobShown> &all);
+    void rename(Row &r);
+    void forget(Row &r);
     void showValue(Row &r);
     void turn(Row &r, int steps);
     std::optional<int> now(const Row &r) const; // where the game has it; nothing: somewhere else
@@ -54,9 +60,10 @@ class KnobsWindow : public QDialog
     FunctionSource &source;
     KnobRunner *runner;
     std::vector<std::unique_ptr<Row>> rows;
-    size_t taken = 0;
+    size_t taken = 0, fresh = 0; // of what the search found: handed over, and not known before
     int shown_search = 0;
-    std::string game; // the one they were found in
+    std::string game;  // the one the search is in
+    std::string shown; // what the rows were made from
     QTimer *timer;
     ui::StatusLine *news, *message;
     QScrollArea *scroll;

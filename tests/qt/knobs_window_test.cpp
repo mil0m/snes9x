@@ -9,6 +9,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QSlider>
 #include <QTemporaryDir>
@@ -89,7 +90,7 @@ TEST_SUITE("knobs (#126)")
         CHECK(rows().size() == 2);
         REQUIRE(src.turned_to.back().size() == 2);
         CHECK(src.now[0x10B] == 0xFD); // twice as fast the other way
-        CHECK(news->text().contains("300 numbers tried: 2 speeds, 1 places"));
+        CHECK(news->text().contains("300 numbers tried: 4 knobs, 4 of them new"));
         places->click();
         CHECK(rows().size() == 3);
         QApplication::processEvents();
@@ -119,6 +120,53 @@ TEST_SUITE("knobs (#126)")
         rows()[0]->setValue(1);
         CHECK(child<ui::StatusLine>(w, "message")->text().contains("in the way"));
         src.turn_error.clear();
+
+        // A name, for all of a table's; and one out of the list, back where the game had it first.
+        auto row_of = [&](QSlider *s) { return s->parentWidget(); };
+        auto name = row_of(rows()[0])->findChild<QLineEdit *>("name");
+        CHECK(name->text().isEmpty());
+        CHECK(name->placeholderText() == "How fast something goes");
+        name->setText(" walking speed ");
+        emit name->editingFinished();
+        auto walk = std::find_if(src.known.mine.begin(), src.known.mine.end(), [](const Knob &k) { return k.at == 0x100; });
+        REQUIRE(walk != src.known.mine.end());
+        CHECK(walk->name == "walking speed");
+        size_t named = 0;
+        for (auto &k : src.known.mine)
+            named += k.name == "walking speed";
+        CHECK(named == 2);
+        w.refresh();
+        CHECK(name->text() == "walking speed");
+        src.known.others = { { "erik", { *walk } } }; // erik has it, by another name
+        src.known.others[0].second[0].name = "run";
+        w.refresh();
+        bool his = false;
+        for (auto l : w.findChildren<QLabel *>())
+            his |= l->text().contains("run (erik)");
+        CHECK(his);
+        auto code_row = [&] {
+            for (auto s : rows())
+                if (s->accessibleName().contains("LDA"))
+                    return s;
+            return (QSlider *)nullptr;
+        };
+        code_row()->setValue(4);
+        CHECK(src.now[0x301] == 48);
+        for (auto b : row_of(code_row())->findChildren<QPushButton *>())
+            if (b->objectName() != "back")
+                b->click();
+        QApplication::processEvents();
+        CHECK(code_row() == nullptr);
+        CHECK(src.now[0x301] == 24);
+        CHECK(src.known.mine.size() == 3);
+
+        // Opened again: they're there.
+        KnobsWindow later(src);
+        later.show();
+        size_t there = 0;
+        for (auto r : later.findChildren<QWidget *>("knob_row"))
+            there += r->isVisible();
+        CHECK(there == 1); // the place behind its checkbox
 
         // Another game: they're not its.
         src.game_key = "b";
