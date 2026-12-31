@@ -5,6 +5,7 @@
 #include "state_diag.h"
 #include "test_rom.h"
 
+#include "corrupt/byte_effects.h"
 #include "corrupt/button_probe.h"
 #include "corrupt/code_map.h"
 #include "corrupt/function_audition.h"
@@ -391,6 +392,59 @@ TEST_CASE("a text box isn't a crash while it still answers to A")
         REQUIRE_FALSE(h.probes.empty());
         CHECK_FALSE(h.probes[0].reacted);
     }
+}
+
+TEST_CASE("mode 7 with mosaic in double width: the same picture, and nothing past its end")
+{
+    // A corrupted game turned all three on: each block's rows were drawn twice as far down.
+    Harness h(testrom::build_text_box(), harmless_noise(), PolicyKind::Skip);
+    h.run(30);
+    SnesCoreAccess access;
+    Rng rng(3);
+    for (int i = 0; i < 0x8000; i++)
+        Memory.VRAM[i] = uint8_t(rng.range(0, 255));
+    for (int i = 0; i < 256; i++)
+    {
+        S9xSetPPU(uint8_t(i), 0x2121);
+        S9xSetPPU(uint8_t(rng.range(0, 255)), 0x2122);
+        S9xSetPPU(uint8_t(rng.range(0, 127)), 0x2122);
+    }
+    S9xSetPPU(7, 0x2105);
+    S9xSetPPU(1, 0x212C);
+    for (uint16_t reg : { 0x211B, 0x211E }) // the matrix: life size
+        S9xSetPPU(0, reg), S9xSetPPU(1, reg);
+    for (uint16_t reg : { 0x211C, 0x211D })
+        S9xSetPPU(0, reg), S9xSetPPU(0, reg);
+    S9xSetPPU(0x0F, 0x2100);
+    auto state = headless::save_state();
+    auto draw = [&](uint8_t mosaic, uint8_t screen) {
+        REQUIRE(headless::load_state(state));
+        S9xSetPPU(mosaic, 0x2106);
+        S9xSetPPU(screen, 0x2133);
+        headless::run_frames(2);
+        Picture p;
+        REQUIRE(access.picture(p, false));
+        return p;
+    };
+    for (uint8_t mosaic : { 0x31, 0x71, 0xF1 })
+        for (uint8_t lines : { 0x00, 0x04 }) // 224 and 239 of them
+        {
+            CAPTURE(mosaic);
+            auto narrow = draw(mosaic, lines), wide = draw(mosaic, uint8_t(lines | 0x08)); // pseudo-hires
+            REQUIRE(narrow.w == 256);
+            REQUIRE(wide.w == 512);
+            REQUIRE(wide.h == narrow.h);
+            int differ = 0, colours = 0;
+            for (int y = 0; y < narrow.h; y++)
+                for (int x = 0; x < 256; x++)
+                {
+                    auto a = &narrow.rgb[size_t(y * 256 + x) * 3], b = &wide.rgb[size_t(y * 512 + 2 * x + 1) * 3];
+                    differ += !std::equal(a, a + 3, b);
+                    colours += a[0] || a[1] || a[2];
+                }
+            CHECK(differ == 0);
+            CHECK(colours > 20000);
+        }
 }
 
 TEST_CASE("a crash that keeps happening: gives up, corruption off, game alive")

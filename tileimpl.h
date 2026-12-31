@@ -744,8 +744,11 @@ namespace TileImpl {
 						{
 							for (int32 h = MosaicStart; h < VMosaic; h++)
 							{
+								// The row goes in the offset: a double width pixel doubles its N, and
+								// would draw the row twice as far down, past the end of the buffer.
+								uint32	Row = Offset + h * GFX.PPL;
 								for (int32 w = x + HMosaic - 1; w >= x; w--)
-									DRAW_PIXEL(w + h * GFX.PPL, (w >= (int32) Left && w < (int32) Right));
+									PIXEL::Draw(w, (w >= (int32) Left && w < (int32) Right), Row, OffsetInLine, Pix, OP::Z1(D, b), OP::Z2(D, b));
 							}
 						}
 					}
@@ -778,8 +781,11 @@ namespace TileImpl {
 						{
 							for (int32 h = MosaicStart; h < VMosaic; h++)
 							{
+								// The row goes in the offset: a double width pixel doubles its N, and
+								// would draw the row twice as far down, past the end of the buffer.
+								uint32	Row = Offset + h * GFX.PPL;
 								for (int32 w = x + HMosaic - 1; w >= x; w--)
-									DRAW_PIXEL(w + h * GFX.PPL, (w >= (int32) Left && w < (int32) Right));
+									PIXEL::Draw(w, (w >= (int32) Left && w < (int32) Right), Row, OffsetInLine, Pix, OP::Z1(D, b), OP::Z2(D, b));
 							}
 						}
 					}
