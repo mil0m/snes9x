@@ -653,6 +653,7 @@ int main(int argc, char **argv)
     knows.busy_code = busy_mask.count(Target::ROM) > 0;
     knows.jump_tables = !tables.empty();
     knows.functions = !functions.empty();
+    knows.worn = getenv("SNES9X_EXPLORE_NO_WORN") == nullptr; // for measuring: the families before #139
     // Changes as What If… tries them (#121), each once, oftener in functions a find came of.
     auto where = SnesCoreAccess::rom_addresses();
     const std::vector<uint8_t> all_flags = map.flags();
@@ -1263,6 +1264,7 @@ int main(int argc, char **argv)
                 only.insert(uint32_t(std::stoul(n)) - 1);
         }
     const bool diag = getenv("SNES9X_EXPLORE_DIAG") != nullptr;
+    const bool keep_wrecks = getenv("SNES9X_EXPLORE_WRECKS") != nullptr; // for measuring
     struct Live
     {
         std::map<uint64_t, uint64_t> hash;                                        // each frame's start
@@ -1353,6 +1355,8 @@ int main(int argc, char **argv)
                                 float(s.score), float(verdict.find) });
             bool worth = (verdict.kept || !only.empty()) && kept_moment &&
                          (e.candidates.size() < keep || verdict.find > e.candidates.back().verdict.find);
+            if (worth && only.empty() && !keep_wrecks && ends_wrecked(run.kept, control.kept)) // nobody wants to play static (#139)
+                worth = false;
             // One of each: of finds that look alike the best stays, or a grown one would sit beside its parents (#121).
             RunSign looks;
             if (worth && only.empty() && !same_again)

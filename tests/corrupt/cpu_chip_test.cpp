@@ -87,6 +87,47 @@ TEST_SUITE("the processor's mistakes (#138)")
         CHECK(clear_chips(mem) == 1);
     }
 
+    TEST_CASE("after a crash: other places than those that crashed, whatever the checkpoint has; right again once the guard gives up")
+    {
+        CpuBytes wore{};
+        wore[cpu::SumsOff] = 1, wore[cpu::Arrangement] = 8; // moved on once already
+        CpuBytes kept = wore;
+        kept[cpu::Arrangement] = 7; // the checkpoint is from before that
+        CHECK(cpu_after_crash(wore, kept, false)[cpu::Arrangement] == 9);
+        CHECK(cpu_after_crash(wore, kept, false)[cpu::SumsOff] == 1);
+        CHECK(cpu_after_crash(wore, kept, true) == CpuBytes{});
+        CpuBytes right{};
+        right[cpu::Arrangement] = 5; // nothing was wrong: it isn't the processor
+        CHECK(cpu_after_crash(right, right, false) == right);
+    }
+
+    TEST_CASE("a single place (#140): only there, whatever it does; after a crash the last one goes")
+    {
+        CpuBytes s{};
+        s[cpu::OnePlaces] = 1;
+        CHECK_FALSE(cpu_slips(s)); // nowhere
+        s[cpu::OnePlaces + 1] = 0x68, s[cpu::OnePlaces + 2] = 0x84, s[cpu::OnePlaces + 3] = 0x80;
+        CHECK(cpu_slips(s));
+        for (int kind = 0; kind < 4; kind++)
+            CHECK(cpu_slip(s, 0x808468, kind) == 1);
+        CHECK(cpu_slip(s, 0x808469, 0) == 0);
+        CHECK(cpu_slip(s, 0x008468, 0) == 0);
+        const size_t b = cpu::OnePlaces + 4;
+        s[b] = 248, s[b + 1] = 0x10;
+        CHECK(cpu_slip(s, 0x10, 0) == -8);
+        auto after = cpu_after_crash(s, s, false);
+        CHECK(after[b] == 0);
+        CHECK(after[cpu::OnePlaces] == 1);
+        CHECK(cpu_after_crash(after, s, false)[cpu::OnePlaces] == 0); // the checkpoint has both; the next crash takes the other
+        CHECK_FALSE(cpu_slips(cpu_after_crash(after, s, false)));
+        s[cpu::SumsOff] = 1; // the many first
+        CHECK(cpu_after_crash(s, s, false)[b] == 248);
+        CHECK(cpu_after_crash(s, s, false)[cpu::Arrangement] == 1);
+        CHECK(chip_value_text(Target::CPU, cpu::OnePlaces, -8) == "8 too low");
+        CHECK(chip_value_text(Target::CPU, cpu::OnePlaces + 3, 0x80) == "$80");
+        CHECK(std::string(chip_settings(Target::CPU)[b].name) == "One place 2: wrong by");
+    }
+
     TEST_CASE("a recipe names a setting")
     {
         auto r = parse_recipe(R"({"format": 1, "name": "x", "rules": [{"name": "a", "target": "cpu", "range": "Wrong places",

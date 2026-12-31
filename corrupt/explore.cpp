@@ -2,6 +2,7 @@
 
 #include "code_map.h"
 #include "live_reset.h"
+#include "looks.h"
 #include "rng.h"
 #include "rule_text.h"
 
@@ -33,6 +34,8 @@ const char *family_name(Family f)
         return "change";
     case Family::Grow:
         return "grow";
+    case Family::Worn:
+        return "worn";
     }
     return "?";
 }
@@ -119,6 +122,26 @@ Rule rom_rule(const MemoryAccess &mem, OpType type)
     r.op.type = type;
     r.count = 1;
     return r;
+}
+
+// Settings of a chip, as rules that set them once as it starts.
+std::vector<Rule> set_rules(Target t, const SettingsTry &s)
+{
+    std::vector<Rule> out;
+    for (auto &[at, value] : s.set)
+    {
+        if (!value)
+            continue;
+        Rule r;
+        r.name = chip_settings(t)[at].name;
+        r.range = { t, at, at };
+        r.op.type = OpType::Random;
+        r.op.min = r.op.max = value;
+        r.when = { .type = TriggerType::OnceAtFrame, .frame = 1 };
+        r.count = 1;
+        out.push_back(std::move(r));
+    }
+    return out;
 }
 
 Rule nudged(Rng &rng, Rule r, const MemoryAccess &mem)
@@ -228,6 +251,8 @@ std::vector<Variant> make_variants(const ExploreKnows &knows, const MemoryAccess
         families.push_back(Family::Change);
     if (rom && knows.change && !knows.best.empty())
         families.push_back(Family::Grow);
+    if (rom && knows.worn)
+        families.push_back(Family::Worn);
     if (knows.parent)
         families = { Family::Grow };
 
@@ -314,7 +339,13 @@ std::vector<Variant> make_variants(const ExploreKnows &knows, const MemoryAccess
             break;
         }
         }
-        if (v.family == Family::Change || v.family == Family::Grow)
+        if (v.family == Family::Worn)
+        {
+            auto s = WearPicker(rng.next_u64()).next();
+            r.rules = set_rules(Target::CPU, s);
+            v.what = s.words;
+        }
+        else if (v.family == Family::Change || v.family == Family::Grow)
         {
             for (auto &x : r.rules)
                 v.what += (v.what.empty() ? "" : "; ") + describe_rule(x);

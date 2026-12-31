@@ -32,8 +32,9 @@ enum class Family
     Data,   // ROM bytes the game reads as data, changed slowly
     Change, // one to three changes as What If… tries them: a line, another function, a byte of data (#121)
     Grow,   // one of the best so far and one more such change, or one fewer (#121)
+    Worn,   // a processor that gets some of it wrong (#138, #139)
 };
-constexpr size_t kFamilies = 9;
+constexpr size_t kFamilies = 10;
 const char *family_name(Family f);
 
 // What the generator may build on.
@@ -44,6 +45,7 @@ struct ExploreKnows
     bool busy_code = false;       // code (aimed inside busy functions)
     bool jump_tables = false;     // swap
     bool functions = false;       // kill
+    bool worn = false;            // worn: what runs the game, its bytes left alone
     // A change that nothing in the recipe is in the way of; none left: nothing.
     std::function<std::optional<Change>(const Recipe &with)> change;
     std::function<std::string(const Change &)> change_text;

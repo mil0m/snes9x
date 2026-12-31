@@ -34,7 +34,7 @@ class FunctionsPage : public QWidget
   public:
     explicit FunctionsPage(FunctionSource &source, QWidget *parent = nullptr);
     ~FunctionsPage() override;
-    std::function<void()> onWorn; // Worn CPU… (#138)
+    std::function<void(bool one)> onWorn; // Worn CPU (#138), a single place at a time (#140)
     void refresh();    // reload, busiest now first
     void updateRows(); // the same rows, their numbers and states now (the timer, twice a second)
     void openWhatIf(std::optional<size_t> who); // the pictures window: whatever can happen, or to that character (#131)

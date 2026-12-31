@@ -64,3 +64,5 @@ class FindsWindow : public QDialog
 
 // The one about what the processor gets wrong (#138): pictures of what comes of it in one arrangement of places or another.
 FindsWindow *wornWindow(CorruptionControl &control, QWidget *parent);
+// The same for a single place at a time (#140).
+FindsWindow *oneSumWindow(CorruptionControl &control, QWidget *parent);

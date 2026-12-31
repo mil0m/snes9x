@@ -167,6 +167,9 @@ class CrashGuard
     // Asked before a frozen picture is taken for a crash: true when the game still answers to
     // a button, so it's a screen waiting for one (corrupt/button_probe.h). None: always a crash.
     void set_still_check(std::function<bool()> check) { still_check = std::move(check); }
+    // Whether something was wrong that no rule or byte stands for: a processor that gets sums wrong (#138). A crash is
+    // then its doing if nobody else's, so rules that wrote nothing aren't blamed. None: never.
+    void set_else_wrong(std::function<bool()> check) { else_wrong = std::move(check); }
     PolicyKind get_policy() const { return policy; }
     void set_detector_config(const DetectorConfig &c) { detector.set_config(c); }
     const DetectorConfig &detector_config() const { return detector.get_config(); }
@@ -218,6 +221,7 @@ class CrashGuard
     unsigned fruitless = 0; // of those, the ones nothing was fixed for good in
     unsigned total = 0;
     bool manual_pending = false;
+    std::function<bool()> else_wrong;
     std::function<bool()> still_check;
     bool manual_soft_lock = false; // the pending mark is a soft lock; for the words only
     bool checkpointed = false;

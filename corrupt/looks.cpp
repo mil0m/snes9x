@@ -63,7 +63,7 @@ SettingsTry WearPicker::next()
         if (s[2 * k])
             out.words += (out.words.empty() ? "" : ", ") + std::string(kKinds[k]) + ": " + cpu_value_text(2 * k, s[2 * k]) + " in " + cpu_value_text(2 * k + 1, s[2 * k + 1]);
     out.words += ", " + cpu_value_text(cpu::Arrangement, s[cpu::Arrangement]);
-    for (uint32_t i = 0; i < s.size(); i++)
+    for (uint32_t i = 0; i < cpu::OnePlaces; i++)
         out.set.push_back({ i, s[i] });
     return out;
 }
@@ -88,6 +88,56 @@ Look LookPicker::next(int far)
             break;
     }
     return l;
+}
+
+void PlacePicker::start(const std::map<uint32_t, uint8_t> &ran, uint64_t seed)
+{
+    Rng rng(seed);
+    left.clear();
+    for (int off : { -8, -1, 8, 1 })
+    {
+        size_t from = left.size();
+        for (auto &[pc, kind] : ran)
+            left.push_back({ pc, kind, off });
+        for (size_t i = left.size(); i > from + 1; i--)
+            std::swap(left[i - 1], left[size_t(rng.range(int64_t(from), int64_t(i) - 1))]);
+    }
+}
+
+std::optional<PlacePicker::Place> PlacePicker::next()
+{
+    if (left.empty())
+        return {};
+    auto p = left.back();
+    left.pop_back();
+    return p;
+}
+
+SettingsTry PlacePicker::settings(const Place &p)
+{
+    uint32_t at = cpu::OnePlaces;
+    return { { { at, uint8_t(p.off) }, { at + 1, uint8_t(p.pc) }, { at + 2, uint8_t(p.pc >> 8) }, { at + 3, uint8_t(p.pc >> 16) } }, {} };
+}
+
+SettingsTry beside(SettingsTry one, const CpuBytes &now)
+{
+    if (one.set.size() != 4 || one.set[0].first < cpu::OnePlaces)
+        return one;
+    std::optional<uint32_t> same, free;
+    for (uint32_t i = cpu::OnePlaces; i < cpu::Count; i += 4)
+    {
+        bool alike = true;
+        for (uint32_t k = 1; k < 4; k++)
+            alike = alike && now[i + k] == one.set[k].second;
+        if (alike && !same)
+            same = i;
+        if (!now[i] && !free)
+            free = i;
+    }
+    uint32_t at = same ? *same : free ? *free : uint32_t(cpu::Count - 4);
+    for (uint32_t k = 0; k < 4; k++)
+        one.set[k].first = at + k;
+    return one;
 }
 
 } // namespace corrupt

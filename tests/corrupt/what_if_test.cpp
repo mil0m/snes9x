@@ -115,6 +115,13 @@ TEST_SUITE("what could happen here (#117)")
         CHECK(strict.take(e));
         e.with = noise, e.apart = 0.3;
         CHECK_FALSE(wrecked(e));
+
+        // A run is judged by where it ends (#139): noise in passing is fine.
+        std::vector<Picture> clean(6, scene);
+        CHECK(ends_wrecked({ scene, scene, scene, scene, noise, noise }, clean));
+        CHECK_FALSE(ends_wrecked({ noise, noise, noise, scene, scene, noise }, clean));
+        CHECK_FALSE(ends_wrecked(clean, clean));
+        CHECK_FALSE(ends_wrecked({}, {}));
     }
 
     TEST_CASE("what is tried: lines and others of the functions that run, each once, oftener those that gave something new")

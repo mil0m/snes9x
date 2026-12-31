@@ -324,6 +324,31 @@ TEST_CASE("only a frozen picture with something to blame is asked about")
     CHECK(asked == 0);
 }
 
+TEST_CASE("something else is wrong, a worn processor (#138): a crash goes back a little and no rule is blamed for it")
+{
+    Recipe quiet = recipe_of({ poke_crash_byte(1, 0, 0) });
+    quiet.rules[0].when = { .type = TriggerType::Hotkey, .hotkey = 1 }; // never pressed
+    for (bool wrong : { false, true })
+    {
+        CAPTURE(wrong);
+        Rig still(quiet), stopped(quiet);
+        for (auto *r : { &still, &stopped })
+        {
+            r->guard.set_else_wrong([&] { return wrong; });
+            r->frames(600);
+        }
+        still.core.frozen = still.core.pressing = true;
+        still.frames(400);
+        CHECK(still.outcomes.empty() == !wrong); // a still picture is a crash now
+        stopped.guard.mark_crash();
+        stopped.frames(1);
+        REQUIRE(stopped.outcomes.size() == 1);
+        CHECK(stopped.outcomes[0].suspects.empty() == wrong);
+        if (wrong)
+            CHECK(stopped.outcomes[0].restored_frame >= 400); // not the oldest there is
+    }
+}
+
 TEST_CASE("per-rule crash counts and journal entries")
 {
     Rig rig(recipe_of({ harmless_noise(), poke_crash_byte(130, kCrashValue, kCrashValue) }), PolicyKind::Skip);

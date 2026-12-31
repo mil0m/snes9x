@@ -289,12 +289,16 @@ TEST_CASE("the worn processor's window (#138) asks about the processor, not the 
         FindsState looks(Lens lens) override { return asked.push_back(lens), FindsState{}; }
         void stopLooks(Lens lens) override { asked.push_back(lens); }
     } control;
-    std::unique_ptr<FindsWindow> w(wornWindow(control, nullptr));
+    for (Lens lens : { Lens::Worn, Lens::OneSum })
+    {
+    control.asked.clear();
+    std::unique_ptr<FindsWindow> w(lens == Lens::Worn ? wornWindow(control, nullptr) : oneSumWindow(control, nullptr));
     w->look("Which places go wrong?");
     static_cast<QWidget &>(*w).show();
     w->close();
     CHECK(control.asked.size() > 2);
-    CHECK(std::count(control.asked.begin(), control.asked.end(), Lens::Worn) == long(control.asked.size()));
+    CHECK(std::count(control.asked.begin(), control.asked.end(), lens) == long(control.asked.size()));
     CHECK(child<QPushButton>(*w, "once")->text() == "Use This One");
     CHECK(ui::audit(w.get()).isEmpty());
+    }
 }

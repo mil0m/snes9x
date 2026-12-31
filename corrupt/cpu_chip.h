@@ -21,11 +21,13 @@ enum : uint8_t
     CountsOff, CountsPlaces,
     ProductsOff, ProductsPlaces,
     Arrangement, // which places
-    Count,
+    OnePlaces,   // #140: single places, four settings each: wrong by, and the address in three bytes, the lowest first
+    Count = OnePlaces + 8 * 4,
 };
 } // namespace cpu
 
-constexpr size_t kCpuBytes = cpu::Count; // 9: memory.cpp's nominal_size says the same
+constexpr size_t kCpuBytes = cpu::Count; // 41: memory.cpp's nominal_size says the same
+constexpr size_t kOnePlaces = 8;
 using CpuBytes = std::array<uint8_t, kCpuBytes>;
 constexpr uint8_t kFewPlaces = 13; // of 256: what "in how many places" is at 0
 
@@ -37,7 +39,11 @@ std::string cpu_value_text(uint32_t offset, int value);
 // Whether it gets anything wrong at all.
 bool cpu_slips(const CpuBytes &s);
 // How far off the instruction that ends right before `pc` is; 0: right. `kind`: 0 sums, 1 comparisons,
-// 2 counting in memory, 3 products and quotients.
+// 2 counting in memory, 3 products and quotients. A single place is one whatever it does there.
 int cpu_slip(const CpuBytes &s, uint32_t pc, int kind);
+// What the settings become after the guard went back: `wore` as the game crashed, `now` as the checkpoint has them.
+// Other places than the ones that crashed; the last of the single ones out, when there are only those; or all of it right
+// once the guard gave up and looks no more.
+CpuBytes cpu_after_crash(const CpuBytes &wore, CpuBytes now, bool gave_up);
 
 } // namespace corrupt

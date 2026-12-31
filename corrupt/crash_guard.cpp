@@ -159,10 +159,11 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
     const Checkpoint *cp = nullptr;
     std::vector<uint32_t> suspects;
     size_t byte_suspects = 0;
+    const bool other = else_wrong && else_wrong();
     auto blame_after = [&](const Checkpoint &c) {
         suspects = suspects_between(engine, c.frame, through);
         byte_suspects = bytes ? bytes->suspects(c.frame, through, verdict.heuristic) : 0;
-        return !suspects.empty() || byte_suspects;
+        return !suspects.empty() || byte_suspects || other;
     };
     for (auto it = ring.rbegin(); it != ring.rend(); ++it)
     {
@@ -196,7 +197,7 @@ GuardOutcome CrashGuard::handle(const CrashVerdict &verdict, Engine &engine, Cor
             }
         }
 
-    if (suspects.empty() && !byte_suspects)
+    if (suspects.empty() && !byte_suspects && !other)
     {
         if (verdict.heuristic)
             return {}; // a calm screen with nothing corrupted is just a calm screen

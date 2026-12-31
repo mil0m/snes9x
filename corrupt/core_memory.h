@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 #include "cpu_chip.h"
 #include "memory.h"
 
@@ -20,5 +21,7 @@ class CoreMemory : public MemoryAccess
 // What the processor gets wrong (#138). Setting any of it puts a hook in the core's sums, all 0 takes it out.
 const CpuBytes &cpu_wrongs();
 void set_cpu_wrongs(const CpuBytes &bytes);
+// While it isn't null, each place that adds, compares, counts or multiplies is noted there: the address after it, and the kind (#140).
+void note_cpu_places(std::map<uint32_t, uint8_t> *places);
 
 } // namespace corrupt

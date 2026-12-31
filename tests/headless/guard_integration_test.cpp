@@ -5,6 +5,7 @@
 #include "state_diag.h"
 #include "test_rom.h"
 
+#include "corrupt/looks.h"
 #include "corrupt/bps.h"
 #include "corrupt/byte_effects.h"
 #include "corrupt/button_probe.h"
@@ -3326,6 +3327,42 @@ TEST_SUITE("picture chip (#88)")
         REQUIRE(headless::load_state(with));
         CHECK(memory.read(Target::CPU, cpu::CountsOff) == 255);
         CHECK(S9xSlipHook != nullptr);
+        // Where it did sums can be noted (#140), and one of those places alone be wrong.
+        REQUIRE(headless::load_state(start));
+        std::map<uint32_t, uint8_t> places;
+        note_cpu_places(&places);
+        headless::run_frames(20);
+        note_cpu_places(nullptr);
+        CHECK(S9xSlipHook == nullptr);
+        CHECK(!places.empty());
+        CHECK(std::vector<uint8_t>(Memory.RAM, Memory.RAM + 0x2000) == clean); // noting changes nothing
+        size_t moved = 0;
+        for (auto &[pc, kind] : places)
+        {
+            auto one = PlacePicker::settings({ pc, kind, 1 });
+            auto ran = run(one.set);
+            moved += ran != clean;
+        }
+        CHECK(moved > 0);
+        CHECK(moved <= places.size());
+        // A state from before there were single places (#138).
+        clear_chips(memory);
+        memory.write(Target::CPU, cpu::CountsOff, 255);
+        auto older = headless::save_state();
+        older.erase(older.end() - 4 - (cpu::Count - cpu::OnePlaces), older.end() - 4);
+        older.back() = 'P';
+        clear_chips(memory);
+        REQUIRE(headless::load_state(older));
+        CHECK(memory.read(Target::CPU, cpu::CountsOff) == 255);
+        // Also while nothing is wrong: which places it would be are settings as well.
+        clear_chips(memory);
+        memory.write(Target::CPU, cpu::Arrangement, 42);
+        auto unused = headless::save_state();
+        clear_chips(memory);
+        REQUIRE(headless::load_state(unused));
+        CHECK(memory.read(Target::CPU, cpu::Arrangement) == 42);
+        CHECK(S9xSlipHook == nullptr);
+        memory.write(Target::CPU, cpu::CountsOff, 255);
         // Next to the swapped sounds, which have their own part.
         sound_orders().set_swaps({ { 0, 5, 9 } });
         auto both = headless::save_state();

@@ -912,7 +912,9 @@ bool ends_with(std::span<const uint8_t> state, const uint8_t (&tag)[4])
 static constexpr uint8_t kOrdersTag[4] = { 'S', 'X', 'S', 'O' };
 
 // And after that, only while the processor gets something wrong (#138): its settings and a tag.
-static constexpr uint8_t kCpuTag[4] = { 'S', 'X', 'C', 'P' };
+static constexpr uint8_t kCpuTag[4] = { 'S', 'X', 'C', 'Q' };
+static constexpr uint8_t kOldCpuTag[4] = { 'S', 'X', 'C', 'P' }; // without the single places (#138)
+static constexpr size_t kOldCpuBytes = cpu::OnePlaces;
 
 size_t chips_in_state()
 {
@@ -923,7 +925,7 @@ bool freeze_state(std::vector<uint8_t> &state)
 {
     size_t size = S9xFreezeSize();
     auto orders = sound_orders().pack(IPPU.TotalEmulatedFrames);
-    bool wrong = cpu_slips(cpu_wrongs());
+    bool wrong = cpu_wrongs() != CpuBytes{}; // also while nothing is wrong yet: where it would be is a setting too
     state.resize(size + kTrailer + (orders.empty() ? 0 : orders.size() + 6) + (wrong ? kCpuBytes + 4 : 0)); // keeps its memory when the size is the same
     if (!S9xFreezeGameMem(state.data(), uint32(size)))
     {
@@ -960,10 +962,10 @@ bool thaw_state(const std::vector<uint8_t> &state)
 {
     std::span<const uint8_t> core(state), orders;
     CpuBytes wrong{};
-    if (ends_with(core, kCpuTag) && core.size() > kCpuBytes + 4)
+    if (size_t n = ends_with(core, kCpuTag) ? kCpuBytes : ends_with(core, kOldCpuTag) ? kOldCpuBytes : 0; n && core.size() > n + 4)
     {
-        core = core.first(core.size() - kCpuBytes - 4);
-        std::copy_n(state.begin() + std::ptrdiff_t(core.size()), kCpuBytes, wrong.begin());
+        core = core.first(core.size() - n - 4);
+        std::copy_n(state.begin() + std::ptrdiff_t(core.size()), n, wrong.begin());
     }
     if (ends_with(core, kOrdersTag) && core.size() > 6)
     {

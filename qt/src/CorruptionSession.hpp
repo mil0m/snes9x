@@ -596,12 +596,17 @@ class CorruptionSession
         FindsState state{};
         corrupt::LookPicker picker{};
         corrupt::WearPicker wear{};
+        corrupt::PlacePicker one{};
         corrupt::WhatIfs seen{};
         std::vector<corrupt::SettingsTry> tried{}, found{}, before{};
         size_t page = 0;
     };
-    // The second has the time a wrong sum may take to go wrong.
-    LensSearch lenses[2]{ { corrupt::Target::PICTURE, corrupt::EffectProbe{} }, { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } } };
+    // The last two have the time a wrong sum may take to go wrong.
+    LensSearch lenses[3]{ { corrupt::Target::PICTURE, corrupt::EffectProbe{} },
+                          { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } },
+                          { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } } };
+    std::map<uint32_t, uint8_t> places_ran; // where the first run did sums (#140)
+    std::string placeWords(const corrupt::PlacePicker::Place &p);
     bool sounds_over = false; // another recipe: the sounds the last one swapped go back, unless this one says
     void looksStep(std::chrono::milliseconds time);
     void looksLooked(Lens lens, const std::string &news);

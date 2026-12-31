@@ -49,7 +49,7 @@ size_t nominal_size(Target t)
     case Target::ROM: return 0x100000;
     case Target::PICTURE: return 51; // kPictureBytes (picture_chip.h)
     case Target::SOUND: return 41;   // kSoundBytes (sound_chip.h)
-    case Target::CPU: return 9;      // kCpuBytes (cpu_chip.h)
+    case Target::CPU: return 41;     // kCpuBytes (cpu_chip.h)
     }
     return 0;
 }

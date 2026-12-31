@@ -312,7 +312,7 @@ TEST_SUITE("the headless explorer (#45)")
                 CHECK_MESSAGE(!problem, family_name(v.family), ": ", problem.value_or(""), " in ", describe_rule(r));
             }
         }
-        CHECK(per.size() == kFamilies - 2); // those with changes need something that picks them
+        CHECK(per.size() == kFamilies - 3); // those with changes need something that picks them, a worn processor a leave
         for (auto &[f, n] : per)
             CHECK(n == 10);
         CHECK(seeds.size() > 60); // each its own seed
@@ -402,6 +402,37 @@ TEST_SUITE("the headless explorer (#45)")
             CHECK(v.recipe.changes[0].at == 1); // its own change stays, whatever is taken away
         for (size_t i = 0; i < kFamilies; i++)
             CHECK(std::string(family_name(Family(i))) != "?");
+    }
+
+    TEST_CASE("variants: a worn processor (#139)")
+    {
+        FakeMemory mem;
+        ExploreKnows knows;
+        knows.worn = true;
+        auto all = make_variants(knows, mem, 60, 7, 600);
+        std::map<Family, std::set<std::string>> said;
+        for (auto &v : all)
+        {
+            said[v.family].insert(v.what);
+            if (v.family == Family::Ram)
+                continue;
+            CHECK(v.recipe.changes.empty());
+            REQUIRE(!v.recipe.rules.empty());
+            for (auto &r : v.recipe.rules)
+            {
+                CHECK(r.range.target == Target::CPU);
+                CHECK(r.range.first == r.range.last);
+                CHECK(r.op.min == r.op.max); // that value, whatever the dice say
+                CHECK(r.op.min > 0);
+                CHECK(r.when.type == TriggerType::OnceAtFrame);
+                CHECK(!validate_rule(r, mem));
+            }
+        }
+        CHECK(said.size() == 2);
+        CHECK(said[Family::Worn].size() >= 29); // others each time
+        auto again = make_variants(knows, mem, 60, 7, 600);
+        for (size_t i = 0; i < all.size(); i++)
+            CHECK(write_recipe(again[i].recipe) == write_recipe(all[i].recipe));
     }
 
     TEST_CASE("the ram family aims at the WRAM the game reads most, clear of the direct page and stack")

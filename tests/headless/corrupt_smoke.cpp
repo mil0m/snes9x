@@ -4036,6 +4036,132 @@ int run_worn(int frames, int lead, int seeds, const char *only)
     return 0;
 }
 
+// --one-sum: each single place that adds, compares or counts in `frames` frames from here, wrong by one and by eight, alone (#140).
+// How many show, stand still, stop or are static; how alike they are; and of the 5% mixes that show, how many one place of theirs explains.
+int run_one_sum(int frames, int lead, int most_places)
+{
+    PseudoPlayer player(100);
+    for (int i = 0; i < lead; i++)
+    {
+        player.menus = i < lead / 2;
+        access.set_pads(player.next());
+        headless::run_frames(1);
+    }
+    auto start = headless::save_state();
+    std::vector<Pads> pads;
+    player.menus = false;
+    for (int i = 0; i < frames; i++)
+        pads.push_back(player.next());
+    static std::map<uint32_t, int> kinds; // each place that ran, and its kind
+    static std::set<uint32_t> at;
+    static int by = 1;
+    struct Run
+    {
+        std::vector<Picture> looks;
+        bool on = false, moving = false;
+        std::vector<uint8_t> ram;
+    };
+    auto play = [&](int (*hook)(uint32, int)) {
+        Run r;
+        headless::load_state(start);
+        S9xSlipHook = hook;
+        uint32_t reboots = access.sample().reboots;
+        std::set<uint64_t> last;
+        for (int i = 0; i < frames; i++)
+        {
+            access.set_pads(pads[size_t(i)]);
+            headless::run_frames(1);
+            if (i >= frames - 60)
+                last.insert(access.sample().picture_hash);
+            if (i % 10 == 9)
+                access.picture(r.looks.emplace_back(), false);
+        }
+        auto end = access.sample();
+        r.on = !end.cpu_halted && !end.emulation_stopped && end.reboots == reboots;
+        r.moving = last.size() > 1;
+        r.ram.assign(Memory.RAM, Memory.RAM + 0x20000);
+        S9xSlipHook = nullptr;
+        return r;
+    };
+    auto clean = play([](uint32 pc, int kind) { kinds[pc] = kind; return 0; });
+    auto one = [](uint32 pc, int) { return at.count(pc) ? by : 0; };
+    auto apart = [&](const Run &r) {
+        double most = 0;
+        for (size_t i = 0; i < r.looks.size(); i++)
+            most = std::max(most, differing_share(clean.looks[i], r.looks[i]));
+        return most;
+    };
+    size_t per[4] = {};
+    for (auto &[pc, k] : kinds)
+        per[k]++;
+    printf("places   %zu sums, %zu comparisons, %zu counts, %zu products; clean %s\n", per[0], per[1], per[2], per[3], clean.moving ? "moves" : "STILL");
+    std::map<uint32_t, RunSign> signs; // of those by one that show
+    for (int off : { 1, 8 })
+        for (int kind = 0; kind < 3; kind++)
+        {
+            int tried = 0, same = 0, shows = 0, still = 0, stops = 0, wrecks = 0;
+            WhatIfs fresh;
+            int news = 0, small = 0;
+            by = off;
+            for (auto &[pc, k] : kinds)
+            {
+                if (k != kind || (most_places && tried >= most_places))
+                    continue;
+                tried++;
+                at = { pc };
+                auto r = play(one);
+                double d = apart(r);
+                same += r.ram == clean.ram && d == 0;
+                if (!r.on)
+                    stops++;
+                else if (d <= 0.0005)
+                    continue;
+                else if (!r.moving)
+                    still++;
+                else if (ends_wrecked(r.looks, clean.looks))
+                    wrecks++;
+                else
+                {
+                    shows++;
+                    small += d < 0.1;
+                    if (off == 1)
+                        signs[pc] = sign_of(r.looks, clean.looks);
+                    size_t far = 0;
+                    double f = 0;
+                    for (size_t i = 0; i < r.looks.size(); i++)
+                        if (double a = differing_share(clean.looks[i], r.looks[i]); a > f)
+                            f = a, far = i;
+                    if (fresh.take({ .kind = FunctionEffect::Shows, .apart = d, .with = r.looks[far], .without = clean.looks[far] }))
+                    {
+                        news++;
+                        printf("find     $%06X %s %+d %.1f%%\n", pc, kind == 0 ? "sum" : kind == 1 ? "compare" : "count", off, 100 * d);
+                    }
+                }
+            }
+            printf("one      %-9s by %d: %d tried, %d change nothing at all, %d show (%d under a tenth of the picture), %d unlike each other; %d stand still, %d static, %d stop\n",
+                   kind == 0 ? "sums" : kind == 1 ? "compares" : "counts", off, tried, same, shows, small, news, still, wrecks, stops);
+            fflush(stdout);
+        }
+    // Does one place explain a mix?
+    int mixes = 0, explained = 0;
+    static CpuBytes set;
+    static std::set<uint32_t> used;
+    for (int s = 1; s <= 20; s++)
+    {
+        set = {};
+        set[cpu::SumsOff] = 1, set[cpu::SumsPlaces] = 13, set[cpu::Arrangement] = uint8_t(s);
+        used.clear();
+        auto r = play([](uint32 pc, int kind) { int off = cpu_slip(set, pc, kind); if (off) used.insert(pc); return off; });
+        if (!r.on || !r.moving || apart(r) <= 0.0005)
+            continue;
+        mixes++;
+        auto look = sign_of(r.looks, clean.looks);
+        explained += std::any_of(used.begin(), used.end(), [&](uint32_t pc) { return signs.count(pc) && looks_like(signs[pc], look); });
+    }
+    printf("mixes    %d of 20 show; %d of those look like one of their places alone\n", mixes, explained);
+    return 0;
+}
+
 // --sound-swaps [seeds=5]: does a game go on when its orders to the sound chip change places (#136)? The
 // pseudo-player plays `warmup` more frames while the orders are learned, then `frames` from there, the same
 // buttons in every arm. Per run: still running, still moving, the same last picture, the share of
@@ -9089,6 +9215,8 @@ int main(int argc, char **argv)
         return run_nmi(frames);
     if (argc > 5 && std::string(argv[5]) == "--eyes")
         return run_eyes(*parsed.recipe, frames, argc > 6 ? atoi(argv[6]) : 5);
+    if (argc > 5 && std::string(argv[5]) == "--one-sum")
+        return run_one_sum(frames, warmup, argc > 6 ? atoi(argv[6]) : 0);
     if (argc > 5 && std::string(argv[5]) == "--worn")
         return run_worn(frames, warmup, argc > 6 ? atoi(argv[6]) : 4, argc > 7 ? argv[7] : nullptr);
     if (argc > 5 && std::string(argv[5]) == "--looks")

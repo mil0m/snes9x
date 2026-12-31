@@ -60,7 +60,8 @@ void SoundOrders::end_frame()
             p.last = byte;
         }
     // Some games send only a little of it each frame: it goes on until one without anything new.
-    was_moving = writes > kTransfer || (was_moving && news);
+    slow = writes > kTransfer ? 0 : slow + 1;
+    was_moving = writes > kTransfer || (was_moving && news && (slow < kSlow || counting()));
     if (writes)
         before = now;
 }
@@ -142,12 +143,18 @@ uint8_t SoundOrders::write(int port, uint8_t byte, uint32_t at)
     size_t p = size_t(port);
     if (at != moving.frame)
     {
-        moving.going_on = (moving.in_frame > kTransfer || (moving.going_on && moving.news)) && at == moving.frame + 1;
+        moving.slow = moving.in_frame > kTransfer ? uint8_t(0) : uint8_t(std::min(moving.slow + 1, 255));
+        moving.going_on = (moving.in_frame > kTransfer || (moving.going_on && moving.news && moving.slow < kSlow)) && at == moving.frame + 1;
         moving.in_frame = 0;
         moving.news = false;
         if (at != moving.frame + 1) // a frame without a word: nobody was in the middle of anything
             moving.run = {};
+        for (size_t q = 0; q < 4; q++) // nor on a port nobody wrote in that frame
+            if (!(moving.wrote >> q & 1))
+                moving.run[q] = 0;
+        moving.wrote = 0;
     }
+    moving.wrote |= uint8_t(1 << p);
     moving.frame = at;
     moving.in_frame++;
     moving.run[p] = byte == uint8_t(moving.last[p] + 1) ? uint8_t(std::min(moving.run[p] + 1, 255)) : uint8_t(0);
@@ -176,6 +183,7 @@ std::vector<uint8_t> SoundOrders::pack(uint32_t at) const
     for (auto &a : answers)
         out.insert(out.end(), { uint8_t(a.swapped), a.asked, a.given });
     out.insert(out.end(), { uint8_t(0x80 + std::min<uint32_t>(at - moving.frame, 2)), uint8_t(std::min(moving.in_frame, 255)), uint8_t(moving.going_on | moving.news << 1) });
+    out.insert(out.end(), { 0x94, moving.wrote, moving.slow });
     for (size_t p = 0; p < 4; p++)
         out.insert(out.end(), { uint8_t(0x90 + p), moving.last[p], moving.run[p] });
     for (auto &s : swaps())
@@ -191,6 +199,8 @@ bool SoundOrders::unpack(const uint8_t *bytes, size_t size, uint32_t at)
     for (size_t i = 12; good && i < size; i += 3)
         if (uint8_t what = bytes[i]; what >= 0x90 && what < 0x94)
             moving.last[what & 3] = bytes[i + 1], moving.run[what & 3] = bytes[i + 2];
+        else if (what == 0x94)
+            moving.wrote = bytes[i + 1], moving.slow = bytes[i + 2];
         else if (what >= 0x80)
             moving.frame = at - (what & 3), moving.in_frame = bytes[i + 1], moving.going_on = bytes[i + 2] & 1, moving.news = bytes[i + 2] & 2;
         else

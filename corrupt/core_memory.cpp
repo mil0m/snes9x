@@ -90,10 +90,24 @@ const CpuBytes &cpu_wrongs()
     return wrongs;
 }
 
+static std::map<uint32_t, uint8_t> *cpu_places = nullptr;
+
 void set_cpu_wrongs(const CpuBytes &bytes)
 {
     wrongs = bytes;
-    S9xSlipHook = cpu_slips(wrongs) ? +[](uint32 pc, int kind) { return cpu_slip(wrongs, pc, kind); } : nullptr;
+    if (cpu_places)
+        S9xSlipHook = [](uint32 pc, int kind) {
+            cpu_places->emplace(pc & 0xFFFFFF, uint8_t(kind));
+            return cpu_slip(wrongs, pc, kind);
+        };
+    else
+        S9xSlipHook = cpu_slips(wrongs) ? +[](uint32 pc, int kind) { return cpu_slip(wrongs, pc, kind); } : nullptr;
+}
+
+void note_cpu_places(std::map<uint32_t, uint8_t> *places)
+{
+    cpu_places = places;
+    set_cpu_wrongs(CpuBytes(wrongs));
 }
 
 size_t CoreMemory::size(Target t) const

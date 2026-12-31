@@ -404,13 +404,14 @@ void CorruptionDock::openWorkshop(WorkshopPage page)
             if (app.window)
                 app.window->runUnfocused(on);
         };
-        workshop->functionsPage()->onWorn = [this] {
-            if (!worn)
-                worn = wornWindow(*control, workshop->functionsPage());
-            worn->onPlay = workshop->castPage()->onPlay;
-            worn->look(tr("Which places go wrong?"));
-            worn->show();
-            worn->raise();
+        workshop->functionsPage()->onWorn = [this](bool one) {
+            auto &window = one ? one_sum : worn;
+            if (!window)
+                window = one ? oneSumWindow(*control, workshop->functionsPage()) : wornWindow(*control, workshop->functionsPage());
+            window->onPlay = workshop->castPage()->onPlay;
+            window->look(one ? tr("Which sum is wrong?") : tr("Which places go wrong?"));
+            window->show();
+            window->raise();
         };
         workshop->castPage()->onWhatIf = [this](size_t who) { workshop->functionsPage()->openWhatIf(who); };
         workshop->sharingPage()->lookForRecipes = [this] { refreshRecipes(); };
@@ -1456,40 +1457,43 @@ void CorruptionDock::tour(const QString &dir)
         openWorkshop(WorkshopPage::Functions);
     });
     // What the processor gets wrong (#138): the same.
+    auto worn_steps = [=, this](Lens lens) {
+    const QString called = lens == Lens::Worn ? "worn" : "one sum";
+    auto window = [this, lens] { return lens == Lens::Worn ? worn : one_sum; };
     auto until_worn = std::make_shared<std::function<void()>>();
     *until_worn = [=, this] {
-        if (CorruptionSession::get().looks(Lens::Worn).looking && ++*self_looks < 400)
+        if (CorruptionSession::get().looks(lens).looking && ++*self_looks < 400)
             steps->insert(steps->begin(), *until_worn);
     };
-    auto worn_steps = [=, this] {
         steps->push_back([=, this] {
-            workshop->functionsPage()->findChild<QPushButton *>("worn")->click();
+            workshop->functionsPage()->findChild<QAction *>(lens == Lens::Worn ? "worn_many" : "worn_one")->trigger();
             looking_since->start();
             *self_looks = 0;
         });
         steps->push_back(*until_worn);
         steps->push_back([=, this] {
-            auto s = CorruptionSession::get().looks(Lens::Worn);
-            log(QString("worn: %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
-            if (auto list = worn->findChild<QListWidget *>("finds"); list && list->count())
+            auto s = CorruptionSession::get().looks(lens);
+            log(called + QString(": %1 tried, %2 pictures, %3 s %4").arg(s.tried).arg(s.found.size()).arg(looking_since->elapsed() / 1000.0).arg(qs(s.news)));
+            if (auto list = window()->findChild<QListWidget *>("finds"); list && list->count())
                 list->setCurrentRow(list->count() / 2);
         });
         steps->push_back([=, this] {
-            shot(worn, "17o4c-worn");
-            for (auto &issue : ui::audit(worn))
-                log("worn audit: " + issue);
-            worn->findChild<QPushButton *>("once")->click();
+            shot(window(), lens == Lens::Worn ? "17o4c-worn" : "17o4d-one-sum");
+            for (auto &issue : ui::audit(window()))
+                log(called + " audit: " + issue);
+            window()->findChild<QPushButton *>("once")->click();
         });
         steps->push_back([=, this] {
-            log(QString("worn: %1 in, sums %2").arg(CorruptionSession::get().looks(Lens::Worn).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, 0, 1).at(0))));
-            worn->findChild<QPushButton *>("undo")->click();
+            log(called + QString(": %1 in, wrong by %2").arg(CorruptionSession::get().looks(lens).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, lens == Lens::Worn ? 0 : uint32_t(cpu::OnePlaces), 1).at(0))));
+            window()->findChild<QPushButton *>("undo")->click();
         });
         steps->push_back([=, this] {
-            log(QString("worn: taken back, %1 in, sums %2").arg(CorruptionSession::get().looks(Lens::Worn).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, 0, 1).at(0))));
-            worn->close();
+            log(called + QString(": taken back, %1 in, wrong by %2").arg(CorruptionSession::get().looks(lens).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, lens == Lens::Worn ? 0 : uint32_t(cpu::OnePlaces), 1).at(0))));
+            window()->close();
         });
     };
-    worn_steps();
+    worn_steps(Lens::Worn);
+    worn_steps(Lens::OneSum);
     // A rule that picks from the functions that show finds them out by itself (#107).
     steps->push_back([=] { load(":/corruption-examples/rom-skipped-beats.json"); });
     for (int i = 0; i < 12; i++)

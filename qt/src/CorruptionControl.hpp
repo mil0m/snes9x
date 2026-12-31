@@ -205,6 +205,7 @@ enum class Lens
 {
     Drawn, // everything drawn as something else (#137)
     Worn,  // what the processor gets wrong (#138)
+    OneSum, // a single place where it does (#140)
 };
 
 struct TriggerLook

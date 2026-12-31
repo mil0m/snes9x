@@ -1429,12 +1429,18 @@ some places a sum comes out one too high, a comparison is made with the number n
 twos. It's always the same places, so the game is broken in one way of its own: a room that slides away, a beach at night,
 text said twice.
 
-**Worn CPU…** on the Workshop's Functions page tries many of them unseen and shows a picture of each. Pick one, **Use This
+**Worn CPU**, **Many at Once…** on the Workshop's Functions page tries many of them unseen and shows a picture of each. Pick one, **Use This
 One**, and play on. The recipe keeps it. **Undo Last** goes back to the processor before; what came of it in the game stays.
 
-- **It can crash**, unlike the picture and the sound. The guard takes it back, and then other places go wrong instead.
+**Worn CPU**, **One Sum at a Time…** is the precise one. A game only does arithmetic in a hundred places or so at a time. Each is tried
+alone, one or eight off, and mostly just one thing goes wrong: Link walks through walls, a shadow leaves its owner, somebody's timer never ends. Pick
+one, play, pick another on top, up to eight. **Undo Last** makes the last one right again.
+
+- **It can crash**, unlike the picture and the sound. The guard takes it back, and then other places go wrong instead. With single
+  places, the last one you picked is taken out.
 - In a rule, pick the memory **cpu**. *Wrong by* says how much, *in how many places* how often, and **Wrong places** which:
-  each number is another broken game, so that is the one to map to a knob or let a rule roll.
+  each number is another broken game, so that is the one to map to a knob or let a rule roll. *One place 1* to *8* are the single ones:
+  how far off, and the address.
 - The starter **Worn processor** goes easy: one place in a hundred, others every ten seconds.
 
 ## Bending the sound

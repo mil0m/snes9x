@@ -61,6 +61,9 @@ bool looks_like(const RunSign &a, const RunSign &b, double too_alike = 0.5);
 
 // The whole screen gone: static, or nothing at all, where there was a scene.
 bool wrecked(const FunctionEffect &e);
+bool wrecked(const Picture &with, const Picture &without);
+// The same of a run by its pictures: gone in most of the second half of them.
+bool ends_wrecked(const std::vector<Picture> &with, const std::vector<Picture> &without);
 
 class WhatIfs
 {

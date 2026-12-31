@@ -57,6 +57,6 @@ class CorruptionDock : public QDockWidget
     std::unique_ptr<MemorySource> memory_source;
     Cockpit *cockpit = nullptr;
     Workshop *workshop = nullptr;
-    class FindsWindow *worn = nullptr; // the Worn CPU window, once asked for (#138)
+    class FindsWindow *worn = nullptr, *one_sum = nullptr; // the Worn CPU windows, once asked for (#138, #140)
     GuideWindow *guide = nullptr;
 };

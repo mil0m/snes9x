@@ -106,6 +106,29 @@ TEST_SUITE("sound orders")
         CHECK(g.say({ { 0, 40 } }) == Bytes{ 9 }); // and orders are orders again
     }
 
+    TEST_CASE("what looks like a transfer doesn't go on forever: a count left standing, something new every frame")
+    {
+        for (bool counted : { true, false })
+        {
+            CAPTURE(counted);
+            Game g;
+            for (int n : { 40, 90 })
+                g.say({ { 1, uint8_t(n) } }), g.say({ { 1, 0 } });
+            g.o.set_swaps({ { 1, 40, 9 } });
+            std::vector<std::pair<int, uint8_t>> data;
+            for (int i = 0; i < 40; i++)
+                data.push_back({ 0, uint8_t(i) });
+            g.say(data);
+            // From here a word every frame: on another port than the count's, or one that changes each time.
+            for (int i = 0; i < 40; i++)
+                g.say({ { counted ? 2 : 3, uint8_t(counted ? 7 : 30 + i * 3) } });
+            CHECK(g.say({ { 1, 40 } }) == Bytes{ 9 });
+            size_t before = g.numbers(1).size();
+            g.say({ { 1, 55 } });
+            CHECK(g.numbers(1).size() == before + 1); // and it learns again
+        }
+    }
+
     TEST_CASE("a state taken in the middle of a transfer goes on as one")
     {
         Game g;

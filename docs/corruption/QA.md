@@ -2063,9 +2063,10 @@ FF6 with people on the screen, Fire Emblem's map, Pocky & Rocky or Goof Troop.
 
 ## 137. A worn processor (#138)
 Any game, somewhere you can walk around.
-1. Workshop, **Functions**, **Worn CPU…**.
+1. Workshop, **Functions**, **Worn CPU**, **Many at Once…**.
    - [ ] Pictures come within half a minute, each unlike the others, none of them static. The game plays on.
-2. Pick one, **Use This One**, and play.
+2. With corruption off, pick one, **Use This One**, and play.
+   - [ ] Corruption is on now, so the guard looks.
    - [ ] The game does what the picture shows, or something like it. The Recipe page lists the processor's settings.
 3. **Undo Last**.
    - [ ] Nothing new goes wrong. What had already may stay.
@@ -2075,3 +2076,16 @@ Any game, somewhere you can walk around.
    - [ ] Normal is normal. The moment plays as it was.
 6. Starter **Worn processor**.
    - [ ] Now and then something is off; every ten seconds it may be something else.
+
+## 138. One sum at a time (#140)
+Any game, somewhere you can walk around.
+1. Workshop, **Functions**, **Worn CPU**, **One Sum at a Time…**.
+   - [ ] Pictures come within ten seconds. Under each is an address and how far off, and picking one says what it is there.
+2. **Use This One** on one where something small is off, then play.
+   - [ ] That goes wrong, and little else.
+3. **Use This One** on another.
+   - [ ] Both go wrong. **Undo Last** makes the last one right again.
+4. Memory page, memory **cpu**, *One place at a time*.
+   - [ ] They're there, with their addresses.
+5. Pick one that crashes the game, if you find one.
+   - [ ] The guard goes back, and says that one of the wrong places is out.

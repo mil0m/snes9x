@@ -85,12 +85,16 @@ class SoundOrders
     std::array<Answer, 4> answers;
     // Where a transfer is: it goes on until a frame without anything new, and whoever counts up on a port is in one.
     static constexpr int kCounting = 2; // times one more than the last
+    // So many frames with little in them, and it's over: a game that says something new every frame isn't moving data.
+    static constexpr int kSlow = 30;
     struct Moving
     {
         uint32_t frame = 0;    // the core's, of the last write
         int in_frame = 0;      // writes in it
         bool going_on = false; // the frame before was one
         bool news = false;     // something else than the last on its port was written in the frame
+        uint8_t wrote = 0;     // the ports written in it, a bit each
+        uint8_t slow = 0;      // frames in a row that went on with few writes
         std::array<uint8_t, 4> last{}, run{}; // the last number on each port, and how often it went up by one, in a row
     } moving;
     bool counting() const;
@@ -98,6 +102,7 @@ class SoundOrders
     int writes = 0;
     bool news = false; // among this frame's writes
     bool was_moving = false; // the last frame played was a transfer
+    int slow = 0;            // and so many of them in a row had few writes
     uint64_t played = 0;
     bool learning = false;
 };

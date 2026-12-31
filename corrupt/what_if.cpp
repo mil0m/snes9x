@@ -107,10 +107,21 @@ static double edges(const Picture &p)
 
 bool wrecked(const FunctionEffect &e)
 {
-    if (e.apart < 0.5)
-        return false;
-    double now = edges(e.with), was = edges(e.without);
+    return e.apart >= 0.5 && wrecked(e.with, e.without);
+}
+
+bool wrecked(const Picture &with, const Picture &without)
+{
+    double now = edges(with), was = edges(without);
     return now > std::max(0.35, was * 1.6) || (now < 0.005 && was > 0.03);
+}
+
+bool ends_wrecked(const std::vector<Picture> &with, const std::vector<Picture> &without)
+{
+    size_t all = 0, gone = 0;
+    for (size_t i = with.size() / 2; i < with.size() && i < without.size(); i++, all++)
+        gone += wrecked(with[i], without[i]);
+    return gone * 2 > all;
 }
 
 bool WhatIfs::take(const FunctionEffect &e)

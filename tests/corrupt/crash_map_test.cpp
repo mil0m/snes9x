@@ -41,6 +41,15 @@ TEST_SUITE("crash map")
         CHECK(m.hot_blocks() == 1);
     }
 
+    TEST_CASE("the processor's settings are never hot: they share a block, and a rule would never write one again (#138)")
+    {
+        CrashMap m;
+        m.add_crash(Target::CPU, 8, 50);
+        CHECK_FALSE(m.hot(Target::CPU, 8));
+        CHECK(hot_mask(m).empty());
+        CHECK(m.counts(Target::CPU, 8).crashes == 50);
+    }
+
     TEST_CASE("hot also needs a crash rate 3x the rest of the memory's, so noise doesn't count")
     {
         // FE4-like: crashes are rare, so a block where most writes crashed stands out.

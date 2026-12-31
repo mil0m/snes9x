@@ -712,6 +712,68 @@ Left alone for two minutes with the guard, new places every ten seconds, 5% of s
 picture stood still most of the time, with no crash to catch. So the starter has sums only, in 1% of the places: in 16 of 18 runs the picture moves
 about as much as without. In all 72 of these runs the guard never gave up.
 
+## #139 The Explorer wears the processor out
+
+**Design.** Two more kinds of tries, from what the windows of #137 and #138 pick: drawn from other pictures, and a worn processor, each as
+rules that set the chip once at the start. Measured against the Explorer without them.
+
+**How it went.** Six kept moments, 330 tries each, the same dice:
+
+| | tries | kept |
+|---|---|---|
+| worn processor | 196 | 25 |
+| ROM data | 224 | 17 |
+| code | 235 | 18 |
+| RAM | 236 | 11 |
+| changes | 196 | 11 |
+| other pictures | 196 | 4 |
+
+So the worn processor stays, and other pictures don't: they show, but only as another picture of the same play, and *Draw Them as Others…* finds
+those in seconds. The best scores are about the same with and without; what is gained is another kind of find. The strips showed something
+else: a few finds of every kind ended in static, moving a little, so alive. Those aren't kept any more (`ends_wrecked`).
+
+## #140 One sum at a time
+
+**Design.** #138 breaks a share of all places. How many of them does it take? Measured first: every place that adds, compares or counts in
+three seconds, alone, wrong by one and by eight.
+
+**How it went.**
+
+| | places | sums by one that show | by eight | stand still / stop, of all tries |
+|---|---|---|---|---|
+| Goof Troop | 86 | 17 of 46 | 20 of 46 | 8 / 0 of 172 |
+| Pocky & Rocky | 201 | 38 of 149 | 49 of 149 | 5 / 1 of 402 |
+| FF6 | 197 | 69 of 130 | 86 of 130 | 5 / 2 of 394 |
+| Fire Emblem 4 | 212 | 85 of 149 | 89 of 149 | 18 / 0 of 424 |
+| Zelda | 115 | 34 of 92 | 34 of 92 | 4 / 0 of 230 |
+| Lufia II | 56 | 24 of 33 | 25 of 33 | 8 / 1 of 112 |
+
+There are few: 56 to 212 a game, so all of them can be tried in seconds, and 45% of the sums show something when they're one off. Of the mixes that show
+(1% of the sums, 20 a game) 77 of 91 look like one of their places alone. Most change a tenth of the picture or less: one thing gone wrong. Of
+1,734 tries 4 stopped a game.
+
+So: eight single places in the processor's settings, each an amount and the address after the instruction, which work beside the shares.
+*One Sum at a Time…* notes the places the next four seconds run through (`note_cpu_places`) and tries each. Picks go on top of each other. After a
+crash the last one is taken out.
+
+`$07:E3E8` in Zelda, 8 too high: Link walks through the wall of his house, into rooms that aren't beside it. `$04:8548` in Pocky & Rocky,
+1 too high: umbrella ghosts turn up at the gate.
+
+## Review of #138
+
+Eight things, all in the code that takes a crash back, all fixed:
+
+- **With corruption off, *Use This One* gave a worn processor and no guard**: it only looks while corruption is on. Picking starts the run.
+- **The same "other places" after every crash**: counted from the checkpoint's, not from those that had just crashed. And without a rule to
+  blame it went back to the oldest checkpoint, half a minute, and blamed rules that had written nothing. The guard is told now that something
+  else is wrong (`set_else_wrong`).
+- **Standing still was never taken back**, which is how a worn game mostly fails: with nothing to blame it counted as a calm screen.
+- **Giving up left it worn, and unguarded.** All of it is right again then.
+- **A state forgot *Wrong places*** while nothing was wrong at that instant.
+- **The message was overwritten** in the same frame. It's part of the guard's own now.
+- **Sounds stopped changing places for good** in a game that says something new every frame, or whose upload ended on a count.
+- **Its crash map** would have locked all nine settings after two crashes.
+
 ## Review of #136 and #137
 
 A second pair of eyes found eleven things in the two, all checked in the code and fixed:

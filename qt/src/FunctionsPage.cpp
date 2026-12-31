@@ -324,11 +324,28 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
     what_if_button->setToolTip(tr("Shows pictures of what the game could do in the next seconds, each with one thing in its code or data changed and each "
                                   "unlike the others. Pick one and it happens, then pick what happens on top of it."));
     finders_layout->addWidget(what_if_button);
-    worn_button = new QPushButton(ui::icon("cpu"), tr("Worn CPU…"), finders);
+    worn_button = new QPushButton(tr("Worn CPU"), finders);
     worn_button->setObjectName("worn");
     worn_button->setAutoDefault(false);
-    worn_button->setToolTip(tr("Pictures of the game on a processor that gets some of its sums wrong, always in the same places. Not a byte of the game is changed. "
-                               "Pick one and play on with it."));
+    worn_button->setToolTip(tr("Pictures of the game on a processor that gets some of its sums wrong, always in the same places: one of them, or many. "
+                               "Not a byte of the game is changed. Pick one and play on with it."));
+    {
+        auto menu = new QMenu(worn_button);
+        menu->setObjectName("worn_menu");
+        menu->setToolTipsVisible(true);
+        auto item = [&](const char *name, const QString &text, const QString &tip, bool one) {
+            auto a = menu->addAction(text);
+            a->setObjectName(name);
+            a->setToolTip(tip);
+            connect(a, &QAction::triggered, this, [this, one] {
+                if (onWorn)
+                    onWorn(one);
+            });
+        };
+        item("worn_one", tr("One Sum at a Time…"), tr("Each picture has a single place where the game adds, compares or counts wrong: one thing goes off, the rest is as it was"), true);
+        item("worn_many", tr("Many at Once…"), tr("Each picture has a share of all those places wrong, others each time: wilder, and it may crash"), false);
+        worn_button->setMenu(menu);
+    }
     finders_layout->addWidget(worn_button);
     knobs_button = new QPushButton(ui::icon("adjustments-horizontal"), tr("Knobs"), finders);
     knobs_button->setObjectName("knobs");
@@ -569,10 +586,6 @@ FunctionsPage::FunctionsPage(FunctionSource &source, QWidget *parent) : QWidget(
         updateSurprise();
     });
     connect(what_if_button, &QPushButton::clicked, this, [this] { openWhatIf({}); });
-    connect(worn_button, &QPushButton::clicked, this, [this] {
-        if (onWorn)
-            onWorn();
-    });
     connect(knobs_button, &QPushButton::clicked, this, [this] {
         if (!knobs)
             knobs = new KnobsWindow(this->source, this); // kept: what it found is there again

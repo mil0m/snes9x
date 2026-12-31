@@ -221,6 +221,19 @@ void FindsWindow::say(const QString &text, bool good)
     message->show();
 }
 
+// Both windows on what the processor gets wrong differ in what they try and say.
+static FindsWindow *cpuWindow(CorruptionControl &control, QWidget *parent, Lens lens, FindsSource about)
+{
+    auto tr = [](const char *text) { return QCoreApplication::translate("FindsWindow", text); };
+    about.look = [&control, lens](bool more) { return control.findLooks(lens, more); };
+    about.stop = [&control, lens] { control.stopLooks(lens); };
+    about.state = [&control, lens] { return control.looks(lens); };
+    about.pick = [&control, lens](size_t i, bool) { return control.lookLike(lens, i); };
+    about.undo = [&control, lens] { return control.lookBack(lens); };
+    about.once = tr("Use This One");
+    return new FindsWindow(std::move(about), parent);
+}
+
 FindsWindow *wornWindow(CorruptionControl &control, QWidget *parent)
 {
     auto tr = [](const char *text) { return QCoreApplication::translate("FindsWindow", text); };
@@ -230,14 +243,23 @@ FindsWindow *wornWindow(CorruptionControl &control, QWidget *parent)
     about.intro = tr("The game's own code runs, and not a byte of it is changed. But in some places the processor adds or compares wrong, by one or a few, always "
                      "in the same ones. Each picture is the next four seconds with other places wrong. What gets wrong is under each.");
     about.tip = tr("The part of the screen that changed. Double-click one to play on with that processor.");
-    about.look = [&control](bool more) { return control.findLooks(Lens::Worn, more); };
-    about.stop = [&control] { control.stopLooks(Lens::Worn); };
-    about.state = [&control] { return control.looks(Lens::Worn); };
-    about.pick = [&control](size_t i, bool) { return control.lookLike(Lens::Worn, i); };
-    about.undo = [&control] { return control.lookBack(Lens::Worn); };
-    about.once = tr("Use This One");
     about.once_tip = tr("The game goes on with this processor, and the recipe keeps it: the settings are under cpu on the Memory page. It may crash later. "
                         "Then the guard takes it back, and other places go wrong instead.");
     about.undo_tip = tr("Back to the processor there was before the last one. What came of it in the game stays.");
-    return new FindsWindow(std::move(about), parent);
+    return cpuWindow(control, parent, Lens::Worn, std::move(about));
+}
+
+FindsWindow *oneSumWindow(CorruptionControl &control, QWidget *parent)
+{
+    auto tr = [](const char *text) { return QCoreApplication::translate("FindsWindow", text); };
+    FindsSource about;
+    about.name = "one_sum_window";
+    about.title = tr("One Sum at a Time");
+    about.intro = tr("Every place where the game adds, compares or counts in the next four seconds, wrong by one or by eight, one place at a time. All the rest is "
+                     "right. Pick as many as you like: each goes on top of those before, up to eight.");
+    about.tip = tr("The part of the screen that changed. Double-click one to play on with that sum wrong.");
+    about.once_tip = tr("That sum is wrong from now on, beside those you picked before, and the recipe keeps it: under cpu on the Memory page. If the game crashes, "
+                        "the guard goes back and takes the last one out.");
+    about.undo_tip = tr("The last one is right again. What came of it in the game stays.");
+    return cpuWindow(control, parent, Lens::OneSum, std::move(about));
 }

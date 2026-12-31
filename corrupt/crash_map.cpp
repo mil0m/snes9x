@@ -71,7 +71,7 @@ double CrashMap::others_rate(Target t, BlockCounts c) const
 
 bool CrashMap::hot_in(Target t, BlockCounts c) const
 {
-    if (!hot_of(c))
+    if (t == Target::CPU || !hot_of(c)) // nine settings in one block: hot would be all of it, for good
         return false;
     double rate = double(c.crashes) / (c.crashes + c.survivals);
     return rate >= kHotLift * others_rate(t, c);

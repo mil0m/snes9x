@@ -120,6 +120,7 @@ void CorruptionSession::configureGuard()
     guard.on_journal = [this](const JournalEntry &e) { writeJournal(e); };
     guard.set_byte_blame(&rom_blame);
     guard.set_still_check([this] { return stillScreenAnswers(); });
+    guard.set_else_wrong([] { return cpu_slips(cpu_wrongs()); });
     paint_watch.set_still_check([this] { return stillScreenAnswers(); });
     try_watch.set_still_check([this] { return stillScreenAnswers(); });
     rom_blame.set_policy(recipe.rom_policy.value_or(RomPolicy::Revert), recipe.seed);
@@ -251,6 +252,7 @@ void CorruptionSession::betweenFrames()
     rom_blame.collect(engine.current_frame());
     // The crash map collects this frame's writes before the guard can roll them back.
     crash_map.observe(engine.event_log(), engine.current_frame());
+    const CpuBytes wore = cpu_wrongs();
     auto out = guard.between_frames(engine, access);
     what_queued.clear();
     // A kept moment keeps the history before the guard's checkpoint (#79): marked here, where
@@ -267,11 +269,18 @@ void CorruptionSession::betweenFrames()
         for (auto &[at, set] : sound_sets) // a slider moved since isn't what crashed the game (#93)
             if (set.first >= out.restored_frame)
                 recorded.write(Target::SOUND, at, set.second);
-        // The processor was getting things wrong before this too, so it may be to blame, and no rule would be (#138).
-        if (cpu_slips(cpu_wrongs()))
+        // Other places than the ones it crashed with, whatever the checkpoint has: it may have those from before (#138).
+        auto wears = cpu_after_crash(wore, cpu_wrongs(), out.kind == GuardOutcome::GaveUp);
+        for (uint32_t i = 0; i < wears.size(); i++)
+            if (wears[i] != cpu_wrongs()[i])
+                recorded.write(Target::CPU, i, wears[i]);
+        if (cpu_slips(wore))
         {
-            recorded.write(Target::CPU, cpu::Arrangement, uint8_t(cpu_wrongs()[cpu::Arrangement] + 1));
-            note("The game crashed, so the processor goes wrong in other places now");
+            const char *now = out.kind == GuardOutcome::GaveUp             ? ", the processor right again"
+                              : wears[cpu::Arrangement] != wore[cpu::Arrangement] ? ", the processor goes wrong in other places"
+                                                                                  : ", one of the processor's wrong places is out";
+            out.headline += now;
+            out.summary += now;
         }
     }
     effectsForRules();
@@ -2854,6 +2863,7 @@ std::string CorruptionSession::findLooks(Lens lens, bool more)
         l.state.gallery++;
         l.picker = LookPicker(random_seed());
         l.wear = WearPicker(random_seed());
+        l.one = {};
     }
     l.state.looking = true;
     l.state.tried = 0;
@@ -2883,26 +2893,44 @@ void CorruptionSession::looksLooked(Lens lens, const std::string &news)
 {
     auto &l = lenses[size_t(lens)];
     l.probe.stop();
+    if (lens == Lens::OneSum)
+        note_cpu_places(nullptr);
     l.state.looking = false;
     l.state.news = news;
 }
 
 bool CorruptionSession::looksLooking() const
 {
-    return lenses[0].state.looking || lenses[1].state.looking;
+    return std::any_of(std::begin(lenses), std::end(lenses), [](auto &l) { return l.state.looking; });
 }
 
 void CorruptionSession::looksStep(std::chrono::milliseconds time)
 {
     if (!game_loaded || checking || running_ahead)
         return;
-    Lens lens = lenses[0].state.looking ? Lens::Drawn : Lens::Worn;
-    auto &l = lenses[size_t(lens)];
+    size_t which = 0;
+    while (which + 1 < std::size(lenses) && !lenses[which].state.looking)
+        which++;
+    Lens lens = Lens(which);
+    auto &l = lenses[which];
     std::span<uint8_t> bytes{ Memory.ROM, memory.size(Target::ROM) };
     auto next = [this, &l, lens]() -> std::vector<FunctionToTry> {
         if (l.found.size() >= l.page || l.state.tried >= kWhatIfMost)
             return {};
-        l.tried.push_back(lens == Lens::Drawn ? l.picker.next(int(memory.size(Target::ROM) / picture::kFarStep)).settings() : l.wear.next());
+        if (lens == Lens::OneSum)
+        {
+            auto place = l.one.next();
+            if (!place)
+                return {};
+            auto one = beside(PlacePicker::settings(*place), cpu_wrongs());
+            one.words = placeWords(*place);
+            char caption[24];
+            snprintf(caption, sizeof caption, "$%02X:%04X %+d", unsigned(place->pc >> 16), unsigned(place->pc & 0xFFFF), place->off);
+            one.caption = caption;
+            l.tried.push_back(std::move(one));
+        }
+        else
+            l.tried.push_back(lens == Lens::Drawn ? l.picker.next(int(memory.size(Target::ROM) / picture::kFarStep)).settings() : l.wear.next());
         return { { .settings = l.tried.back().set } };
     };
     if (!l.probe.looking())
@@ -2916,13 +2944,26 @@ void CorruptionSession::looksStep(std::chrono::milliseconds time)
             l.state.tried++;
             if (l.seen.take(e))
             {
-                l.state.found.push_back(std::make_shared<const FindPicture>(FindPicture{ one.words, one.words, std::make_shared<const FunctionEffect>(e) }));
+                l.state.found.push_back(std::make_shared<const FindPicture>(FindPicture{ one.caption.empty() ? one.words : one.caption, one.words, std::make_shared<const FunctionEffect>(e) }));
                 l.found.push_back(one);
             }
             e.with = e.without = {};
             l.probe.try_next(next());
         };
-        if (!l.probe.start(access, next(), romBeneath()))
+        std::vector<FunctionToTry> first;
+        if (lens == Lens::OneSum) // what there is to try comes of the first run
+        {
+            places_ran.clear();
+            note_cpu_places(&places_ran);
+            l.probe.on_base = [this, &l, next] {
+                note_cpu_places(nullptr);
+                l.one.start(places_ran, random_seed());
+                l.probe.try_next(next());
+            };
+        }
+        else
+            first = next();
+        if (!l.probe.start(access, std::move(first), romBeneath()))
             looksLooked(lens, "The game's state couldn't be saved just now. Try again.");
         return;
     }
@@ -2932,6 +2973,31 @@ void CorruptionSession::looksStep(std::chrono::milliseconds time)
                       : !l.found.empty() ? ""
                       : lens == Lens::Drawn ? "The game sends no new pictures here. Go where somebody moves."
                                             : "Nothing came of it that shows. Go where something is going on.");
+}
+
+// "ADC at $80:8466, in walk: 1 too high"
+std::string CorruptionSession::placeWords(const PlacePicker::Place &p)
+{
+    static const RomOffsets nowhere;
+    char at[16];
+    snprintf(at, sizeof at, "$%02X:%04X", unsigned(p.pc >> 16), unsigned(p.pc & 0xFFFF));
+    std::string where = std::string("before ") + at, in;
+    static constexpr const char *kKinds[] = { "the sum", "the comparison", "the count", "the calculator" };
+    std::string what = kKinds[p.kind & 3];
+    // The instruction's own start: the opcode the map knows right before that address.
+    if (auto end = SnesCoreAccess::rom_offsets().offset(p.pc))
+        for (uint32_t back = 1; back <= 4 && back <= *end; back++)
+            if (uint32_t o = *end - back; o < code_map.mine().size() && (code_map.mine().data()[o] & codeflag::Opcode))
+            {
+                snprintf(at, sizeof at, "$%02X:%04X", unsigned(p.pc >> 16), unsigned((p.pc - back) & 0xFFFF));
+                where = std::string("at ") + at;
+                for (auto &[entry, body] : bodies)
+                    if (auto n = names.label(entry); !n.empty() && body.contains(o))
+                        in = ", in " + n;
+                break;
+            }
+    auto off = p.kind == 2 ? cpu_value_text(cpu::CountsOff, p.off) : cpu_value_text(cpu::SumsOff, p.off);
+    return what + " " + where + in + ": " + off;
 }
 
 void CorruptionSession::setLook(Target chip, const SettingsTry &look)
@@ -2949,10 +3015,18 @@ std::string CorruptionSession::lookLike(Lens lens, size_t i)
         return "that picture isn't there any more";
     if (player.playing())
         return "a kept moment is playing";
-    auto before = l.found[i];
+    const auto picked = beside(l.found[i], cpu_wrongs()); // a single place goes beside those there are
+    auto before = picked;
     for (auto &[at, value] : before.set)
         value = memory.read(l.chip, at);
-    setLook(l.chip, l.found[i]); // may start a recipe, which forgets those before
+    if (l.chip == Target::CPU && !engine.active())
+        dressBefore();
+    setLook(l.chip, picked); // may start a recipe, which forgets those before
+    if (l.chip == Target::CPU && !engine.active()) // it can crash, and the guard only looks while corruption is on
+    {
+        engine.set_active(true, random_seed());
+        play_pending.reset();
+    }
     l.before.push_back(std::move(before));
     return {};
 }
