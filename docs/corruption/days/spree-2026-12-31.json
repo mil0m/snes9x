@@ -30,6 +30,10 @@
   [
    "14:52",
    "14:52 Another function in its place is in. It cleared a stage in Goof Troop by itself."
+  ],
+  [
+   "15:28",
+   "15:28 What could happen here? is done: pictures of what the game could do next. Pick one and it happens."
   ]
  ],
  "entries": [
@@ -225,6 +229,37 @@
    "body": "## What it does\n\nUntil now you could turn a function off or make it run twice. Now another one can take its place, for everybody who calls it. It's code the game wrote, doing its own work in the wrong spot. So what happens is often something the game really can do, only not now.\n\nOn the **Functions** page, pick one that does something and press **Stand In…**. Double-click a picture to put it in. You can put the game's own back, try 40 others, or keep one in the recipe on a button.\n\n## How it was tested\n\n82 functions on six games, 40 others tried for each:\n\n- **78 of 82** got some that do something of their own, about 10 each.\n- The first of them was then played for 20 seconds without the crash guard. **70 of 78** still moved, against 75 with the function just turned off.\n\nFunctions that aren't running at the moment are the best stand-ins: 32 in 100 do something new, against 21 of those that are. That's why the app tries those first.\n\n## What it can't do\n\nThe picture shows the next 2.5 seconds. Later it can still go wrong, and the crash guard takes it back then. And what you get belongs to where you are in the game: try again in the next room.",
    "ask": "Should Surprise Me and Slow Rot be allowed to do this too? They'd get wilder, and less subtle.",
    "at": "14:52"
+  },
+  {
+   "id": "what-if",
+   "kind": "rom",
+   "state": "works",
+   "title": "What could happen here?",
+   "say": "A page of pictures of what your game could do in the next seconds, each one different. Pick one and it happens. Then you get new pictures on top of that one. It's a way to build a corruption by eye, without knowing any code.",
+   "videos": [
+    [
+     "whatif-goof.mp4",
+     "Goof Troop, clean on the left. A new pick every four seconds, six in all, chosen by chance."
+    ],
+    [
+     "whatif-ff6.mp4",
+     "The opening of FF6, the same way."
+    ]
+   ],
+   "shots": [
+    [
+     "whatif-window.png",
+     "Zelda's title screen, 18 pictures. A frame marks a small difference."
+    ],
+    [
+     "whatif-ontop.png",
+     "One is in, and these were tried on top of it. The game has moved on to the story."
+    ]
+   ],
+   "still": 10,
+   "body": "## What it does\n\nOn the **Functions** page, press **What If…** and play on. The app changes the running code one way at a time and plays the next 2.5 seconds unseen. It only shows a picture when it looks unlike all the others. You get 18 in 6 to 10 seconds, and **Show More** goes on.\n\n**Make It Happen** puts the picked one in the game and in your recipe, and a new page of pictures starts on top of it. **Undo Last** takes it out again.\n\n## How it was tested\n\nOn six games:\n\n- 200 tries give about **40 clearly different pictures**. Trying more in the functions that already gave something new makes that 15% better than pure chance.\n- One picked by chance every four seconds, six on top of each other, without the crash guard: **32 of 36** games still moved. With changes nobody tried first it was 17 of 36.\n\n## What it can't do\n\nThe picture is of the next 2.5 seconds from where you were. When you've moved on, the same change can look different. In a quiet menu there may be nothing to show.",
+   "ask": "Should this have a button on the small panel too, next to Corrupt, so you don't need the Workshop for it?",
+   "at": "15:28"
   }
  ]
 }
