@@ -122,6 +122,14 @@
   [
    "00:51",
    "00:51 A slider for how far off a sum is, live. FF6's cast slides across the screen"
+  ],
+  [
+   "01:39",
+   "01:39 Second review: nine more faults fixed, one of them a crash when closing the window early. And the static filter had been throwing away the best pictures: fixed"
+  ],
+  [
+   "01:39",
+   "01:39 Last round: all tests, the memory checks and the app built"
   ]
  ],
  "entries": [
@@ -890,7 +898,7 @@
    "kind": "rom",
    "state": "works",
    "title": "The Explorer wears the processor out",
-   "say": "The Explorer now breaks the processor too. For its number of tries, no other fresh kind of change gave as many finds.",
+   "say": "The Explorer now breaks the processor too. It's one of the better sources of finds, about as good as changing code.",
    "videos": [],
    "shots": [
     [
@@ -898,7 +906,7 @@
      "One of its finds in Goof Troop: day turns to night, and the beach to stone"
     ]
    ],
-   "body": "## What I measured\n\nSix kept moments, 330 tries in each:\n\n| kind | tries | finds |\n|---|---|---|\n| **worn processor** | 196 | 25 |\n| ROM data | 224 | 17 |\n| code | 235 | 18 |\n| RAM | 236 | 11 |\n| other pictures | 196 | 4 |\n\n- **Other pictures are out again.** They show, but it's the same play in another costume. *Draw Them as Others…* finds those in seconds.\n- The best scores are about as high as before. What you get is another kind of find, not better ones.\n\n## Static is thrown out\n\nWhen I looked at the picture strips, a few finds were only static that twitched a little, so they counted as alive. A find that ends in static isn't kept any more.\n\nYou don't have to do anything: press **Explore** as usual.",
+   "body": "## What I measured\n\nSix kept moments, 330 tries in each:\n\n| kind | tries | finds |\n|---|---|---|\n| **worn processor** | 196 | 25 |\n| ROM data | 224 | 17 |\n| code | 235 | 18 |\n| RAM | 236 | 11 |\n| other pictures | 196 | 4 |\n\nThen again as it's built now, without the other pictures: 19 finds in 240 tries for the worn processor and 27 in 276 for code. So it's one of the better kinds, but not always the best.\n\n- **Other pictures are out again.** They show, but it's the same play in another costume. *Draw Them as Others…* finds those in seconds.\n- The best scores are about as high as before. What you get is another kind of find, not better ones.\n\n## Static is thrown out\n\nWhen I looked at the picture strips, a few finds were only static that twitched a little, so they counted as alive. A find that ends in static isn't kept any more.\n\nYou don't have to do anything: press **Explore** as usual.",
    "ask": "Should the Explorer try the single wrong sums too? They're gentle, so it would mean more small finds and fewer wild ones.",
    "at": "00:37"
   },
@@ -927,6 +935,23 @@
    "body": "## How you use it\n\nIn **One Sum at a Time…**, press **Use This One**. **How far off** then turns the sum you picked last, from 64 too low to 64 too high, while the game runs. In the middle it's right again. The recipe keeps where you leave it.\n\n## Is it safe to turn?\n\nI tried all 867 places in the six games at six amounts, up to 64 both ways. Half of them show something whatever the amount, and at most 7 of the 867 stopped the game. How far off a sum is hardly matters to the game, but it does to what you see.\n\n## Good to know\n\nNot every sum slides. Some are positions, and those are lovely. Others pick something from a list, so they jump from one thing to another. A few in Goof Troop end in static.",
    "ask": "Would you like a sum on a hotkey or a stick, so you can bend it with the controller while you play?",
    "at": "00:51"
+  },
+  {
+   "id": "static",
+   "kind": "keep",
+   "state": "found",
+   "title": "Not static after all",
+   "say": "My static filter was throwing away some of the best pictures: the beach built from the wrong tiles. Now it can tell the difference.",
+   "videos": [],
+   "shots": [
+    [
+     "static.png",
+     "Goof Troop. Above: what the filter threw away by mistake. Below: real static"
+    ]
+   ],
+   "body": "## What happened\n\nTonight's windows and the Explorer leave out pictures that are only static. I told static by its contrast, and it worked in the numbers. Before using it in **What If…** too, I looked at what it would throw away. Ten of twelve weren't static. They were a whole level in the wrong tiles, which is exactly what you'd want to see.\n\n## How it tells them apart now\n\nTiles repeat and static doesn't. In real static at most 13% of the picture looks the same a tile or more to the left. With the wrong tiles it's 51% or more. Some screens are half one and half the other, so a noisy one still gets through now and then.\n\n## What you get\n\n- **What If…**, **Worn CPU** and **Mix In** show the wrong-tile pictures, and no static or black screens.\n- The Explorer keeps those finds again. It's the same rule.",
+   "ask": "Do you want black screens left out as well, as now? Some of them come back after a while.",
+   "at": "01:39"
   }
  ]
 }
