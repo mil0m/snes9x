@@ -730,7 +730,9 @@ rules that set the chip once at the start. Measured against the Explorer without
 
 So the worn processor stays, and other pictures don't: they show, but only as another picture of the same play, and *Draw Them as Others…* finds
 those in seconds. The best scores are about the same with and without; what is gained is another kind of find. The strips showed something
-else: a few finds of every kind ended in static, moving a little, so alive. Those aren't kept any more (`ends_wrecked`).
+else: a few finds of every kind ended in static, moving a little, so alive. Those aren't kept any more (`ends_wrecked`). Run again as built, without the
+other pictures and with #142's rule: 19 finds in 240 tries for the worn processor, 27 in 276 for code, 14 in 246 for ROM data, 9 in 282 for RAM.
+So it's one of the better kinds, not always the best.
 
 ## #140 One sum at a time
 
@@ -773,6 +775,16 @@ crash the last one is taken out.
 
 So it hardly matters to the game how far off a sum is, and it does to the eye. The window has a slider for the last one picked, -64 to 64, live. In FF6
 `$C0:5D69` slides everybody on the screen sideways and `$C0:5D77` up and down, and at 0 they stand where they should.
+
+## #142 What static is
+
+**Design.** #138 and #139 leave static out by its contrast. *What If…* has some too, so use it there? The pictures it would throw away, looked at first.
+
+**How it went.** Of 12 it picked out, in six games, 9 in Goof Troop and 1 in Pocky & Rocky weren't static at all: they were the beach
+and the shrine built from the wrong tiles, some of the best there are. (The other two were black screens, which should go.) What tells them apart
+is that tiles come again: in real static at most 13% of the pixels are the same one, two or four tiles to the left, with the wrong tiles 51% and more.
+So static is contrast that doesn't repeat. A first line at 30% let three screens of mixed noise into the *Worn CPU* window, so it is at 45%; one that is half
+black still gets by now and then. In *What If…* on Goof Troop that leaves 133 pictures of 142, where the old rule left 119; the other games hardly have any. It holds for *Worn CPU*, *One Sum at a Time*, mixing moments and the Explorer too, which had been throwing those away all evening.
 
 ## Review of #139 to #141
 

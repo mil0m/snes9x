@@ -6487,6 +6487,7 @@ int run_what_data(int most)
 // What could happen here (#117)? From one moment, [most] things tried as the app's gallery does: how many pictures come
 // of it that look unlike all the others, by the share of tries that go to data (#118).
 // CORRUPT_STEER_PNG=<dir>: the pictures and a recipe of each.
+static size_t wrecks_seen = 0;
 int run_what_if(int most)
 {
     int lead = getenv("CORRUPT_CLIP_LEAD") ? atoi(getenv("CORRUPT_CLIP_LEAD")) : 1800;
@@ -6523,6 +6524,7 @@ int run_what_if(int most)
             picker.data_share = share;
             picker.start(game);
             WhatIfs found;
+            found.wrecks = getenv("CORRUPT_NO_WRECKS") == nullptr; // pictures of static too?
             std::vector<WhatIf> tries;
             EffectProbe probe;
             auto more = [&]() -> std::vector<FunctionToTry> {
@@ -6535,6 +6537,7 @@ int run_what_if(int most)
             probe.on_base = [&] { picker.read(data_bytes(map.flags(), [&](uint32_t at) { return probe.rom_used(at); })); };
             probe.on_effect = [&](FunctionEffect &e) {
                 size_t i = probe.effects.size() - 1;
+                wrecks_seen += e.kind == FunctionEffect::Shows && !e.lands && wrecked(e);
                 if (found.take(e))
                 {
                     picker.was_new(tries[i]), by[tries[i].kind]++;
@@ -6561,6 +6564,7 @@ int run_what_if(int most)
             took += std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
             all += found.size(), tried += tries.size();
         }
+        printf("wrecks   %zu of the tries end the whole picture\n", std::exchange(wrecks_seen, 0));
         printf("whatif   data %.2f: %zu tried in 3 runs, new pictures: %3zu after 50, %3zu after 100, %3zu in all (%zu line, %zu other, %zu data), %.1f s\n", share, tried,
                at_50, at_100, all, by[0], by[1], by[2], took);
     }

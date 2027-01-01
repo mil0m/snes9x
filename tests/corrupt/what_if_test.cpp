@@ -116,6 +116,15 @@ TEST_SUITE("what could happen here (#117)")
         e.with = noise, e.apart = 0.3;
         CHECK_FALSE(wrecked(e));
 
+        // The wrong tiles everywhere are as busy, but tiles come again (#142).
+        auto tiles = noise;
+        for (int y = 0; y < tiles.h; y++)
+            for (int x = 16; x < tiles.w; x++)
+                for (int c = 0; c < 3; c++)
+                    tiles.rgb[size_t(y * tiles.w + x) * 3 + size_t(c)] = tiles.rgb[size_t(y * tiles.w + x - 16) * 3 + size_t(c)];
+        CHECK(wrecked(noise, scene));
+        CHECK_FALSE(wrecked(tiles, scene));
+
         // A run is judged by where it ends (#139): noise in passing is fine.
         std::vector<Picture> clean(6, scene);
         CHECK(ends_wrecked({ scene, scene, scene, scene, noise, noise }, clean));

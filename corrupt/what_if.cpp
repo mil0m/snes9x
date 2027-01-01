@@ -105,6 +105,25 @@ static double edges(const Picture &p)
     return of ? double(n) / double(of) : 0;
 }
 
+// The share that is as it is one, two or four tiles to the left, the best of the three: at least 0.5 when a scene is
+// built of the wrong tiles, at most 0.13 in static (#142).
+static double repeats(const Picture &p)
+{
+    double best = 0;
+    for (int d : { 8, 16, 32 })
+    {
+        size_t n = 0, of = 0;
+        for (int y = 0; y < p.h; y += 2)
+            for (int x = d; x < p.w; x++, of++)
+            {
+                auto a = p.at(x - d, y), b = p.at(x, y);
+                n += std::abs(a[0] - b[0]) + std::abs(a[1] - b[1]) + std::abs(a[2] - b[2]) <= 24;
+            }
+        best = std::max(best, of ? double(n) / double(of) : 0);
+    }
+    return best;
+}
+
 bool wrecked(const FunctionEffect &e)
 {
     return e.apart >= 0.5 && wrecked(e.with, e.without);
@@ -113,7 +132,7 @@ bool wrecked(const FunctionEffect &e)
 bool wrecked(const Picture &with, const Picture &without)
 {
     double now = edges(with), was = edges(without);
-    return now > std::max(0.35, was * 1.6) || (now < 0.005 && was > 0.03);
+    return (now > std::max(0.35, was * 1.6) && repeats(with) < 0.45) || (now < 0.005 && was > 0.03);
 }
 
 bool ends_wrecked(const std::vector<Picture> &with, const std::vector<Picture> &without)

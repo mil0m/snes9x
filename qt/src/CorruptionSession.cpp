@@ -2717,6 +2717,7 @@ std::string CorruptionSession::mixMoment(const fs::path &path, bool more)
         mix_path = path;
         mix_from = std::move(m->state);
         mix_then.clear(), mix_seen.clear(), mix_found.clear();
+        mix_seen.wrecks = false;
         mix_state.found.clear();
         mix_state.gallery++;
         mix_picker = MixPicker(random_seed());
@@ -2876,7 +2877,7 @@ std::string CorruptionSession::findLooks(Lens lens, bool more)
     {
         l.seen.clear(), l.found.clear();
         l.seen.spots = false; // they are all where somebody stands
-        l.seen.wrecks = lens == Lens::Drawn; // a third of what a worn processor shows is static
+        l.seen.wrecks = lens == Lens::Drawn; // some of what a worn processor shows is static
         l.state.found.clear();
         l.state.gallery++;
         l.picker = LookPicker(random_seed());
@@ -4721,6 +4722,7 @@ void CorruptionSession::lookWhatIf(bool more)
     if (what_recipe != recipe_generation)
         what_in.clear(); // another recipe's
     what_recipe = recipe_generation;
+    what_seen.wrecks = false; // static and black screens aren't worth a picture (#142)
     what_seen.spots = !what_about;
     what_state.looking = true;
     what_state.tried = 0;
