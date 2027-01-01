@@ -103,10 +103,11 @@ FindsWindow::FindsWindow(FindsSource about, QWidget *parent) : QDialog(parent), 
         row->addWidget(turn_now);
         layout->addWidget(turn_row);
         connect(turn_slider, &QSlider::valueChanged, this, [this](int off) {
-            if (auto err = source.turn(off); !err.empty())
+            if (auto err = source.turn(off, !turn_slider->isSliderDown()); !err.empty())
                 say(tr("It can't be done: %1.").arg(QString::fromStdString(err)), false);
             turn_now->setText(source.turn_text(off));
         });
+        connect(turn_slider, &QSlider::sliderReleased, this, [this] { source.turn(turn_slider->value(), true); });
     }
 
     auto buttons = new QHBoxLayout;
@@ -301,7 +302,7 @@ FindsWindow *oneSumWindow(CorruptionControl &control, QWidget *parent)
     about.once_tip = tr("That sum is wrong from now on, beside those you picked before, and the recipe keeps it: under cpu on the Memory page. If the game crashes, "
                         "the guard goes back and takes the last one out.");
     about.undo_tip = tr("The last one is right again. What came of it in the game stays.");
-    about.turn = [&control](int off) { return control.turnSum(off); };
+    about.turn = [&control](int off, bool done) { return control.turnSum(off, done); };
     about.turn_name = tr("How far off:");
     about.turn_tip = tr("Turn the last sum you picked while the game plays: further off, right in the middle, or off the other way. The recipe keeps where you leave it.");
     about.turn_text = [](int off) { return QString::fromStdString(cpu_value_text(cpu::SumsOff, off)); };

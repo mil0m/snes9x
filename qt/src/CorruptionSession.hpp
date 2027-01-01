@@ -281,7 +281,7 @@ class CorruptionSession
     FindsState looks(Lens lens);
     std::string lookLike(Lens lens, size_t i);
     std::string lookBack(Lens lens);
-    std::string turnSum(int off);
+    std::string turnSum(int off, bool done);
     std::string castBecome(size_t i, bool keep);
     std::string castWasBefore();
     bool findUndo();
@@ -599,7 +599,12 @@ class CorruptionSession
         corrupt::WearPicker wear{};
         corrupt::PlacePicker one{};
         corrupt::WhatIfs seen{};
-        std::vector<corrupt::SettingsTry> tried{}, found{}, before{};
+        std::vector<corrupt::SettingsTry> tried{}, found{};
+        struct Picked
+        {
+            corrupt::SettingsTry was, put;
+        };
+        std::vector<Picked> picked{}; // what can be taken back, the last one last
         size_t page = 0;
     };
     // The last two have the time a wrong sum may take to go wrong.
@@ -607,6 +612,8 @@ class CorruptionSession
                           { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } },
                           { corrupt::Target::CPU, corrupt::EffectProbe{ { .frames = 240 } } } };
     std::map<uint32_t, uint8_t> places_ran; // where the first run did sums (#140)
+    corrupt::CpuBytes cpuSettings(); // with those of the recipe that aren't in yet, because no run started
+    bool lastSumThere(); // the single place picked last is still where it was put
     std::string placeWords(const corrupt::PlacePicker::Place &p);
     bool sounds_over = false; // another recipe: the sounds the last one swapped go back, unless this one says
     void looksStep(std::chrono::milliseconds time);

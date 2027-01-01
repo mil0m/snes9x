@@ -126,24 +126,28 @@ int cpu_slip(const CpuBytes &s, uint32_t pc, int kind)
     return (x & 0xFF) < places ? int(int8_t(s[at])) : 0;
 }
 
-CpuBytes cpu_after_crash(const CpuBytes &wore, CpuBytes now, bool gave_up)
+CpuBytes cpu_after_crash(CpuBytes wore, bool gave_up, std::optional<uint32_t> last)
 {
     if (gave_up)
         return {};
-    if (!cpu_slips(wore))
-        return now;
-    // The checkpoint may have single places a crash before this one took out.
-    std::copy(wore.begin() + OnePlaces, wore.end(), now.begin() + OnePlaces);
     if (wore[SumsOff] || wore[ComparesOff] || wore[CountsOff] || wore[ProductsOff])
-        now[Arrangement] = uint8_t(wore[Arrangement] + 1);
-    else
-        for (size_t i = Count; i > OnePlaces;)
-            if (i -= 4; now[i] && place_at(now, i))
-            {
-                now[i] = 0;
-                break;
-            }
-    return now;
+    {
+        wore[Arrangement]++;
+        return wore;
+    }
+    auto wrong = [&](size_t i) { return wore[i] && place_at(wore, i); };
+    if (last && *last >= OnePlaces && *last < Count && wrong(*last))
+    {
+        wore[*last] = 0;
+        return wore;
+    }
+    for (size_t i = Count; i > OnePlaces;)
+        if (i -= 4; wrong(i))
+        {
+            wore[i] = 0;
+            break;
+        }
+    return wore;
 }
 
 } // namespace corrupt

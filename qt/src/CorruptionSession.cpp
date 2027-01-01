@@ -263,25 +263,42 @@ void CorruptionSession::betweenFrames()
     if (out.kind != GuardOutcome::Nothing)
     {
         recorder.back_to(out.restored_frame, access.timeline(), "the crash guard rolled back");
+        // What was picked of the processor goes on after a rollback (#140), so it can still be taken back.
+        const bool gave_up = out.kind == GuardOutcome::GaveUp;
+        auto &sums = lenses[size_t(Lens::OneSum)].picked, &wears = lenses[size_t(Lens::Worn)].picked;
+        std::vector<LensSearch::Picked> sums_picked, wears_picked;
+        if (!gave_up)
+            sums_picked.swap(sums), wears_picked.swap(wears);
         takeBacksGone();
+        sums.swap(sums_picked), wears.swap(wears_picked);
         RomTracer::forget_state_reads();
         ram_watch.skip();
         for (auto &[at, set] : sound_sets) // a slider moved since isn't what crashed the game (#93)
             if (set.first >= out.restored_frame)
                 recorded.write(Target::SOUND, at, set.second);
-        // Other places than the ones it crashed with, whatever the checkpoint has: it may have those from before (#138).
-        auto wears = cpu_after_crash(wore, cpu_wrongs(), out.kind == GuardOutcome::GaveUp);
-        for (uint32_t i = 0; i < wears.size(); i++)
-            if (wears[i] != cpu_wrongs()[i])
-                recorded.write(Target::CPU, i, wears[i]);
-        if (cpu_slips(wore))
+        // The processor's doing (#138), unless another rule or a byte of the ROM was there to blame, the first time.
+        const bool others = !out.rom_blamed.empty() || std::any_of(out.suspects.begin(), out.suspects.end(), [&](uint32_t r) {
+            return r < engine.recipe().rules.size() && engine.recipe().rules[r].range.target != Target::CPU;
+        });
+        auto now = wore;
+        const char *says = "";
+        if (gave_up || (cpu_slips(wore) && (!others || guard.consecutive_crashes() > 1)))
         {
-            const char *now = out.kind == GuardOutcome::GaveUp             ? ", the processor right again"
-                              : wears[cpu::Arrangement] != wore[cpu::Arrangement] ? ", the processor goes wrong in other places"
-                                                                                  : ", one of the processor's wrong places is out";
-            out.headline += now;
-            out.summary += now;
+            now = cpu_after_crash(wore, gave_up, sums.empty() ? std::nullopt : std::optional(sums.back().put.set.front().first));
+            if (cpu_slips(wore))
+                says = gave_up                                             ? ", the processor right again"
+                       : now[cpu::Arrangement] != wore[cpu::Arrangement] ? ", the processor goes wrong in other places"
+                                                                          : ", one of the processor's wrong places is out";
         }
+        std::erase_if(sums, [&](auto &p) { // the one taken out can't be taken back
+            auto at = p.put.set.front().first;
+            return wore[at] && !now[at];
+        });
+        for (uint32_t i = 0; i < now.size(); i++)
+            if (now[i] != cpu_wrongs()[i])
+                recorded.write(Target::CPU, i, now[i]);
+        out.headline += says;
+        out.summary += says;
     }
     effectsForRules();
     bytesForRules();
@@ -648,11 +665,12 @@ void CorruptionSession::gameLoaded()
     mix_state = { .gallery = mix_state.gallery + 1 };
     mix_found.clear(), mixed.clear(), mix_from.clear(), mix_then.clear(), mix_seen.clear(), mix_path.clear();
     became.clear();
+    note_cpu_places(nullptr); // a first run may have been going (#140)
     for (auto &l : lenses)
     {
         l.probe.stop();
         l.state = { .gallery = l.state.gallery + 1 };
-        l.found.clear(), l.before.clear(), l.seen.clear();
+        l.found.clear(), l.picked.clear(), l.seen.clear();
     }
     sound_sets.clear();
     recorder.reset();
@@ -2874,6 +2892,7 @@ std::string CorruptionSession::findLooks(Lens lens, bool more)
 
 void CorruptionSession::stopLooks(Lens lens)
 {
+    FrameGate::Outside between(gate); // the frame may be noting where it does sums (#140)
     std::lock_guard lock(mutex);
     if (lenses[size_t(lens)].state.looking)
         looksLooked(lens, {});
@@ -2885,9 +2904,9 @@ FindsState CorruptionSession::looks(Lens lens)
     probeWhilePaused(lock);
     auto &l = lenses[size_t(lens)];
     auto out = l.state;
-    out.in = l.before.size();
-    if (lens == Lens::OneSum && !l.before.empty())
-        out.off = int(int8_t(memory.read(l.chip, l.before.back().set.front().first)));
+    out.in = l.picked.size();
+    if (lens == Lens::OneSum && lastSumThere())
+        out.off = int(int8_t(cpuSettings()[l.picked.back().put.set.front().first]));
     return out;
 }
 
@@ -3017,10 +3036,10 @@ std::string CorruptionSession::lookLike(Lens lens, size_t i)
         return "that picture isn't there any more";
     if (player.playing())
         return "a kept moment is playing";
-    const auto picked = beside(l.found[i], cpu_wrongs()); // a single place goes beside those there are
+    const auto picked = beside(l.found[i], cpuSettings()); // a single place goes beside those there are
     auto before = picked;
     for (auto &[at, value] : before.set)
-        value = memory.read(l.chip, at);
+        value = l.chip == Target::CPU ? cpuSettings()[at] : memory.read(l.chip, at);
     if (l.chip == Target::CPU && !engine.active())
         dressBefore();
     setLook(l.chip, picked); // may start a recipe, which forgets those before
@@ -3029,20 +3048,40 @@ std::string CorruptionSession::lookLike(Lens lens, size_t i)
         engine.set_active(true, random_seed());
         play_pending.reset();
     }
-    l.before.push_back(std::move(before));
+    l.picked.push_back({ std::move(before), picked });
     return {};
 }
 
-std::string CorruptionSession::turnSum(int off)
+CpuBytes CorruptionSession::cpuSettings()
+{
+    CpuBytes s = cpu_wrongs();
+    if (!engine.active())
+        for (auto &p : engine.recipe().patches)
+            for (size_t k = 0; p.target == Target::CPU && k < p.bytes.size() && p.at + k < s.size(); k++)
+                s[p.at + k] = p.bytes[k];
+    return s;
+}
+
+bool CorruptionSession::lastSumThere()
+{
+    auto &picked = lenses[size_t(Lens::OneSum)].picked;
+    if (picked.empty())
+        return false;
+    auto now = cpuSettings();
+    auto &put = picked.back().put.set; // Undo on the Memory page may have taken it away
+    return std::all_of(put.begin() + 1, put.end(), [&](auto &b) { return now[b.first] == b.second; });
+}
+
+std::string CorruptionSession::turnSum(int off, bool done)
 {
     FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     auto &l = lenses[size_t(Lens::OneSum)];
-    if (!game_loaded || l.before.empty())
+    if (!game_loaded || !lastSumThere())
         return "pick one first";
     if (player.playing())
         return "a kept moment is playing";
-    paintLocked(l.chip, { { l.before.back().set.front().first, uint8_t(std::clamp(off, -127, 127)) } }, true); // one drag, one stroke
+    paintLocked(l.chip, { { l.picked.back().put.set.front().first, uint8_t(std::clamp(off, -127, 127)) } }, done); // one drag, one stroke
     return {};
 }
 
@@ -3051,19 +3090,19 @@ std::string CorruptionSession::lookBack(Lens lens)
     FrameGate::Outside between(gate);
     std::lock_guard lock(mutex);
     auto &l = lenses[size_t(lens)];
-    if (!game_loaded || l.before.empty())
+    if (!game_loaded || l.picked.empty())
         return "there's nothing to take back";
     if (player.playing())
         return "a kept moment is playing";
-    setLook(l.chip, l.before.back());
-    l.before.pop_back();
+    setLook(l.chip, l.picked.back().was);
+    l.picked.pop_back();
     return {};
 }
 
 void CorruptionSession::looksOver()
 {
     for (auto &l : lenses)
-        l.before.clear();
+        l.picked.clear();
 }
 
 std::string CorruptionSession::castWasBefore()

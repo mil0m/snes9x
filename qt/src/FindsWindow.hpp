@@ -27,7 +27,7 @@ struct FindsSource
     std::function<FindsState()> state;
     std::function<std::string(size_t i, bool keep)> pick;
     std::function<std::string()> undo;
-    std::function<std::string(int)> turn; // the last one picked, more or less of it (FindsState::off); none: there's no slider
+    std::function<std::string(int, bool done)> turn; // the last one picked, more or less of it (FindsState::off); none: there's no slider
     QString turn_name, turn_tip;
     std::function<QString(int)> turn_text;
     QString once; // what picking one is called; empty: Do It Once

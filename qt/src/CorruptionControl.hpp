@@ -385,7 +385,7 @@ class CorruptionControl
     virtual void stopLooks(Lens /*lens*/) {}
     virtual FindsState looks(Lens /*lens*/) { return {}; }
     virtual std::string lookLike(Lens /*lens*/, size_t /*i*/) { return "No game loaded"; }
-    virtual std::string turnSum(int /*off*/) { return "No game loaded"; } // the last single sum picked, that far off (#141)
+    virtual std::string turnSum(int /*off*/, bool /*done*/) { return "No game loaded"; } // the last single sum picked, that far off (#141); done: let go of
     virtual std::string lookBack(Lens /*lens*/) { return "There's nothing to take back"; }
     virtual std::string castWasBefore() { return "There's nothing to take back"; }
     virtual bool findUndo() { return false; } // the last answer taken back

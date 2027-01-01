@@ -293,7 +293,14 @@ TEST_CASE("one sum's slider (#141) turns the last one picked, and stands where t
             s.off = off;
             return s;
         }
-        std::string turnSum(int to) override { return asked.push_back(to), off = to, std::string(); }
+        std::string turnSum(int to, bool done) override
+        {
+            asked.push_back(to);
+            strokes += done;
+            off = to;
+            return {};
+        }
+        int strokes = 0;
     } control;
     std::unique_ptr<FindsWindow> w(oneSumWindow(control, nullptr));
     auto slider = child<QSlider>(*w, "turn");
@@ -310,6 +317,15 @@ TEST_CASE("one sum's slider (#141) turns the last one picked, and stands where t
     CHECK(now->text() == "20 too low");
     slider->setValue(0);
     CHECK(now->text() == "right");
+    // A drag is one stroke, however many amounts it goes by.
+    control.strokes = 0;
+    slider->setSliderDown(true);
+    for (int off = 1; off < 30; off++)
+        slider->setValue(off);
+    CHECK(control.strokes == 0);
+    slider->setSliderDown(false);
+    CHECK(control.strokes == 1);
+    CHECK(control.off == 29);
     CHECK(ui::audit(w.get()).isEmpty());
     std::unique_ptr<FindsWindow> many(wornWindow(control, nullptr));
     CHECK(many->findChild<QSlider *>("turn") == nullptr);

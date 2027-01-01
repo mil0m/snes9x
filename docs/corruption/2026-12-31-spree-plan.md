@@ -774,6 +774,22 @@ crash the last one is taken out.
 So it hardly matters to the game how far off a sum is, and it does to the eye. The window has a slider for the last one picked, -64 to 64, live. In FF6
 `$C0:5D69` slides everybody on the screen sideways and `$C0:5D77` up and down, and at 0 they stand where they should.
 
+## Review of #139 to #141
+
+Nine things, all fixed:
+
+- **Closing the window in the first seconds could end the app**: the frame was noting where it does sums while the window's thread took the
+  list away. It waits for the frame now. Another ROM in those seconds left the noting on.
+- **A sum picked before the run started could take another one's place in the recipe**, since the recipe's own weren't in memory yet.
+- **What the processor is after a crash came from the checkpoint**: a sum taken back a minute ago was wrong again, and a processor picked a moment ago
+  was gone. It comes from how it was as the game crashed.
+- **After a crash the sums still in couldn't be turned or taken back.** They can.
+- **Every crash took a sum out**, a rule's too. Now the rule is blamed first, and the sum when it crashes again.
+- **The one taken out wasn't always the one picked last**, when that was a place picked before.
+- **The slider turned a place that Undo on the Memory page had taken away**, and one drag was sixty steps there. It's one.
+
+The UI tour does it in the real app: two sums, two crashes in a row, the second one out, the first still to be turned.
+
 ## Review of #138
 
 Eight things, all in the code that takes a crash back, all fixed:

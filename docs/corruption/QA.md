@@ -2089,4 +2089,4 @@ Any game, somewhere you can walk around.
 4. Memory page, memory **cpu**, *One place at a time*.
    - [ ] They're there, with their addresses.
 5. Pick one that crashes the game, if you find one.
-   - [ ] The guard goes back, and says that one of the wrong places is out.
+   - [ ] The guard goes back, and says that one of the wrong places is out. The others can still be turned and taken back.

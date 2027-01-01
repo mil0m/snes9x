@@ -87,18 +87,17 @@ TEST_SUITE("the processor's mistakes (#138)")
         CHECK(clear_chips(mem) == 1);
     }
 
-    TEST_CASE("after a crash: other places than those that crashed, whatever the checkpoint has; right again once the guard gives up")
+    TEST_CASE("after a crash: other places than those that crashed; right again once the guard gives up")
     {
         CpuBytes wore{};
-        wore[cpu::SumsOff] = 1, wore[cpu::Arrangement] = 8; // moved on once already
-        CpuBytes kept = wore;
-        kept[cpu::Arrangement] = 7; // the checkpoint is from before that
-        CHECK(cpu_after_crash(wore, kept, false)[cpu::Arrangement] == 9);
-        CHECK(cpu_after_crash(wore, kept, false)[cpu::SumsOff] == 1);
-        CHECK(cpu_after_crash(wore, kept, true) == CpuBytes{});
+        wore[cpu::SumsOff] = 1, wore[cpu::Arrangement] = 8;
+        auto after = cpu_after_crash(wore, false);
+        CHECK(after[cpu::Arrangement] == 9);
+        CHECK(after[cpu::SumsOff] == 1);
+        CHECK(cpu_after_crash(wore, true) == CpuBytes{});
         CpuBytes right{};
         right[cpu::Arrangement] = 5; // nothing was wrong: it isn't the processor
-        CHECK(cpu_after_crash(right, right, false) == right);
+        CHECK(cpu_after_crash(right, false) == right);
     }
 
     TEST_CASE("a single place (#140): only there, whatever it does; after a crash the last one goes")
@@ -115,14 +114,18 @@ TEST_SUITE("the processor's mistakes (#138)")
         const size_t b = cpu::OnePlaces + 4;
         s[b] = 248, s[b + 1] = 0x10;
         CHECK(cpu_slip(s, 0x10, 0) == -8);
-        auto after = cpu_after_crash(s, s, false);
+        auto after = cpu_after_crash(s, false);
         CHECK(after[b] == 0);
         CHECK(after[cpu::OnePlaces] == 1);
-        CHECK(cpu_after_crash(after, s, false)[cpu::OnePlaces] == 0); // the checkpoint has both; the next crash takes the other
-        CHECK_FALSE(cpu_slips(cpu_after_crash(after, s, false)));
+        CHECK(cpu_after_crash(after, false)[cpu::OnePlaces] == 0); // the next crash takes the other
+        CHECK_FALSE(cpu_slips(cpu_after_crash(after, false)));
+        auto picked = cpu_after_crash(s, false, uint32_t(cpu::OnePlaces)); // the first was picked again, last
+        CHECK(picked[cpu::OnePlaces] == 0);
+        CHECK(picked[b] == 248);
+        CHECK(cpu_after_crash(picked, false, uint32_t(cpu::OnePlaces))[b] == 0);
         s[cpu::SumsOff] = 1; // the many first
-        CHECK(cpu_after_crash(s, s, false)[b] == 248);
-        CHECK(cpu_after_crash(s, s, false)[cpu::Arrangement] == 1);
+        CHECK(cpu_after_crash(s, false)[b] == 248);
+        CHECK(cpu_after_crash(s, false)[cpu::Arrangement] == 1);
         CHECK(chip_value_text(Target::CPU, cpu::OnePlaces, -8) == "8 too low");
         CHECK(chip_value_text(Target::CPU, cpu::OnePlaces + 3, 0x80) == "$80");
         CHECK(std::string(chip_settings(Target::CPU)[b].name) == "One place 2: wrong by");

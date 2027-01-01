@@ -154,7 +154,7 @@ std::string SessionControl::findLooks(Lens lens, bool more) { return session().f
 void SessionControl::stopLooks(Lens lens) { session().stopLooks(lens); }
 FindsState SessionControl::looks(Lens lens) { return session().looks(lens); }
 std::string SessionControl::lookLike(Lens lens, size_t i) { return session().lookLike(lens, i); }
-std::string SessionControl::turnSum(int off) { return session().turnSum(off); }
+std::string SessionControl::turnSum(int off, bool done) { return session().turnSum(off, done); }
 std::string SessionControl::lookBack(Lens lens) { return session().lookBack(lens); }
 std::string SessionControl::mixOut() { return session().mixOut(); }
 std::string SessionControl::castBecome(size_t i, bool keep) { return session().castBecome(i, keep); }

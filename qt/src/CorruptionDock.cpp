@@ -1491,8 +1491,37 @@ void CorruptionDock::tour(const QString &dir)
                 log(called + QString(": turned to %1").arg(int(CorruptionSession::get().readMemory(Target::CPU, uint32_t(cpu::OnePlaces), 1).at(0))));
                 shot(window(), "17o4e-one-sum-turned");
             }
-            window()->findChild<QPushButton *>("undo")->click();
+            if (lens != Lens::OneSum)
+                return window()->findChild<QPushButton *>("undo")->click();
+            // Another on top, then a crash: the guard takes that one out, and the first can still be turned and taken back.
+            auto list = window()->findChild<QListWidget *>("finds");
+            list->setCurrentRow(0);
+            window()->findChild<QPushButton *>("once")->click();
         });
+        if (lens == Lens::OneSum)
+        {
+            auto say = [=](const char *when) {
+                auto s = CorruptionSession::get().looks(lens);
+                auto b = CorruptionSession::get().readMemory(Target::CPU, uint32_t(cpu::OnePlaces), 8);
+                log(called + QString(": %1: %2 in, off %3; places wrong by %4 and %5; %6").arg(when).arg(s.in).arg(s.off ? QString::number(*s.off) : "none").arg(int(b.at(0))).arg(int(b.at(4))).arg(qs(CorruptionSession::get().status().last_crash)));
+            };
+            for (int i = 0; i < 4; i++)
+                steps->push_back([] {});
+            steps->push_back([=] {
+                say("two");
+                CorruptionSession::get().markCrash();
+            });
+            steps->push_back([] {});
+            steps->push_back([=, this] {
+                say("after a crash, a rule's doing");
+                CorruptionSession::get().markCrash();
+            });
+            steps->push_back([] {});
+            steps->push_back([=, this] {
+                say("after the next");
+                window()->findChild<QPushButton *>("undo")->click();
+            });
+        }
         steps->push_back([=, this] {
             log(called + QString(": taken back, %1 in, wrong by %2").arg(CorruptionSession::get().looks(lens).in).arg(int(CorruptionSession::get().readMemory(Target::CPU, lens == Lens::Worn ? 0 : uint32_t(cpu::OnePlaces), 1).at(0))));
             window()->close();

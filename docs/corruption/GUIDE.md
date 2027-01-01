@@ -1440,7 +1440,8 @@ one, play, pick another on top, up to eight. **Undo Last** makes the last one ri
 In the middle it's right.
 
 - **It can crash**, unlike the picture and the sound. The guard takes it back, and then other places go wrong instead. With single
-  places, the last one you picked is taken out.
+  places, the last one you picked is taken out, unless a rule was there to blame. The recipe still has it, so it
+  comes back with the next run. To be rid of it, set its *wrong by* to 0 on the Memory page.
 - In a rule, pick the memory **cpu**. *Wrong by* says how much, *in how many places* how often, and **Wrong places** which:
   each number is another broken game, so that is the one to map to a knob or let a rule roll. *One place 1* to *8* are the single ones:
   how far off, and the address.

@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 
 // The processor as a memory of settings (#138): Target::CPU says what the CPU gets wrong. The game's
 // bytes stay as they are; in some of the places where it adds, compares, counts or multiplies, always
@@ -41,9 +42,10 @@ bool cpu_slips(const CpuBytes &s);
 // How far off the instruction that ends right before `pc` is; 0: right. `kind`: 0 sums, 1 comparisons,
 // 2 counting in memory, 3 products and quotients. A single place is one whatever it does there.
 int cpu_slip(const CpuBytes &s, uint32_t pc, int kind);
-// What the settings become after the guard went back: `wore` as the game crashed, `now` as the checkpoint has them.
+// What the settings become after the guard went back: `wore` as the game crashed, whatever the checkpoint has: it may be from before a pick, or an undo.
 // Other places than the ones that crashed; the last of the single ones out, when there are only those; or all of it right
 // once the guard gave up and looks no more.
-CpuBytes cpu_after_crash(const CpuBytes &wore, CpuBytes now, bool gave_up);
+// `last`: the first setting of the single place picked last; none, or right by now: the last of them all.
+CpuBytes cpu_after_crash(CpuBytes wore, bool gave_up, std::optional<uint32_t> last = {});
 
 } // namespace corrupt
