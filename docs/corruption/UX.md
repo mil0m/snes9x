@@ -140,7 +140,16 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-*(nothing right now)*
+### UX-43: Only while, in the Map window
+*Erik, 2027-01-02.* A rule's **Only while** sits in the rule window and what moves its strength sits behind **Map** in the
+Rules list, though both are about when the rule acts on the game. So you can't see that two things steer one rule.
+- **Only while** moves to the top of the rule's Strength Map window, above *Base strength on reset*. Same choices, used
+  at once like everything there (no restart of the run).
+- Greyed, with the reason, for a rule that fires as the run starts or each time a trigger turns.
+- The rule window keeps one line under **When** that says what the rule waits for and where to change it. Editing the
+  rule keeps it.
+- In the Rules list, a rule that waits gets the mark mapped rules have, and **Map**'s tooltip says so.
+- The recipe file doesn't change.
 
 ## Done
 
