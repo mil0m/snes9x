@@ -1216,13 +1216,13 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
 4. **Make a Trigger…**
    - [ ] The dialog says what the place is, *True while* starts as the bit is now, and **Make Trigger** is off until there is a name.
    - [ ] Named *Airborne*: *Made the trigger “Airborne”*. The same name again is refused.
-5. Recipe page, **+ Rule**: Memory *cgram (palette)*, *Random value*, **Every** 1 frames, **Only while**: *Airborne*.
+5. Recipe page, **+ Rule**: Memory *cgram (palette)*, *Random value*, **Every** 1 frames. In the panel, **Map** beside it, **Only while**: *Airborne*.
    - [ ] **Only while** lists *Always*, *Airborne* and *Not Airborne*, each with a tooltip saying what it reads.
    - [ ] The rule's line ends *, while Airborne*. With **Corrupt** on, the colours go wild only while in the air.
-6. Edit the rule: **Only while**: *Not Airborne*.
+6. Its **Map** again: **Only while**: *Not Airborne*.
    - [ ] Now the colours change only on the ground.
-7. Edit it: When *Once, when the run starts*.
-   - [ ] **Only while** is greyed.
+7. Edit the rule: When *Once, when the run starts*.
+   - [ ] The line under **When** says it no longer waits. After **OK**, **Only while** in its **Map** is greyed.
 8. Back on Find, the same place selected: **Name It…**, *Airborne flag*. **+ Rule**: Memory wram, **Area**: *Airborne flag*.
    - [ ] **Bits** reads *Only bit N* and is greyed; the rule's line says *(bit N)*.
    - [ ] *Fill with a value* 0, every frame: the flag never turns on, and the game otherwise plays as before.
@@ -1230,7 +1230,7 @@ Removed on 2026-11-01: it didn't pay off (see FEATURES.md, *Tried and removed*).
    - [ ] The number only ever changes by one: its other bits are left alone.
 10. Close the app, open the game's folder in the library.
     - [ ] `triggers.json` has *Airborne*; `regions.json` has *Airborne flag* with `"only_bits"`.
-    - [ ] Deleting the trigger from the file by hand, then editing the rule: **Only while** says *(this game has no such trigger)*, and the rule doesn't fire.
+    - [ ] Deleting the trigger from the file by hand, then opening the rule's **Map**: **Only while** says *(this game has no such trigger)*, and the rule doesn't fire.
 
 ## 74. Triggers in strength maps (#91, #92)
 1. Make a trigger as in section 73 (*Airborne* on a platform game). A recipe with one rule on **cgram (palette)**, *Random value*, every frame, strength 0.
@@ -1569,7 +1569,7 @@ A recipe with painted ROM bytes, a rule on *picture* and one on *rom*. Press **C
 Super Mario World with *Jumping* (`$7E0072` is one of `$0B, $0C`) is the example.
 1. A rule on the ROM, **When**: *Once, each time a trigger turns true or false*, *Jumping turns true*. Corrupt, and jump.
    - [ ] The rule fires once a jump, not for as long as Mario rises. Nothing happens on the ground.
-   - [ ] **Only while** is greyed for such a rule.
+   - [ ] In its **Map**, **Only while** is greyed for such a rule.
 2. *Jumping turns false*.
    - [ ] It fires as he starts to fall instead.
 
@@ -1617,3 +1617,17 @@ A recipe with a saved moment and a rule on *Random value* shows it best.
    - [ ] The tick goes off, and **Stop**, **Corrupt** uses the typed seed.
 6. With it ticked, keep a moment (the star), and play it twice.
    - [ ] The same both times.
+
+## 104. Only while, in the Map window (UX-43)
+A game with a trigger or two (section 73) and a rule that fires every few frames.
+1. In the panel, **Map** beside the rule.
+   - [ ] **Only while** is at the top, above **Base strength on reset**, on *Always*. Each choice has a tooltip with what it reads.
+2. **Corrupt**, and pick a trigger there while it runs.
+   - [ ] The rule stops and starts with the trigger at once; the run doesn't start over.
+   - [ ] After closing, the rule has the mark in the Rules list, and **Map**'s tooltip says *Only while: …*.
+3. Edit the rule (double-click).
+   - [ ] One line under **When** says what it waits for and where to change it. Change something else, **OK**: it still waits.
+4. Save, load another recipe, come back. Load a recipe from before today that uses **Only while**.
+   - [ ] Both still wait for their triggers.
+5. **Map** beside Reset to Normal and Continue Corrupting.
+   - [ ] No **Only while** there.

@@ -1015,6 +1015,41 @@ TEST_SUITE("triggers in strength maps (#91)")
         CHECK(e.missing_triggers() == std::vector<std::string>{ "Swimming" });
     }
 
+    TEST_CASE("Only while changed while it runs (UX-43): from the next frame on; not for a rule that can't wait")
+    {
+        FakeMemory mem;
+        Engine e;
+        Rule load = mapped({}), turns = mapped({});
+        load.when = { .type = TriggerType::AtLoad };
+        turns.when = { .type = TriggerType::TurnsTrue, .turns = "Airborne" };
+        e.set_recipe(recipe_of({ mapped({}), load, turns }));
+        e.set_memory_triggers({ { "Airborne", airborne() } });
+        set_airborne(mem, false);
+        e.set_active(true);
+        e.on_frame(mem);
+        auto &when = e.recipe().rules[0].when;
+        auto fired = [&] { // does rule 1 write in the next frame?
+            auto before = e.event_log().size();
+            e.on_frame(mem);
+            return e.event_log().size() > before;
+        };
+        e.set_rule_intensity(0, 1.0);
+        CHECK(fired());
+        CHECK(e.set_rule_only_while(0, "Airborne", false).empty());
+        CHECK_FALSE(fired());
+        CHECK(e.set_rule_only_while(0, "Airborne", true).empty());
+        CHECK(fired());
+        CHECK(when.only_while_not);
+        CHECK(e.set_rule_only_while(0, "", true).empty());
+        CHECK(fired());
+        CHECK_FALSE(when.only_while_not); // "not" of nothing isn't kept: the file couldn't say it
+        CHECK_FALSE(e.set_rule_only_while(1, "Airborne", false).empty());
+        CHECK_FALSE(e.set_rule_only_while(2, "Airborne", false).empty());
+        CHECK_FALSE(e.set_rule_only_while(9, "Airborne", false).empty());
+        CHECK(e.recipe().rules[1].when.only_while.empty());
+        CHECK(e.recipe().rules[2].when.only_while.empty());
+    }
+
     TEST_CASE("a gate and a map on the same trigger see the same answer each frame")
     {
         FakeMemory mem;

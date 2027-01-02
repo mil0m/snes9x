@@ -191,6 +191,7 @@ list(APPEND QT_GUI_SOURCES ${CROWD_SOURCES}
     src/SoundPage.cpp
     src/ScriptPage.cpp
     src/TriggersPage.cpp
+    src/TriggerCombo.cpp
     src/WorkshopPages.cpp
     src/ExploreRunner.cpp
     src/ExploreCharts.cpp

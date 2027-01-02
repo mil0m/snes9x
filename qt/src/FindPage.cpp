@@ -75,10 +75,10 @@ std::optional<FindPage::TriggerAsked> trigger_dialog(QWidget *parent, const Valu
     auto layout = new QVBoxLayout(&dialog);
     bool bit = width == ValueSearch::kBit;
     auto intro = quiet(bit ? QObject::tr("A trigger is a name for something the game's memory says: this flag is on. A "
-                                         "rule's When can then wait for it (Only while), so the rule only fires while "
+                                         "rule can then wait for it (Only while, in its Map), so it only fires while "
                                          "it is true.")
                            : QObject::tr("A trigger is a name for something the game's memory says: this number is 0, "
-                                         "is above 5. A rule's When can then wait for it (Only while), so the rule "
+                                         "is above 5. A rule can then wait for it (Only while, in its Map), so it "
                                          "only fires while it is true."),
                        &dialog);
     layout->addWidget(intro);
@@ -281,7 +281,7 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
                          "find_name", this);
     trigger_button = button("bolt", tr("Make a Trigger…"),
                             tr("Keep a condition on the selected place as a memory trigger of this game (Airborne: "
-                               "this bit is on). A rule's When can then wait for it with Only while, so the rule "
+                               "this bit is on). A rule can then wait for it with Only while, in its Map, so it "
                                "only fires while it is true."),
                             "find_trigger", this);
     memory_button = button("grid-dots", tr("Show in Memory"),
@@ -375,7 +375,7 @@ FindPage::FindPage(CorruptionControl &control, QWidget *parent) : QWidget(parent
         if (!asked || asked->name.isEmpty())
             return;
         say(this->control.findMakeTrigger(asked->name.toStdString(), hit->offset, hit->bit, asked->test, asked->value),
-            tr("Made the trigger “%1” for this game. In a rule's When, pick it under Only while.").arg(asked->name));
+            tr("Made the trigger “%1” for this game. Map beside a rule in the panel has it under Only while.").arg(asked->name));
     });
     refresh(control.status());
 }

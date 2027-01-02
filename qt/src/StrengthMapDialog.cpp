@@ -1,4 +1,5 @@
 #include "StrengthMapDialog.hpp"
+#include "TriggerCombo.hpp"
 #include "UiKit.hpp"
 #include "corrupt/revert_log.h"
 
@@ -189,13 +190,33 @@ StrengthMapDialog::StrengthMapDialog(const QString &rule_name, std::vector<Stren
     setWindowTitle(tr("Strength Map: %1").arg(rule_name));
     auto layout = new QVBoxLayout(this);
 
-    intro = new QLabel(tr("Inputs that move <b>%1</b>'s strength, or put its changes back, while you corrupt. "
+    intro = new QLabel(tr("When <b>%1</b> may fire, and what moves its strength or puts its changes back while you corrupt. "
                                "A game pad input or a trigger replays with a kept moment; a key doesn't.")
                                 .arg(rule_name.toHtmlEscaped()),
                             this);
     intro->setObjectName("intro");
     intro->setWordWrap(true);
     layout->addWidget(intro);
+
+    // Only while (#90, here since UX-43): a gate on the rule's When, above what moves its strength.
+    auto while_row = new QHBoxLayout;
+    while_label = new QLabel(tr("Only while"), this);
+    while_combo = new QComboBox(this);
+    while_combo->setObjectName("while");
+    while_combo->setAccessibleName(tr("Only while this trigger is true"));
+    while_combo->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    while_label->setBuddy(while_combo);
+    while_row->addWidget(while_label);
+    while_row->addWidget(while_combo, 1);
+    layout->addLayout(while_row);
+    connect(while_combo, &QComboBox::currentIndexChanged, this, [this] {
+        auto key = while_combo->currentData().toString();
+        when.only_while = TriggerCombo::name(key);
+        when.only_while_not = key.startsWith('!');
+        if (onOnlyWhile)
+            onOnlyWhile(when.only_while, when.only_while_not);
+    });
+    fillOnlyWhile();
 
     // Base strength on reset (UX-23): where each run starts, so a map's changes don't carry over.
     auto reset_row = new QHBoxLayout;
@@ -301,7 +322,7 @@ StrengthMapDialog::StrengthMapDialog(const std::vector<MapInput> &inputs, QWidge
     intro->setText(tr("Each press of one of these does what <b>Reset to Normal and Continue Corrupting</b> does: "
                       "everything goes back, paint too, and the rules start again from there. A trigger's press is "
                       "the moment it turns true, such as a level that starts to load."));
-    for (QWidget *w : std::initializer_list<QWidget *>{ reset_on, reset_slider, reset_value })
+    for (QWidget *w : std::initializer_list<QWidget *>{ while_label, while_combo, reset_on, reset_slider, reset_value })
         w->hide();
     add->setToolTip(tr("Adds an input: pick what it is in its first column"));
     table->horizontalHeaderItem(kInput)->setToolTip(tr("What puts everything back: a key or button, the game pad's, or one of the game's triggers"));
@@ -420,7 +441,34 @@ void StrengthMapDialog::setTriggers(MemoryTriggers triggers, std::vector<std::st
     for (auto &name : scripted)
         game_triggers.erase(name); // the script's goes before the game's
     triggers_known = true;
+    fillOnlyWhile();
     rebuild();
+}
+
+void StrengthMapDialog::setWhen(const Trigger &rule_when)
+{
+    when = rule_when;
+    fillOnlyWhile();
+}
+
+void StrengthMapDialog::fillOnlyWhile()
+{
+    QSignalBlocker quiet(while_combo); // filling it isn't a choice
+    while_combo->clear();
+    while_combo->addItem(tr("Always (no trigger)"), QString());
+    while_combo->setItemData(0, tr("The rule fires on its own timing, whatever the game is doing"), Qt::ToolTipRole);
+    TriggerCombo{ game_triggers, scripted, "%1", tr("Not %1"), tr("Only in frames where %1"),
+                  tr("Only in frames where it is not so that %1") }
+        .fill(while_combo, TriggerCombo::key(when.only_while, when.only_while_not));
+    bool can_wait = when.type != TriggerType::AtLoad && !when.on_turn();
+    while_combo->setEnabled(can_wait);
+    while_combo->setToolTip(
+        can_wait ? tr("Makes the rule wait for the game: it only fires in frames where this trigger is true (Airborne: "
+                      "every frame Mario is in the air). It keeps its own timing, so let it fire every frame for \"the "
+                      "whole time\". The strength below goes on moving while it waits. Triggers are made on the "
+                      "Workshop's Triggers page, or on Find for a place you don't know yet.")
+        : when.on_turn() ? tr("Greyed: this rule fires each time a trigger turns, and one trigger is enough")
+                         : tr("Greyed: this rule fires once as the run starts, before the game has run"));
 }
 
 void StrengthMapDialog::triggerFor(int row, const std::string &name)

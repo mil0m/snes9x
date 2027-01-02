@@ -894,7 +894,7 @@ void Cockpit::rebuildRules(const PanelStatus &status)
                 inputs << StrengthMapDialog::inputText(e.input);
         name->setToolTip(qs(describe_rule(r)) +
                          (inputs.isEmpty() ? QString() : "\n" + tr("Its strength moves with: %1").arg(inputs.join(", "))));
-        if (!inputs.isEmpty())
+        if (!inputs.isEmpty() || !r.when.only_while.empty()) // or it waits for a trigger (UX-43)
             name->setIcon(ui::icon("device-gamepad"));
         rules_table->setItem(i, kName, name);
         auto slider = new IntensitySlider;
@@ -911,10 +911,13 @@ void Cockpit::rebuildRules(const PanelStatus &status)
         auto map = new QToolButton(rules_table); // compact: the rule's name keeps its room
         map->setText(tr("Map"));
         map->setObjectName(QString("map_rule_%1").arg(i));
-        map->setToolTip(inputs.isEmpty()
-                            ? tr("Strength Map: keys, buttons or the game pad that set, raise or lower this rule's strength while you play")
-                            : inputs.size() == 1 ? tr("Strength Map: 1 input moves this rule's strength")
-                                                 : tr("Strength Map: %1 inputs move this rule's strength").arg(inputs.size()));
+        QString map_tip = inputs.isEmpty() ? tr("Strength Map: keys, buttons, the game pad or triggers that set, raise or lower this "
+                                                "rule's strength while you play, and a trigger it only fires during")
+                          : inputs.size() == 1 ? tr("Strength Map: 1 input moves this rule's strength")
+                                               : tr("Strength Map: %1 inputs move this rule's strength").arg(inputs.size());
+        if (auto &gate = r.when.only_while; !gate.empty())
+            map_tip += "\n" + (r.when.only_while_not ? tr("Only while: Not %1") : tr("Only while: %1")).arg(qs(gate));
+        map->setToolTip(map_tip);
         connect(map, &QToolButton::clicked, this, [this, i] { openStrengthMap(i); }, Qt::QueuedConnection);
         rules_table->setCellWidget(i, kMap, map);
         // UX-33: this rule's changes back to normal, and on it goes.
@@ -951,6 +954,12 @@ void Cockpit::openStrengthMap(int row)
                                          int(std::lround(rule.intensity * 100)), rule.range.target, this);
     strength_map->setAttribute(Qt::WA_DeleteOnClose);
     strength_map->setTriggers(control.triggers(), status.script_triggers); // Map to a Trigger (#92)
+    strength_map->setWhen(rule.when);
+    strength_map->onOnlyWhile = [this, row](const std::string &name, bool negated) {
+        auto err = control.setRuleOnlyWhile(size_t(row), name, negated);
+        if (!err.empty())
+            showMessage(qs(err), true);
+    };
     strength_map->listen = listenForInput;
     strength_map->stopListening = stopListening;
     strength_map->onChanged = [this, row](const std::vector<corrupt::StrengthMapEntry> &map, int reset) {

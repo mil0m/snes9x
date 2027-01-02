@@ -1226,6 +1226,75 @@ TEST_SUITE("cockpit")
         QApplication::processEvents();
     }
 
+    TEST_CASE("Only while in the Map window (UX-43): always by default, a trigger or not it, used at once")
+    {
+        Fixture f;
+        f.control.running(2);
+        MemoryTrigger airborne;
+        airborne.where = { Target::WRAM, 0x72, 0x72 };
+        airborne.bit = 3;
+        f.control.game_triggers = { { "Airborne", airborne } };
+        f.control.s.script_triggers = { "Three jumps" };
+        f.cockpit->refresh();
+        auto open = [&]() -> StrengthMapDialog * {
+            child<QToolButton>(*f.cockpit, "map_rule_1")->click();
+            QApplication::processEvents();
+            return f.cockpit->strengthMap();
+        };
+        auto pick = [](QComboBox *box, const QString &data) {
+            REQUIRE(box->findData(data) >= 0);
+            box->setCurrentIndex(box->findData(data));
+        };
+        auto dialog = open();
+        REQUIRE(dialog);
+        auto gate = child<QComboBox>(*dialog, "while");
+        CHECK(gate->isVisibleTo(dialog));
+        CHECK(gate->isEnabled());
+        REQUIRE(gate->count() == 5); // always; the script's and the game's, each and not
+        CHECK(gate->currentText() == "Always (no trigger)");
+        CHECK(gate->itemText(1) == "Three jumps");
+        for (int i = 0; i < gate->count(); i++)
+            CHECK_FALSE(gate->itemData(i, Qt::ToolTipRole).toString().isEmpty());
+        CHECK(gate->itemData(3, Qt::ToolTipRole).toString().contains("wram 0x00072 bit 3 is 1"));
+        auto said = [&] { return std::count_if(f.control.calls.begin(), f.control.calls.end(), [](auto &c) { return c.find("only while") == 0; }); };
+        CHECK(said() == 0); // opening it changes nothing
+        pick(gate, "!Airborne");
+        CHECK(f.control.calls.back() == "only while 1 !Airborne");
+        CHECK(said() == 1);
+        CHECK(ui::audit(dialog).isEmpty());
+
+        // The panel marks the rule and says it; the map is still empty, and opening it again shows it.
+        f.cockpit->refresh();
+        CHECK_FALSE(child<QTableWidget>(*f.cockpit, "rules")->item(1, 1)->icon().isNull());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); // the old row's buttons
+        CHECK(child<QToolButton>(*f.cockpit, "map_rule_1")->toolTip().contains("Only while: Not Airborne"));
+        CHECK(f.control.s.rules[1].strength_map.empty());
+        dialog = open();
+        REQUIRE(dialog);
+        gate = child<QComboBox>(*dialog, "while");
+        CHECK(gate->currentText() == "Not Airborne");
+        pick(gate, "");
+        CHECK(f.control.calls.back() == "only while 1 ");
+
+        // One the game doesn't have stays listed, and says so.
+        f.control.s.rules[1].when.only_while = "Swimming";
+        dialog = open();
+        REQUIRE(dialog);
+        CHECK(child<QComboBox>(*dialog, "while")->currentText().contains("no such trigger"));
+
+        // A rule that fires as the run starts, or as a trigger turns, can't wait for one.
+        for (auto type : { TriggerType::AtLoad, TriggerType::TurnsTrue })
+        {
+            f.control.s.rules[1].when = { .type = type, .turns = type == TriggerType::AtLoad ? "" : "Airborne" };
+            dialog = open();
+            REQUIRE(dialog);
+            CHECK_FALSE(child<QComboBox>(*dialog, "while")->isEnabled());
+            CHECK(child<QComboBox>(*dialog, "while")->toolTip().contains("Greyed"));
+        }
+        StrengthMapDialog resets(std::vector<MapInput>{}); // what resets everything: nothing to wait for
+        CHECK_FALSE(child<QComboBox>(resets, "while")->isVisibleTo(&resets));
+    }
+
     TEST_CASE("Map to a Trigger with none: greyed, and it says how to make one; a missing trigger is said")
     {
         StrengthMapEntry e;

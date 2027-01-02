@@ -956,6 +956,12 @@ void CorruptionDock::tour(const QString &dir)
             editor.show();
             editor.adjustSize();
             shot(&editor, "17h-rule-editor-trigger");
+            StrengthMapDialog map(qs(rule.name), { { { .trigger = "Airborne" }, MapChange::AddWhileHeld, 5 } }, 0, 100,
+                                  rule.range.target, this);
+            map.setTriggers(CorruptionSession::get().triggers());
+            map.setWhen(rule.when);
+            map.show();
+            shot(&map, "17h2-strength-map-only-while");
         }
         if (auto size = workshop->findPage()->findChild<QComboBox *>("find_size"))
             size->setCurrentIndex(0);

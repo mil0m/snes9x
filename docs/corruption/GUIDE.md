@@ -59,7 +59,11 @@ held, Subtract while held* grows the corruption while you hold jump and shrinks 
 the time. A key counts as up while the game window doesn't have the keys. Ticked, the
 Change choices say it in those words: *Add every frame not held*, *Set on release*.
 
-**Base strength on reset**, at the top of the window, is where the rule's strength starts each
+**Only while**, at the top of the window, makes the rule wait for a trigger of the game (*Rules that
+wait for the game*, below). It says *whether* the rule may fire; the inputs say *how strongly*, and can
+put changes back.
+
+**Base strength on reset**, under it, is where the rule's strength starts each
 time you start corrupting (or re-roll), so what the map did last run doesn't carry over.
 Stopping leaves the strength where it got to. A new map has it ticked, at the rule's strength
 then; untick it and each run starts where the last one left off.
@@ -617,8 +621,8 @@ while the trigger is true: corruption that follows the play.
 2. With it selected, **Make a Trigger…**: give it a name and say when it is true. A flag:
    *the bit is on* or *the bit is off*. A number: *is*, *is above*, *is below* or
    *is one of* (below). It starts from what the place holds right now.
-3. In a rule (**+ Rule**, or edit one), under **When**, pick the trigger in **Only while**:
-   *Airborne*, or *Not Airborne* for the other frames.
+3. Press **Map** beside the rule in the panel, and pick the trigger in **Only while**, at the top:
+   *Airborne*, or *Not Airborne* for the other frames. It counts at once, also while you corrupt.
 
 The trigger is kept for the game, like a named area: every recipe can use it, and so can
 everyone in the library.
@@ -635,7 +639,7 @@ everyone in the library.
 - A rule can change the very byte its trigger reads (and that can be the fun of it). If a
   rule then never stops, or never starts, that is why.
 - A recipe from someone else that names a trigger your game doesn't have: the rule never
-  fires, and the rule editor says *this game has no such trigger*. Make one of that name.
+  fires, and its **Map** and the rule editor say *this game has no such trigger*. Make one of that name.
 
 ### The Triggers page
 
@@ -718,7 +722,7 @@ on Jumping
 end
 ```
 
-*Three jumps* can then be picked wherever triggers are: a rule's **When** and **Only while**, a
+*Three jumps* can then be picked wherever triggers are: a rule's **When**, its **Only while**, a
 **Strength Map**, and what resets everything.
 
 | Write | It means |

@@ -2,6 +2,7 @@
 #include "corrupt/memory.h"
 #include "corrupt/memory_trigger.h"
 #include "corrupt/strength_map.h"
+#include "corrupt/trigger.h"
 
 #include <QDialog>
 #include <functional>
@@ -42,6 +43,11 @@ class StrengthMapDialog : public QDialog
     std::function<void()> stopListening;
     std::function<void(const std::vector<corrupt::StrengthMapEntry> &, int reset)> onChanged;
 
+    // Only while (UX-43): the trigger the rule waits for, at the top. The rule's When says what it
+    // is now, and whether it can wait at all (not as the run starts, nor each time a trigger turns).
+    void setWhen(const corrupt::Trigger &when);
+    std::function<void(const std::string &name, bool negated)> onOnlyWhile; // empty: always
+
     // The game pad dialog's choice; replaceable in tests. Returns false when cancelled.
     std::function<bool(corrupt::MapInput &)> choosePad;
 
@@ -74,7 +80,11 @@ class StrengthMapDialog : public QDialog
     std::vector<corrupt::StrengthMapEntry> entries;
     int base = -1;
     bool only_inputs = false; // the reset's
+    void fillOnlyWhile();
+    corrupt::Trigger when;
     QLabel *intro;
+    QLabel *while_label;
+    QComboBox *while_combo;
     QPushButton *add;
     QDialogButtonBox *box;
     QCheckBox *reset_on;

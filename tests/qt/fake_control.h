@@ -104,6 +104,17 @@ struct FakeControl : CorruptionControl
         s.reset_on = inputs;
         return {};
     }
+    std::string setRuleOnlyWhile(size_t i, const std::string &trigger, bool negated) override
+    {
+        call("only while " + std::to_string(i) + " " + (negated ? "!" : "") + trigger);
+        if (i < s.rules.size())
+        {
+            s.rules[i].when.only_while = trigger;
+            s.rules[i].when.only_while_not = negated;
+        }
+        s.rules_generation++;
+        return {};
+    }
     std::string setStrengthMap(size_t i, const std::vector<corrupt::StrengthMapEntry> &map, int reset) override
     {
         call("strength map " + std::to_string(i) + " " + std::to_string(map.size()));

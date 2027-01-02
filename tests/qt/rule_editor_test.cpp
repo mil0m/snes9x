@@ -1212,52 +1212,39 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         return { { "Airborne", air }, { "Nearly dead", low } };
     }
 
-    TEST_CASE("Only while: always by default; a trigger, or not it, is kept in the rule's when")
+    TEST_CASE("Only while is the Map window's (UX-43): the rule window keeps it, and says what it is and where it's set")
     {
         SizedMemory sizes;
         Rule rule = default_rule();
-        RuleEditor e(rule, {}, sizes);
-        auto gate = child<QComboBox>(e, "while");
-        CHECK(gate->count() == 1); // no triggers yet: Always
-        CHECK(e.rule().when.only_while.empty());
-        CHECK(!gate->toolTip().isEmpty());
-        e.setTriggers(game_triggers());
-        CHECK(gate->count() == 5);
-        CHECK(gate->currentIndex() == 0);
-        for (int i = 0; i < gate->count(); i++)
-            CHECK_MESSAGE(!gate->itemData(i, Qt::ToolTipRole).toString().isEmpty(), i);
-        CHECK(gate->itemData(1, Qt::ToolTipRole).toString().contains("wram 0x00072 bit 3 is 1"));
-        choose(e, "while", "Airborne");
-        CHECK(e.rule().when.only_while == "Airborne");
-        CHECK(!e.rule().when.only_while_not);
-        CHECK(child<QLabel>(e, "summary")->text().contains("while Airborne"));
-        choose(e, "while", "!Nearly dead");
-        CHECK(e.rule().when.only_while == "Nearly dead");
-        CHECK(e.rule().when.only_while_not);
-        CHECK(ok_enabled(e));
-        CHECK(ui::audit(&e).isEmpty());
-    }
+        RuleEditor always(rule, {}, sizes);
+        always.setTriggers(game_triggers());
+        CHECK(always.findChild<QComboBox *>("while") == nullptr);
+        CHECK(always.rule().when.only_while.empty());
+        CHECK(child<QLabel>(always, "while_note")->text().contains("use Map beside the rule"));
 
-    TEST_CASE("a rule's gate loads, also when the game doesn't have the trigger, and that is said")
-    {
-        SizedMemory sizes;
-        Rule rule = default_rule();
         rule.when.only_while = "Airborne";
         rule.when.only_while_not = true;
         RuleEditor e(rule, {}, sizes);
         e.setTriggers(game_triggers());
-        CHECK(child<QComboBox>(e, "while")->currentData().toString() == "!Airborne");
-        CHECK(e.rule().when.only_while == "Airborne");
+        auto note = child<QLabel>(e, "while_note");
+        CHECK(note->text().contains("Only while: Not Airborne."));
+        CHECK_FALSE(note->toolTip().isEmpty());
+        child<QSpinBox>(e, "every")->setValue(7);
+        CHECK(e.rule().when.every == 7);
+        CHECK(e.rule().when.only_while == "Airborne"); // the edit leaves it
         CHECK(e.rule().when.only_while_not);
+        CHECK(child<QLabel>(e, "summary")->text().contains("while not Airborne"));
+        CHECK(ok_enabled(e));
+        CHECK(ui::audit(&e).isEmpty());
 
         rule.when.only_while = "Swimming";
         rule.when.only_while_not = false;
         RuleEditor gone(rule, {}, sizes);
         gone.setTriggers(game_triggers());
-        auto gate = child<QComboBox>(gone, "while");
-        CHECK(gate->currentText().contains("no such trigger"));
+        CHECK(child<QLabel>(gone, "while_note")->text().contains("no such trigger"));
         CHECK(gone.rule().when.only_while == "Swimming"); // kept: the library may get it later
-        CHECK(gate->count() == 6);
+        gone.setTriggers(game_triggers(), { "Swimming" });
+        CHECK_FALSE(child<QLabel>(gone, "while_note")->text().contains("no such trigger")); // the script's
     }
 
     TEST_CASE("each time a trigger turns: picked, kept in the rule's when, and no second trigger beside it (UX-38)")
@@ -1279,7 +1266,7 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         CHECK(e.rule().when.type == TriggerType::TurnsTrue);
         CHECK(e.rule().when.turns == "Nearly dead");
         CHECK(e.rule().when.only_while.empty());
-        CHECK(!child<QComboBox>(e, "while")->isEnabled());
+        CHECK(child<QLabel>(e, "while_note")->text().contains("no longer waits for Airborne"));
         choose(e, "turns", "!Airborne");
         CHECK(e.rule().when.type == TriggerType::TurnsFalse);
         CHECK(e.rule().when.turns == "Airborne");
@@ -1303,7 +1290,7 @@ TEST_SUITE("the rule editor: bits and triggers (#90)")
         RuleEditor e(rule, {}, sizes);
         e.setTriggers(game_triggers());
         choose(e, "when", "at_load");
-        CHECK(!child<QComboBox>(e, "while")->isEnabled());
+        CHECK(child<QLabel>(e, "while_note")->text().contains("no longer waits for Airborne"));
         CHECK(e.rule().when.only_while.empty());
     }
 

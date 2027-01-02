@@ -1423,6 +1423,22 @@ void Engine::set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> m
     }
 }
 
+std::string Engine::set_rule_only_while(size_t index, const std::string &trigger, bool negated)
+{
+    if (index >= current.rules.size())
+        return "no such rule";
+    Trigger when = current.rules[index].when;
+    when.only_while = trigger;
+    when.only_while_not = negated && !trigger.empty();
+    if (when.type == TriggerType::AtLoad && !trigger.empty())
+        return "it fires as the run starts: it can't wait for a trigger";
+    if (auto err = validate_trigger(when))
+        return *err;
+    current.rules[index].when = when;
+    edit_count++; // a test ahead ran with the old one
+    return {};
+}
+
 void Engine::set_rule_strength_reset(size_t index, int reset)
 {
     if (index < current.rules.size())

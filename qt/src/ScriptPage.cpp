@@ -394,7 +394,7 @@ void ScriptPage::sayHow()
     }
     if (known.empty())
         return message->setMessage(tr("No script yet. Type one, or start from an example."), ui::Tone::Secondary);
-    message->setMessage(tr("In use. Pick its triggers in a rule's When or a Strength Map."), ui::Tone::Ok);
+    message->setMessage(tr("In use. Pick its triggers in a rule's When or its Map."), ui::Tone::Ok);
 }
 
 void ScriptPage::markLine(int line)

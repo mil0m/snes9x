@@ -303,6 +303,9 @@ class Engine
         last_inputs = std::move(held_inputs);
         held_inputs = std::move(held);
     }
+    // UX-43: the trigger a rule waits for; empty: none. Live: from the next frame on. Why not, when
+    // the rule can't wait (it fires as the run starts, or as a trigger turns).
+    std::string set_rule_only_while(size_t index, const std::string &trigger, bool negated);
     void set_rule_strength_map(size_t index, std::vector<StrengthMapEntry> map);
     // UX-23: 0..100 or -1 (none); takes effect when the next run starts.
     void set_rule_strength_reset(size_t index, int reset);

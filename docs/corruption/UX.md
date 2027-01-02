@@ -140,18 +140,17 @@ Came up with the UX list; not UX work. Each also goes in
 
 ## In progress
 
-### UX-43: Only while, in the Map window
-*Erik, 2027-01-02.* A rule's **Only while** sits in the rule window and what moves its strength sits behind **Map** in the
-Rules list, though both are about when the rule acts on the game. So you can't see that two things steer one rule.
-- **Only while** moves to the top of the rule's Strength Map window, above *Base strength on reset*. Same choices, used
-  at once like everything there (no restart of the run).
-- Greyed, with the reason, for a rule that fires as the run starts or each time a trigger turns.
-- The rule window keeps one line under **When** that says what the rule waits for and where to change it. Editing the
-  rule keeps it.
-- In the Rules list, a rule that waits gets the mark mapped rules have, and **Map**'s tooltip says so.
-- The recipe file doesn't change.
+*(nothing right now)*
 
 ## Done
+
+### UX-43: Only while, in the Map window
+- **Who:** Erik, with Claude (2027-01-02)
+- **What:** a rule's **Only while** moved from the rule window to the top of its Map (Strength Map) window, so what
+  decides *whether* it fires sits with what decides *how strongly*. Used at once, also while corrupting. Greyed, with
+  why, for a rule that fires as the run starts or as a trigger turns. The rule window keeps a line under **When** that
+  says what the rule waits for and where to change it; the Rules list marks such a rule like a mapped one. The recipe
+  file is the same. One step more for a new rule: add it first, then **Map**. QA 104.
 
 ### UX-42: a new seed every start
 - **Who:** Erik, with Claude (2026-12-31)

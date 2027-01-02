@@ -139,7 +139,7 @@ TriggersPage::TriggersPage(CorruptionControl &control, QWidget *parent) : QWidge
     layout->addWidget(ui::heading(tr("Triggers"), this));
     auto intro = new QLabel(tr("A trigger is a name for something the game's memory says: <i>Airborne</i> (this bit is on), "
                                "<i>Nearly dead</i> (this number is below 2). A rule can wait for one (<b>Only while</b>, "
-                               "under When), and a <b>Strength Map</b> can use one like a button. They belong to the "
+                               "in its <b>Map</b>), and the same map can use one like a button. They belong to the "
                                "game: every recipe can use them."),
                             this);
     intro->setObjectName("triggers_intro");
@@ -379,7 +379,7 @@ void TriggersPage::edit(std::string was)
         return;
     auto name = QString::fromStdString(asked->name);
     say(control.saveTrigger(was, asked->name, asked->trigger),
-        was.empty() ? tr("Made the trigger “%1”. In a rule's When, pick it under Only while, or map a strength to it.").arg(name)
+        was.empty() ? tr("Made the trigger “%1”. Map beside a rule in the panel has it: under Only while, or as an input.").arg(name)
         : asked->name == was ? tr("Changed “%1”.").arg(name)
                              : tr("“%1” is now “%2”, in the recipes that use it too.").arg(qs(was), name));
     look();

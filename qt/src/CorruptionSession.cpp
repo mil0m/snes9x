@@ -1523,6 +1523,17 @@ std::string CorruptionSession::setStrengthMap(size_t index, const std::vector<St
     return {};
 }
 
+std::string CorruptionSession::setRuleOnlyWhile(size_t index, const std::string &trigger, bool negated)
+{
+    std::lock_guard lock(mutex);
+    if (!has_recipe || index >= engine.recipe().rules.size())
+        return "no such rule";
+    if (auto err = engine.set_rule_only_while(index, trigger, negated); !err.empty())
+        return err;
+    rules_generation++;
+    return {};
+}
+
 void CorruptionSession::setKeyHeld(const std::string &key, bool down)
 {
     std::lock_guard lock(mutex);
@@ -2184,7 +2195,7 @@ std::string CorruptionSession::findMakeTrigger(const std::string &name, uint32_t
     if (err.empty())
     {
         loadTriggers();
-        note("Made the trigger " + name + " (" + describe_memory_trigger(t) + "). A rule's When can wait for it.");
+        note("Made the trigger " + name + " (" + describe_memory_trigger(t) + "). A rule can wait for it: Only while, in its Map.");
     }
     return err;
 }
@@ -3293,7 +3304,7 @@ std::string CorruptionSession::saveTrigger(const std::string &was, const std::st
     if (!err.empty())
         return err;
     if (was.empty())
-        note("Made the trigger " + name + " (" + describe_memory_trigger(trigger) + "). A rule's When can wait for it.");
+        note("Made the trigger " + name + " (" + describe_memory_trigger(trigger) + "). A rule can wait for it: Only while, in its Map.");
     else if (name != was)
         note("Renamed the trigger " + was + " to " + name + ", updating " + std::to_string(followed) + " recipe(s)");
     else

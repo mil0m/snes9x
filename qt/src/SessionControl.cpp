@@ -47,6 +47,10 @@ std::string SessionControl::setStrengthMap(size_t index, const std::vector<corru
 {
     return session().setStrengthMap(index, map, reset);
 }
+std::string SessionControl::setRuleOnlyWhile(size_t index, const std::string &trigger, bool negated)
+{
+    return session().setRuleOnlyWhile(index, trigger, negated);
+}
 void SessionControl::setIntensity(double intensity) { session().setIntensity(intensity); }
 void SessionControl::markCrash() { session().markCrash(); }
 void SessionControl::markSoftLock() { session().markSoftLock(); }
